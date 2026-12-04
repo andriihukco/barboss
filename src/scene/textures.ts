@@ -22,30 +22,6 @@ export const sign = (text: string, color: string) => canvas(1024, 192, (c) => {
   c.fillStyle = color; c.fillText(text, 512, 102);
 });
 
-/** Neon pink-blue glowing sign texture. */
-export const neonSign = (text: string) => canvas(1024, 256, (c) => {
-  c.clearRect(0, 0, 1024, 256);
-  c.font = '900 140px Nunito, sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  
-  // Glow effect with blur
-  c.shadowColor = '#ff1493';
-  c.shadowBlur = 40;
-  c.shadowOffsetX = 0;
-  c.shadowOffsetY = 0;
-  c.fillStyle = '#ff1493'; // Hot pink
-  c.fillText(text, 512, 128);
-  
-  // Blue glow secondary
-  c.shadowColor = '#00bfff';
-  c.shadowBlur = 20;
-  c.fillStyle = '#00bfff'; // Deep sky blue
-  c.globalAlpha = 0.6;
-  c.fillText(text, 512, 128);
-  c.globalAlpha = 1;
-});
-
 /** Nickname, aura and, while somebody speaks, a sound wave. */
 export const nameTag = (name: string, aura: number, talks: boolean, admin = false) => canvas(512, 96, (c) => {
   c.font = '800 38px Nunito, sans-serif';

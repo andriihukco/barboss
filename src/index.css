@@ -19,7 +19,7 @@ html, body, #root {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #2a1712;
+  background: #1a1a1c;
   font-family: var(--font-sans);
   color: var(--color-wood);
   touch-action: none;
@@ -127,7 +127,7 @@ canvas {
 .piece-o { width: 64%; height: 64%; border-radius: 99px; background: radial-gradient(circle, transparent 37%, #caa05a 39%, #ffe9b8 53%, #b98a3e 69%); filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.5)); }
 .disc { position: absolute; inset: 0; border-radius: 99px; background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.65), transparent 34%), radial-gradient(circle, var(--c) 52%, rgba(0, 0, 0, 0.28) 54%, var(--c) 60%); animation: fall 0.32s cubic-bezier(0.5, 0, 0.9, 0.6); }
 @keyframes fall { from { transform: translateY(var(--from)); } }
-.poker { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 99px; color: #2a1712; font-weight: 900; border: 9px dashed #fff7ea; box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), 0 8px 14px rgba(0, 0, 0, 0.3); transition: transform 0.08s ease; }
+.poker { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 99px; color: #1a1a1c; font-weight: 900; border: 9px dashed #fff7ea; box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), 0 8px 14px rgba(0, 0, 0, 0.3); transition: transform 0.08s ease; }
 .poker span { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 99px; background: #fff7ea; font-size: 14px; }
 .poker:active { transform: translateY(4px); }
 .poker:disabled { opacity: 0.5; }

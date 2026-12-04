@@ -14,6 +14,7 @@ import { Hud } from './ui/Hud';
 import { Wheel } from './ui/Wheel';
 import { ALL_GOALS, Guide, QuickLook, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
 import { AdView, BidForm } from './ui/Ads';
+import { InfoBoard } from './ui/InfoBoard';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
@@ -32,6 +33,7 @@ import { ding, doorbell, muffle, setMusic } from './ui/sound';
 import { Jukebox } from './ui/Jukebox';
 import { jukebox } from './ui/hitplayer';
 import { Dying, LastChance, Summary } from './ui/Over';
+import { loading } from './loading';
 import { track } from './game/stats';
 import { RoomNav, RoomStatus } from './ui/RoomNav';
 import type { RoomType } from './game/rooms';
@@ -135,9 +137,9 @@ export default function App() {
       // They pressed "Мені є 18, заходжу" on the poster: go straight to making a hero.
       if (!forced && !(p?.appearance && p.nick)) { let go = false; try { go = sessionStorage.getItem('bb-go') === '1'; sessionStorage.removeItem('bb-go'); } catch { /* ignore */ } if (go) { setScreen('quick'); en.setMode('edit'); } }
       setReady(true);
-      document.getElementById('poster')?.remove();
+      loading.done();
       void adStore.current().then((list) => { if (!dead) { setAds(list); en.setAds(list); } });
-    })();
+    })().catch((e: unknown) => { console.error(e); if (!dead) loading.fail(); });
     return () => { dead = true; en.dispose(); };
   }, [say]);
 
@@ -202,9 +204,8 @@ export default function App() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
-      {!ready && <div className="absolute inset-0 z-40 grid place-items-center bg-[#2a1712] text-cream"><div className="text-center"><h1 className="text-4xl font-black">BarBoss</h1><p className="mt-2 font-bold">Відчиняємо бар…</p></div></div>}
-      {ready && screen === 'title' && <Title onStart={() => go('quick')} wallet={profile?.wallet} />}
-      {ready && screen === 'quick' && <QuickLook look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 0} onChange={change} onMore={() => { setEditFrom('quick'); go('edit'); }} onDone={() => void done()} />}
+      {ready && screen === 'title' && <Title onStart={() => go('quick')} />}
+      {ready && screen === 'quick' && <QuickLook look={look} owned={profile?.owned ?? []} onChange={change} onMore={() => { setEditFrom('quick'); go('edit'); }} onDone={() => void done()} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
@@ -281,6 +282,7 @@ export default function App() {
       {live && hud?.over?.done && <Summary cause={hud.over.cause} run={track.get()} onAgain={() => engine.current?.revive()} />}
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
+      {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} say={say} onPlay={() => setMusic(false)} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
