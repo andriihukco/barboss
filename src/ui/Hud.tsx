@@ -35,11 +35,11 @@ const Pic = ({ k }: { k: Need }) => {
 };
 
 interface HudProps {
-  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAds: () => void; onTime: (ms: number) => void;
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onWallet: () => void; onAds: () => void; onTime: (ms: number) => void;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
 /** One job per corner: player, settings, camera, actions. Details open on request; a need asks for attention only when it runs low. */
-export function Hud({ hud, profile, look, music, calm, canTime, mic, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
+export function Hud({ hud, profile, look, music, calm, canTime, mic, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onWallet, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
   const [pop, setPop] = useState<'needs' | 'time' | null>(null), [shift, setShift] = useState(0), [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
   useEffect(() => {
@@ -68,7 +68,8 @@ export function Hud({ hud, profile, look, music, calm, canTime, mic, onMic, onGe
           <div className="mt-2 grid grid-cols-2 gap-1.5">
             {NEEDS.map(([k, label, act]) => <button key={k} className="hud-need" onClick={() => { setPop(null); onWish(k); }}><Pic k={k} /><span><b>{label}</b><small>{act}</small></span><Track v={hud.needs[k]} label={label} /></button>)}
           </div>
-          <button className="hud-key mt-2 w-full" onClick={onEdit}>Змінити вигляд</button>
+          <button className="hud-key mt-2 w-full" onClick={onWallet}>Гаманець і виписка</button>
+          <button className="hud-key mt-1 w-full" onClick={onEdit}>Змінити вигляд</button>
           <button className="hud-key mt-1 w-full" onClick={onInvite}>Запросити друга</button>
           {hud.people > 1 && <p className="pt-2 text-center text-[13px]">Гравців у шинку: {hud.people}</p>}
         </div>}
