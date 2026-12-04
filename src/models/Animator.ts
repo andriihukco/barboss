@@ -16,7 +16,13 @@ const arms = (o: Record<string, Rot>, up: number, out: number, bend: number, sid
 /** Movements drawn on top of the base clip. */
 export function overlay(pose: Pose, t: number, seated: boolean): Record<string, Rot> {
   const o: Record<string, Rot> = {};
-  if (pose === 'talk') { arms(o, 0.35 + s(t * 2.4) * 0.15, 0.2, 1.25 + s(t * 3.1) * 0.35, 'R'); o.Head = [s(t * 2.2) * 0.07, s(t * 1.1) * 0.14, s(t * 0.9) * 0.05]; }
+  // Sitting still: hands rest on the thighs, the back leans on the seat, the head wanders a little and the chest breathes.
+  if (seated && pose === 'idle') {
+    const br = s(t * 1.6) * 0.012;
+    o.RightArm = [-0.32, 0.05, 1.3]; o.RightForeArm = [0, 0.85, 0]; o.LeftArm = [-0.32, -0.05, -1.3]; o.LeftForeArm = [0, -0.85, 0];
+    o.Spine = [-0.06 + br, 0, 0]; o.Head = [0.04 + s(t * 0.7) * 0.02, s(t * 0.35) * 0.16, s(t * 0.5) * 0.02];
+  }
+  else if (pose === 'talk') { arms(o, 0.35 + s(t * 2.4) * 0.15, 0.2, 1.25 + s(t * 3.1) * 0.35, 'R'); o.Head = [s(t * 2.2) * 0.07, s(t * 1.1) * 0.14, s(t * 0.9) * 0.05]; }
   else if (pose === 'mix') { const k = s(t * 16) * 0.18; arms(o, 0.75 + k, 0.15, 1.5 - k); o.Head = [0.12, 0, 0]; }
   else if (pose === 'wash') { arms(o, 0.55 + s(t * 6) * 0.14, 0.1, 1.1); o.Head = [0.22, 0, 0]; }
   else if (pose === 'play') { arms(o, 0.75, 0.08, 0.75 + s(t * 9) * 0.06); o.RightForeArm = [0, 0.75 + s(t * 13) * 0.1, 0]; o.Head = [0.16, s(t * 1.7) * 0.06, 0]; }
