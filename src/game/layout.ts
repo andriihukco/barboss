@@ -36,8 +36,8 @@ function roundTable(st: number, x: number, z: number, chairs: number, turn = 0):
   for (let i = 0; i < chairs; i++) { const a = turn + (i / chairs) * PI * 2; chair(st, x + Math.sin(a) * 0.72, z + Math.cos(a) * 0.72, a + PI); }
 }
 const COGNAC = { cloth: '#a8623a', band: '#7d4527', back: '#975633', accent: '#e0b25a' }, GREEN = { cloth: '#3f7a66', band: '#2c5a4b', back: '#376b59', accent: '#e0b25a' };
-const armchair = (st: number, x: number, z: number, yaw: number) => put(st, 'armchair', x, z, yaw, [[0, 0.06, 0.44]]);
-const sofa = (st: number, x: number, z: number, yaw: number, tint = COGNAC) => put(st, 'lobby-sofa', x, z, yaw, [[-0.4, 0.06, 0.44], [0.4, 0.06, 0.44]], tint);
+const armchair = (st: number, x: number, z: number, yaw: number) => put(st, 'armchair', x, z, yaw, [[0, 0.06, 0.52]]);
+const sofa = (st: number, x: number, z: number, yaw: number, tint = COGNAC) => put(st, 'lobby-sofa', x, z, yaw, [[-0.4, 0.06, 0.52], [0.4, 0.06, 0.52]], tint);
 function lowTable(st: number, x: number, z: number, yaw: number, spot: Point & { yaw: number }): void { put(st, 'lobby-table', x, z, yaw); TABLES.push({ x, z, stage: st, spot }); }
 /** Sofa under the window, a low table and two armchairs on a carpet. */
 function nook(st: number, x: number, tint = COGNAC): void {
@@ -57,7 +57,7 @@ nook(0, 1.6); nook(0, -1.7, GREEN); nook(0, -5);
 roundTable(0, 0.9, -0.1, 3, 0.4); roundTable(0, -2, -0.1, 3, 1.4);
 // Fireplace corner.
 put(0, 'manor-fireplace', -5.2, -4.65); put(0, 'carpet-blue', -5.2, -2.5, PI / 2); armchair(0, -5.95, -1.9, PI - 0.3); armchair(0, -4.45, -1.9, PI + 0.3);
-put(0, 'lobby-sofa-3', -6.5, 0.2, PI / 2, [[-0.75, 0.06, 0.44], [0, 0.06, 0.44], [0.75, 0.06, 0.44]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
+put(0, 'lobby-sofa-3', -6.5, 0.2, PI / 2, [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
 put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'office-aquarium', 6.72, 4.05, -PI / 2); put(0, 'coat-stand', 5.4, 4.6); put(0, 'gumball-machine', 4.25, -4.65);
 put(0, 'upright-cabinet', 6.48, -4.2, -PI / 2); put(0, 'upright-cabinet', 6.48, -3.3, -PI / 2); put(0, 'pinball-machine', 6.2, -2.3, -PI / 2);
 put(0, 'claw-crane', 5.1, -4.42); put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);

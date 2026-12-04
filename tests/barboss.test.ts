@@ -150,6 +150,15 @@ test('admin can send one player or everybody back to the start', async () => {
   e.ws.close();
 });
 
+test('every change of the wallet is in the statement and adds up', async () => {
+  const a = await Browser.open(); await a.rpc('my_profile');
+  await a.rpc('buy_item', { item: SHOP[0].id }); for (let i = 0; i < 4; i++) await a.rpc('play_dice', { stake: 5 });
+  const wallet = (await a.rpc('my_profile')).wallet, st = await a.rpc('my_transactions');
+  assert.equal(st.items.reduce((s: number, t: Any) => s + t.amount, 0), wallet);
+  assert.equal(st.items[st.items.length - 1].kind, 'opening'); assert.ok(st.items.some((t: Any) => t.kind === 'buy_item' && t.note === SHOP[0].id && t.amount === -SHOP[0].price));
+  assert.equal(st.items[0].balance, wallet); assert.equal(st.wins + st.losses <= 4, true);
+});
+
 test('ad bids: picture, moderation, payment, queue, 24 hours', async () => {
   const [a, b, admin] = [await Browser.open(), await Browser.open(), new Browser()];
   await assert.rejects(admin.post('admin/login', { password: 'wrong' }), /bad_password/);

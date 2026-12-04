@@ -15,6 +15,7 @@ import { Wheel } from './ui/Wheel';
 import { ALL_GOALS, Guide, QuickLook, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
 import { AdView, BidForm } from './ui/Ads';
 import { Invite } from './ui/Invite';
+import { Wallet } from './ui/Wallet';
 import { catchInvite, claimInvite } from './net/invite';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { Arcade, Dice, Four, TicTacToe } from './ui/Games';
@@ -33,6 +34,8 @@ import { Dying, LastChance, Summary } from './ui/Over';
 import { track } from './game/stats';
 import { RoomNav, RoomStatus } from './ui/RoomNav';
 import type { RoomType } from './game/rooms';
+import { Poly } from './ui/Icons';
+import './ui/lowpoly.css';
 
 type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | null;
 
@@ -54,7 +57,7 @@ export default function App() {
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
-  const [mic, setMic] = useState(false), [inviting, setInviting] = useState(false);
+  const [mic, setMic] = useState(false), [inviting, setInviting] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
@@ -200,8 +203,8 @@ export default function App() {
       {goal && !open && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
-          onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onTime={(ms) => engine.current?.setTime(ms)}
-          onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
+          onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
+          onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(s === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))} />
       )}
       {playing && !bare && !office && currentRoom && <RoomStatus currentRoom={currentRoom} onOpenNav={() => setShowRoomNav(true)} />}
@@ -218,7 +221,7 @@ export default function App() {
       {playing && !bare && !office && !open && !rival && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
       {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onToss={() => engine.current?.tossButt()} />}
-      {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={bare ? 'M3 3l18 18M10.6 6.2A9 9 0 0 1 12 6c5 0 8 6 8 6a14 14 0 0 1-2.6 3.3M6.2 7.6A14 14 0 0 0 4 12s3 6 8 6a8 8 0 0 0 3.4-.8' : 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'} /></svg></button>}
+      {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
@@ -269,6 +272,7 @@ export default function App() {
       {live && hud?.over && !hud.over.done && <Dying fade={hud.over.fade} onSkip={() => engine.current?.skipDeath()} />}
       {live && hud?.over?.done && <Summary cause={hud.over.cause} run={track.get()} onAgain={() => engine.current?.revive()} />}
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
+      {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} say={say} onPlay={() => setMusic(false)} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}

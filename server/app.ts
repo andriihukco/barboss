@@ -11,7 +11,7 @@ import { card, iceServers, prepare } from './social';
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   my_profile: [], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
-  current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], ad_look: ['ad', 'kind'],
+  current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -1,6 +1,7 @@
 import type { Preview } from '@storybook/react-vite';
 import '../src/index.css';
 import '../src/ui/hud.css';
+import '../src/ui/lowpoly.css';
 import { overScene } from './scene';
 
 export default {
