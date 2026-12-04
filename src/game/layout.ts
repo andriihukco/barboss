@@ -5,7 +5,8 @@ export const RIGHT = 7, HALF_D = 5, BAY = 7, MAX_STAGE = 3, DOOR_X = 4.3, WALL_H
 export const leftEdge = (stage: number) => -7 - BAY * stage;
 
 /** Sections open before the room feels full, and close only well below that, so the wall does not flap. */
-const OPEN_AT = [10, 15, 20], CLOSE_AT = [6, 11, 16];
+export const OPEN_AT = [10, 15, 20];
+const CLOSE_AT = [6, 11, 16];
 export function stageFor(people: number, now = 0): number {
   let s = now;
   while (s < MAX_STAGE && people >= OPEN_AT[s]) s++;
@@ -21,7 +22,7 @@ const PI = Math.PI;
 /** Height of the bar top. */
 const COUNTER = 1.06;
 /** Ground size of each model: width, depth. */
-const SIZE: Record<string, [number, number]> = { 'bar-counter': [3.08, 0.76], 'back-shelf': [1.68, 0.44], 'lobby-sofa': [1.72, 0.84], 'lobby-sofa-3': [2.42, 0.84], 'lobby-table': [1, 0.55], 'manor-fireplace': [2.1, 0.8], 'office-aquarium': [1.01, 0.42], 'torchiere-lamp': [0.37, 0.37], 'coat-stand': [0.4, 0.4], 'gumball-machine': [0.44, 0.42], 'hifi-stack': [0.52, 0.48], 'mood-lamp': [0.16, 0.16], 'flower-stand': [1.44, 0.71], 'bus-shelter': [4.66, 1.4], 'air-hockey-table': [1.22, 2.38], 'grand-piano': [1.5, 2], popcorn: [0.6, 0.52], 'fridge-cooler': [1.6, 0.87], 'retro-chair': [0.88, 0.9], 'bistro-table': [0.6, 0.6], 'bistro-chair': [0.34, 0.34], 'bar-stool': [0.34, 0.34], armchair: [0.8, 0.84], 'upright-cabinet': [0.68, 0.88], 'pinball-machine': [0.78, 1.4], 'claw-crane': [0.95, 1], 'pool-table': [2.25, 1.3], 'foosball-table': [1.47, 1.35], 'music-box': [0.86, 0.66], 'parlour-plant': [0.5, 0.5], 'floor-planter': [0.5, 0.5], 'pa-speaker': [0.5, 0.5], 'vending-machine': [0.9, 0.84], 'street-bench': [1.8, 0.54], 'ash-urn': [0.3, 0.3], 'planter-box': [1.67, 0.64] };
+export const SIZE: Record<string, [number, number]> = { 'bar-counter': [3.08, 0.76], 'back-shelf': [1.68, 0.44], 'lobby-sofa': [1.72, 0.84], 'lobby-sofa-3': [2.42, 0.84], 'lobby-table': [1, 0.55], 'manor-fireplace': [2.1, 0.8], 'office-aquarium': [1.01, 0.42], 'torchiere-lamp': [0.37, 0.37], 'coat-stand': [0.4, 0.4], 'gumball-machine': [0.44, 0.42], 'hifi-stack': [0.52, 0.48], 'mood-lamp': [0.16, 0.16], 'flower-stand': [1.44, 0.71], 'bus-shelter': [4.66, 1.4], 'air-hockey-table': [1.22, 2.38], 'grand-piano': [1.5, 2], popcorn: [0.6, 0.52], 'fridge-cooler': [1.6, 0.87], 'retro-chair': [0.88, 0.9], 'bistro-table': [0.6, 0.6], 'bistro-chair': [0.34, 0.34], 'bar-stool': [0.34, 0.34], armchair: [0.8, 0.84], 'upright-cabinet': [0.68, 0.88], 'pinball-machine': [0.78, 1.4], 'claw-crane': [0.95, 1], 'pool-table': [2.25, 1.3], 'foosball-table': [1.47, 1.35], 'music-box': [0.86, 0.66], 'parlour-plant': [0.5, 0.5], 'floor-planter': [0.5, 0.5], 'pa-speaker': [0.5, 0.5], 'vending-machine': [0.9, 0.84], 'street-bench': [1.8, 0.54], 'ash-urn': [0.3, 0.3], 'planter-box': [1.67, 0.64] };
 
 function put(stage: number, model: string, x: number, z: number, yaw = 0, seats: [x: number, z: number, h: number][] = [], tint?: Record<string, string>): void {
   PROPS.push({ model, x, z, yaw, stage, tint });
@@ -39,11 +40,11 @@ const COGNAC = { cloth: '#a8623a', band: '#7d4527', back: '#975633', accent: '#e
 const armchair = (st: number, x: number, z: number, yaw: number) => put(st, 'armchair', x, z, yaw, [[0, 0.06, 0.44]]);
 const sofa = (st: number, x: number, z: number, yaw: number, tint = COGNAC) => put(st, 'lobby-sofa', x, z, yaw, [[-0.4, 0.06, 0.44], [0.4, 0.06, 0.44]], tint);
 function lowTable(st: number, x: number, z: number, yaw: number, spot: Point & { yaw: number }): void { put(st, 'lobby-table', x, z, yaw); TABLES.push({ x, z, stage: st, spot }); }
-/** Sofa under the window, a low table and two armchairs on a carpet. */
+/** Sofa under the window, a low table and two armchairs on a carpet, with room to walk between all of them (at least 0.6 m: less than that closes the path). */
 function nook(st: number, x: number, tint = COGNAC): void {
-  put(st, 'carpet', x, 3.5, PI / 2);
-  sofa(st, x, 4.5, PI, tint); lowTable(st, x, 3.5, 0, { x: x + 0.95, z: 3.5, yaw: -PI / 2 });
-  for (const d of [-0.56, 0.56]) armchair(st, x + d, 2.35, 0);
+  put(st, 'carpet', x, 3.1, PI / 2);
+  sofa(st, x, 4.5, PI, tint); lowTable(st, x, 3.1, 0, { x: x + 0.95, z: 3.1, yaw: -PI / 2 });
+  for (const d of [-0.75, 0.75]) armchair(st, x + d, 1.75, 0);
 }
 function counter(st: number, x: number): void {
   put(st, 'bar-counter', x, -2.9);
@@ -54,18 +55,18 @@ function counter(st: number, x: number): void {
 counter(0, 1.5); counter(0, -1.58);
 for (const x of [2.2, -1.2, -2.9]) put(0, 'back-shelf', x, -4.74);
 nook(0, 1.6); nook(0, -1.7, GREEN); nook(0, -5);
-roundTable(0, 0.9, -0.1, 3, 0.4); roundTable(0, -2, -0.1, 3, 1.4);
+roundTable(0, 0.9, -0.35, 3, 0.4); roundTable(0, -2, -0.35, 3, 1.4);
 // Fireplace corner.
 put(0, 'manor-fireplace', -5.2, -4.65); put(0, 'carpet-blue', -5.2, -2.5, PI / 2); armchair(0, -5.95, -1.9, PI - 0.3); armchair(0, -4.45, -1.9, PI + 0.3);
-put(0, 'lobby-sofa-3', -6.5, 0.2, PI / 2, [[-0.75, 0.06, 0.44], [0, 0.06, 0.44], [0.75, 0.06, 0.44]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
-put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'office-aquarium', 6.72, 4.05, -PI / 2); put(0, 'coat-stand', 5.4, 4.6); put(0, 'gumball-machine', 4.25, -4.65);
+put(0, 'lobby-sofa-3', -6.5, 0, PI / 2, [[-0.75, 0.06, 0.44], [0, 0.06, 0.44], [0.75, 0.06, 0.44]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
+put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'gumball-machine', 4.25, -4.65);
 put(0, 'upright-cabinet', 6.48, -4.2, -PI / 2); put(0, 'upright-cabinet', 6.48, -3.3, -PI / 2); put(0, 'pinball-machine', 6.2, -2.3, -PI / 2);
 put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
-/** Loudspeakers all round the hall: what is playing on the music machine comes out of every one of them. */
-export const SPEAKERS: (Point & { y: number })[] = [[6.5, -0.9, -PI / 2], [6.5, 2.9, -PI / 2], [-1.0, -4.65, 0], [-6.65, -3.2, PI / 2], [-4.5, 4.7, PI], [2.0, 4.7, PI]].map(([x, z, yaw]) => { put(0, 'pa-speaker', x, z, yaw); return { x, z, y: 1.1 }; });
+/** Loudspeakers all round the hall, along the windows one between every two sofas: what is playing on the music machine comes out of every one of them. */
+export const SPEAKERS: (Point & { y: number })[] = [[6.5, -0.9, -PI / 2], [-6.65, -3.2, PI / 2], [-0.05, 4.7, PI], [-3.35, 4.7, PI], [-6.7, 4.7, PI]].map(([x, z, yaw]) => { put(0, 'pa-speaker', x, z, yaw); return { x, z, y: 1.1 }; });
 /** Things that stand on something or hang on a wall take no floor. */
 const on = (stage: number, model: string, x: number, y: number, z: number, yaw = 0) => void PROPS.push({ model, x, y, z, yaw, stage });
-on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI); on(0, 'neon-palm', 5.28, 2.45, -4.97);
+on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI);
 // ---- sections that open when it gets crowded ----
 for (let s = 1; s <= MAX_STAGE; s++) {
   const c = -3.5 - BAY * s;
@@ -129,6 +130,9 @@ export function createNav(stage = 0): NavGrid {
   ]);
 }
 
+/** The framed plan of the hall on the street wall, next to the door: x, y, z, width, height. */
+export const BOARD = [5.95, 1.7, 4.92, 1.6, 1] as const;
+
 export interface Station { id: string; title: string; outside?: boolean; stage: number; spot: Point & { yaw: number }; box: [number, number, number, number, number, number]; actions: [string, string][] }
 const machine = (id: string, title: string, z: number): Station => ({ id, title, stage: 0, spot: { x: 5.65, z, yaw: PI / 2 }, box: [6.4, 0.9, z, 0.9, 1.8, 0.75], actions: [[id, 'Грати']] });
 export const STATIONS: Station[] = [
@@ -138,6 +142,7 @@ export const STATIONS: Station[] = [
   machine('catch', 'Автомат «Вишнепад»', -4.2), machine('snake', 'Автомат «Змійка»', -3.3), { ...machine('pinball', 'Пінбол', -2.3), spot: { x: 5.1, z: -2.3, yaw: PI / 2 }, box: [6.2, 0.9, -2.3, 1.4, 1.9, 0.8] },
   { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [STAFF_DOOR.x, 1.2, -9.25, 1.2, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
   { id: 'music', title: 'Музичний автомат', stage: 0, spot: { x: 3.55, z: -3.85, yaw: PI }, box: [3.55, 0.8, -4.62, 0.9, 1.6, 0.7], actions: [['music', 'Музика'], ['dance', 'Танцювати']] },
+  { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0], z: 4.1, yaw: 0 }, box: [BOARD[0], BOARD[1], BOARD[2], BOARD[3], BOARD[4], 0.12], actions: [['plan', 'План і правила']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 6.15, z: 6.5, yaw: PI }, box: [6.15, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },

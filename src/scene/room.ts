@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { BAR_NAME } from '../game/content';
 import type { Ad } from '../game/content';
-import { AD_SLOTS, BACKROOMS, BAY, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
+import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
-import { adTexture, planks, sign, neonSign } from './textures';
+import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
+import { adTexture, planks, sign } from './textures';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
 
@@ -88,18 +89,21 @@ export class Room {
     this.screen = this.adMeshes[4] as typeof this.screen;
     const name = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.56), new THREE.MeshBasicMaterial({ map: sign(BAR_NAME, '#f2c96f'), transparent: true }));
     name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
-    
-    // Neon signs for bar atmosphere
-    const neon1 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.56), new THREE.MeshBasicMaterial({ map: neonSign('DRINKS'), transparent: true, toneMapped: false }));
-    neon1.position.set(2.2, 1.8, HALF_D - 0.15); neon1.rotation.y = Math.PI; this.root.add(neon1);
-    
-    const neon2 = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.56), new THREE.MeshBasicMaterial({ map: neonSign('LIVE'), transparent: true, toneMapped: false }));
-    neon2.position.set(-3.5, 2.1, HALF_D - 0.15); neon2.rotation.y = Math.PI; this.root.add(neon2);
-    
-    const neon3 = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.56), new THREE.MeshBasicMaterial({ map: neonSign('24/7'), transparent: true, toneMapped: false }));
-    neon3.position.set(-1.0, 1.5, HALF_D - 0.15); neon3.rotation.y = Math.PI; this.root.add(neon3);
-    
+    // The plan of the hall in its frame, next to the door.
+    const [px, py, pz, pw, ph] = BOARD, frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, ph + 0.1, 0.04), new THREE.MeshLambertMaterial({ color: OAK }));
+    const el = document.createElement('canvas'); el.width = 1024; el.height = 640; this.boardTex.image = el; this.boardTex.colorSpace = THREE.SRGBColorSpace; this.boardTex.anisotropy = 8;
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: this.boardTex }));
+    frame.position.set(px, py, pz + 0.03); sheet.position.set(px, py, pz); sheet.rotation.y = Math.PI; this.root.add(frame, sheet); this.showPlan(emptyPlan);
     this.apply(); this.slide(1);
+  }
+
+  private boardTex = new THREE.CanvasTexture(null as unknown as HTMLCanvasElement);
+  private drawn = '';
+  /** Redraws the plan on the wall when something on it has changed. */
+  showPlan(p: PlanState): void {
+    const key = `${p.left.toFixed(1)} ${p.people.map((m) => `${m.kind}${m.x.toFixed(1)},${m.z.toFixed(1)}`).join(' ')}`;
+    if (key === this.drawn) return;
+    this.drawn = key; drawBoard((this.boardTex.image as HTMLCanvasElement).getContext('2d')!, p); this.boardTex.needsUpdate = true;
   }
 
   setAds(ads: Ad[]): void {

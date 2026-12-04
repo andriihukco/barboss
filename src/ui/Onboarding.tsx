@@ -18,13 +18,12 @@ const ABOUT: [string, string][] = [
   ['Дбай про себе', 'Спрага, енергія, настрій і здоров’я. Тут усе як у житті, але гроші вигадані.'],
 ];
 
-export function Title({ onStart, wallet }: { onStart: () => void; wallet?: number }) {
+export function Title({ onStart }: { onStart: () => void }) {
   const [about, setAbout] = useState(false);
   return (<>
     <section className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#171310]/90 via-[#171310]/50 to-transparent px-6 pb-8 pt-28 text-cream md:px-14 md:pb-14">
-      {wallet !== undefined && <Coins n={wallet} className="mb-3" />}
       <h1 className="text-5xl font-black md:text-7xl">BarBoss</h1>
-      <p className="mt-1 max-w-md text-base font-bold opacity-90 md:text-lg">Онлайн-бар для друзів. Безкоштовно, просто в браузері.</p>
+      <p className="mt-1 max-w-md text-base font-bold opacity-90 md:text-lg">Вечір із друзями: коктейлі, караоке та ігри.</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button className="btn btn-primary !min-h-13 !px-7 text-lg" onClick={onStart}>Мені є 18, заходжу</button>
         <button className="btn btn-ghost !min-h-13" onClick={() => setAbout(true)}>Про гру</button>
@@ -71,19 +70,13 @@ export function Rules({ onAccept }: { onAccept: () => void }) {
   );
 }
 
-/** Pocket money, shown wherever it matters. */
-export const Coins = ({ n, className = '' }: { n: number; className?: string }) => (
-  <span className={`inline-flex items-center gap-1.5 rounded-full bg-wood px-3 py-1 text-sm font-black text-white ${className}`} aria-label={`Баланс ${n} гривень`}>
-    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden><circle cx="8" cy="8" r="7" fill="#e2a93b" /><circle cx="8" cy="8" r="4.5" fill="none" stroke="#b07a14" strokeWidth="1.2" /></svg>{n} ₴
-  </span>
-);
 const Venus = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="9" r="5" /><path d="M12 14v7M9 18h6" /></svg>;
 const Mars = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10" cy="14" r="5" /><path d="M14 10l6-6M15 4h5v5" /></svg>;
 const Pen = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /></svg>;
 const Check = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.500 4.500L19 7" /></svg>;
 
 /** First look in the bar: a bottom sheet on a phone, a card on the side of a computer. The hero stays visible above it. */
-export function QuickLook({ look, owned, wallet, onChange, onMore, onDone }: { look: Appearance; owned: string[]; wallet: number; onChange: (a: Appearance) => void; onMore: () => void; onDone: () => void }) {
+export function QuickLook({ look, owned, onChange, onMore, onDone }: { look: Appearance; owned: string[]; onChange: (a: Appearance) => void; onMore: () => void; onDone: () => void }) {
   const [tab, setTab] = useState<'outfit' | 'pet'>('outfit'), [spin, setSpin] = useState(0), problem = nickProblem(look.name), ok = !problem;
   const roll = (g: Gender) => { setSpin((n) => n + 1); onChange({ ...randomOwned(owned, look.name, g), pet: look.pet }); };
   // A new player starts with a ready name; the dice gives another one.
@@ -93,7 +86,7 @@ export function QuickLook({ look, owned, wallet, onChange, onMore, onDone }: { l
   return (
     <section role="dialog" aria-label="Мій герой" style={innerWidth < 768 ? sheet.style : undefined} className="panel absolute inset-x-0 bottom-0 z-10 flex flex-col !rounded-b-none !rounded-t-3xl pt-1 md:!h-auto md:max-h-[88dvh] md:inset-x-auto md:bottom-auto md:right-8 md:top-1/2 md:max-h-[88dvh] md:w-[380px] md:-translate-y-1/2 md:!rounded-3xl md:pt-4">
       <Grabber handle={sheet.handle} />
-      <header className="flex items-center justify-between gap-2 px-4 pb-2 md:px-5"><h2 className="text-xl font-black">Мій герой</h2><Coins n={wallet} /></header>
+      <header className="flex items-center justify-between gap-2 px-4 pb-2 md:px-5"><h2 className="text-xl font-black">Мій герой</h2></header>
       <div className="scroll-y grid min-h-0 gap-3 px-4 pb-3 md:px-5">
         <div>
           <Nick value={look.name} onChange={(name) => onChange({ ...look, name })} onEnter={ok ? onDone : undefined} dice={() => onChange({ ...look, name: randomNick() })} />

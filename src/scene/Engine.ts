@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Ad, type Cocktail } from '../game/content';
-import { BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BOARD, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import type { Pose } from '../models/Animator';
@@ -12,6 +12,7 @@ import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
+import type { Mark, PlanState } from '../ui/plan';
 import { deathScore, hear, placeSpeakers } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
@@ -27,7 +28,7 @@ import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -550,6 +551,14 @@ export class Engine {
   leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
 
+  /** The hall from above, as it is right now. People on the street are not on the plan. */
+  plan(): PlanState | null {
+    if (!this.stage) return null;
+    const { stage, left } = this.stage.room, mark = (s: Sim, kind: Mark['kind']): Mark => ({ x: s.pos.x, z: s.pos.z, name: s.appearance.name, kind });
+    const all = [...[...this.crowd.sims.values()].map((s) => [s, this.crowd.isKeeper(s.id) ? 'staff' : 'guest'] as const), ...[...this.remotes.values()].map((r) => [r.sim, 'player'] as const), ...(this.staff ? [] : [[this.player, 'me'] as const])];
+    return { stage, left, people: all.filter(([s]) => s.holder.visible && s.pos.z < OUT_Z).map(([s, k]) => mark(s, k)) };
+  }
+
   setTime(shift: number): void { this.stage.setTime(shift); }
   // ---- for tests ----
   private fake: { guests: number | null; stage: number | null } = { guests: null, stage: null };
@@ -620,7 +629,7 @@ export class Engine {
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
     this.renderer.render(this.scene, this.camera);
     this.watchAds(dt);
-    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id)); this.pushHud(); }
+    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id)); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }
 
   private point(t: number): void {

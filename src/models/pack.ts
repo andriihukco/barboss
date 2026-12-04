@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loading } from '../loading';
 
 type Ref = [offset: number, length: number];
 export interface Piece { q: number; p: Ref; n: Ref; c: Ref; i: Ref; j?: Ref; w?: Ref; pal: [hex: string, part: number, slot: string][] }
@@ -17,7 +18,10 @@ export class Pack {
   static async load(url = '/models.pack'): Promise<Pack> {
     const res = await fetch(url);
     if (!res.ok || !res.body) throw new Error('models');
-    let buf = await res.arrayBuffer();
+    // Read piece by piece, so the loading bar shows the real download.
+    const total = Number(res.headers.get('content-length')) || 1.5e6, reader = res.body.getReader(), parts: BlobPart[] = [];
+    for (let got = 0; ;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; loading.progress(0.25 + 0.55 * Math.min(1, got / total)); }
+    let buf = await new Blob(parts).arrayBuffer();
     // Some servers unpack gzip on their own.
     if (new Uint8Array(buf, 0, 2)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const n = new DataView(buf).getUint32(0, true);
