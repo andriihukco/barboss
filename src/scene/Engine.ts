@@ -12,6 +12,7 @@ import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
+import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
 import { deathScore, hear, placeSpeakers } from '../ui/sound';
 import { track } from '../game/stats';
@@ -607,6 +608,7 @@ export class Engine {
     }
     
     const cam = this.camera.position;
+    this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.player.update(dt); this.crowd.update(dt, cam);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
