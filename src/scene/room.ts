@@ -5,7 +5,7 @@ import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGH
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
-import { adPicture, adTexture, neonSign, planks, sign } from './textures';
+import { adPicture, adTexture, neonSign, planks } from './textures';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
 
