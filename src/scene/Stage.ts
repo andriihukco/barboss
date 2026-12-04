@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, RIGHT, SING } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, RIGHT, SING } from '../game/layout';
 import { daylight, sunAt } from '../game/time';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
@@ -35,6 +35,12 @@ export class Stage {
   /** A fixed shot (the staff room): the camera stands here and looks there. */
   fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
   private shift = 0;
+  /** Seen through the player's own eyes. */
+  first = false;
+  /** In first person: the player walks by themselves, so the eyes follow the way. */
+  led = false;
+  private wide = 70;
+  private day = 1;
   shadowDirty = true;
 
   constructor(scene: THREE.Scene, pack: Pack) {
@@ -62,6 +68,7 @@ export class Stage {
   setTime(shift: number): void { this.shift = shift; this.light(); }
   private light(): void {
     const s = sunAt(new Date(Date.now() + this.shift)), day = daylight(s.height), h = Math.max(s.height, 4) * (Math.PI / 180), a = s.azimuth * (Math.PI / 180), c = (x: string, y: string, k: number) => new THREE.Color(x).lerp(new THREE.Color(y), k);
+    this.day = day;
     const dusk = Math.max(0, 1 - Math.abs(s.height) / 9);
     // The street faces south; at night a faint moon keeps the shapes readable.
     this.sun.position.set(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
@@ -81,8 +88,13 @@ export class Stage {
   setStage(n: number): void { this.room.stage = n; for (const l of this.lamps) l.visible = l.userData.stage <= n; this.shadowDirty = true; }
   get facing() { return this.az; }
   get heading() { return this.az + Math.PI; }
-  drag(dx: number, dy: number): void { this.az -= dx * 0.006; this.el = clamp(this.el + dy * 0.004, -0.12, 0.9); this.idle = 0; }
-  zoom(k: number): void { this.want = clamp(this.want * k, 1.6, 8); }
+  get dark() { return this.day < 0.5; }
+  /** The player is looking round on purpose. */
+  get steered() { return this.idle < 0.5; }
+  get eyes() { return this.first && this.mode === 'play' && this.shot === 'follow' && !this.fixed; }
+  setFirst(on: boolean): void { this.first = on; this.el = on ? 0.05 : 0.32; this.snap = true; }
+  drag(dx: number, dy: number): void { this.az -= dx * 0.006; this.el = clamp(this.el + dy * 0.004, this.first ? -1.1 : -0.12, this.first ? 1.2 : 0.9); this.idle = 0; }
+  zoom(k: number): void { if (this.first) this.wide = clamp(this.wide * k, 38, 78); else this.want = clamp(this.want * k, 1.6, 8); }
   look(az: number): void { this.az = az; this.snap = true; }
 
   /** How far the camera can go from `t` in direction `d` before it meets a wall. */
@@ -100,7 +112,10 @@ export class Stage {
       return Math.max(0.25, q);
     }
     let r = Math.min(max, hit(t.x, d.x, out ? -34 : this.room.left + 0.3, out ? 34 : RIGHT - 0.3), hit(t.y, d.y, 0.25, out ? 9 : 2.75));
-    r = Math.min(r, out ? (d.z > 0 ? (16.8 - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
+    // Across the road the houses stand close, except where the park opens between them.
+    const { x: gx, w: gw } = PARK_PATCH, park = t.x > gx - gw / 2 && t.x < gx + gw / 2 + 0.3;
+    if (t.z > 16.5) r = Math.min(r, hit(t.x, d.x, gx - gw / 2 + 0.2, gx + gw / 2 + 0.1));
+    r = Math.min(r, out ? (d.z > 0 ? ((park ? 24.6 : 16.8) - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
     // The street wall has one opening: the door.
     const cross = (WALL - t.z) / d.z;
     if (cross > 0 && cross < r + 0.4 / Math.max(0.05, Math.abs(d.z))) {
@@ -115,12 +130,20 @@ export class Stage {
     if ((this.lightIn -= dt) < 0) { this.lightIn = 20; this.light(); }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
     this.sky.position.copy(this.camera.position);
+    const fov = this.eyes ? this.wide : 54;
+    if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * (snap || damp(10, dt)); this.camera.updateProjectionMatrix(); }
     let ox = 0, oy = 0;
     if (this.fixed) { this.camera.position.copy(this.fixed.pos); this.camera.lookAt(this.fixed.at); ox = narrow ? 0 : Math.min(300, w * 0.28); oy = narrow ? h * 0.3 : 0; }
     else if (this.mode === 'title') {
       const a = Math.sin(this.time * 0.14);
       // Inside the bar, by the window: the whole crowd, the counter and the jukebox drift past slowly.
       this.camera.position.set(5.2 + a * 0.5, 1.65, narrow ? 4.6 : 4.4); this.camera.lookAt(0.3 + a * 2.2, 1.35, -1.5);
+    } else if (this.eyes) {
+      if (this.led && this.idle > 0.5) { this.az += turn(this.az, yaw + Math.PI) * damp(6, dt); this.el += (0.05 - this.el) * damp(2, dt); }
+      const t = new THREE.Vector3(p.x, seated ? 1.2 : 1.6, p.z), a = this.heading;
+      this.target.lerp(t, snap || damp(16, dt)); this.target.x = t.x; this.target.z = t.z;
+      this.camera.position.copy(this.target);
+      this.camera.lookAt(t.x + Math.sin(a) * Math.cos(this.el), this.target.y - Math.sin(this.el), t.z + Math.cos(a) * Math.cos(this.el));
     } else {
       const t = new THREE.Vector3(p.x, seated ? 1.25 : 1.5, p.z);
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);

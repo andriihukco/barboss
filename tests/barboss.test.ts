@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { createApp, type App } from '../server/app';
 import { createBot } from '../server/bot';
 import { openDb, type Db } from '../server/db';
-import { COCKTAILS, MEDICINE, REWARDS, SHOP } from '../src/game/content';
+import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
 
 /** The real server on a real Postgres, spoken to exactly as a browser does. */
 let app: App, db: Db, server: Server, base = '';
@@ -55,6 +55,20 @@ test('money only moves by the rules', async () => {
   await assert.rejects(new Browser().rpc('my_profile'), /no_auth/);
 });
 
+test('pet food: the server sets the price and the stock, and one portion is spent at a time', async () => {
+  const b = await Browser.open(), [small, big] = PET_FOOD;
+  const bought = await b.rpc('buy_item', { item: small.id });
+  assert.deepEqual([bought.wallet, bought.pet_food], [500 - small.price, small.qty]);
+  // The browser names an item and nothing else: it cannot choose the price or the number of portions.
+  const sly = await b.rpc('buy_item', { item: small.id, price: 1, qty: 99 }); assert.deepEqual([sly.wallet, sly.pet_food], [500 - 2 * small.price, 2 * small.qty]);
+  for (let i = 0; i < 2 * small.qty; i++) await b.rpc('use_item', { stock: 'pet_food' });
+  await assert.rejects(b.rpc('use_item', { stock: 'pet_food' }), /no_stock/);
+  assert.equal((await b.rpc('my_profile')).pet_food, 0);
+  await db.query('update profiles set wallet = $1 where user_id = (select user_id from profiles order by created_at desc limit 1)', [big.price - 1]);
+  await assert.rejects(b.rpc('buy_item', { item: big.id }), /no_money/); assert.equal((await b.rpc('my_profile')).pet_food, 0, 'a refused purchase gives nothing');
+  assert.equal((await b.rpc('buy_item', { item: 'snack' })).pet_food, 0, 'other goods leave the pet food alone');
+});
+
 test('the bar earns, pays its staff and runs out of clean glasses', async () => {
   const a = await Browser.open(), state = () => a.rpc('house_state'), set = (sql: string) => db.query(`update house set ${sql}`), rich = () => db.query('update profiles set wallet = 5000, last_reward = \'{}\'');
   await set('till = 3000, dirty = 6, sold = 0, wages = 0'); await rich();
@@ -80,7 +94,7 @@ test('the bar earns, pays its staff and runs out of clean glasses', async () => 
 
 test('the server and the game agree on prices', async () => {
   const table = async (sql: string) => Object.fromEntries((await db.query(sql)).rows.map((r) => [r.id, r.n]));
-  assert.deepEqual(await table('select id, price n from catalog'), Object.fromEntries([...COCKTAILS, ...SHOP, ...MEDICINE].map((x) => [x.id, x.price])));
+  assert.deepEqual(await table('select id, price n from catalog'), Object.fromEntries([...COCKTAILS, ...SHOP, ...MEDICINE, ...PET_FOOD].map((x) => [x.id, x.price])));
   assert.deepEqual(await table('select kind id, amount n from rewards'), REWARDS);
 });
 

@@ -5,7 +5,7 @@ import type { NavGrid, Point } from '../game/logic';
 import { Animator, type Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
-import { nearestHand, reach, type Side } from '../models/reach';
+import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
 import { glassMesh } from './glass';
 import { Pet } from './Pet';
@@ -16,7 +16,9 @@ const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.8
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
 let waves: THREE.SpriteMaterial[] | null = null;
 let blobMat: THREE.MeshBasicMaterial | null = null;
-const q = new THREE.Quaternion();
+const q = new THREE.Quaternion(), limb = new THREE.Vector3(), lean = new THREE.Euler();
+/** The bicycle: height of the saddle, the grips, and the middle and size of the pedals' circle. */
+const SADDLE = 0.75, GRIP = [0.25, 0.92, 0.29], CRANK = [0.11, 0.4, -0.04, 0.08];
 /** Faster than this, people run. */
 const RUNS = 2.7;
 /** Nobody turns on the spot: corners of a way are cut a little. */
@@ -45,7 +47,7 @@ export class Sim {
   /** Waits at the closed door. */
   held = false;
   private hand = new THREE.Vector3(); private side: Side = 'Right'; private grip = 0; private gripLeft = 0;
-  private pushing = 0;
+  private pushing = 0; private bike: THREE.Object3D | null = null; private pedals = 0;
   private path: Point[] = [];
   private arrive: (() => void) | null = null;
   private timer = 0;
@@ -111,6 +113,18 @@ export class Sim {
     this.path = []; this.arrive = null; this.timer = 0; this.done = null; this.smoking = false;
     this.seat = null; this.animator.seated = false; this.animator.pose = 'idle'; this.hold(null);
   }
+  /** Sits on a bicycle, or gets off; called on every frame. */
+  ride(bike: THREE.Object3D | null): void { if (bike === this.bike) return; this.bike = bike; if (!bike) this.animator.seated = !!this.seat; }
+  private cycle(dt: number): void {
+    const bike = this.bike!, b = this.person.bones; this.pedals += this.pace * dt * 1.7;
+    b.Spine.quaternion.setFromEuler(lean.set(0.3, 0, 0)); b.Spine1.quaternion.copy(b.Spine.quaternion); b.Head.quaternion.setFromEuler(lean.set(-0.45, 0, 0));
+    bike.updateWorldMatrix(true, false); this.holder.updateWorldMatrix(false, true);
+    for (const [side, s] of [['Left', 1], ['Right', -1]] as const) {
+      reach(this.person, side, bike.localToWorld(limb.set(GRIP[0] * s, GRIP[1], GRIP[2])), 1);
+      const a = this.pedals + (s > 0 ? 0 : Math.PI);
+      tread(this.person, side, bike.localToWorld(limb.set(CRANK[0] * s, CRANK[1] + Math.cos(a) * CRANK[3], CRANK[2] + Math.sin(a) * CRANK[3])));
+    }
+  }
   sit(seat: Seat): void { this.seat = seat; this.animator.seated = true; this.animator.pose = 'idle'; this.yaw = seat.yaw; }
   act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
 
@@ -165,11 +179,12 @@ export class Sim {
     if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
-    this.skipped += dt;
+    this.skipped += dt; if (this.bike) this.animator.seated = true;
     if (far < 9 || this.skipped > (far > 18 ? 0.12 : 0.05)) {
-      this.animator.update(this.skipped, this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
+      this.animator.update(this.skipped, this.bike ? SADDLE : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
       if (this.prop) { this.person.bones.RightHand.getWorldQuaternion(q).invert(); this.holder.getWorldQuaternion(this.prop.quaternion).premultiply(q); }
     }
+    if (this.bike) this.cycle(dt);
     this.grip += ((this.gripLeft > 0 ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 12)); this.gripLeft -= dt;
     if (this.grip > 0.02) reach(this.person, this.side, this.hand, this.grip);
     this.person.mesh.material = this.pos.z > 5.1 ? personOutside : personMaterial;

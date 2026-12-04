@@ -58,8 +58,8 @@ nook(0, 1.6); nook(0, -1.7, GREEN); nook(0, -5);
 roundTable(0, 0.9, -0.35, 3, 0.4); roundTable(0, -2, -0.35, 3, 1.4);
 // Fireplace corner.
 put(0, 'manor-fireplace', -5.2, -4.65); put(0, 'carpet-blue', -5.2, -2.5, PI / 2); armchair(0, -5.95, -1.9, PI - 0.3); armchair(0, -4.45, -1.9, PI + 0.3);
-put(0, 'lobby-sofa-3', -6.5, 0.2, PI / 2, [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
-put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'office-aquarium', 6.72, 4.05, -PI / 2); put(0, 'coat-stand', 5.4, 4.6); put(0, 'gumball-machine', 4.25, -4.65);
+put(0, 'lobby-sofa-3', -6.5, 0, PI / 2, [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
+put(0, 'parlour-plant', -6.5, -4.4); put(0, 'gumball-machine', 4.25, -4.65);
 put(0, 'upright-cabinet', 6.48, -4.2, -PI / 2); put(0, 'upright-cabinet', 6.48, -3.3, -PI / 2); put(0, 'pinball-machine', 6.2, -2.3, -PI / 2);
 put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
 /** Loudspeakers all round the hall, along the windows one between every two sofas: what is playing on the music machine comes out of every one of them. */
@@ -93,6 +93,8 @@ export const PARK_PATCH = { x: 8.75, z: 19.65, w: 8.5, d: 9.6 };
 /** The cat's hole, at the back of the park, and how far it strolls from it each way. */
 export const CAT_HOLE_POS = { x: 8.75, z: 23.0 };
 export const CAT_ROAM = { x: 1.4, z: 0.8 };
+/** The zoo shop behind the park, in the row of houses: its door is on the axis of the path, and its front is at z (the street side). It is 6 m wide, like the other shops. */
+export const ZOO = { x: 8.75, z: 24.8, w: 6.02 };
 /** Benches either side of the path, turned towards it. */
 const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0, PI / 2], [10.0, 18.0, -PI / 2], [7.5, 21.0, PI / 2], [10.0, 21.0, -PI / 2]];
 for (const [x, z, yaw] of PARK_BENCH_AT) put(0, 'street-bench', x, z, yaw);
@@ -104,8 +106,8 @@ for (const [x, z] of PARK_TREES) solid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
 for (const [x, z] of PARK_LAMPS) solid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
 
 /** Only players sit here, so guests keep to the hall. */
-/** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the bike, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
-for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-8.2, 5.7, 0.5, 1.7], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
+/** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
+for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
@@ -191,6 +193,17 @@ export function createNav(stage = 0): NavGrid {
   ]);
 }
 
+/** Bicycles everybody shares, and where they stand in an empty street. */
+export interface BikeState { id: number; x: number; z: number; yaw: number; by: string | null }
+export const BIKES: (Point & { yaw: number })[] = [{ x: -8.4, z: 6, yaw: PI / 2 }, { x: 10.6, z: 6, yaw: -PI / 2 }, { x: 6.9, z: 15.9, yaw: PI / 2 }, { x: 10.7, z: 15.9, yaw: -PI / 2 }];
+/** Nobody rides closer to the bar's wall than this, so nobody rides in. */
+export const RIDE_Z = 5.7;
+/** Where a bicycle ends up when somebody leaves it here: never on the road, inside a wall or indoors. */
+export function parkAt(nav: NavGrid, p: Point): Point {
+  const z = Math.max(p.z, RIDE_Z), to = { x: p.x, z: z > 8.2 && z < 14.8 ? (z < 11.5 ? 7.9 : 15.2) : z };
+  return nav.isFree(to.x, to.z) ? to : (nav.path(to, to).at(-1) ?? to);
+}
+
 /** The framed plan of the hall on the street wall, next to the door: x, y, z, width, height. */
 export const BOARD = [5.95, 1.7, 4.92, 1.6, 1] as const;
 
@@ -211,6 +224,7 @@ export const STATIONS: Station[] = [
   { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0], z: 4.1, yaw: 0 }, box: [BOARD[0], BOARD[1], BOARD[2], BOARD[3], BOARD[4], 0.12], actions: [['plan', 'План і правила']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 6.15, z: 6.5, yaw: PI }, box: [6.15, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
+  { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },
   { id: 'bench', title: 'Лавка', outside: true, stage: 0, spot: { x: -2.6, z: 6.4, yaw: 0 }, box: [-2.6, 0.45, 5.75, 1.8, 0.9, 0.6], actions: [['sit', 'Сісти']] },
   { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.6, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },

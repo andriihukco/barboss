@@ -1,5 +1,4 @@
-import { HITS, type Hit } from '../game/hits';
-import { track } from '../game/stats';
+import type { NowPlaying } from '../game/queue';
 import { joinBus, unjoinBus } from './sound';
 
 /** Answer of Apple's public search for one track: a 30-second preview and a page of the whole song. */
@@ -11,53 +10,61 @@ function lookup(id: number): Promise<Found | null> {
   return p;
 }
 
-export interface Now { hit: Hit; found: Found }
-let audio: HTMLAudioElement | null = null, tapped = false, now: Now | null = null, playing = false, queue: Hit[] = HITS, ticket = 0, failed = false;
+export interface Heard { track: NowPlaying; found: Found | null }
+let audio: HTMLAudioElement | null = null, tapped = false, now: Heard | null = null, playing = false, ticket = 0, failed = false, muted = true;
 const listeners = new Set<() => void>(), emit = () => listeners.forEach((f) => f());
 
 function element(): HTMLAudioElement {
   if (audio) return audio;
   const a = new Audio(); a.preload = 'auto';
   if (!failed) a.crossOrigin = 'anonymous';
-  a.addEventListener('ended', () => { playing = false; emit(); next(1); });
   a.addEventListener('pause', () => { if (!a.ended) { playing = false; emit(); } });
   a.addEventListener('playing', () => { playing = true; emit(); });
+  a.addEventListener('ended', () => { playing = false; emit(); });
   audio = a;
   return a;
 }
-/** The next song of the list that has a preview. */
-function next(step: 1 | -1): void {
-  if (!now) return;
-  const from = queue.findIndex((h) => h.n === now!.hit.n);
-  for (let i = 1; i <= queue.length; i++) { const h = queue[(from + i * step + queue.length * 2) % queue.length]; if (h.apple) return void jukebox.play(h, queue); }
+/** Starts the element where the hall's song has got to. */
+async function start(a: HTMLAudioElement, url: string, ago: number): Promise<boolean> {
+  a.src = url;
+  await new Promise<void>((ok) => { a.addEventListener('loadedmetadata', () => ok(), { once: true }); a.addEventListener('error', () => ok(), { once: true }); setTimeout(ok, 4000); });
+  if (Number.isFinite(a.duration) && ago < a.duration - 1) a.currentTime = ago; else if (Number.isFinite(a.duration)) return false;
+  if (muted) return true;
+  try {
+    await a.play();
+    if (!tapped) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* plays without the wall filter */ } }
+    return true;
+  } catch { return false; }
 }
 
+/** The music machine is the hall's: the server says what plays and how far in it is, and every browser follows. */
 export const jukebox = {
   get now() { return now; },
   get playing() { return playing; },
-  playable: (h: Hit) => h.apple > 0,
+  get muted() { return muted; },
   subscribe(f: () => void) { listeners.add(f); return () => void listeners.delete(f); },
-  /** Plays the preview of a hit; when it ends, the next one of `list` follows. */
-  async play(h: Hit, list: Hit[] = HITS): Promise<boolean> {
-    if (!h.apple) return false;
-    const mine = ++ticket; queue = list;
-    const found = await lookup(h.apple);
-    if (mine !== ticket) return false;
-    if (!found) return false;
+  /** Follows what the server says plays now; the same track is not restarted. */
+  async follow(t: NowPlaying | null): Promise<void> {
+    if (!t) return jukebox.stop();
+    if (now?.track.key === t.key) return;
+    const mine = ++ticket, found = t.src === 'paid' && t.apple ? await lookup(t.apple) : null, url = t.src === 'paid' ? found?.url : t.url;
+    if (mine !== ticket) return;
+    now = { track: t, found }; emit();
     const a = element();
-    a.src = found.url; now = { hit: h, found };
-    try {
-      await a.play();
-      if (!tapped) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now) void a.play().catch(() => undefined); }); } catch { /* plays without the wall filter */ } }
-    } catch {
-      // No cross-origin permission: start over without the filter.
-      if (!failed && !tapped) { failed = true; a.remove(); audio = null; const b = element(); b.src = found.url; try { await b.play(); } catch { return false; } } else return false;
+    if (!url) { a.pause(); return; }
+    if (!(await start(a, url, t.ago)) && !muted && !failed && !tapped) {
+      // No cross-origin permission: start over without the wall filter.
+      failed = true; a.remove(); audio = null; const b = element(); await start(b, url, t.ago);
     }
-    track.song(h.n); emit();
-    return true;
+    emit();
   },
-  toggle(): void { if (!audio || !now) return; if (audio.paused) void audio.play().catch(() => undefined); else audio.pause(); },
-  next: () => next(1), prev: () => next(-1),
+  /** The player's own switch: silence this browser, or hear the machine again. */
+  toggle(): void {
+    muted = !muted;
+    if (muted) audio?.pause();
+    else if (audio && now) { const a = audio; void (async () => { await a.play().catch(() => undefined); if (!tapped && !a.paused) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* without the filter */ } } })(); }
+    emit();
+  },
   stop(): void { ticket++; audio?.pause(); now = null; playing = false; emit(); },
   dispose(): void { jukebox.stop(); unjoinBus(); },
 };

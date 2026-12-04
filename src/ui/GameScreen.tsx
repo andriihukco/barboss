@@ -9,7 +9,7 @@ export function GameScreen({ title, top, right, onClose, children }: { title: st
   return (
     <section className="game" role="dialog" aria-label={title}>
       <header className="game-top">
-        <button className="hud-key" aria-label="Вийти з гри" onClick={onClose}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
+        <button className="hud-key" aria-label="Вийти" onClick={onClose}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
         {top ?? <h2 className="truncate text-center text-xl font-black">{title}</h2>}
         <div className="flex min-w-[46px] justify-end">{right}</div>
       </header>

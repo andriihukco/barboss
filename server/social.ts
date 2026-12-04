@@ -1,4 +1,6 @@
+import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
+import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
@@ -18,6 +20,13 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');
     args.price = WEAR[item].price; args.need = WEAR[item].aura ?? 0;
+  }
+  if (fn === 'order_song') {
+    // The price and the song come from the server's own list; the browser only says which number.
+    const hit = HITS[Number(args.hit) - 1];
+    if (!Number.isInteger(Number(args.hit)) || !hit?.apple) throw refuse('no_item');
+    args.hit = hit.n; args.price = SONG_PRICE;
+    halls.reserve(me.uid!);
   }
   if (fn === 'give_aura') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }
   if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {

@@ -11,7 +11,7 @@ const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323',
 
 /** Tables and chairs give way when somebody walks into them, and can be put back. */
 const MOVABLE: Record<string, number> = { 'bistro-table': 0.5, 'bistro-chair': 0.3 };
-interface Mover { mesh: THREE.Mesh; hx: number; hz: number; yaw: number; r: number; stage: number; chair: boolean }
+export interface Mover { mesh: THREE.Mesh; hx: number; hz: number; yaw: number; r: number; stage: number; chair: boolean }
 
 /** The hall: section 0 is always open, the others wait behind a sliding wall. */
 export class Room {

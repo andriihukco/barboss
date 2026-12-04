@@ -7,7 +7,7 @@ const ICONS: Record<string, PolyName> = {
   order: 'glass', treat: 'treat', work: 'tray', wash: 'wash', water: 'water', talk: 'talk', duel: 'duel', games: 'games', aura: 'aura', mute: 'mute',
   wave: 'wave', stroke: 'stroke', clap: 'clap', salute: 'salute', bow: 'bow', cheer: 'cheer', dance: 'dance', laugh: 'laugh', sad: 'sad', emote: 'emote',
   facepalm: 'facepalm', shrug: 'shrug', think: 'think', mic: 'mic', karaoke: 'mic', music: 'note', dice: 'dice', four: 'four', ttt: 'ttt',
-  shop: 'shop', inventory: 'bag', medicine: 'medicine', atm: 'atm', ad: 'megaphone', sit: 'sit', smoke: 'smoke', staff: 'staff', tidy: 'tidy',
+  shop: 'shop', inventory: 'bag', medicine: 'medicine', petfood: 'shop', feed: 'treat', atm: 'atm', ad: 'megaphone', sit: 'sit', smoke: 'smoke', staff: 'staff', tidy: 'tidy',
 };
 const OUT = 150, IN = 54, at = (a: number, r: number) => `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
 /** One slice of a ring cut into `n` equal parts, drawn as two flat facets with a straight outline; the first is at the top. */

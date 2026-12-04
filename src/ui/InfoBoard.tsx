@@ -6,7 +6,7 @@ import { MARKS, drawPlan, edgeOf, hallSize, planSize, type Mark, type PlanState 
 import './book.css';
 
 const EARN: [Reward, string][] = [['serve_perfect', 'Коктейль точно за рецептом'], ['karaoke', 'Пісня в караоке'], ['dishes', 'Помитий посуд'], ['duel_win', 'Перемога в дуелі'], ['arcade', 'Ігрові автомати']];
-const KEYS: [string, string][] = [['WASD', 'ходити'], ['Клік', 'підійти або обрати дію'], ['Q', 'жести й емоції'], ['V', 'мікрофон'], ['I', 'інвентар'], ['H', 'сховати інтерфейс']];
+const KEYS: [string, string][] = [['WASD', 'ходити'], ['Клік', 'підійти або обрати дію'], ['E', 'використати те, що поруч'], ['C', 'вид від першої чи третьої особи'], ['Q', 'жести й емоції'], ['V', 'мікрофон'], ['I', 'інвентар'], ['H', 'сховати інтерфейс']];
 /** How often the live pages are drawn again, in milliseconds. */
 const EVERY = 200;
 const TITLES = ['Про гру', 'Правила', 'План зали', 'Гості', 'Як грати', 'Контакти'];

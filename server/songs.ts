@@ -1,0 +1,90 @@
+import { ALL_MUSIC } from '../src/game/music';
+import { ASK_SECONDS, GAP_SECONDS, PREVIEW_SECONDS, TURN_SECONDS, type JukeboxState, type LineState, type NowPlaying } from '../src/game/queue';
+
+/** A song somebody paid for. */
+export interface Song { id: number; uid: string; by: string; hit: number; title: string; artist: string; apple: number }
+interface Playing { track: Omit<NowPlaying, 'ago'>; start: number; end: number; uid?: string }
+
+/** The hall's playlist: paid songs first, fairly shared out; when nobody has paid, a random track of our own library. Time is passed in, so tests need no clock. */
+export class Playlist {
+  queue: Song[] = [];
+  now: Playing | null = null;
+  constructor(private random: () => number = Math.random) {}
+
+  /** Waiting and playing songs of one player. */
+  count(uid: string): number { return this.queue.filter((s) => s.uid === uid).length + (this.now?.uid === uid ? 1 : 0); }
+  /** A player's second song (the one playing counts as the first) waits behind everybody's first, the third behind every second, and so on. */
+  private order(): void {
+    const seen = new Map<string, number>(this.now?.uid ? [[this.now.uid, 1]] : []), rank = new Map<Song, number>();
+    for (const s of this.queue) { const r = seen.get(s.uid) ?? 0; seen.set(s.uid, r + 1); rank.set(s, r); }
+    this.queue = this.queue.map((s, i) => ({ s, i })).sort((a, b) => rank.get(a.s)! - rank.get(b.s)! || a.i - b.i).map(({ s }) => s);
+  }
+  add(song: Song, at: number): void {
+    this.queue.push(song); this.order();
+    // Money beats the filler: a random track gives way at once.
+    if (this.now && !this.now.uid) this.now = null;
+    this.tick(at);
+  }
+  /** Starts the next song when the last one is over. @returns true when what plays has changed. */
+  tick(at: number): boolean {
+    if (this.now && at < this.now.end) return false;
+    const song = this.queue.shift();
+    if (song) { this.now = { uid: song.uid, start: at, end: at + (PREVIEW_SECONDS + GAP_SECONDS) * 1000, track: { src: 'paid', key: `paid-${song.id}`, title: song.title, artist: song.artist, apple: song.apple, by: song.by, sec: PREVIEW_SECONDS } }; return true; }
+    const last = this.now?.track.key, pool = ALL_MUSIC.filter((t) => t.id !== last);
+    if (!pool.length) { this.now = null; return false; }
+    const t = pool[Math.floor(this.random() * pool.length)];
+    this.now = { start: at, end: at + (t.duration + GAP_SECONDS) * 1000, track: { src: 'own', key: t.id, title: t.title, artist: t.artist, url: t.url, sec: t.duration } };
+    return true;
+  }
+  view(at: number, uid: string): JukeboxState {
+    return { t: 'j', now: this.now ? { ...this.now.track, ago: Math.max(0, (at - this.now.start) / 1000) } : null, queue: this.queue.map((s) => ({ id: s.id, title: s.title, artist: s.artist, by: s.by, mine: s.uid === uid })), mine: this.count(uid) };
+  }
+}
+
+interface Place { id: string; nick: string }
+/** The karaoke line: one singer at a time, three minutes each; then the next in line is asked, and has a few seconds to say yes. */
+export class SingLine {
+  line: Place[] = [];
+  singer: (Place & { until: number }) | null = null;
+  asking: (Place & { until: number }) | null = null;
+
+  has(id: string): boolean { return this.singer?.id === id || this.asking?.id === id || this.line.some((p) => p.id === id); }
+  /** @returns false when this player is already in it. */
+  join(id: string, nick: string, at: number): boolean {
+    if (this.has(id)) return false;
+    // An empty stage with nobody waiting: the one who steps up takes the microphone at once, with no question.
+    if (!this.singer && !this.asking && !this.line.length) this.singer = { id, nick, until: at + TURN_SECONDS * 1000 };
+    else { this.line.push({ id, nick }); this.advance(at); }
+    return true;
+  }
+  /** Leaves wherever they stand: the line, the question, or the microphone. */
+  leave(id: string, at: number): void {
+    this.line = this.line.filter((p) => p.id !== id);
+    if (this.singer?.id === id) this.singer = null;
+    if (this.asking?.id === id) this.asking = null;
+    this.advance(at);
+  }
+  confirm(id: string, at: number): boolean {
+    if (this.asking?.id !== id) return false;
+    this.singer = { id: this.asking.id, nick: this.asking.nick, until: at + TURN_SECONDS * 1000 }; this.asking = null;
+    return true;
+  }
+  /** Time passes: a turn ends, or a question goes unanswered (that player loses their place). @returns true when something changed. */
+  tick(at: number): boolean {
+    let moved = false;
+    if (this.singer && at >= this.singer.until) { this.singer = null; moved = true; }
+    if (this.asking && at >= this.asking.until) { this.asking = null; moved = true; }
+    return this.advance(at) || moved;
+  }
+  /** Asks the next in line when the microphone is free. */
+  private advance(at: number): boolean {
+    if (this.singer || this.asking || !this.line.length) return false;
+    const next = this.line.shift()!;
+    this.asking = { ...next, until: at + ASK_SECONDS * 1000 }; return true;
+  }
+  view(at: number, id: string): LineState {
+    const turn = (p: (Place & { until: number }) | null) => (p ? { id: p.id, nick: p.nick, left: Math.max(0, Math.ceil((p.until - at) / 1000)) } : null);
+    const place = this.line.findIndex((p) => p.id === id);
+    return { t: 'q', singer: turn(this.singer), asking: turn(this.asking), line: this.line.slice(0, 12), you: this.singer?.id === id ? 'singing' : this.asking?.id === id ? 'asking' : place >= 0 ? 'line' : 'none', place: place + 1 };
+  }
+}
