@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GAMES_PROPS, HALF_D, type Backroom } from '../game/layout';
+import { GAMES_PROPS, HALF_D, LOOP, type Backroom } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { shell } from './backrooms';
 import { Builder, solidMaterial } from './build';
@@ -10,7 +10,7 @@ const H = 3.1, PINK = '#ff5fa8', BLUE = '#5fd4ff';
 /** The games room behind the hall: dark walls, coloured light and a lamp over every table. */
 export function gamesRoom(pack: Pack, r: Backroom, root: THREE.Group): void {
   const b = new Builder(pack, solidMaterial), w = r.x1 - r.x0, c = (r.x0 + r.x1) / 2, front = -HALF_D - 0.2, d = front - r.z, m = (front + r.z) / 2;
-  shell(b, r, '#3a3a6b', '#2b2646', '#3b3358', '#24213b', H);
+  shell(b, r, '#3a3a6b', '#2b2646', '#3b3358', '#24213b', H, undefined, LOOP.gamesBack);
   // A carpet like in old arcades: small bright marks on dark cloth.
   const marks = ['#e8b040', '#d8467f', '#4fb3cf', '#7a63c9'];
   for (let i = 0; i < 150; i++) { const a = (i * 0.618) % 1, e = (i * 0.755 + 0.3) % 1; b.box(marks[i % 4], i % 3 ? 0.1 : 0.26, 0.004, i % 3 ? 0.1 : 0.05, r.x0 + 0.25 + a * (w - 0.5), 0.002, r.z + 0.25 + e * (d - 0.5)); }

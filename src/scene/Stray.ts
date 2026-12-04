@@ -26,7 +26,7 @@ export class Stray {
   update(dt: number): void {
     const p = this.pet.pos, h = this.home;
     this.stay -= dt;
-    if (!this.out) { if (this.stay < 0) { this.enter(); this.pet.group.visible = true; this.stay = some(60, 150); this.next = 1; } return; }
+    if (!this.out) { this.pet.appetite.tick(dt); if (this.stay < 0) { this.enter(); this.pet.group.visible = true; this.stay = some(60, 150); this.next = 1; } return; }
     if (!this.going && this.stay < 0) {
       // The cat stops a little behind the point it follows, so the point goes past the hole.
       const d = Math.hypot(h.x - p.x, h.z - p.z) || 1;

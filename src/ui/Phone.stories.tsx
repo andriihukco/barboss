@@ -8,7 +8,7 @@ const hud: Hud = {
   body: { lungs: 88, liver: 64 }, cig: null, orders: [], busy: false, out: false, people: 3, over: null, last: null,
   needs: { thirst: 42, energy: 88, fun: 55, social: 38, health: 96 },
 };
-const profile: Profile = { wallet: 1240, cigarettes: 2, snack: 1, coffee: 0, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
+const profile: Profile = { wallet: 1240, cigarettes: 2, snack: 1, coffee: 0, pet_food: 1, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
 const noop = () => undefined;
 
 /** The phone with fixed game state, on the screen the story asks for. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
+import { Appetite, CAT_COOLDOWN, EAT_TIME, PET_COOLDOWN, fade, happier } from '../game/feeding';
 import { GAP, Trail, type Spot } from '../models/pets';
 import { blob } from './textures';
 
@@ -24,9 +25,15 @@ export class Pet {
   private rest = 0;
   private joy = 0;
   private cat: boolean;
+  /** Hungry or full; the street cat stays full much longer than a pet that is brought along. */
+  readonly appetite: Appetite;
+  /** 0 to 1: how pleased it is; a meal raises it, and it fades. */
+  mood = 0;
+  private eating = 0;
+  private dip = 0;
 
   constructor(pack: Pack, readonly kind: string, ownerId: string) {
-    this.cat = kind.startsWith('cat');
+    this.cat = kind.startsWith('cat'); this.appetite = new Appetite(ownerId === 'stray' ? CAT_COOLDOWN : PET_COOLDOWN);
     const a = pack.head.assets, pos: number[] = [], nor: number[] = [], col: number[] = [], joint: number[] = [], weight: number[] = [], idx: number[] = [], box = (p: string) => a[`${kind}:${p}`];
     const front = box('leg2'), head = box('head'), tail = box('tail'), top = front.min[1] + front.size[1] - 0.03;
     const at: Record<string, [number, number, number]> = {
@@ -67,6 +74,9 @@ export class Pet {
     this.group.rotation.y = yaw; this.trail.reset(owner); this.speed = 0;
   }
   cuddle(): void { this.joy = 4; }
+  /** Puts its head down to the food for a few seconds, and is happier for it. */
+  eat(): void { this.eating = EAT_TIME; this.mood = happier(this.mood); }
+  get isEating(): boolean { return this.eating > 0; }
 
   update(dt: number, owner: Spot, yaw: number, pace: number): void {
     const p = this.group.position;
@@ -79,8 +89,12 @@ export class Pet {
       if (Math.hypot(dx, dz) > 0.002) this.group.rotation.y += wrap(Math.atan2(dx, dz) - this.group.rotation.y) * (1 - Math.exp(-dt * 10));
       p.set(to.x, 0, to.z); this.rest = 0;
     } else if ((this.rest += dt) > 0.6) this.group.rotation.y += wrap(Math.atan2(owner.x - p.x, owner.z - p.z) + (this.cat ? 0.7 : 0.25) - this.group.rotation.y) * (1 - Math.exp(-dt * 3));
+    this.appetite.tick(dt); this.mood = fade(this.mood, dt);
+    if (moving) this.eating = 0; // it follows its owner, the meal is over
+    else if (this.eating > 0 && (this.eating -= dt) <= 0) { this.eating = 0; this.joy = 3; }
     this.joy = Math.max(0, this.joy - dt);
-    this.sat += ((!moving && this.rest > 1.2 && !this.joy ? 1 : 0) - this.sat) * (1 - Math.exp(-dt * 6));
+    this.dip += ((this.eating > 0 ? 1 : 0) - this.dip) * (1 - Math.exp(-dt * 8));
+    this.sat += ((!moving && this.rest > 1.2 && !this.joy && !this.eating ? 1 : 0) - this.sat) * (1 - Math.exp(-dt * 6));
     this.pose(dt, moving);
     this.mesh.material = p.z > 5.1 ? personOutside : personMaterial;
   }
@@ -88,9 +102,11 @@ export class Pet {
     this.t += dt * (moving ? Math.max(1, this.speed) : 1);
     const b = this.bones, t = this.t, s = this.sat, k = 1 - Math.exp(-dt * 14), turn = (bone: string, x: number, y = 0, z = 0) => { const r = b[bone].rotation; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k; };
     const step = moving ? Math.sin(t * 6.5) * Math.min(0.65, 0.25 + this.speed * 0.16) : 0, tip = this.cat ? 0.62 : 0.55, hop = this.joy ? Math.abs(Math.sin(t * 9)) * 0.05 : moving ? Math.abs(Math.sin(t * 6.5)) * 0.012 : 0;
-    turn('body', -tip * s); turn('leg0', step - s * (1.5 - tip)); turn('leg1', -step - s * (1.5 - tip)); turn('leg2', -step); turn('leg3', step);
-    turn('head', tip * s * 0.9 + Math.sin(t * 0.9) * 0.05, Math.sin(t * 0.5) * 0.25 * s, this.joy ? Math.sin(t * 5) * 0.15 : 0);
-    turn('tail', s * (this.cat ? 0.9 : 0.3), Math.sin(t * (this.cat ? 1.6 : 11)) * (this.cat ? 0.35 : this.joy || s > 0.5 ? 0.5 : 0.25));
+    const dip = this.dip;
+    turn('body', -tip * s + dip * 0.12); turn('leg0', step - s * (1.5 - tip)); turn('leg1', -step - s * (1.5 - tip)); turn('leg2', -step); turn('leg3', step);
+    // Eating: the head goes down to the food and nods now and then.
+    turn('head', tip * s * 0.9 + dip * (0.95 + Math.sin(t * 9) * 0.1) + Math.sin(t * 0.9) * 0.05, Math.sin(t * 0.5) * 0.25 * s, this.joy ? Math.sin(t * 5) * 0.15 : 0);
+    turn('tail', s * (this.cat ? 0.9 : 0.3), Math.sin(t * (this.cat ? 1.6 : 11)) * ((this.cat ? 0.35 : this.joy || s > 0.5 ? 0.5 : 0.25) + this.mood * 0.25));
     b.body.position.y = this.height + hop;
   }
   dispose(): void { this.group.removeFromParent(); this.mesh.geometry.dispose(); this.skeleton.dispose(); }

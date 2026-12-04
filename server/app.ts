@@ -5,6 +5,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Db, Who } from './db';
 import { describe } from './device';
 import { place } from './geo';
+import { HITS } from '../src/game/hits';
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
@@ -12,7 +13,7 @@ import { card, iceServers, prepare } from './social';
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
+  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'] };
@@ -37,7 +38,11 @@ export interface App {
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, salt = 'barboss', geo = false }: Options = {}): App {
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
-  const halls = new Halls(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
+  const halls = new Halls();
+  halls.start();
+  // A paid song that never got to play (its hall emptied): the money comes back once.
+  halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
 
   /** At most `n` of something per address in `seconds`. */
   const limit = (req: IncomingMessage, what: string, n: number, seconds: number) => {
@@ -165,7 +170,13 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
     const given = JSON.parse((await body(req, 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (!admin) await prepare(db, halls, me, fn, args);
-    const out = await db.call<unknown>(me, fn, args);
+    let out: unknown;
+    try { out = await db.call<unknown>(me, fn, args); } catch (e) { if (fn === 'order_song') halls.release(me.uid!); throw e; }
+    if (fn === 'order_song') {
+      const { song } = out as { song: number }, h = HITS[Number(args.hit) - 1];
+      // The buyer left the hall while paying: nothing is lost, the money goes back.
+      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
+    }
     await tell(me, fn, args, out);
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
@@ -227,6 +238,6 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       wss.handleUpgrade(req, socket, head, (ws) => { alive.add(ws); ws.on('pong', () => alive.add(ws)); ws.on('error', () => ws.terminate()); void connect(ws, req).catch((e: Error) => { console.error('ws', e.message); ws.close(1011); }); });
       return true;
     },
-    close() { clearInterval(beat); matches.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { clearInterval(beat); halls.stop(); matches.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

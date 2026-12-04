@@ -1,0 +1,15 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { DEFAULT_APPEARANCE } from '../models/look';
+import { Inventory } from './Inventory';
+
+const profile = { wallet: 640, cigarettes: 2, snack: 1, coffee: 0, pet_food: 3, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: ['hat'] };
+const meta = { title: 'Гравець/Інвентар', component: Inventory, args: { profile, busy: false, onUse: () => undefined, onSmoke: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Inventory>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+export const Hover: Story = { parameters: { pseudo: { hover: true } } };
+export const Active: Story = { parameters: { pseudo: { active: true } } };
+export const Empty: Story = { args: { profile: { ...profile, cigarettes: 0, snack: 0, pet_food: 0, owned: [] } } };
+export const Loading: Story = { args: { busy: true } };
+// no Error: the pockets only show what the server already confirmed; a failed use is reported by the toast in App.
