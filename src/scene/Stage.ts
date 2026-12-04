@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BAY, DOOR_X, HALF_D, MAX_STAGE, RIGHT, SING } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, HALF_D, MAX_STAGE, RIGHT, SING } from '../game/layout';
 import { daylight, sunAt } from '../game/time';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
@@ -88,6 +88,14 @@ export class Stage {
   /** How far the camera can go from `t` in direction `d` before it meets a wall. */
   private reach(t: THREE.Vector3, d: THREE.Vector3, max: number): number {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
+    // Behind the back wall: the room's own walls, and its doorway back into the hall.
+    const at = (z: number, x: number) => t.x + d.x * ((z - t.z) / d.z) > x, gap = (b: { door: [number, number]; h: number }) => at(-WALL, b.door[0] + 0.15) && !at(-WALL, b.door[1] - 0.15) && t.y + d.y * ((-WALL - t.z) / d.z) < b.h - 0.15;
+    const back = BACKROOMS.find((b) => (t.z < -WALL ? t.x > b.x0 && t.x < b.x1 : t.z < -HALF_D + 0.4 && t.x > b.door[0] && t.x < b.door[1]));
+    if (back) {
+      let q = Math.min(max, hit(t.x, d.x, back.x0 + 0.2, back.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), d.z < 0 ? (back.z + 0.2 - t.z) / d.z : Infinity);
+      if (d.z > 0 && t.z < -WALL && !gap(back)) q = Math.min(q, (-WALL - 0.3 - t.z) / d.z);
+      return Math.max(0.25, q);
+    }
     let r = Math.min(max, hit(t.x, d.x, out ? -34 : this.room.left + 0.3, out ? 34 : RIGHT - 0.3), hit(t.y, d.y, 0.25, out ? 9 : 2.75));
     r = Math.min(r, out ? (d.z > 0 ? (16.8 - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
     // The street wall has one opening: the door.

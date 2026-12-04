@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BAR_NAME } from '../game/content';
 import type { Ad } from '../game/content';
-import { AD_SLOTS, BAY, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
+import { AD_SLOTS, BACKROOMS, BAY, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { adTexture, planks, sign, neonSign } from './textures';
@@ -33,11 +33,18 @@ export class Room {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 2, (uv.getY(i) * D) / 2);
       floor.position.x = c; floor.receiveShadow = true; g.add(floor);
       // Back wall, ceiling with beams.
-      b.box(PAINT, w, WALL_H, 0.2, c, WALL_H / 2, -HALF_D - 0.1); b.box(WALNUT, w, 1.1, 0.06, c, 0.55, -HALF_D + 0.03); b.box(BRASS, w, 0.07, 0.1, c, 1.12, -HALF_D + 0.04);
+      const doors = s ? [] : BACKROOMS;
+      let at = x0;
+      for (const [a, e, h] of [...doors.map((r) => [...r.door, r.h]), [x1, x1, WALL_H]]) {
+        const n = a - at, m = (a + at) / 2;
+        b.box(PAINT, n, WALL_H, 0.2, m, WALL_H / 2, -HALF_D - 0.1); b.box(WALNUT, n, 1.1, 0.06, m, 0.55, -HALF_D + 0.03); b.box(BRASS, n, 0.07, 0.1, m, 1.12, -HALF_D + 0.04);
+        if (e > a) { b.box(PAINT, e - a, WALL_H - h, 0.2, (a + e) / 2, (WALL_H + h) / 2, -HALF_D - 0.1); b.box(OAK, e - a + 0.16, 0.1, 0.26, (a + e) / 2, h + 0.05, -HALF_D - 0.08); for (const x of [a, e]) b.box(OAK, 0.08, h, 0.26, x, h / 2, -HALF_D - 0.08); }
+        at = e;
+      }
       b.box(CEIL, w, 0.12, D + 0.4, c, WALL_H + 0.06, 0);
       for (let x = x0 + 1.75; x < x1; x += 3.5) b.box(OAK, 0.2, 0.22, D, x, WALL_H - 0.11, 0);
       b.box(OAK, w, 0.2, 0.16, c, WALL_H - 0.1, -HALF_D + 0.08);
-      for (let x = x0 + 1.75; x < x1; x += 1.4) b.box(BRASS, 0.05, 0.9, 0.03, x, 0.55, -HALF_D + 0.07);
+      for (let x = x0 + 1.75; x < x1; x += 1.4) if (!doors.some((r) => x > r.door[0] - 0.05 && x < r.door[1] + 0.05)) b.box(BRASS, 0.05, 0.9, 0.03, x, 0.55, -HALF_D + 0.07);
       if (!s) {
         b.box(PAINT, 0.2, WALL_H, D, RIGHT + 0.1, WALL_H / 2, 0); b.box(WALNUT, 0.06, 1.1, D, RIGHT - 0.03, 0.55, 0); b.box(BRASS, 0.1, 0.07, D, RIGHT - 0.04, 1.12, 0);
         const [sx, sy, sz, sw, sh] = SCREEN;

@@ -10,6 +10,8 @@ export const RULES: [title: string, text: string, icon: string][] = [
   ['Приватність', 'Не публікуємо чужих імен, адрес і фото.', 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3'],
 ];
 
+/** How many glasses the bar owns. The server counts which of them are dirty. */
+export const GLASSES = 24;
 export interface Cocktail { id: string; name: string; price: number; base: string; mixer: string; garnish: string; color: string; glass: 'rocks' | 'coupe' | 'highball' }
 export const BASES = ['Горілка', 'Вишнівка', 'Медовуха', 'Хріновуха'];
 export const MIXERS = ['Узвар', 'Імбирний ель', 'Ігристе', 'Березовий сік'];

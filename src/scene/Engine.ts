@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { type Ad, type Cocktail } from '../game/content';
-import { BENCH, OUTSEATS, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import type { Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import { Pack } from '../models/pack';
 import { petName } from '../models/pets';
+import { Backrooms } from './backrooms';
 import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
 import { Crowd, type Order } from './crowd';
@@ -22,11 +23,11 @@ import { openStudio } from './studio';
 import { RoomManager } from './RoomManager';
 import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
-import { OFFICE_SPOT, OFFICE_VIEW, buildOffice, staffDoor } from './office';
+import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -59,7 +60,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 21.4).rotateX(-Math.PI / 2).translate(-10, 0, 5.7), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 26.2).rotateX(-Math.PI / 2).translate(-10, 0, 3.3), new THREE.MeshBasicMaterial({ visible: false }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();
@@ -87,6 +88,7 @@ export class Engine {
   private disposed = false;
   /** Seconds each ad has been in view, and which ones were already reported. */
   private adLook = new Map<number, number>(); private adSeen = new Set<number>(); private adFrustum = new THREE.Frustum(); private adMat = new THREE.Matrix4(); private adAt = new THREE.Vector3(); private adTo = new THREE.Vector3();
+  private back!: Backrooms; private dirty = 0;
   private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
   private slow = 0.016; private tuned = 0;
   /** People in this hall, as told by the server; the room grows with them. */
@@ -109,7 +111,7 @@ export class Engine {
     if (this.disposed) return;
     openStudio(this.pack);
     this.stage = new Stage(this.scene, this.pack);
-    const sd = staffDoor(this.pack); sd.position.set(0.5, 0, -4.9); this.scene.add(sd);
+    this.back = new Backrooms(this.pack); this.scene.add(this.back.root);
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
     
@@ -133,6 +135,8 @@ export class Engine {
     box(1.2, 2.4, 0.3, DOOR_X, 1.2, 5.1, { door: true });
     // The street wall stops clicks on either side.
     box(DOOR_X - 0.6 + 30, WALL_H, 0.1, (DOOR_X - 0.6 - 30) / 2, WALL_H / 2, 5.1, { wall: true }); box(8, WALL_H, 0.1, DOOR_X + 4.6, WALL_H / 2, 5.1, { wall: true });
+    // So does the back wall, except in its doorways.
+    { let from = -30; for (const [a, e] of [...BACKROOMS.map((r) => r.door), [13, 13]]) { box(a - from, WALL_H, 0.1, (a + from) / 2, WALL_H / 2, -5.1, { wall: true }); from = e; } }
     this.clickables.push(this.floor, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
     this.player = new Sim(this.pack, appearance, 'me');
     this.spawnAt(START_OUT, 0.3);
@@ -244,7 +248,11 @@ export class Engine {
   private sitDown(seat: Seat): void {
     this.go(seat, () => { this.player.place(seat, seat.yaw); this.player.sit(seat); this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); });
   }
-  private use(st: Station, id: string): void { this.go(id === 'dance' ? DANCE : st.spot, () => { this.player.yaw = st.spot.yaw; this.doStation(id); }, id === 'work' || id === 'wash'); }
+  private use(st: Station, id: string): void {
+    // Washing happens in the scullery, at whichever sink is free.
+    if (id === 'wash') { const free = STATIONS.filter((s) => s.id.startsWith('sink')); st = (st.id.startsWith('sink') ? st : free.find((s) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - s.spot.x, r.sim.pos.z - s.spot.z) < 0.6))) ?? free[0]; }
+    this.go(id === 'dance' ? DANCE : st.spot, () => { this.player.yaw = st.spot.yaw; this.doStation(id); }, id === 'work');
+  }
   /** A hand on the invisible wall. */
   private bump(yaw: number): void {
     if (this.bumpIn > 0) return;
@@ -337,7 +345,7 @@ export class Engine {
         this.player.sit(benchSeat); 
         this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); 
       }
-    } else if (id === 'wash') this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); });
+    } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
     else if (['catch', 'snake', 'pinball'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
     else this.cb.onEvent({ type: id } as GameEvent);
@@ -482,7 +490,10 @@ export class Engine {
   applause(): void { this.crowd.cheer(); this.needs = addNeeds(this.needs, { fun: 30, social: 18 }); }
 
   // ---- other players ----
-  /** Staff go through the steel door behind the bar into a room nobody else can see. */
+  washUp(): void { this.use(STATIONS.find((s) => s.id === 'sink0')!, 'wash'); }
+  /** Dirty glasses as the server counts them. */
+  setDirty(n: number): void { this.dirty = n; this.back?.show(n); }
+  /** Staff go through the steel door in the dark passage into a room nobody else can see. */
   enterOffice(): void {
     this.staff = { x: this.player.pos.x, z: this.player.pos.z }; this.player.stop(); this.player.place(OFFICE_SPOT, OFFICE_SPOT.yaw);
     // Sit at the desk and keep working: the seat holds the body, the 'play' pose keeps the hands busy at the keyboard.
@@ -505,7 +516,7 @@ export class Engine {
   }
   leaveOffice(): void {
     if (!this.staff) return;
-    this.player.stop(); this.player.place({ x: 0, z: -1.7 }, Math.PI); this.staff = null; this.office.visible = false; this.stage.fixed = null; this.stage.look(this.stage.facing);
+    this.player.stop(); this.player.place(STAFF_DOOR, 0); this.staff = null; this.office.visible = false; this.stage.fixed = null; this.stage.look(this.stage.facing);
   }
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0 };

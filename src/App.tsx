@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
-import { HOUSE_ADS, REWARDS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
+import { HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
 import { adStore } from './net/ads';
 import { enterHall, type DuelMessage, type Hall, type Karaoke as Sung } from './net/hall';
 import { Watch } from './ui/Watch';
@@ -15,6 +15,7 @@ import { Wheel } from './ui/Wheel';
 import { ALL_GOALS, Guide, QuickLook, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
 import { AdView, BidForm } from './ui/Ads';
 import { Invite } from './ui/Invite';
+import { Till } from './ui/Till';
 import { catchInvite, claimInvite } from './net/invite';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { Arcade, Dice, Four, TicTacToe } from './ui/Games';
@@ -79,7 +80,8 @@ export default function App() {
     busyRef.current = true; setBusy(true);
     try { const p = await job(); setProfile(p); return p; } catch (e) { say((e as Error).message); return null; } finally { busyRef.current = false; setBusy(false); }
   }, [say]);
-  const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { ding(); track.earn(REWARDS[kind]); say(`+${REWARDS[kind]} ₴`); } }), [run, say]);
+  const purse = useRef(0); purse.current = profile?.wallet ?? 0;
+  const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { const paid = p.wallet - purse.current; ding(); track.earn(paid); say(paid ? `+${paid} ₴` : 'Каса порожня: сьогодні без зарплати'); } }), [run, say]);
 
   const onEvent = useRef<(e: GameEvent) => void>(() => undefined);
   const learn = (list: Goal[]) => { setLearned(list); saveGuide(list); };
@@ -99,6 +101,7 @@ export default function App() {
     if (e.type === 'mute') return say(voice.current?.mute(e.simId) ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено');
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
+    if (e.type === 'clean') return say('Увесь посуд чистий');
     if (e.type === 'washed') void reward('dishes');
     else if (e.type === 'smoke') {
       if (!profile?.cigarettes) say('Цигарок немає. Автомат стоїть надворі');
@@ -180,6 +183,12 @@ export default function App() {
     go('play');
     hall.current?.look(a); void run(() => store.saveAppearance(a));
   };
+  // Glasses pile up while others drink, so the count is asked again now and then, and after every change of the wallet.
+  useEffect(() => {
+    if (screen !== 'play' || !ready) return;
+    const ask = () => void store.house().then((h) => engine.current?.setDirty(h.dirty), () => undefined), t = setInterval(ask, 20000);
+    ask(); return () => clearInterval(t);
+  }, [screen, ready, profile?.wallet]);
   const close = useCallback(() => { setOpen((o) => { if (o?.type === 'work') queueMicrotask(() => engine.current?.endWork()); return null; }); engine.current?.stopPlaying(); }, []);
   const buyDrink = async (c: Cocktail) => {
     const target = open;
@@ -230,6 +239,7 @@ export default function App() {
         onSmoke={() => { if (!hud?.out) return say('Курити можна тільки надворі'); close(); void run(() => store.use('cigarettes')).then((p) => p && engine.current?.smokeCigarette()); }} />}
       {profile && open?.type === 'atm' && <Atm profile={profile} busy={busy} test={testMoney} onClose={close} onPay={(n) => void run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); say(`+${n} ₴`); } })} />}
       {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, r) => { engine.current?.serve(o); if (r) void reward(r); else say('Гість не заплатив: рецепт не той'); }} />}
+      {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {open?.type === 'ttt' && <TicTacToe onClose={close} onWin={() => { engine.current?.feed({ fun: 15 }); void reward('ttt_win'); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'four' && <Four onClose={close} onWin={() => { engine.current?.feed({ fun: 15 }); void reward('four_win'); }} />}

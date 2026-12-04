@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { HALF_D, PROPS, SEATS, createNav, leftEdge, MAX_STAGE } from '../src/game/layout';
+import { BACKROOMS, HALF_D, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -40,6 +40,15 @@ test('a pet steps only where its owner walked, and never overtakes', () => {
   }
   assert.ok(Math.hypot(me.x - pet.x, me.z - pet.z) > 0.4, 'stands inside the owner');
   assert.equal(trail.push({ x: me.x + 9, z: me.z }), false, 'a jump starts a new trail');
+});
+
+test('the scullery and the staff door can be reached on foot at every size of the hall', () => {
+  for (let s = 0; s <= MAX_STAGE; s++) for (const from of [START_IN, KEEPER]) for (const to of [...SINKS, STAFF_DOOR]) {
+    const end = createNav(s).path(from, to).at(-1);
+    assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 0.3, `stage ${s}: ${JSON.stringify(to)}`);
+  }
+  const nav = createNav(0);
+  for (const b of BACKROOMS) assert.equal(nav.isFree(b.x0 - 0.1, b.z + 1), false, 'through the wall');
 });
 
 test('companions from other players are checked', () => {
