@@ -229,7 +229,6 @@ export default function App() {
       {playing && !bare && !office && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
-          onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onTime={(ms) => engine.current?.setTime(ms)}
           onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(s === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))} />
       )}
