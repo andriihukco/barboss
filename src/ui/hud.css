@@ -12,6 +12,8 @@
 .hud-key:active:enabled { transform: translateY(1px); box-shadow: none; }
 .hud-key:focus-visible, .hud-need:focus-visible { outline: 2px solid var(--color-cherry); outline-offset: 2px; }
 .hud-key svg { width: 20px; height: 20px; flex: none; }
+.hud-key .lp { width: 30px; height: 30px; }
+.hud-nav { width: 48px; height: 48px; padding: 0; }
 .hud-key[aria-pressed='true'], .hud-key[aria-expanded='true'], .hud-key.main { color: #fff; background: #26262a; border-color: #26262a; box-shadow: inset 0 -2px 0 var(--color-cherry), 0 3px 10px rgba(20, 16, 12, 0.18); }
 .hud-key.main:hover { background: #3a3a40; }
 

@@ -1,0 +1,248 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { overall } from '../game/body';
+import { kyivClock } from '../game/time';
+import type { Need } from '../game/logic';
+import { seededRandom, type Appearance } from '../models/look';
+import type { Profile } from '../net/store';
+import type { Hud as HudState } from '../scene/Engine';
+import { Heart, Liver, Lungs, heartOf } from './Health';
+import { NeedPic, Poly, type PolyName } from './Icons';
+import { Shot } from './Shot';
+import { TimeSlider } from './TimeSlider';
+import './phone.css';
+
+export type Pocket = 'cigarettes' | 'snack' | 'coffee';
+type Screen = 'lock' | 'home' | 'health' | 'drinks' | 'sound' | 'contacts';
+type Action = 'wallet' | 'ads';
+
+/** Plain line icons for small controls; the pictures people look at are in Icons.tsx. */
+const L = {
+  close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z', chev: 'M9 6l6 6-6 6', share: 'M12 3v12M8 7l4-4 4 4M5 13v7h14v-7',
+};
+const Line = ({ d, size = 18 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+
+/** The five needs, in the order the bar lists them. */
+export const NEEDS: [Need, string, string][] = [['thirst', 'Спрага', 'Випити'], ['energy', 'Енергія', 'Присісти'], ['fun', 'Веселощі', 'Танцювати'], ['social', 'Спілкування', 'Побалакати'], ['health', 'Здоров’я', 'До аптеки']];
+const POCKET: [Pocket, string, string, string | null][] = [['cigarettes', 'Цигарки', 'cigs-step', null], ['snack', 'Грінки', 'snack', 'З’їсти'], ['coffee', 'Кава', 'coffee', 'Випити']];
+const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Action }[] = [
+  { id: 'health', label: 'Здоров’я', icon: 'heart', go: 'health' },
+  { id: 'drinks', label: 'Напої', icon: 'glass', go: 'drinks' },
+  { id: 'wallet', label: 'Гаманець', icon: 'wallet', act: 'wallet' },
+  { id: 'sound', label: 'Звук', icon: 'speaker', go: 'sound' },
+  { id: 'contacts', label: 'Контакти', icon: 'person', go: 'contacts' },
+  { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },
+];
+const CONTACTS_KEY = 'barboss.contacts';
+
+const tone = (v: number) => (v > 55 ? '#3f8f4f' : v > 25 ? '#d98a14' : '#c2341f');
+const word = (v: number) => (v > 80 ? 'добре' : v > 50 ? 'терпимо' : v > 25 ? 'погано' : 'критично');
+const Bar = ({ v }: { v: number }) => <span className="ph-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: tone(v) }} /></span>;
+const loadContacts = (): string[] => {
+  try { const raw = JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]'); return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, 50) : []; } catch { return []; }
+};
+
+/** The wallpaper: a jittered grid cut into triangles, each one a flat shade, cherry at the top fading to black. */
+const MESH = (() => {
+  const rnd = seededRandom(7), cols = 6, rows = 12, w = 360 / cols, h = 720 / rows;
+  const grid = Array.from({ length: rows + 1 }, (_, r) => Array.from({ length: cols + 1 }, (_, c): [number, number] => [c * w + (c > 0 && c < cols ? (rnd() - 0.5) * w * 0.7 : 0), r * h + (r > 0 && r < rows ? (rnd() - 0.5) * h * 0.7 : 0)]));
+  const stops = [[190, 22, 70], [96, 20, 40], [26, 24, 26]];
+  const shade = (y: number) => { const t = Math.min(1, y / 720) * 2, i = Math.min(1, Math.floor(t)), k = t - i; return stops[i].map((a, n) => a + (stops[i + 1][n] - a) * k); };
+  const out: [string, string][] = [];
+  const add = (...p: [number, number][]) => { const y = p.reduce((s, q) => s + q[1], 0) / 3, k = 0.8 + rnd() * 0.4; out.push([p.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' '), `rgb(${shade(y).map((v) => Math.min(255, Math.round(v * k))).join(' ')})`]); };
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const a = grid[r][c], b = grid[r][c + 1], d = grid[r + 1][c], e = grid[r + 1][c + 1];
+    if ((r + c) % 2) { add(a, b, d); add(b, e, d); } else { add(a, b, e); add(a, e, d); }
+  }
+  return out;
+})();
+const Mesh = () => <svg className="ph-mesh" viewBox="0 0 360 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{MESH.map(([p, f], i) => <polygon key={i} points={p} fill={f} stroke={f} strokeWidth=".6" />)}</svg>;
+
+export interface PhoneProps {
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; mic: boolean;
+  /** Storybook and tests can open the phone on a given screen. */
+  start?: Screen;
+  onClose: () => void; onWish: (n: Need) => void; onUse: (s: Exclude<Pocket, 'cigarettes'>) => void;
+  onMusic: () => void; onMic: () => void; onJukebox: () => void; onInvite: () => void; onAction: (a: Action) => void;
+  /** Only for admins and test builds: shifts the light of the bar to another hour. */
+  onTime?: (ms: number) => void;
+}
+
+/** The player's phone, drawn low-poly. It opens on the lock screen; the profile card unlocks it to widgets and apps. */
+export function Phone({ hud, profile, look, music, mic, start = 'lock', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAction, onTime }: PhoneProps) {
+  const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date());
+  const [contacts, setContacts] = useState<string[]>(loadContacts), [name, setName] = useState('');
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
+  useEffect(() => { try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts)); } catch { /* private mode */ } }, [contacts]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const body = hud.body, heart = heartOf(body.lungs, hud.needs.energy), all = overall(body);
+  const organs: [string, number, ReactNode][] = [['Легені', body.lungs, <Lungs key="l" v={body.lungs} />], ['Печінка', body.liver, <Liver key="v" v={body.liver} />], ['Серце', heart, <Heart key="h" v={heart} />]];
+  const low = NEEDS.filter(([k]) => hud.needs[k] <= 30);
+  const date = now.toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv', weekday: 'long', day: 'numeric', month: 'long' });
+  const leave = (fn: () => void) => { onClose(); fn(); };
+  const launch = (app: (typeof APPS)[number]) => {
+    if (app.go) return setScreen(app.go);
+    if (app.act) { const a = app.act; leave(() => onAction(a)); }
+  };
+  const addContact = () => {
+    const n = name.trim().slice(0, 24);
+    if (!n) return;
+    setContacts((c) => [n, ...c.filter((x) => x !== n)].slice(0, 50));
+    setName('');
+  };
+
+  let page: ReactNode;
+  if (screen === 'lock') {
+    page = (
+      <section className="ph-lock" aria-label="Екран блокування">
+        <div className="ph-clock"><time>{kyivClock(now)}</time><span>{date}</span></div>
+        <div className="ph-notes">
+          {low.map(([k, label]) => <p key={k} className="ph-note"><NeedPic k={k} size={28} /> {label}: майже нуль</p>)}
+        </div>
+        <button className="ph-profile" onClick={() => setScreen('home')} aria-label={`Розблокувати. ${look.name}, ${profile.wallet} ₴`}>
+          <Shot of={{ look, frame: 'face' }} className="ph-face" />
+          <span><b>{look.name || 'Гість'}</b><small>{profile.wallet.toLocaleString('uk-UA')} ₴</small></span>
+          <Line d={L.lock} />
+        </button>
+        <p className="ph-hint">Натисни на профіль, щоб відкрити</p>
+      </section>
+    );
+  } else if (screen === 'home') {
+    page = (
+      <section className="ph-home" aria-label="Головний екран">
+        <div className="ph-widgets">
+          <button className="ph-widget ph-w-health" onClick={() => setScreen('health')} aria-label={`Здоров’я ${all}%`}>
+            <span className="ph-wlabel">Здоров’я</span>
+            <b className="ph-big">{all}%</b>
+            <span className="ph-mini">{organs.map(([n, v, pic]) => <span key={n} title={n}><i className="ph-org">{pic}</i><small>{Math.round(v)}%</small></span>)}</span>
+          </button>
+          <button className="ph-widget" onClick={() => launch(APPS[2])} aria-label={`Гаманець ${profile.wallet} ₴`}>
+            <span className="ph-wlabel">Гаманець</span>
+            <b className="ph-big">{profile.wallet.toLocaleString('uk-UA')} ₴</b>
+            <small>Виписка <Line d={L.chev} size={12} /></small>
+          </button>
+          <button className="ph-widget ph-w-sound" onClick={() => setScreen('sound')} aria-label="Звук">
+            <span className="ph-wlabel">Звук</span>
+            <Poly name="speaker" size={34} />
+            <small>Мікрофон: {mic ? 'увімк.' : 'вимк.'}</small>
+          </button>
+          <button className="ph-widget ph-w-thirst" onClick={() => setScreen('drinks')} aria-label={`Напої. Спрага ${Math.round(hud.needs.thirst)}%`}>
+            <span className="ph-wlabel">Спрага</span>
+            <span className="ph-pair"><NeedPic k="thirst" size={32} /><b className="ph-big">{Math.round(hud.needs.thirst)}%</b></span>
+            <Bar v={hud.needs.thirst} />
+          </button>
+        </div>
+        <div className="ph-apps">
+          {APPS.map((app) => (
+            <button key={app.id} className="ph-app" onClick={() => launch(app)}>
+              <span className="ph-tile"><Poly name={app.icon} size={36} /></span>
+              <small>{app.label}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+  } else if (screen === 'health') {
+    page = (
+      <section aria-label="Здоров’я">
+        <div className="ph-organs">
+          {organs.map(([n, v, pic]) => (
+            <div key={n} className="ph-organ" title={`${n}: ${word(v)}`}>
+              <i className="ph-org big">{pic}</i><b>{n}</b><span>{Math.round(v)}%</span><Bar v={v} />
+            </div>
+          ))}
+        </div>
+        <div className="ph-row"><span>Загальний стан</span><b>{all}%</b></div>
+        <h3 className="ph-h">Трекер</h3>
+        <ul className="ph-list">
+          {NEEDS.map(([k, label, act]) => (
+            <li key={k} className="ph-item">
+              <NeedPic k={k} size={36} />
+              <span className="grow"><b>{label}</b><Bar v={hud.needs[k]} /></span>
+              <span className="ph-num">{Math.round(hud.needs[k])}%</span>
+              <button className="ph-pill" onClick={() => leave(() => onWish(k))}>{act}</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  } else if (screen === 'drinks') {
+    page = (
+      <section aria-label="Напої">
+        <ul className="ph-list">
+          {POCKET.map(([id, label, goods, act]) => {
+            const n = profile[id];
+            return (
+              <li key={id} className="ph-item">
+                <Shot of={{ goods }} className="ph-goods" />
+                <span className="grow"><b>{label}</b><small>{act ? `у кишені: ${n}` : 'курять надворі, біля урни'}</small></span>
+                {act && <button className="ph-pill" disabled={n <= 0} onClick={() => leave(() => onUse(id as Exclude<Pocket, 'cigarettes'>))}>{act}</button>}
+              </li>
+            );
+          })}
+        </ul>
+        <h3 className="ph-h">Спрага</h3>
+        <button className="ph-wide" onClick={() => leave(() => onWish('thirst'))}><NeedPic k="thirst" size={30} /><span className="grow">Піти до бару по напій</span></button>
+      </section>
+    );
+  } else if (screen === 'sound') {
+    page = (
+      <section aria-label="Звук">
+        <button className="ph-wide" aria-pressed={mic} onClick={onMic}><Poly name="mic" size={30} /><span className="grow">Мікрофон (V)</span><em>{mic ? 'Увімк.' : 'Вимк.'}</em></button>
+        <button className="ph-wide" aria-pressed={music} onClick={onMusic}><Poly name="speaker" size={30} /><span className="grow">Фонова музика</span><em>{music ? 'Увімк.' : 'Вимк.'}</em></button>
+        <button className="ph-wide" onClick={() => leave(onJukebox)}><Poly name="note" size={30} /><span className="grow">Музичний автомат</span><Line d={L.chev} /></button>
+        <p className="ph-hint left">ТОП-100 золотих хітів Незалежної України. Кожен фрагмент — 30 секунд.</p>
+        {onTime && <><h3 className="ph-h">Час доби (тест)</h3><div className="ph-item"><TimeSlider onShift={onTime} /></div></>}
+      </section>
+    );
+  } else {
+    page = (
+      <section aria-label="Контакти">
+        <p className="ph-hint left">У шинку зараз гостей: {hud.people}</p>
+        <button className="ph-wide" onClick={() => leave(onInvite)}><Poly name="person" size={30} /><span className="grow">Поділитися посиланням</span><Line d={L.share} /></button>
+        <h3 className="ph-h">Збережені</h3>
+        <form className="ph-add" onSubmit={(e) => { e.preventDefault(); addContact(); }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Нік друга" aria-label="Нік друга" maxLength={24} />
+          <button className="ph-pill" disabled={!name.trim()}>Зберегти</button>
+        </form>
+        <ul className="ph-list">
+          {contacts.map((c) => (
+            <li key={c} className="ph-item">
+              <Poly name="person" size={30} /><span className="grow"><b>{c}</b></span>
+              <button className="ph-pill ghost" aria-label={`Видалити ${c}`} onClick={() => setContacts((list) => list.filter((x) => x !== c))}><Line d={L.close} size={14} /></button>
+            </li>
+          ))}
+        </ul>
+        {!contacts.length && <p className="ph-hint left">Тут з’являються друзі, яких ти зберіг. Список лишається на цьому пристрої.</p>}
+      </section>
+    );
+  }
+
+  const title = APPS.find((a) => a.go === screen)?.label;
+  return (
+    <div className="phone" role="dialog" aria-modal="false" aria-label="Телефон">
+      <div className="ph-shell">
+        <div className="ph-body">
+          <Mesh />
+          <div className="ph-status"><span>{kyivClock(now)}</span><span aria-hidden="true">▲▲▲</span></div>
+          {screen !== 'lock' && screen !== 'home' && (
+            <header className="ph-top">
+              <button className="ph-back" aria-label="Назад" onClick={() => setScreen('home')}><Line d={L.back} /></button>
+              <b>{title}</b>
+            </header>
+          )}
+          <div className="ph-screen">{page}</div>
+          <div className="ph-bottom">
+            {screen === 'home' ? <button className="ph-lockbtn" onClick={() => setScreen('lock')} aria-label="Заблокувати"><Line d={L.lock} size={16} /></button> : <span />}
+            <button className="ph-grip" aria-label="Сховати телефон" onClick={onClose} />
+            <span />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

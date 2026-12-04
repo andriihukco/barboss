@@ -1,0 +1,60 @@
+/* Low-poly skin: flat two-tone facets, cut corners instead of round ones, no soft shadows.
+   Loaded after index.css and hud.css, so it wins wherever the old rules say the same thing. */
+
+/* A shape sets --c (the size of its cut corners); the polygon below turns that into a chamfer. */
+.panel, .btn, .chip, .field, .pick, .hud-key, .hud-pop, .hud-eye, .swatch, .stick, .stick span,
+.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl {
+  border-radius: 0;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+}
+.panel, .hud-pop { --c: 16px; border-radius: 0 !important; }
+.btn, .chip, .field, .hud-key { --c: 8px; }
+.pick { --c: 10px; }
+.rounded-md, .rounded-lg { --c: 6px; } .rounded-xl { --c: 9px; } .rounded-2xl { --c: 12px; } .rounded-3xl { --c: 16px; }
+.swatch, .hud-eye, .stick, .stick span { --c: 30%; }
+.btn:focus-visible, .chip:focus-visible, .hud-key:focus-visible, .pick:focus-visible, .field:focus-visible { outline: 2px solid var(--color-cherry); outline-offset: -4px; }
+
+/* Panels and popovers */
+.panel { border: 0; background: linear-gradient(135deg, #fffdf8 0 50%, #f7f1e7 50%); box-shadow: inset 0 0 0 2px #3a2a20, inset 0 -6px 0 rgba(58, 42, 32, 0.14); }
+.hud-pop { border: 0; background: linear-gradient(135deg, #fffdf8 0 50%, #f7f1e7 50%); box-shadow: inset 0 0 0 2px #3a2a20; }
+
+/* Buttons */
+.btn, .chip { border: 0; letter-spacing: 0.01em; }
+.btn { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25); }
+.btn:active:not(:disabled), .chip:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25); }
+.btn-primary { background: linear-gradient(135deg, #dc2a58 0 50%, var(--color-cherry) 50%); box-shadow: inset 0 -4px 0 #6e0a26; }
+.btn-primary:hover { background: linear-gradient(135deg, #e63a66 0 50%, #c4164a 50%); }
+.btn-primary:disabled { background: linear-gradient(135deg, #d9cbc4 0 50%, #cdbcb4 50%); box-shadow: inset 0 -4px 0 #a99a92; }
+.btn-ghost, .chip { background: linear-gradient(135deg, #ffffff 0 50%, #f3eee6 50%); box-shadow: inset 0 0 0 2px #d6cdbf, inset 0 -4px 0 #d6cdbf; }
+.btn-ghost:hover, .chip:hover { background: linear-gradient(135deg, #ffffff 0 50%, #ece5d8 50%); }
+.btn-ghost[aria-pressed='true'], .chip[aria-pressed='true'] { color: #fff; background: linear-gradient(135deg, #34343a 0 50%, #26262a 50%); box-shadow: inset 0 -4px 0 var(--color-cherry); }
+.hud-key { border: 0; background: linear-gradient(135deg, #fffdf8 0 50%, #f1e9da 50%); box-shadow: inset 0 0 0 2px #3a2a20, inset 0 -4px 0 rgba(58, 42, 32, 0.22); }
+.hud-key:hover:enabled { background: linear-gradient(135deg, #ffffff 0 50%, #f7f0e3 50%); }
+.hud-key:active:enabled { transform: translateY(2px); box-shadow: inset 0 0 0 2px #3a2a20; }
+.hud-key[aria-pressed='true'], .hud-key[aria-expanded='true'] { color: #fff; background: linear-gradient(135deg, #34343a 0 50%, #26262a 50%); box-shadow: inset 0 -4px 0 var(--color-cherry); }
+.hud-nav .lp { filter: drop-shadow(0 2px 0 rgba(58, 42, 32, 0.25)); }
+.hud-who .face, .hud-who img { border-radius: 0; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
+/* Badges that used to hang outside the corner would be cut off, so they sit inside it. */
+.hud-dot { right: 3px; top: 3px; border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border: 0; }
+.hud-item b { right: 1px; top: 1px; border-radius: 0; }
+.hud-eye { border: 0; background: linear-gradient(135deg, rgba(40, 28, 22, 0.78) 0 50%, rgba(24, 16, 12, 0.78) 50%); }
+
+/* Meters, choices, fields */
+.hud-track { border-radius: 0; box-shadow: none; clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); } .hud-track span { border-radius: 0; }
+.pick { border: 0; background: linear-gradient(135deg, #ffffff 0 50%, #f6f1e8 50%); box-shadow: inset 0 0 0 2px #e3dac9, inset 0 -4px 0 #e3dac9; }
+.pick[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--color-cherry), inset 0 -4px 0 #6e0a26; }
+.swatch { border-width: 3px; box-shadow: none; }
+.swatch[aria-pressed='true'] { border-color: var(--color-cherry); box-shadow: none; }
+.field { border: 0; background: #fff; box-shadow: inset 0 0 0 2px #d6cdbf; }
+.stick { border: 0; background: rgba(251, 246, 238, 0.28); box-shadow: inset 0 0 0 2px rgba(251, 246, 238, 0.6); }
+
+/* The action wheel: each slice is two flat facets and the hub is an octagon. */
+.action-wheel { filter: drop-shadow(0 5px 0 rgba(10, 5, 5, 0.35)); }
+.action-wheel .slice { stroke: rgba(251, 246, 238, 0.22); stroke-width: 1; stroke-linejoin: miter; }
+.action-wheel .fa { fill: rgba(58, 40, 34, 0.96); } .action-wheel .fb { fill: rgba(36, 24, 20, 0.96); }
+.action-wheel g[data-on='true'] .fa, .action-wheel g:focus-visible .fa { fill: #dc2a58; }
+.action-wheel g[data-on='true'] .fb, .action-wheel g:focus-visible .fb { fill: var(--color-cherry); }
+.action-wheel g.off .fa { fill: rgba(58, 40, 34, 0.42); } .action-wheel g.off .fb { fill: rgba(36, 24, 20, 0.42); }
+.action-wheel .pic { pointer-events: none; }
+.action-wheel .hub polygon { fill: var(--color-cream); stroke: #3a2a20; stroke-width: 2; stroke-linejoin: miter; }
+.action-wheel .hub:focus-visible polygon { stroke: var(--color-cherry); stroke-width: 4; }

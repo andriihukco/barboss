@@ -2,15 +2,9 @@
   "Ads",
   "Companion",
   "DebugTools",
-  "DiceTable",
   "Duel",
   "Editor",
-  "Games",
   "Health",
-  "Hud",
-  "Inventory",
-  "Jukebox",
-  "Karaoke",
   "Modals",
   "Onboarding",
   "Over",
@@ -22,6 +16,5 @@
   "Stick",
   "TestPanel",
   "TimeSlider",
-  "Watch",
-  "Wheel"
+  "Watch"
 ]

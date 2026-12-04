@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { HALF_D, PROPS, SEATS, createNav, leftEdge, MAX_STAGE } from '../src/game/layout';
+import { BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -42,6 +42,33 @@ test('a pet steps only where its owner walked, and never overtakes', () => {
   assert.equal(trail.push({ x: me.x + 9, z: me.z }), false, 'a jump starts a new trail');
 });
 
+test('the scullery and the staff door can be reached on foot at every size of the hall', () => {
+  for (let s = 0; s <= MAX_STAGE; s++) for (const from of [START_IN, KEEPER]) for (const to of [...SINKS, STAFF_DOOR]) {
+    const end = createNav(s).path(from, to).at(-1);
+    assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 0.3, `stage ${s}: ${JSON.stringify(to)}`);
+  }
+  const nav = createNav(0);
+  for (const b of BACKROOMS) assert.equal(nav.isFree(b.x0 - 0.1, b.z + 1), false, 'through the wall');
+});
+
+test('the park, its benches and the cat can be reached on foot', () => {
+  const nav = createNav(0), corners = [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ x: CAT_HOLE_POS.x + a * CAT_ROAM.x, z: CAT_HOLE_POS.z + b * CAT_ROAM.z })));
+  for (const to of [CAT_HOLE_POS, ...corners]) { const end = nav.path(START_OUT, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 0.3, JSON.stringify(to)); }
+  for (const to of PARK_BENCHES) { const end = nav.path(START_OUT, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 1.2, JSON.stringify(to)); }
+});
+
+test('every game can be walked to, and a second player fits across the table', () => {
+  const list = STATIONS.filter((s) => ['pool', 'hockey', 'catch', 'snake', 'pinball'].includes(s.actions[0][0]));
+  assert.ok(list.length >= 9 && GAMES_PROPS.every((p) => models.has(p.model)));
+  for (let s = 0; s <= MAX_STAGE; s++) {
+    const nav = createNav(s);
+    for (const t of list) if (t.stage <= s) {
+      const two = ['pool', 'hockey'].includes(t.actions[0][0]) ? [t.spot, { x: 2 * t.box[0] - t.spot.x, z: 2 * t.box[2] - t.spot.z }] : [t.spot];
+      for (const to of two) { const end = nav.path(START_IN, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 0.35, `${t.id} at stage ${s}`); }
+    }
+  }
+});
+
 test('companions from other players are checked', () => {
   assert.equal(sanitizeAppearance({ pet: 'cat-ginger' }).pet, 'cat-ginger');
   for (const pet of ['dragon', 5, null, undefined, '../x']) assert.equal(sanitizeAppearance({ pet }).pet, '');
@@ -69,4 +96,15 @@ test('cars stop for somebody standing on the road', () => {
   let hits = 0;
   street(me, 300, (_, t) => { if (t.hit(me)) hits++; });
   assert.equal(hits, 0);
+});
+
+test('the back of the bar is a loop: games room, corridor, lounge and passage can all be walked through', () => {
+  const nav = createNav(0), games = { x: -11.5, z: -10.6 }, back = { x: -11.55, z: -13.8 }, far = { x: 9.55, z: -13.8 }, lounge = { x: 9.5, z: -8 }, pass = { x: 5.3, z: -7.8 }, hall = { x: 5.3, z: 3 };
+  const reach = (a: { x: number; z: number }, b: { x: number; z: number }) => { const e = nav.path(a, b).at(-1); return !!e && Math.hypot(e.x - b.x, e.z - b.z) < 0.3; };
+  for (const [a, b] of [[hall, games], [games, back], [back, far], [far, lounge], [lounge, pass], [pass, hall]]) assert.ok(reach(a, b), `${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+  // Going the long way round is a real choice: from the games room to the lounge, the way through the corridor is shorter than back out through the hall.
+  const len = (w: { x: number; z: number }[]) => w.reduce((n, p, i) => n + (i ? Math.hypot(p.x - w[i - 1].x, p.z - w[i - 1].z) : 0), 0);
+  assert.ok(len(nav.path(games, lounge)) < 40);
+  assert.equal(nav.isFree(LOOP.lounge.x0 - 0.05, -10), false, 'through the lounge wall');
+  assert.equal(nav.isFree(-6, LOOP.wallZ), false, 'through the games room back wall');
 });

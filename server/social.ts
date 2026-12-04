@@ -1,20 +1,32 @@
+import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
+import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin } = profile as Card & { is_admin?: boolean }; return { nick, aura, owned, admin: !!is_admin }; };
+const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'arcade']);
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 
 /** Checks and completes what a browser asked for, before the database does it. */
 export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
   if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
+  // These are paid by the server itself, when it has seen the game end.
+  if (fn === 'claim_reward' && SERVER_PAID.has(String(args.kind))) throw refuse('no_reward');
   if (fn === 'buy_wear') {
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');
     args.price = WEAR[item].price; args.need = WEAR[item].aura ?? 0;
+  }
+  if (fn === 'order_song') {
+    // The price and the song come from the server's own list; the browser only says which number.
+    const hit = HITS[Number(args.hit) - 1];
+    if (!Number.isInteger(Number(args.hit)) || !hit?.apple) throw refuse('no_item');
+    args.hit = hit.n; args.price = SONG_PRICE;
+    halls.reserve(me.uid!);
   }
   if (fn === 'give_aura') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }
   if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {

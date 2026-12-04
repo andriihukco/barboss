@@ -13,6 +13,8 @@ npm run build && npm start
 
 ## Розміщення на Railway
 
+Повний порядок випуску: [DEPLOY.md](DEPLOY.md).
+
 Гра працює на https://barboss-production.up.railway.app. Оновити її:
 
 ```bash

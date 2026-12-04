@@ -99,3 +99,5 @@ export function knock(): void { if (ctx) pluck(170 + Math.random() * 120, ctx.cu
 export function ding(): void { if (ctx) { pluck(1046, ctx.currentTime, 0.1, 0.5); pluck(1568, ctx.currentTime + 0.08, 0.1, 0.6); } }
 /** Small brass bell above the door. */
 export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9); } }
+/** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
+export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06); }

@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
+import { createApp, type App } from '../server/app';
+import { openDb, type Db } from '../server/db';
+import { HH, HW, MALLET, PUCK, faceOff, pack, play, unpack } from '../src/game/hockey';
+import { B, L, canPlace, groupOf, rack, shoot, strike } from '../src/game/pool';
+
+type Any = any; // eslint-disable-line
+let app: App, db: Db, server: Server, base = '';
+before(async () => {
+  db = await openDb(''); app = createApp(db, { limits: false });
+  server = createServer((q, r) => void app.http(q, r)); server.on('upgrade', (q, s, h) => { if (!app.upgrade(q, s, h)) s.destroy(); });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok)); base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(async () => { app.close(); server.closeAllConnections(); server.close(); await db.close(); });
+
+async function player(nick: string) {
+  const res = await fetch(`http://${base}/api/session`, { method: 'POST', body: '{}' }), cookie = res.headers.get('set-cookie')!.split(';')[0], got: Any[] = [];
+  const rpc = async (fn: string, args = {}) => { const r = await fetch(`http://${base}/api/rpc/${fn}`, { method: 'POST', headers: { cookie }, body: JSON.stringify(args) }), j = await r.json() as Any; if (!r.ok) throw new Error(j.error); return j; };
+  await rpc('my_profile'); await rpc('set_nick', { nick });
+  const ws = new WebSocket(`ws://${base}/ws`, { headers: { cookie } });
+  ws.on('message', (d) => got.push(JSON.parse(String(d))));
+  await new Promise((ok) => ws.once('open', ok)); ws.send('{"a":{}}');
+  const wait = async (f: (m: Any) => boolean) => { for (let i = 0; i < 500; i++) { const k = got.findIndex(f); if (k >= 0) return got.splice(k, 1)[0]; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`nothing came: ${f}`); };
+  const me = (await wait((m) => m.t === 'hall')).me as string;
+  return { rpc, ws, wait, me, say: (m: object) => ws.send(JSON.stringify({ t: 'g', ...m })), is: (k: string) => wait((m) => m.t === 'g' && m.is === k) };
+}
+
+test('two people find each other, play by turns, and only the server pays', async () => {
+  const a = await player('Oksana1'), b = await player('Taras01');
+  await assert.rejects(a.rpc('claim_reward', { kind: 'ttt_win' }), /no_reward/);
+  await assert.rejects(a.rpc('match_won', { game: 'ttt' }), /not_found/);
+  a.say({ do: 'seek', game: 'ttt' }); await a.is('wait');
+  assert.equal((await b.is('ask')).name, 'Oksana1');
+  b.say({ do: 'yes', to: a.me, game: 'ttt' });
+  const sa = await a.is('start'), sb = await b.is('start');
+  assert.deepEqual([sa.side, sb.side, sa.rival.name], [0, 1, 'Taras01']);
+  const first = sa.turn === 0 ? a : b, second = first === a ? b : a;
+  second.say({ do: 'move', at: 8 }); // not their turn
+  for (const [who, at] of [[first, 0], [second, 3], [first, 1], [second, 4], [first, 1], [first, 2]] as const) { who.say({ do: 'move', at }); if (!(who === first && at === 1)) await a.is('move'); else await new Promise((r) => setTimeout(r, 30)); }
+  const end = await first.is('end');
+  assert.deepEqual([end.winner, end.why, end.prize], [first === a ? 0 : 1, 'won', 30]);
+  assert.equal((await second.is('end')).prize, 0);
+  assert.equal((await first.rpc('my_profile')).wallet, 530);
+  assert.equal((await first.rpc('my_transactions')).items[0].note, 'ttt_win');
+  assert.deepEqual((await second.rpc('leaderboard', { game: 'ttt' })).map((r: Any) => [r.nick, r.best, r.me]), [[first === a ? 'Oksana1' : 'Taras01', 1, false]]);
+  // Whoever leaves at once loses, but there is no prize for that.
+  a.say({ do: 'ask', to: b.me, game: 'hockey' }); await b.is('ask'); b.say({ do: 'ask', to: a.me, game: 'hockey' }); await b.is('start');
+  await b.is('puck'); a.ws.close();
+  const left = await b.is('end'); assert.deepEqual([left.winner, left.why, left.prize], [1, 'left', 0]);
+  b.ws.close();
+});
+
+test('a billiards shot looks the same for both players and the server', async () => {
+  const a = await player('Cue0001'), b = await player('Cue0002');
+  a.say({ do: 'seek', game: 'pool' }); await a.is('wait'); b.say({ do: 'seek', game: 'pool' });
+  const s = await a.is('start'), who = s.turn === 0 ? a : b, shot = { dx: 1, dy: 0.013, power: 1, x: 40, y: 50 };
+  who.say({ do: 'move', ...shot, power: 7 }); who.say({ do: 'move', ...shot });
+  const m = await a.is('move');
+  assert.deepEqual(m.pool, JSON.parse(JSON.stringify(shoot(s.pool, shot)!.state)));
+  a.ws.close(); b.ws.close();
+});
+
+test('records: one result per game, and not faster than possible', async () => {
+  const a = await player('Record1'), { run } = await a.rpc('arcade_start', { game: 'snake' });
+  await assert.rejects(a.rpc('arcade_finish', { run, score: 500 }), /bad_score/);
+  assert.equal((await a.rpc('arcade_finish', { run, score: 3 })).prize, 0);
+  await assert.rejects(a.rpc('arcade_finish', { run, score: 3 }), /no_game/);
+  await assert.rejects(a.rpc('arcade_start', { game: 'pool' }), /no_game/);
+  assert.deepEqual((await a.rpc('leaderboard', { game: 'snake' })).map((r: Any) => [r.nick, r.best, r.me, r.place]), [['Record1', 3, true, 1]]);
+  a.ws.close();
+});
+
+test('eight-ball: the break, fouls and the black ball', () => {
+  const s = rack();
+  assert.ok(canPlace(s, 20, 20) && !canPlace(s, 120, 50));
+  assert.equal(strike(s, { dx: 0, dy: 0, power: 1 }), null);
+  for (let i = 0; i < 40; i++) {
+    const r = shoot(s, { dx: 1, dy: (i - 20) / 300, power: 1 })!;
+    for (const b of r.state.balls) if (!b.in) assert.ok(b.x > 0 && b.x < L && b.y > 0 && b.y < B, JSON.stringify(b));
+    assert.ok(r.seconds > 2 && r.seconds < 14, `${r.seconds} s`); assert.equal(r.state.winner, null);
+  }
+  const only = (cue: [number, number], ...list: [number, number, number][]) => ({ ...rack(), broke: true, hand: false, first: 'solid' as const, balls: rack().balls.map((b) => { const p = list.find((l) => l[0] === b.n); return b.n === 0 ? { ...b, x: cue[0], y: cue[1] } : p ? { ...b, x: p[1], y: p[2] } : { ...b, in: true }; }) });
+  // Straight into the corner.
+  const win = shoot(only([150, 51], [8, 180, 81]), { dx: 1, dy: 1, power: 0.35 })!.state;
+  assert.deepEqual([win.winner, win.balls.find((b) => b.n === 8)!.in], [0, true]);
+  assert.equal(shoot(only([150, 51], [8, 180, 81], [3, 20, 20]), { dx: 1, dy: 1, power: 0.35 })!.state.winner, 1, 'too early');
+  const miss = shoot(only([100, 50], [3, 20, 20]), { dx: 0, dy: 1, power: 0.05 })!.state;
+  assert.deepEqual([miss.turn, miss.hand], [1, true]);
+  const pot = shoot(only([150, 51], [3, 180, 81], [8, 60, 50]), { dx: 1, dy: 1, power: 0.35 })!.state;
+  assert.deepEqual([pot.turn, pot.hand, groupOf(3)], [0, false, 'solid']);
+});
+
+test('air hockey: the puck never gets lost, and seven goals win', () => {
+  const s = faceOff();
+  let goals = 0;
+  for (let i = 0; i < 60 * 900 && s.winner === null; i++) {
+    // Each waits in front of the goal and strikes when the puck comes over.
+    const want = [0, 1].map((k) => { const mine = k ? s.puck.y < HH / 2 - 1 : s.puck.y > HH / 2 - 2, home = k ? 25 : HH - 25; return (mine && i % 50 > 20 ? [s.puck.x + Math.sin(i / 37 + k) * 5, s.puck.y] : [HW / 2 + Math.sin(i / 60 + k) * 25, home]) as [number, number]; });
+    if (play(s, want, 1 / 60) === 'goal') goals++;
+    assert.ok(s.puck.x >= PUCK - 0.01 && s.puck.x <= HW - PUCK + 0.01 && s.puck.y > -PUCK * 2 && s.puck.y < HH + PUCK * 2, JSON.stringify(s.puck));
+    assert.ok(s.hands[0].y > HH / 2 - MALLET && s.hands[1].y < HH / 2 + MALLET);
+  }
+  assert.ok(s.winner !== null && goals >= 7, `${goals} goals`); assert.deepEqual(unpack(pack(s)).score, s.score);
+});

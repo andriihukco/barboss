@@ -1,0 +1,15 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { DEFAULT_APPEARANCE } from '../models/look';
+import { Zoo } from './Zoo';
+
+const profile = { wallet: 240, cigarettes: 0, snack: 0, coffee: 0, pet_food: 2, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
+const meta = { title: 'Вулиця/Зоомагазин', component: Zoo, args: { profile, onBuy: () => Promise.resolve(), onClose: () => undefined } } satisfies Meta<typeof Zoo>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+export const Hover: Story = { parameters: { pseudo: { hover: true } } };
+export const Active: Story = { parameters: { pseudo: { active: true } } };
+export const Poor: Story = { args: { profile: { ...profile, wallet: 10 } } };
+export const Loading: Story = { args: { start: 'working' } };
+export const Error: Story = { args: { start: 'failed' } };

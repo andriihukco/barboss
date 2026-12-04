@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sanitizeAppearance, DEFAULT_APPEARANCE } from '../models/look';
 import { COCKTAILS } from './content';
-import { KEEPER, MAX_STAGE, SEATS, SING, SMOKE, START_IN, STATIONS, STREET_ENDS, createNav, keeperAt, stageFor } from './layout';
+import { KEEPER, MAX_STAGE, SEATS, SING, SMOKE, START_IN, STATIONS, STREET_ENDS, TABLES, createNav, keeperAt, stageFor } from './layout';
 import { daylight, kyivClock, sunAt } from './time';
 import { MACHINES } from './arcade';
 import { drop, emptyFour, fourMove, fourWinner, rps } from './boards';
@@ -33,6 +33,14 @@ test('every seat and station is reachable from the street, at every room size', 
     for (const p of [...open(SEATS), ...open(STATIONS).map((s) => s.spot), KEEPER, SMOKE, SING, START_IN, ...(stage ? [keeperAt(stage)] : [])]) {
       const end = nav.path(STREET_ENDS[0], p).at(-1);
       assert.ok(end && Math.hypot(end.x - p.x, end.z - p.z) < 1.15, `stage ${stage}: ${JSON.stringify(p)} -> ${JSON.stringify(end)}`);
+    }
+  }
+});
+test('there is room to walk between every sofa, its table and the armchairs', () => {
+  for (let stage = 0; stage <= MAX_STAGE; stage++) {
+    const nav = createNav(stage);
+    for (const t of TABLES.filter((t) => t.spot && t.stage <= stage)) for (const [side, z] of [['sofa', t.z + 0.62], ['armchairs', t.z - 0.6]] as const) {
+      assert.ok([-0.13, 0, 0.13].some((d) => nav.isFree(t.x, z + d)), `stage ${stage}, table at ${t.x}: no way on the side of the ${side}`);
     }
   }
 });
@@ -69,6 +77,6 @@ test('songs: every line fits its eight beats', () => {
   for (const s of SONGS) { const n = beats(s); s.lines.forEach((_, i) => assert.ok(n.filter((b) => b.line === i).length <= 8, `${s.id} ${i}`)); assert.ok(n.every((b) => Number.isFinite(b.note))); }
 });
 test('arcade games end and can be won', () => {
-  const still = { x: 0, y: 0, pointer: null, press: false };
+  const still = { x: 0, y: 0, pointer: null, press: false, left: false, right: false };
   for (const make of Object.values(MACHINES)) { const m = make(); for (let i = 0; i < 60 * 240 && !m.over; i++) m.update(1 / 60, still); assert.ok(m.over, m.title); }
 });

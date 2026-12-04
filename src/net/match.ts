@@ -1,0 +1,57 @@
+import type { Disc } from '../game/boards';
+import type { MatchGame } from '../game/games';
+import type { Cell } from '../game/logic';
+import type { PoolState, Shot } from '../game/pool';
+
+export type Side = 0 | 1;
+export interface Call { from: string; name: string; game: MatchGame; open?: boolean }
+export interface MatchState {
+  phase: 'idle' | 'wait' | 'play' | 'end'; game: MatchGame; side: Side; rival: { id: string; name: string } | null;
+  turn: Side; /** When this move runs out, on this computer's clock. */ until: number;
+  cells: Cell[]; discs: Disc[]; pool: PoolState | null; /** The last shot and the table before it, for the film of it. */ shot: { n: number; shot: Shot; before: PoolState } | null;
+  end: { winner: Side | null; why: 'won' | 'draw' | 'left' | 'time'; prize: number } | null;
+  /** The invited person is not free. */ refused: boolean; invited: string;
+}
+export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'end' } & NonNullable<MatchState['end']>));
+interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; puck: number[] }
+
+export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: null, turn: 0, until: 0, cells: Array(9).fill(null), discs: Array(42).fill(0), pool: null, shot: null, end: null, refused: false, invited: '' };
+
+/** The game this player has with somebody else. The server decides everything; this only remembers what it said. */
+class MatchClient {
+  state: MatchState = EMPTY;
+  call: Call | null = null;
+  /** The hockey table changes too often for React. */
+  puck: number[] | null = null;
+  private subs = new Set<() => void>();
+  private shots = 0;
+  link: ((m: object) => void) | null = null;
+
+  subscribe = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
+  get = () => this.state;
+  getCall = () => this.call;
+  private set(s: Partial<MatchState>): void { this.state = { ...this.state, ...s }; this.subs.forEach((f) => f()); }
+  private ring(c: Call | null): void { this.call = c; this.subs.forEach((f) => f()); }
+  private say(m: object): void { this.link?.({ t: 'g', ...m }); }
+
+  seek(game: MatchGame): void { this.open(game, null, ''); this.say({ do: 'seek', game }); }
+  ask(game: MatchGame, to: string, name: string): void { this.open(game, { id: to, name }, name); this.say({ do: 'ask', game, to }); }
+  private open(game: MatchGame, rival: MatchState['rival'], invited: string): void { this.puck = null; this.set({ ...EMPTY, phase: 'wait', game, rival, invited }); }
+  accept(): void { const c = this.call; if (!c) return; this.ring(null); this.open(c.game, { id: c.from, name: c.name }, c.name); this.say({ do: 'yes', to: c.from, game: c.game }); }
+  decline(): void { if (this.call && !this.call.open) this.say({ do: 'no', to: this.call.from }); this.ring(null); }
+  move(m: object): void { this.say({ do: 'move', ...m }); }
+  leave(): void { if (this.state.phase === 'wait' || this.state.phase === 'play') this.say({ do: 'leave' }); this.set({ ...EMPTY }); }
+  /** The connection is gone, and the game with it. */
+  lost(): void { this.call = null; if (this.state.phase === 'play') this.set({ phase: 'end', end: { winner: null, why: 'left', prize: 0 } }); else if (this.state.phase === 'wait') this.set({ ...EMPTY }); }
+
+  receive(m: MatchMessage): void {
+    const view = (v: Partial<View>): Partial<MatchState> => ({ ...(v.turn === undefined ? {} : { turn: v.turn }), ...(v.left === undefined ? {} : { until: Date.now() + v.left * 1000 }), ...(v.cells && { cells: v.cells }), ...(v.discs && { discs: v.discs }), ...(v.pool && { pool: v.pool }) });
+    if (m.is === 'ask') { if (this.state.phase !== 'play') this.ring({ from: m.from, name: m.name, game: m.game, open: m.open }); }
+    else if (m.is === 'no') { if (this.state.phase === 'wait') this.set({ refused: true }); }
+    else if (m.is === 'start') { this.call = null; this.puck = m.puck ?? null; this.set({ ...EMPTY, phase: 'play', game: m.game, side: m.side, rival: m.rival, ...view(m) }); }
+    else if (m.is === 'move') { if (this.state.phase === 'play') this.set({ ...view(m), shot: m.shot && this.state.pool ? { n: ++this.shots, shot: m.shot, before: this.state.pool } : null }); }
+    else if (m.is === 'puck') this.puck = m.puck;
+    else if (m.is === 'end' && this.state.phase === 'play') this.set({ phase: 'end', end: { winner: m.winner, why: m.why, prize: m.prize } });
+  }
+}
+export const match = new MatchClient();

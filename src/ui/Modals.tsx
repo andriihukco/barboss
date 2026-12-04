@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BASES, COCKTAILS, GARNISHES, MEDICINE, MIXERS, SHOP, TOP_UPS, type Cocktail, type Medicine, type Reward } from '../game/content';
+import { BASES, COCKTAILS, GARNISHES, MEDICINE, MIXERS, type Cocktail, type Medicine, type Reward } from '../game/content';
 import { judgeMix, type Mix } from '../game/logic';
 import type { Profile } from '../net/store';
 import type { Order } from '../scene/crowd';
@@ -45,50 +45,12 @@ export const DrinkMenu = ({ profile, busy, title, onBuy, onClose }: { profile: P
   <Modal title={title} onClose={onClose}>{COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price} disabled={busy || profile.wallet < c.price} onBuy={() => onBuy(c)} />)}</Modal>
 );
 
-/** The vending machine on the street: pick from the shelf, take it from the tray. */
-export function Vending({ profile, busy, onBuy, onClose }: { profile: Profile; busy: boolean; onBuy: (id: string) => Promise<boolean>; onClose: () => void }) {
-  const [fell, setFell] = useState<{ id: string; n: number } | null>(null);
-  return (
-    <Modal title="Автомат" onClose={onClose}>
-      <div className="rounded-2xl bg-gradient-to-b from-[#8f2038] to-[#5a1022] p-3 shadow-[inset_0_2px_0_rgba(255,255,255,0.25)]">
-        <div className="shelf grid grid-cols-2 gap-x-2 rounded-xl p-2">
-          {SHOP.map((s, i) => (
-            <button key={s.id} aria-label={`${s.name}, ${s.price} ₴`} disabled={busy || profile.wallet < s.price} onClick={() => void onBuy(s.id).then((ok) => ok && setFell({ id: s.id, n: Date.now() }))} className="group flex flex-col items-center text-center text-cream disabled:opacity-50">
-              <Shot of={{ goods: s.id }} className="h-24 w-full transition-transform group-hover:scale-105 group-active:translate-y-1" />
-              <span className="flex w-full items-center justify-between rounded-sm bg-cream px-2 py-0.5 text-sm font-black text-wood"><span>A{i + 1}</span><span>{s.price} ₴</span></span>
-              <b className="mt-1 text-[13px] leading-tight">{s.name}</b><span className="mb-2 text-xs text-cream/80">{s.note}</span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 grid h-20 place-items-center overflow-hidden rounded-lg bg-black/70 shadow-[inset_0_6px_12px_#000]" aria-live="polite">{fell ? <span key={fell.n} className="drop"><Shot of={{ goods: fell.id }} className="size-18" /></span> : <span className="text-xs font-bold text-cream/70">Тут забирають покупки</span>}</div>
-      </div>
-      <p className="mt-3 text-center font-bold">У гаманці {profile.wallet} ₴</p>
-      <p className="mt-2 rounded-xl bg-wood p-3 text-center text-sm font-extrabold text-cream">Куріння шкодить вашому здоров’ю</p>
-    </Modal>
-  );
-}
-
 export const Pharmacy = ({ profile, health, busy, onBuy, onClose }: { profile: Profile; health: number; busy: boolean; onBuy: (m: Medicine) => void; onClose: () => void }) => (
   <Modal title="Аптека" onClose={onClose}>
     {MEDICINE.map((m) => <Row key={m.id} id={m.id} name={m.name} note={m.note} price={m.price} disabled={busy || profile.wallet < m.price} onBuy={() => onBuy(m)} />)}
     <p className="mt-3 text-center font-bold">Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
   </Modal>
 );
-
-/** The cash machine never asks for card or wallet details: those belong on the payment service's own page. */
-export function Atm({ profile, busy, test, onPay, onClose }: { profile: Profile; busy: boolean; test: boolean; onPay: (amount: number) => void; onClose: () => void }) {
-  const [amount, setAmount] = useState(TOP_UPS[0]), [how, setHow] = useState('Картка');
-  return (
-    <Modal title="ПублічнийБанк" onClose={onClose}>
-      <div className="mb-3 rounded-xl bg-[#17803f] px-3 py-2 text-center font-black text-white shadow-[inset_0_-3px_0_#f6c431]">ПублічнийБанк · Банкомат</div>
-      <p className="mb-3 font-bold">У гаманці {profile.wallet} ₴</p>
-      <div className="mb-3 flex flex-wrap gap-1.5">{TOP_UPS.map((n) => <button key={n} className="chip" aria-pressed={n === amount} onClick={() => setAmount(n)}>{n} ₴</button>)}</div>
-      <div className="mb-4 flex flex-wrap gap-1.5">{['Картка', 'Криптовалюта'].map((h) => <button key={h} className="chip" aria-pressed={h === how} onClick={() => setHow(h)}>{h}</button>)}</div>
-      <button className="btn w-full !bg-[#17803f] text-white disabled:!bg-[#b9c9bf]" disabled={busy || !test} onClick={() => onPay(amount)}>Поповнити на {amount} ₴</button>
-      <p className="mt-3 text-center text-sm font-bold text-wood/75">{test ? 'Тестовий режим: справжні гроші не списуються' : 'Оплату ще не підключено'}</p>
-    </Modal>
-  );
-}
 
 const EMPTY: Mix = { base: null, mixer: null, garnish: null };
 export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; onShake: () => void; onServe: (o: Order, r: Reward | null) => void; onClose: () => void }) {

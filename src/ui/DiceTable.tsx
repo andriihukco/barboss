@@ -24,9 +24,10 @@ export function DiceTable({ roll, onRest }: { roll: Roll | null; onRest: () => v
   rest.current = onRest;
   useEffect(() => {
     const el = ref.current!, r = new THREE.WebGLRenderer({ alpha: true, antialias: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
-    r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setSize(el.clientWidth, el.clientHeight); r.shadowMap.enabled = true; r.domElement.className = 'absolute inset-0'; el.append(r.domElement);
+    r.setPixelRatio(Math.min(2, devicePixelRatio)); r.shadowMap.enabled = true; r.domElement.className = 'absolute inset-0'; el.append(r.domElement);
     lightStudio(r, scene);
-    cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix(); cam.position.set(0, 6.6, 4.6); cam.lookAt(0, 0, 0.05);
+    // From above; on a tall screen the tray lies along it, and the camera steps back until all of it is in view.
+    const fit = () => { const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight), tall = h > w, far = tall ? Math.max(1.62, h / w) : Math.max(1, (1.62 * h) / w); r.setSize(w, h); cam.aspect = w / h; cam.position.set(tall ? -1.9 * far : 0, 7.6 * far, tall ? 0.05 : 1.9 * far); cam.lookAt(0, 0, 0.05); cam.updateProjectionMatrix(); r.render(scene, cam); };
     const lamp = new THREE.SpotLight('#ffe2b0', 60, 14, 0.7, 0.6); lamp.position.set(1.5, 6, 1); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.radius = 5; scene.add(lamp);
     const felt = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.1, 2.9).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#1f5a40', roughness: 1, envMapIntensity: 0.4 })); felt.receiveShadow = true; scene.add(felt);
     const wood = new THREE.MeshPhysicalMaterial({ color: '#5b3018', roughness: 0.4, clearcoat: 0.6 });
@@ -57,9 +58,9 @@ export function DiceTable({ roll, onRest }: { roll: Roll | null; onRest: () => v
       [...split(v.mine), ...split(v.house)].forEach((n, i) => { const d = dice[i], s = i < 2 ? -1 : 1; settle(d, n); d.from.set(s * 2.9, 0, 1.2 - (i % 2) * 0.7); d.axis.set(Math.random() - 0.5, 0.3, s).normalize(); d.spin = 11 + Math.random() * 5; d.wait = (i % 2) * 0.09 + (i > 1 ? 0.25 : 0); d.hits = 0; });
       cancelAnimationFrame(raf); start = 0; raf = requestAnimationFrame(frame);
     };
-    r.render(scene, cam);
-    return () => { cancelAnimationFrame(raf); scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); } } }); scene.environment?.dispose(); r.dispose(); r.forceContextLoss(); r.domElement.remove(); };
+    const watch = new ResizeObserver(fit); watch.observe(el); fit();
+    return () => { watch.disconnect(); cancelAnimationFrame(raf); scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); } } }); scene.environment?.dispose(); r.dispose(); r.forceContextLoss(); r.domElement.remove(); };
   }, []);
   useEffect(() => { if (roll) toss.current(roll); }, [roll]);
-  return <div ref={ref} className="relative h-52 w-full overflow-hidden rounded-2xl bg-[#2a1712]" />;
+  return <div ref={ref} className="absolute inset-0 overflow-hidden" />;
 }
