@@ -48,7 +48,7 @@ export class Halls {
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
-      m.last = { x: num(p.x, 60), z: num(p.z, 20), tx: num(p.tx, 60), tz: num(p.tz, 20), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), pose: String(p.pose).slice(0, 12) };
+      m.last = { x: num(p.x, 60), z: num(p.z, 26), tx: num(p.tx, 60), tz: num(p.tz, 26), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
