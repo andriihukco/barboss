@@ -78,6 +78,7 @@
 .phone .ph-pill { --c: 7px; padding: 7px 13px; border: 0; background: #26262a; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 -2px 0 var(--color-cherry, #b3123d); }
 .phone .ph-pill:disabled { opacity: 0.35; cursor: default; }
 .phone .ph-pill.ghost { background: #e3ddd2; color: #26262a; box-shadow: none; }
+.phone .ph-wide { color: #1a1a1c; }
 .ph-wide { --c: 14px; display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 8px; padding: 10px 14px; border: 0; font-size: 14px; font-weight: 700; text-align: left; }
 .ph-wide .grow { flex: 1; }
 .ph-wide em { font-style: normal; font-size: 12px; padding: 3px 9px; background: #e3ddd2; clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px); }

@@ -15,6 +15,7 @@ import { Wheel } from './ui/Wheel';
 import { ALL_GOALS, Guide, QuickLook, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
 import { AdView, BidForm } from './ui/Ads';
 import { InfoBoard } from './ui/InfoBoard';
+import { Account } from './ui/Account';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
@@ -63,7 +64,7 @@ export default function App() {
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
-  const [mic, setMic] = useState(false), [inviting, setInviting] = useState(false), [walletOpen, setWalletOpen] = useState(false);
+  const [mic, setMic] = useState(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
@@ -151,7 +152,7 @@ export default function App() {
       if (forced === 'quick') { setScreen('quick'); en.setMode('edit'); }
       else if (forced === 'title') { setScreen('title'); en.setMode('title'); }
       else if (p?.appearance && p.nick) { try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ } en.startInside(); setScreen('play'); const g = readGuide(); if (g.length) setLearned(g); }
-      // They pressed "Мені є 18, заходжу" on the poster: go straight to making a hero.
+      // They pressed the enter button on the poster: go straight to making a hero.
       if (!forced && !(p?.appearance && p.nick)) { let go = false; try { go = sessionStorage.getItem('bb-go') === '1'; sessionStorage.removeItem('bb-go'); } catch { /* ignore */ } if (go) { setScreen('quick'); en.setMode('edit'); } }
       setReady(true);
       loading.done();
@@ -229,7 +230,7 @@ export default function App() {
       {playing && !bare && !office && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
-          onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
+          onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(s === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))} />
       )}
       {playing && !bare && !office && currentRoom && <RoomStatus currentRoom={currentRoom} onOpenNav={() => setShowRoomNav(true)} />}
@@ -283,6 +284,7 @@ export default function App() {
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
+      {saving && <Account onClose={() => setSaving(false)} say={say} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} say={say} onPlay={() => setMusic(false)} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}

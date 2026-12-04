@@ -14,7 +14,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { Cat } from './Cat';
 import { initCat, getCatManager, tickCat, petCat } from '../game/cat';
-import { CAT_HOLE_POS } from '../game/layout';
+import { CAT_HOLE_POS, CAT_ROAM } from '../game/layout';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
 import { deathScore, hear, placeSpeakers } from '../ui/sound';
@@ -65,7 +65,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 29.6).rotateX(-Math.PI / 2).translate(-10, 0, 1.6), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();
@@ -154,7 +154,7 @@ export class Engine {
     this.crowd.gate = () => this.stage.street.traffic.gate;
     
     // Initialize cat easter egg
-    initCat(CAT_HOLE_POS);
+    initCat(CAT_HOLE_POS, CAT_ROAM);
     this.cat = new Cat(this.pack, 'cat-ginger');
     this.scene.add(this.cat.holder);
     this.clickables.push(this.cat.pick);
@@ -247,10 +247,8 @@ export class Engine {
           this.player.yaw = Math.atan2(catState.position.x - this.player.pos.x, catState.position.z - this.player.pos.z);
           this.player.reach(new THREE.Vector3(catState.position.x, 0.3, catState.position.z), 2.4);
           const aura = petCat(this.player.pos, Date.now() / 1000);
-          if (aura > 0) {
-            this.needs = addNeeds(this.needs, { fun: 15, social: 5 });
-            void this.cb.onEvent({ type: 'aura', simId: ME });
-          }
+          // Aura is decided on the server and cannot be given to yourself, so the cat only lifts the mood.
+          if (aura > 0) this.needs = addNeeds(this.needs, { fun: 15, social: 5 });
         });
       });
     } else if (d.pet) {
@@ -637,7 +635,7 @@ export class Engine {
       tickCat(dt);
       const catManager = getCatManager();
       if (catManager) {
-        this.cat.update(catManager.getState());
+        this.cat.update(catManager.getState(), dt);
       }
     }
     
@@ -654,6 +652,7 @@ export class Engine {
     this.player.update(dt); this.crowd.update(dt, cam);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
+    this.stage.room.tickAds(dt);
     this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     this.avoid(everyone, dt); this.smoke.update(dt, everyone);
     { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }

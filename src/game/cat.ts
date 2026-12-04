@@ -27,11 +27,13 @@ export class CatManager {
   private state: CatState;
   private lastPetTime = 0;
   private holePos: { x: number; z: number };
-  private roamRadius = 2;
+  private roam: { x: number; z: number };
 
-  constructor(holePos: { x: number; z: number }) {
+  constructor(holePos: { x: number; z: number }, roam = { x: 2, z: 2 }) {
     this.holePos = holePos;
-    const isOut = Math.random() > 0.5;
+    this.roam = roam;
+    // Out on first load, so the egg can be found.
+    const isOut = true;
     this.state = {
       isOut,
       position: { ...holePos },
@@ -59,8 +61,8 @@ export class CatManager {
         // Cat comes out
         this.state.isOut = true;
         this.state.position = {
-          x: this.holePos.x + (Math.random() - 0.5) * this.roamRadius,
-          z: this.holePos.z + (Math.random() - 0.5) * this.roamRadius,
+          x: this.holePos.x + (Math.random() - 0.5) * 2 * this.roam.x,
+          z: this.holePos.z + (Math.random() - 0.5) * 2 * this.roam.z,
         };
         this.state.nextChange = this.randomTime(OUT_TIME);
         this.state.animation = Math.random() > 0.5 ? 'sitting' : 'idle';
@@ -75,8 +77,8 @@ export class CatManager {
       // Sometimes move to a new position
       if (Math.random() < 0.3) {
         this.state.position = {
-          x: this.holePos.x + (Math.random() - 0.5) * this.roamRadius,
-          z: this.holePos.z + (Math.random() - 0.5) * this.roamRadius,
+          x: this.holePos.x + (Math.random() - 0.5) * 2 * this.roam.x,
+          z: this.holePos.z + (Math.random() - 0.5) * 2 * this.roam.z,
         };
         this.state.animation = 'walking';
       }
@@ -128,8 +130,8 @@ export class CatManager {
 /** Global cat manager instance */
 let catManager: CatManager | null = null;
 
-export function initCat(holePos: { x: number; z: number }): CatManager {
-  catManager = new CatManager(holePos);
+export function initCat(holePos: { x: number; z: number }, roam?: { x: number; z: number }): CatManager {
+  catManager = new CatManager(holePos, roam);
   return catManager;
 }
 

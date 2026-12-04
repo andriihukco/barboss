@@ -65,6 +65,8 @@ function Bids({ bids, onSet }: { bids: Bid[]; onSet: (id: string, s: BidStatus, 
           <div className="min-w-0"><h3 className="text-lg font-black">{b.title}</h3><p>{b.subtitle}</p>
             <p className="mt-2 text-sm"><b>{b.amount.toLocaleString('uk-UA')} грн</b>, {place(b.slot)}</p>
             {b.link_url && <p className="break-all text-sm">Посилання: {b.link_url}</p>}
+            {b.details && <p className="whitespace-pre-line text-sm">Докладніше: {b.details}</p>}
+            {b.frames?.length ? <div className="mt-2 flex flex-wrap gap-2" aria-label="Додаткові картинки">{b.frames.map((f, i) => <figure key={i} className="w-28 text-xs">{f.image ? <a href={`/api/ads/${f.image}.jpg`} target="_blank" rel="noopener noreferrer"><img src={`/api/ads/${f.image}.jpg`} alt={f.title} className="h-16 w-full rounded object-cover" /></a> : <div className="grid h-16 place-items-center rounded bg-cream-2">без картинки</div>}<figcaption className="truncate font-bold">{f.title}</figcaption></figure>)}</div> : null}
             <p className="break-all text-sm">Контакт: {b.contact}</p><p className="text-sm text-wood/75">Подано {date(b.created_at)}{b.ends_at ? `, до ${date(b.ends_at)}` : ''}, бачили {b.views}, відкрили {b.opens}, перейшли {b.clicks}</p>
           </div>
           <div className="grid content-start gap-2"><b>{STATUS[b.status]}</b>

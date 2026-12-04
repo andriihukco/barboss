@@ -1,84 +1,45 @@
 /**
  * Cat Easter Egg - 3D representation
- * A cat that can be petted for aura/karma
+ * The street cat is a pet rig of its own: it walks to where the cat manager wants it, sits down when it gets there, and hops when it is petted.
  */
 
 import * as THREE from 'three';
 import type { Pack } from '../models/pack';
 import type { CatState } from '../game/cat';
+import { Pet } from './Pet';
 
 export class Cat {
-  public holder = new THREE.Group();
+  private pet: Pet;
+  public holder: THREE.Group;
   public pick: THREE.Mesh; // Click target
-  private mesh!: THREE.Mesh;
-  private material!: THREE.MeshStandardMaterial;
+  private out = false;
+  private petted = false;
 
   constructor(pack: Pack, kind: string = 'cat-ginger') {
-    // Create cat mesh from pack
-    const geometry = pack.asset(kind);
-    this.material = new THREE.MeshStandardMaterial({ 
-      vertexColors: true,
-      roughness: 0.8,
-      metalness: 0.1,
-    });
-    this.mesh = new THREE.Mesh(geometry, this.material);
-    this.mesh.castShadow = true;
-    this.mesh.receiveShadow = true;
-    
-    this.holder.add(this.mesh);
-    this.holder.userData.cat = true;
-
-    // Picking sphere
-    this.pick = new THREE.Mesh(
-      new THREE.SphereGeometry(0.4),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
+    this.pet = new Pet(pack, kind, 'cat');
+    this.holder = this.pet.group;
+    this.pick = this.pet.pick;
+    // Not somebody's companion: clicking it opens the cat's own menu.
+    delete this.pick.userData.pet;
     this.pick.userData.cat = true;
-    this.holder.add(this.pick);
+    this.holder.userData.cat = true;
+    this.holder.visible = false;
   }
 
-  update(state: CatState): void {
+  update(state: CatState, dt: number): void {
     if (!state.isOut) {
       this.holder.visible = false;
+      this.out = false;
       return;
     }
-
-    this.holder.visible = true;
-    this.holder.position.set(state.position.x, 0, state.position.z);
-
-    // Simple animation based on state
-    switch (state.animation) {
-      case 'sitting':
-        this.mesh.scale.setScalar(0.9);
-        break;
-      case 'stretching':
-        this.mesh.scale.set(1.1, 0.9, 1);
-        break;
-      case 'walking':
-        // Slight bob while walking
-        const bob = Math.sin(Date.now() * 0.005) * 0.05;
-        this.holder.position.y = bob;
-        this.mesh.scale.setScalar(1);
-        break;
-      default:
-        this.mesh.scale.setScalar(1);
-        this.holder.position.y = 0;
-    }
-
-    // Petting animation - slight glow/highlight
-    if (state.beingPetted) {
-      const pulse = (Math.sin(Date.now() * 0.01) + 1) * 0.5;
-      this.material.emissive = new THREE.Color(0xffeecc);
-      this.material.emissiveIntensity = pulse * 0.3;
-    } else {
-      this.material.emissiveIntensity = 0;
-    }
+    // The cat steps out of its hole beside the spot the manager gives it.
+    if (!this.out) { this.out = true; this.holder.visible = true; this.pet.place(state.position, 0); }
+    this.pet.update(dt, state.position, 0, 1.3);
+    if (state.beingPetted && !this.petted) this.pet.cuddle();
+    this.petted = state.beingPetted;
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose();
-    this.material.dispose();
-    this.pick.geometry.dispose();
-    (this.pick.material as THREE.Material).dispose();
+    this.pet.dispose();
   }
 }
