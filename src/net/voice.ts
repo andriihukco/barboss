@@ -4,6 +4,10 @@ export interface VoiceMessage { from: string; kind: 'offer' | 'answer' | 'bye'; 
 type Send = (m: Omit<VoiceMessage, 'from'> & { to: string }) => void;
 /** Metres: how far a voice carries, and how many people one browser talks to. */
 const FAR = 9, MOST = 8;
+/** Loudness that counts as speech, and how long the sign stays between words, in milliseconds. */
+const LOUD = 0.015, HOLD = 600;
+/** The player's own voice is reported under this name. */
+export const ME = 'me';
 
 /**
  * Live voices between browsers. Whoever speaks opens a one-way line to everybody near; listeners only answer.
@@ -17,6 +21,9 @@ export class Voice {
   private ice: Promise<RTCIceServer[]> | null = null;
   readonly muted = new Set<string>();
   private timer = setInterval(() => this.tick(), 350);
+  private ear = setInterval(() => this.listen(), 120);
+  private heard = new Map<string, number>();
+  private meter: { ctx: AudioContext; read: () => number } | null = null;
   private wake = () => { for (const { audio } of this.ins.values()) if (audio.paused) void audio.play().catch(() => undefined); };
 
   /** `near` gives the distance to every player in the hall; `talks` reports who is heard now. */
@@ -29,15 +36,24 @@ export class Voice {
     this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch((e: Error) => {
       throw new Error(e.name === 'NotFoundError' ? 'Мікрофон не знайдено' : 'Дозвольте мікрофон у налаштуваннях браузера');
     });
+    const ctx = new AudioContext(), an = ctx.createAnalyser(), buf = new Float32Array(an.fftSize);
+    ctx.createMediaStreamSource(this.mic).connect(an); void ctx.resume().catch(() => undefined);
+    this.meter = { ctx, read: () => { an.getFloatTimeDomainData(buf); return Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length); } };
   }
-  stop(): void { for (const t of this.mic?.getTracks() ?? []) t.stop(); this.mic = null; for (const id of [...this.outs.keys()]) this.hang(id); }
+  /** Who speaks right now, the player included. */
+  private listen(): void {
+    const now = performance.now(), hear = (id: string, level: number) => { if (level > LOUD) this.heard.set(id, now); this.talks(id, now - (this.heard.get(id) ?? -HOLD) < HOLD); };
+    if (this.meter) hear(ME, this.meter.read());
+    for (const [id, i] of this.ins) hear(id, i.pc.getReceivers()[0]?.getSynchronizationSources?.()[0]?.audioLevel ?? 0);
+  }
+  stop(): void { void this.meter?.ctx.close(); this.meter = null; this.heard.delete(ME); this.talks(ME, false); for (const t of this.mic?.getTracks() ?? []) t.stop(); this.mic = null; for (const id of [...this.outs.keys()]) this.hang(id); }
   mute(id: string): boolean {
     if (this.muted.delete(id)) return false;
     this.muted.add(id); this.drop(id); this.send({ to: id, kind: 'bye', dir: 'in', sdp: '' });
     return true;
   }
   private hang(id: string, tell = true): void { const o = this.outs.get(id); if (!o) return; o.pc.close(); this.outs.delete(id); if (tell) this.send({ to: id, kind: 'bye', dir: 'out', sdp: '' }); }
-  private drop(id: string): void { const i = this.ins.get(id); if (!i) return; i.pc.close(); i.audio.srcObject = null; this.ins.delete(id); this.talks(id, false); }
+  private drop(id: string): void { const i = this.ins.get(id); if (!i) return; i.pc.close(); i.audio.srcObject = null; this.ins.delete(id); this.heard.delete(id); this.talks(id, false); }
 
   /** Waits for the network addresses, so that one message is enough. */
   private async ready(pc: RTCPeerConnection): Promise<string> {
@@ -76,7 +92,6 @@ export class Voice {
       const d = near.get(id);
       if (d === undefined || i.pc.connectionState === 'failed') { this.drop(id); continue; }
       i.audio.volume = Math.min(1, Math.max(0, 1 - (d - 1.5) / FAR)) ** 1.5;
-      this.talks(id, (i.pc.getReceivers()[0]?.getSynchronizationSources?.()[0]?.audioLevel ?? 0) > 0.015);
     }
     for (const [id, o] of this.outs) {
       const d = near.get(id), stuck = o.pc.connectionState !== 'connected' && now - o.since > 12000;
@@ -87,5 +102,5 @@ export class Voice {
     const next = [...near].filter(([id, d]) => d < FAR && !this.outs.has(id) && !this.muted.has(id) && (this.wait.get(id) ?? 0) < now).sort((a, b) => a[1] - b[1])[0];
     if (next) void this.open(next[0]).catch(() => this.hang(next[0]));
   }
-  close(): void { clearInterval(this.timer); removeEventListener('pointerdown', this.wake); this.stop(); for (const id of [...this.ins.keys()]) this.drop(id); }
+  close(): void { clearInterval(this.timer); clearInterval(this.ear); removeEventListener('pointerdown', this.wake); this.stop(); for (const id of [...this.ins.keys()]) this.drop(id); }
 }

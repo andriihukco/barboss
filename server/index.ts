@@ -35,7 +35,7 @@ const server = createServer((req, res) => void (async () => {
     // A friend's link: the page is the same game, but its link card names who invited them.
     const who = (await db.query(`select appearance->>'name' as name from public.profiles where invite_code = $1`, [invite[1].toLowerCase()]).catch(() => ({ rows: [] }))).rows[0]?.name as string | undefined;
     const base = (await readFile(join(ROOT, 'index.html'), 'utf8').catch(() => '')), nick = who?.slice(0, 25);
-    const html = withAnalytics(withCard(base, { path: `/i/${invite[1].toLowerCase()}`, invite: true, title: nick ? `${nick} запрошує тебе у BarBoss` : 'Тебе запросили у BarBoss', description: 'Заходь у бар: наливай коктейлі, співай караоке й грай з друзями. Безкоштовно, просто в браузері.' }));
+    const html = withAnalytics(withCard(base, { path: `/i/${invite[1].toLowerCase()}`, invite: true, title: nick ? `${nick} запрошує тебе у BarBoss` : 'Тебе запросили у BarBoss', description: 'Заходь у бар: наливай коктейлі, співай караоке й грай з друзями. Просто в браузері.' }));
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-encoding': 'gzip', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin' });
     return void res.end(gzipSync(html));
   }

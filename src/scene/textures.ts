@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BAR_NAME, RULES, type Ad } from '../game/content';
+import { BAR_NAME, type Ad } from '../game/content';
 import { seededRandom } from '../models/look';
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -22,28 +22,13 @@ export const sign = (text: string, color: string) => canvas(1024, 192, (c) => {
   c.fillStyle = color; c.fillText(text, 512, 102);
 });
 
-/** Neon pink-blue glowing sign texture. */
-export const neonSign = (text: string) => canvas(1024, 256, (c) => {
-  c.clearRect(0, 0, 1024, 256);
-  c.font = '900 140px Nunito, sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  
-  // Glow effect with blur
-  c.shadowColor = '#ff1493';
-  c.shadowBlur = 40;
-  c.shadowOffsetX = 0;
-  c.shadowOffsetY = 0;
-  c.fillStyle = '#ff1493'; // Hot pink
-  c.fillText(text, 512, 128);
-  
-  // Blue glow secondary
-  c.shadowColor = '#00bfff';
-  c.shadowBlur = 20;
-  c.fillStyle = '#00bfff'; // Deep sky blue
-  c.globalAlpha = 0.6;
-  c.fillText(text, 512, 128);
-  c.globalAlpha = 1;
+/** A speech bubble with one frame of a sound wave. */
+export const voiceBubble = (frame: number) => canvas(128, 128, (c) => {
+  c.fillStyle = '#2f9e4f'; c.strokeStyle = '#fff'; c.lineWidth = 7; c.lineJoin = 'round';
+  c.beginPath(); c.roundRect(10, 12, 108, 78, 30); c.stroke(); c.fill();
+  c.beginPath(); c.moveTo(50, 88); c.lineTo(64, 112); c.lineTo(78, 88); c.stroke(); c.fill();
+  c.fillStyle = '#fff';
+  [[18, 38, 26, 14], [34, 20, 44, 28], [24, 46, 16, 36]][frame].forEach((h, i) => { c.beginPath(); c.roundRect(31 + i * 18, 51 - h / 2, 11, h, 5); c.fill(); });
 });
 
 /** Nickname, aura and, while somebody speaks, a sound wave. */
@@ -58,23 +43,29 @@ export const nameTag = (name: string, aura: number, talks: boolean, admin = fals
   c.fillStyle = '#fff'; c.fillText(name, x, 61); c.fillStyle = '#ffd66b'; c.fillText(a, x + nw + 18, 61);
 });
 
+/** What the door promises: text and icon (a 24-grid stroke path). The rules are in the entry dialog and on the board inside. */
+const SLOGANS: [string, string][] = [
+  ['Можна з улюбленцями', 'M7 9.5a1.2 1.700 0 1 0 .01 0M10.500 5.500a1.200 1.700 0 1 0 .01 0M14.500 5.500a1.200 1.700 0 1 0 .01 0M18 9.500a1.200 1.700 0 1 0 .01 0M12.500 12c-2.500 0-4.500 2.600-4.500 4.700S10 19 12.500 19s4.500-.2 4.500-2.300S15 12 12.500 12z'],
+  ['Тут усі свої', 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
+  ['Співай, як удома', 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM6 11a6 6 0 0 0 12 0M12 17v4'],
+  ['Нові друзі щовечора', 'M5 5h14l-7 8zM12 13v6M8 20h8'],
+];
 /** Lettering on the glass of the front door. */
 export const doorSign = () => canvas(704, 1024, (c) => {
   const line = (t: string, y: number, size: number, color: string) => { do c.font = `900 ${size}px Nunito, sans-serif`; while (c.measureText(t).width > 620 && (size -= 2) > 20); c.fillStyle = color; c.fillText(t, 352, y); };
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  line('24/7', 130, 210, '#ffd98a'); line('Бар працює цілодобово', 262, 50, '#fff7ea'); line(BAR_NAME, 368, 120, '#fff7ea');
-  c.fillStyle = '#ffd98a'; c.fillRect(60, 452, 584, 5);
-  line('Правила закладу', 506, 58, '#ffd98a');
-  // An age badge, then each rule with its icon in a round plate.
-  c.fillStyle = '#b3123d'; c.beginPath(); c.arc(112, 626, 44, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff7ea'; c.lineWidth = 5; c.stroke();
-  c.fillStyle = '#fff7ea'; c.font = '900 40px Nunito, sans-serif'; c.textAlign = 'center'; c.fillText('18+', 112, 628);
-  c.textAlign = 'left'; c.font = '900 44px Nunito, sans-serif'; c.fillText('Лише для дорослих', 180, 628);
-  RULES.forEach(([t, , icon], i) => {
-    const y = 730 + i * 100;
-    c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(112, y, 38, 0, Math.PI * 2); c.fill();
-    c.save(); c.translate(112 - 21, y - 21); c.scale(1.75, 1.75); c.strokeStyle = '#3a1d12'; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(new Path2D(icon)); c.restore();
-    c.fillStyle = '#fff7ea'; c.textAlign = 'left'; let size = 44; do c.font = `900 ${size}px Nunito, sans-serif`; while (c.measureText(t).width > 480 && (size -= 2) > 22); c.fillText(t, 180, y + 2);
+  line('24/7', 140, 210, '#ffd98a'); line(BAR_NAME, 312, 120, '#fff7ea');
+  c.fillStyle = '#ffd98a'; c.fillRect(60, 404, 584, 5);
+  // One size for all slogans: the longest decides.
+  let size = 50; do c.font = `900 ${size}px Nunito, sans-serif`; while (SLOGANS.some(([t]) => c.measureText(t).width > 490) && (size -= 2) > 22);
+  SLOGANS.forEach(([t, icon], i) => {
+    const y = 490 + i * 108;
+    c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(106, y, 42, 0, Math.PI * 2); c.fill();
+    c.save(); c.translate(106 - 24, y - 24); c.scale(2, 2); c.strokeStyle = '#3a1d12'; c.lineWidth = 2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(new Path2D(icon)); c.restore();
+    c.fillStyle = '#fff7ea'; c.textAlign = 'left'; c.fillText(t, 172, y + 2);
   });
+  c.fillStyle = '#b3123d'; c.beginPath(); c.arc(352, 936, 44, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff7ea'; c.lineWidth = 5; c.stroke();
+  c.fillStyle = '#fff7ea'; c.font = '900 40px Nunito, sans-serif'; c.textAlign = 'center'; c.fillText('18+', 352, 938);
 });
 
 function fitText(c: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, size: number): number {

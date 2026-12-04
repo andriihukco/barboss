@@ -10,6 +10,7 @@ import { card, iceServers, prepare } from './social';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
+  house_state: [],
   my_profile: [], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], ad_look: ['ad', 'kind'],
 };
