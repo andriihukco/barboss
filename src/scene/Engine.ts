@@ -67,7 +67,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.2).rotateX(-Math.PI / 2).translate(-10, 0, 4.7), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();
@@ -729,6 +729,7 @@ export class Engine {
     this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
+    this.stage.room.tickAds(dt);
     this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     this.avoid(everyone, dt); this.smoke.update(dt, everyone);
     { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }

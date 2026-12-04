@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { leftEdge } from '../game/layout';
+import { expect, userEvent, within } from 'storybook/test';
 import { InfoBoard } from './InfoBoard';
 import type { PlanState } from './plan';
 
@@ -12,6 +13,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Grown: Story = { args: { read: () => full } };
+export const MapPage: Story = { play: async ({ canvasElement }) => { await userEvent.click(within(canvasElement).getByText('План зали')); await expect(within(canvasElement).getByRole('img')).toBeInTheDocument(); } };
+export const Contacts: Story = { play: async ({ canvasElement }) => { await userEvent.click(within(canvasElement).getByText('Контакти')); } };
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
 // no Loading: the plan is read from the running game, nothing is fetched

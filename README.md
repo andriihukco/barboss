@@ -9,6 +9,22 @@ npm test
 npm run build && npm start
 ```
 
+## Швидкий старт
+
+```bash
+npm install
+npm run dev
+```
+
+Відкрийте http://localhost:3177 у браузері.
+
+**Якщо виникають проблеми з підключенням:**
+```bash
+./scripts/reset-dev.sh   # Скидає локальну базу даних
+```
+
+Більше інформації: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+
 Без `DATABASE_URL` база працює всередині програми: `npm run dev` зберігає її в `.data`, а `npm start` забуває після зупинки.
 
 ## Розміщення на Railway

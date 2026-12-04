@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { BAR_NAME } from '../game/content';
 import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, PARK_TREES, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { Door } from './door';
 import type { Sim } from './Sim';
-import { letters, sign } from './textures';
+import { neonSign, sign } from './textures';
 import { Traffic } from './traffic';
 
 /** Middle of the big sign. */
@@ -140,8 +139,8 @@ export class Street {
     for (const x of [-11.8, 13.2]) { n.model('cafe-parasol', x, 0, 15.9); n.model('bistro-table', x + 0.7, 0, 15.9); for (const d of [-1, 1]) n.model('bistro-chair', x + 0.7, 0, 15.9 + d * 0.65, d > 0 ? Math.PI : 0); }
     n.build(this.root, false);
 
-    const name = letters(BAR_NAME, 1.2); name.position.set(SIGN_X, WALL_H + 1.15, FRONT + 0.12); this.root.add(name);
-    const small = letters(BAR_NAME, 0.42); small.position.set(DOOR_X, 3.22, FRONT + 0.04); this.root.add(small);
+    const name = neonSign('name', 6.4); name.position.set(SIGN_X, WALL_H + 1.15, FRONT + 0.12); this.root.add(name);
+    const small = neonSign('mono', 1.05); small.position.set(DOOR_X, 3.22, FRONT + 0.04); this.root.add(small);
     for (const [text, x, y, z, w] of [['Аптека', PHARMACY_X + 0.35, 3.48, FRONT + 0.07, 3.2], ['ПублічнийБанк', ATM_X, 1.62, FRONT + 0.49, 0.74]] as const) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.1875), new THREE.MeshBasicMaterial({ map: sign(text, '#ffffff'), transparent: true }));
       m.position.set(x, y, z); this.root.add(m);

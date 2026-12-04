@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { BAR_NAME } from '../game/content';
 import type { Ad } from '../game/content';
+import { AD_MAX_FRAMES, AD_ROTATE_S } from '../game/auction';
 import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
-import { adTexture, planks, sign } from './textures';
+import { adPicture, adTexture, neonSign, planks } from './textures';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
 
@@ -87,7 +87,7 @@ export class Room {
       (s.id === 6 ? this.wall : this.root).add(m);
     }
     this.screen = this.adMeshes[4] as typeof this.screen;
-    const name = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.56), new THREE.MeshBasicMaterial({ map: sign(BAR_NAME, '#f2c96f'), transparent: true }));
+    const name = neonSign('name', 2.8);
     name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
     // The plan of the hall in its frame, next to the door.
     const [px, py, pz, pw, ph] = BOARD, frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, ph + 0.1, 0.04), new THREE.MeshLambertMaterial({ color: OAK }));
@@ -106,20 +106,42 @@ export class Room {
     this.drawn = key; drawBoard((this.boardTex.image as HTMLCanvasElement).getContext('2d')!, p); this.boardTex.needsUpdate = true;
   }
 
+  /** Ads with several frames turn through them: one state per place. */
+  private rotation = new Map<number, { tex: THREE.Texture[]; at: number; wait: number; flip: number; swapped: boolean }>();
+  private paint(i: number, t: THREE.Texture): void {
+    const mat = this.adMeshes[i].material as THREE.MeshBasicMaterial;
+    if (i === 4) this.idle = t;
+    if (i !== 4 || !this.live) mat.map = t;
+    mat.color.set('#ffffff'); mat.needsUpdate = true;
+  }
   setAds(ads: Ad[]): void {
     for (const ad of ads) {
       const i = AD_SLOTS.findIndex((s) => s.id === ad.slot);
       if (i < 0) continue;
-      const [, , , , w, h] = AD_SLOTS[i].at, mat = this.adMeshes[i].material as THREE.MeshBasicMaterial;
-      const show = (t: THREE.Texture) => { if (i === 4) this.idle = t; if (i !== 4 || !this.live) mat.map = t; mat.needsUpdate = true; };
-      show(adTexture(ad, w / h));
-      if (ad.image_url) new THREE.TextureLoader().setCrossOrigin('anonymous').load(ad.image_url, (t) => {
-        // Fill the frame without stretching the picture.
-        const im = t.image as { width: number; height: number }, k = im.width / im.height / (w / h);
-        t.colorSpace = THREE.SRGBColorSpace;
-        if (k > 1) { t.repeat.x = 1 / k; t.offset.x = (1 - 1 / k) / 2; } else { t.repeat.y = k; t.offset.y = (1 - k) / 2; }
-        show(t);
+      const [, , , , w, h] = AD_SLOTS[i].at, frames = [{ title: ad.title, subtitle: ad.subtitle, image_url: ad.image_url }, ...(ad.frames ?? [])].slice(0, AD_MAX_FRAMES);
+      const old = this.rotation.get(ad.slot), st = { tex: [] as THREE.Texture[], at: Math.min(old?.at ?? 0, frames.length - 1), wait: old?.wait ?? 0, flip: 0, swapped: false };
+      this.rotation.set(ad.slot, st);
+      frames.forEach((f, k) => {
+        st.tex[k] = adTexture({ ...ad, title: f.title, subtitle: f.subtitle }, w / h);
+        if (k === st.at) this.paint(i, st.tex[k]);
+        if (f.image_url) new THREE.ImageLoader().setCrossOrigin('anonymous').load(f.image_url, (img) => {
+          // The picture fills the frame without stretching; the title and the link sit on a strip below.
+          st.tex[k] = adPicture(img, { ...ad, title: f.title, subtitle: f.subtitle }, w / h);
+          if (k === st.at && !st.flip) this.paint(i, st.tex[k]);
+        });
       });
+    }
+  }
+  /** Turns the pictures of ads that have more than one: a quick flip every few seconds. */
+  tickAds(dt: number): void {
+    for (const [slot, st] of this.rotation) {
+      const i = AD_SLOTS.findIndex((s) => s.id === slot), mesh = this.adMeshes[i];
+      if (!mesh) continue;
+      if (st.tex.length < 2 || (i === 4 && this.live)) { mesh.scale.x = 1; continue; }
+      if (!st.flip) { if ((st.wait += dt) > AD_ROTATE_S) { st.wait = 0; st.flip = 0.001; st.swapped = false; } continue; }
+      st.flip += dt / 0.5;
+      if (st.flip >= 0.5 && !st.swapped) { st.swapped = true; st.at = (st.at + 1) % st.tex.length; this.paint(i, st.tex[st.at]); }
+      if (st.flip >= 1) { st.flip = 0; mesh.scale.x = 1; } else mesh.scale.x = Math.max(0.04, Math.abs(Math.cos(st.flip * Math.PI)));
     }
   }
   private idle: THREE.Texture | null = null;

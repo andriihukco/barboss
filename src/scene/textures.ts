@@ -76,6 +76,8 @@ function fitText(c: CanvasRenderingContext2D, text: string, x: number, y: number
   return lines.length * size * 1.08;
 }
 
+const host = (url?: string | null) => { try { return url?.startsWith('https://') ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
+
 export function adTexture(ad: Ad, aspect: number): THREE.CanvasTexture {
   const w = 768, h = Math.round(w / aspect);
   return canvas(w, h, (c) => {
@@ -84,9 +86,24 @@ export function adTexture(ad: Ad, aspect: number): THREE.CanvasTexture {
     c.fillStyle = '#fff7ea'; c.textBaseline = 'top';
     const used = fitText(c, ad.title, 68, 72, w - 136, aspect > 1 ? 76 : 88);
     c.globalAlpha = 0.88; fitText(c, ad.subtitle, 68, 100 + used, w - 136, 42); c.globalAlpha = 1;
+    const link = host(ad.link_url);
+    if (link) { c.font = '800 34px Nunito, sans-serif'; c.textBaseline = 'bottom'; c.fillStyle = '#ffd98a'; c.fillText(`↗ ${link}`, 68, h - 50); }
   });
 }
 
+/** An advertiser's picture, cropped to fill the frame, with the title and the link on a dark strip below. */
+export function adPicture(img: HTMLImageElement, ad: Ad, aspect: number): THREE.CanvasTexture {
+  const w = 768, h = Math.round(w / aspect), k = Math.max(w / img.width, h / img.height), link = host(ad.link_url);
+  const t = canvas(w, h, (c) => {
+    c.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k);
+    const strip = link ? 112 : 70;
+    c.fillStyle = 'rgba(20,12,8,0.62)'; c.fillRect(0, h - strip, w, strip);
+    c.fillStyle = '#fff7ea'; c.textBaseline = 'top'; c.font = '900 40px Nunito, sans-serif'; c.fillText(ad.title.length > 34 ? `${ad.title.slice(0, 33)}…` : ad.title, 24, h - strip + 14);
+    if (link) { c.font = '800 30px Nunito, sans-serif'; c.fillStyle = '#ffd98a'; c.fillText(`↗ ${link}`, 24, h - 52); }
+  });
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 /** Oak floor boards, 2 m per repeat. */
 export const planks = () => canvas(512, 512, (c) => {
@@ -120,4 +137,13 @@ export function letters(text: string, h: number): THREE.Group {
   for (let i = 1; i <= 6; i++) layer(deep, i * h * 0.022);
   layer(face('#ffe0a0'), h * 0.155);
   return g;
+}
+
+/** The neon sign of the bar: the full "BarBoss" script, or the small yellow "BB" for the door. `w` is the width in metres. */
+const NEON = { name: { src: '/logo-barboss.webp', ratio: 352 / 1000 }, mono: { src: '/logo-bb.webp', ratio: 396 / 593 } } as const;
+export function neonSign(kind: keyof typeof NEON, w: number): THREE.Mesh {
+  const { src, ratio } = NEON[kind], map = new THREE.TextureLoader().load(src);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ratio), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+  m.renderOrder = 2; return m;
 }

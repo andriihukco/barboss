@@ -22,10 +22,10 @@ export function Title({ onStart }: { onStart: () => void }) {
   const [about, setAbout] = useState(false);
   return (<>
     <section className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#171310]/90 via-[#171310]/50 to-transparent px-6 pb-8 pt-28 text-cream md:px-14 md:pb-14">
-      <h1 className="text-5xl font-black md:text-7xl">BarBoss</h1>
+      <h1 className="-ml-3 md:-ml-6"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-[min(30rem,86vw)] drop-shadow-[0_0_24px_rgba(28,140,255,.35)]" /></h1>
       <p className="mt-1 max-w-md text-base font-bold opacity-90 md:text-lg">Вечір із друзями: коктейлі, караоке та ігри.</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button className="btn btn-primary !min-h-13 !px-7 text-lg" onClick={onStart}>Мені є 18, заходжу</button>
+        <button className="btn btn-primary !min-h-13 !px-7 text-lg" onClick={onStart}>Увійти в бар</button>
         <button className="btn btn-ghost !min-h-13" onClick={() => setAbout(true)}>Про гру</button>
       </div>
     </section>
