@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#2a1712" />
+    <meta name="theme-color" content="#1a1a1c" />
     <title>BarBoss: онлайн-бар для друзів</title>
-    <meta name="description" content="Український бар онлайн: створи героя, наливай коктейлі, співай караоке, грай з друзями й заробляй гривні. Безкоштовно, просто в браузері." />
+    <meta name="description" content="Український бар онлайн: створи героя, наливай коктейлі, співай караоке, грай з друзями й заробляй гривні. Просто в браузері." />
     <link rel="canonical" href="https://www.barboss.bar/" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta property="og:site_name" content="BarBoss" />
@@ -13,49 +13,70 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.barboss.bar/" />
     <meta property="og:title" content="BarBoss: онлайн-бар для друзів" />
-    <meta property="og:description" content="Створи героя, наливай коктейлі, співай караоке й грай з друзями. Безкоштовно, у браузері." />
+    <meta property="og:description" content="Створи героя, наливай коктейлі, співай караоке й грай з друзями. Просто в браузері." />
     <meta property="og:image" content="https://www.barboss.bar/og.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Затишний бар BarBoss: барна стійка, гості й неонова вивіска" />
+    <meta property="og:image:alt" content="Затишний бар BarBoss: коктейль і назва гри" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="BarBoss: онлайн-бар для друзів" />
-    <meta name="twitter:description" content="Створи героя, наливай коктейлі, співай караоке й грай з друзями. Безкоштовно, у браузері." />
+    <meta name="twitter:description" content="Створи героя, наливай коктейлі, співай караоке й грай з друзями. Просто в браузері." />
     <meta name="twitter:image" content="https://www.barboss.bar/og.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"BarBoss","url":"https://www.barboss.bar/","inLanguage":"uk","description":"Український бар онлайн: створи героя, наливай коктейлі, співай караоке й грай з друзями.","genre":["Симулятор","Соціальна гра"],"applicationCategory":"Game","operatingSystem":"Web","playMode":"MultiPlayer","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"UAH"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"BarBoss","url":"https://www.barboss.bar/","inLanguage":"uk","description":"Український бар онлайн: створи героя, наливай коктейлі, співай караоке й грай з друзями.","genre":["Симулятор","Соціальна гра"],"applicationCategory":"Game","operatingSystem":"Web","playMode":"MultiPlayer"}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap&subset=cyrillic" rel="stylesheet" media="print" onload="this.media='all'" />
     <noscript><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap&subset=cyrillic" rel="stylesheet" /></noscript>
     <style>
-      html,body{margin:0;background:#2a1712;color:#fff3e0;font-family:Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-      #poster{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:fixed;inset:0;z-index:50;overflow:hidden;background:#2a1712}
-      #poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-      #poster .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(23,19,16,.92),rgba(23,19,16,.45) 45%,transparent 75%)}
-      #poster main{position:absolute;left:0;right:0;bottom:0;padding:0 24px 32px;max-width:760px}
-      #poster h1{margin:0;font-size:clamp(3rem,10vw,5.5rem);line-height:1;font-weight:900}
-      #poster p{margin:6px 0 0;font-size:1.1rem;font-weight:700;opacity:.92}
-      #poster .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:18px}
-      #poster button,#poster summary{min-height:52px;padding:0 28px;border-radius:14px;font:inherit;font-size:1.1rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;border:0;color:#fff}
-      #poster button{background:#b3123d;box-shadow:0 4px 0 #7a0c29}
-      #poster summary{background:rgba(255,243,224,.16);border:2px solid rgba(255,243,224,.5);list-style:none}
+      html,body{margin:0;background:#1a1a1c;color:#faf8f5}
+      #poster{font-family:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:fixed;inset:0;z-index:50;overflow:hidden;background:#1a1a1c;color:#faf8f5;transition:opacity .45s ease}
+      #poster.out{opacity:0;pointer-events:none}
+      #poster>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:filter .6s ease}
+      #poster .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(20,20,22,.94),rgba(20,20,22,.5) 45%,transparent 80%)}
+      #poster main{position:absolute;left:0;right:0;bottom:0;padding:0 24px max(32px,env(safe-area-inset-bottom));max-width:760px}
+      #poster h1{margin:0;font-size:clamp(3rem,10vw,4.5rem);line-height:1;font-weight:700;letter-spacing:-.02em;color:#fff}
+      #poster p{margin:8px 0 0;font-size:1.1rem;font-weight:500;color:#faf8f5}
+      #poster .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:20px}
+      #poster button,#poster summary{min-height:52px;padding:0 28px;border-radius:14px;font:inherit;font-size:1.1rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;border:0;color:#fff}
+      #poster button{background:#b3123d}
+      #poster button:hover{background:#7d0b2a}
+      #poster button:focus-visible,#poster summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
+      #poster summary{background:rgba(250,248,245,.18);list-style:none}
       #poster summary::-webkit-details-marker{display:none}
-      #poster details[open] summary{background:rgba(255,243,224,.3)}
-      #poster details div{margin-top:10px;max-width:420px;padding:14px 16px;border-radius:14px;background:rgba(23,19,16,.82);font-size:.95rem;line-height:1.45}
-      #poster details b{color:#e9c98a}
+      #poster details[open] summary{background:rgba(250,248,245,.3)}
+      #poster details div{margin-top:10px;max-width:420px;padding:14px 16px;border-radius:14px;background:rgba(20,20,22,.86);line-height:1.45}
+      #poster details div p{font-size:.95rem}
+      #poster .load,#poster .fail,#poster .icon{display:none}
+      /* Loading and failed: the art steps back, the name of the game moves to the middle. */
+      #poster:not([data-state=start])>img{filter:blur(14px) brightness(.6);transform:scale(1.06)}
+      #poster:not([data-state=start]) .row,#poster:not([data-state=start]) .tag{display:none}
+      #poster:not([data-state=start]) .shade{background:rgba(20,20,22,.5)}
+      #poster:not([data-state=start]) main{inset:0;max-width:none;padding:24px;display:grid;place-content:center;justify-items:center;text-align:center}
+      #poster:not([data-state=start]) .icon{display:block;width:96px;height:96px;border-radius:22px;margin-bottom:18px;box-shadow:0 0 0 1px rgba(255,255,255,.16),0 12px 40px rgba(0,0,0,.45)}
+      #poster:not([data-state=start]) h1{font-size:clamp(2.2rem,7vw,3rem)}
+      #poster[data-state=load] .load,#poster[data-state=fail] .fail{display:grid;justify-items:center}
+      #bar{width:min(260px,70vw);height:5px;margin-top:26px;border-radius:9px;overflow:hidden;background:rgba(255,255,255,.24)}
+      #bar i{display:block;height:100%;border-radius:9px;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .5s ease-out}
+      #poster #tip{min-height:3em;margin-top:18px;max-width:300px;font-size:1rem;line-height:1.5;animation:tip .5s ease both}
+      #poster .fail button{margin-top:20px}
+      @keyframes tip{from{opacity:0;transform:translateY(6px)}}
+      @media (prefers-reduced-motion:reduce){#poster,#poster *{animation:none!important;transition:none!important}}
     </style>
     <link rel="preload" as="image" href="/poster.webp" type="image/webp" fetchpriority="high" />
   </head>
   <body>
     <div id="root"></div>
-    <div id="poster">
+    <div id="poster" data-state="start">
       <img src="/poster.webp" width="1280" height="720" alt="Людний бар BarBoss: гості за стійкою, на дивані й біля музичного автомата" fetchpriority="high" decoding="async" />
       <div class="shade"></div>
       <main>
+        <img class="icon" src="/favicon.svg" alt="" />
         <h1>BarBoss</h1>
-        <p>Онлайн-бар для друзів. Безкоштовно, просто в браузері.</p>
+        <p class="tag">Вечір із друзями: коктейлі, караоке та ігри.</p>
+        <div class="load"><div id="bar" role="progressbar" aria-label="Завантаження гри" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="tip"></p></div>
+        <div class="fail" role="alert"><p>Не вдалося відчинити бар.<br />Перевір інтернет і спробуй ще раз.</p><button type="button" onclick="location.reload()">Спробувати ще раз</button></div>
         <div class="row">
           <button id="go" type="button">Мені є 18, заходжу</button>
           <details>

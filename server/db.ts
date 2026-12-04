@@ -42,7 +42,8 @@ export async function openDb(url = process.env.DATABASE_URL, dir?: string): Prom
     query, close,
     call: <T>(who: Who, fn: string, args: Record<string, unknown>) => tx(async (q) => {
       const names = Object.keys(args);
-      await q(`select set_config('app.uid', $1, true), set_config('app.admin', $2, true)`, [who.uid ?? '', who.admin ? 'yes' : '']);
+      // The function's name and first argument tell the ledger why money moved.
+      await q(`select set_config('app.uid', $1, true), set_config('app.admin', $2, true), set_config('app.fn', $3, true), set_config('app.note', $4, true)`, [who.uid ?? '', who.admin ? 'yes' : '', fn, names.length && typeof args[names[0]] !== 'object' ? String(args[names[0]] ?? '').slice(0, 60) : '']);
       const { rows } = await q(`select to_jsonb(public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')})) r`, names.map((n) => { const v = args[n]; return v && typeof v === 'object' ? JSON.stringify(v) : v; }));
       return rows[0].r;
     }) as Promise<T>,

@@ -55,6 +55,29 @@ test('money only moves by the rules', async () => {
   await assert.rejects(new Browser().rpc('my_profile'), /no_auth/);
 });
 
+test('the bar earns, pays its staff and runs out of clean glasses', async () => {
+  const a = await Browser.open(), state = () => a.rpc('house_state'), set = (sql: string) => db.query(`update house set ${sql}`), rich = () => db.query('update profiles set wallet = 5000, last_reward = \'{}\'');
+  await set('till = 3000, dirty = 6, sold = 0, wages = 0'); await rich();
+  assert.equal((await a.rpc('buy_item', { item: 'try-vyshni' })).wallet, 4905);
+  let h = await state(); assert.deepEqual([h.till, h.dirty, h.sold], [3095, 7, 95]);
+  await a.rpc('buy_item', { item: 'charcoal' }); assert.equal((await state()).till, 3095, 'the pharmacy keeps its own money');
+  // Four glasses at a time, ten each, out of the till.
+  await rich(); assert.equal((await a.rpc('claim_reward', { kind: 'dishes' })).wallet, 5040);
+  h = await state(); assert.deepEqual([h.till, h.dirty, h.wages], [3055, 3, 40]);
+  await assert.rejects(a.rpc('claim_reward', { kind: 'dishes' }), /too_fast/); assert.equal((await state()).dirty, 3, 'a refused wash cleans nothing');
+  await rich(); assert.equal((await a.rpc('claim_reward', { kind: 'dishes' })).wallet, 5030);
+  await rich(); await assert.rejects(a.rpc('claim_reward', { kind: 'dishes' }), /no_dirty/);
+  // A rich bar pays double, an empty one pays what it has.
+  await set('till = 12000, dirty = 4'); assert.equal((await a.rpc('claim_reward', { kind: 'dishes' })).wallet, 5080);
+  await set('till = 7, dirty = 4'); await rich(); assert.equal((await a.rpc('claim_reward', { kind: 'dishes' })).wallet, 5007); assert.equal((await state()).till, 0);
+  // No clean glasses, no cocktails; crisps still sell.
+  await set('dirty = 24, touched = now()'); await assert.rejects(a.rpc('buy_item', { item: 'try-vyshni' }), /no_glass/); await a.rpc('buy_item', { item: 'snack' });
+  // The barman helps slowly, for money, and leaves six.
+  await set(`till = 1000, touched = now() - interval '11 minutes'`); h = await state(); assert.deepEqual([h.dirty, h.till], [22, 980]);
+  await set(`touched = now() - interval '9 hours'`); assert.equal((await state()).dirty, 6);
+  await assert.rejects(new Browser().rpc('house_state'), /no_auth/);
+});
+
 test('the server and the game agree on prices', async () => {
   const table = async (sql: string) => Object.fromEntries((await db.query(sql)).rows.map((r) => [r.id, r.n]));
   assert.deepEqual(await table('select id, price n from catalog'), Object.fromEntries([...COCKTAILS, ...SHOP, ...MEDICINE].map((x) => [x.id, x.price])));
@@ -148,6 +171,15 @@ test('admin can send one player or everybody back to the start', async () => {
   assert.ok(await admin.rpc('admin_remove_users', { target: null }) >= 1);
   await assert.rejects(a.rpc('my_profile'), /no_auth/);
   e.ws.close();
+});
+
+test('every change of the wallet is in the statement and adds up', async () => {
+  const a = await Browser.open(); await a.rpc('my_profile');
+  await a.rpc('buy_item', { item: SHOP[0].id }); for (let i = 0; i < 4; i++) await a.rpc('play_dice', { stake: 5 });
+  const wallet = (await a.rpc('my_profile')).wallet, st = await a.rpc('my_transactions');
+  assert.equal(st.items.reduce((s: number, t: Any) => s + t.amount, 0), wallet);
+  assert.equal(st.items[st.items.length - 1].kind, 'opening'); assert.ok(st.items.some((t: Any) => t.kind === 'buy_item' && t.note === SHOP[0].id && t.amount === -SHOP[0].price));
+  assert.equal(st.items[0].balance, wallet); assert.equal(st.wins + st.losses <= 4, true);
 });
 
 test('ad bids: picture, moderation, payment, queue, 24 hours', async () => {
