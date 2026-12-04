@@ -7,6 +7,30 @@ import { streetMaterial } from './build';
 const STOP_X = -7.2, DOORS: Point = { x: -6, z: 7.9 }, WAIT = 9, AWAY = 45;
 interface Car { m: THREE.Object3D; z: number; dir: 1 | -1; v: number; max: number; half: number; hold?: number; wild?: boolean; mats?: THREE.MeshLambertMaterial[]; fade?: number }
 
+/**
+ * The pack's open bus swings its doors out on both sides, so one of them would open into the traffic. The bus drives left in the near lane
+ * and its model is turned a quarter turn, so the model's -x side faces the pavement: keep the open doors there and the shut ones on the road side.
+ */
+function pavementDoors(pack: Pack): THREE.BufferGeometry {
+  const open = pack.asset('apron-bus-open'), shut = pack.asset('apron-bus');
+  // Plain geometry without corners and colours (a stand-in in tests) is used as it is.
+  if (![open, shut].every((g) => g.index && g.getAttribute('normal') && g.getAttribute('color'))) return open;
+  const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  const take = (g: THREE.BufferGeometry, keep: (x: number) => boolean) => {
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = g.getAttribute('color'), idx = g.index!.array;
+    for (let t = 0; t < idx.length; t += 3) {
+      const tri = [idx[t], idx[t + 1], idx[t + 2]];
+      if (!keep((p.getX(tri[0]) + p.getX(tri[1]) + p.getX(tri[2])) / 3)) continue;
+      for (const i of tri) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.getX(i), c.getY(i), c.getZ(i)); }
+    }
+    g.dispose();
+  };
+  take(open, (x) => x <= 0); take(shut, (x) => x > 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
 /** People drive on the right: the near lane goes left, the far one goes right. Nobody drives into the car ahead. */
 export class Traffic {
   private cars: Car[] = [];
@@ -15,7 +39,7 @@ export class Traffic {
 
   constructor(private pack: Pack, private root: THREE.Object3D) {
     this.add('taxi-cab', -1, 12, 2.35, 10); this.add('passenger-car', 1, 11, 2.35, -30); this.add('delivery-van', 1, 9, 2.82, 12);
-    this.open = this.mesh('apron-bus-open'); this.shut = this.mesh('apron-bus');
+    this.open = new THREE.Mesh(pavementDoors(pack), streetMaterial.clone()); this.shut = this.mesh('apron-bus');
     const g = new THREE.Group(); g.add(this.open, this.shut);
     this.bus = this.join(g, -1, 10, 6.6, 70); this.open.visible = false;
   }
