@@ -1,5 +1,3 @@
-import type { Who } from '../net/app';
-
 /** Position heatmap for tracking where players spend most time */
 export interface Heatmap {
   hallId: string;
