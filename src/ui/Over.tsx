@@ -5,7 +5,7 @@ import { summarize, type Run } from '../game/stats';
 import type { Medicine } from '../game/content';
 import type { Profile } from '../net/store';
 
-const GAMES: Record<string, string> = { ttt: 'Хрестики-нулики', four: 'Чотири в ряд', dice: 'Кості', catch: 'Вишнепад', snake: 'Змійка', pinball: 'Пінбол', karaoke: 'Караоке', duel: 'Дуелі' };
+const GAMES: Record<string, string> = { ttt: 'Хрестики-нулики', four: 'Чотири в ряд', pool: 'Більярд', hockey: 'Аерохокей', dice: 'Кості', catch: 'Вишнепад', snake: 'Змійка', pinball: 'Пінбол', karaoke: 'Караоке', duel: 'Дуелі' };
 const CAUSE = { car: 'Вас збила машина', health: 'Здоров’я закінчилося' } as const;
 
 /** While the film plays the screen is clean: only a way to skip it, and the fade to white at the end. */

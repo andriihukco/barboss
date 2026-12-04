@@ -160,7 +160,7 @@ function GeneratorTab({ onReward, profile, onError }: { onReward: (kind: Reward)
       <div>
         <label className="block font-bold mb-1">Rewards</label>
         <div className="grid grid-cols-2 gap-1 text-xs">
-          {(['dishes', 'ttt_win', 'four_win', 'duel_win', 'arcade', 'karaoke'] as const).map((reward) => (
+          {(['dishes', 'duel_win', 'karaoke'] as const).map((reward) => (
             <button
               key={reward}
               className="bg-purple-700 hover:bg-purple-600 px-2 py-1 rounded"

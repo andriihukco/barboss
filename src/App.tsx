@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
 import { HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
 import { adStore } from './net/ads';
@@ -17,13 +17,13 @@ import { AdView, BidForm } from './ui/Ads';
 import { InfoBoard } from './ui/InfoBoard';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
-<<<<<<< HEAD
-=======
 import { Till } from './ui/Till';
->>>>>>> c206ea52dc9f96bc5ab8cb0aaa7242642ae40a89
 import { catchInvite, claimInvite } from './net/invite';
 import { DUELS, Duel, type Rival } from './ui/Duel';
-import { Arcade, Dice, Four, TicTacToe } from './ui/Games';
+import { MATCHES, isMatch, isSolo, type MatchGame } from './game/games';
+import { match } from './net/match';
+import { Arcade, Dice } from './ui/Games';
+import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
 import { Atm, DrinkMenu, Modal, Pharmacy, Shift, Vending } from './ui/Modals';
 import { Stick } from './ui/Stick';
@@ -91,6 +91,17 @@ export default function App() {
   const purse = useRef(0); purse.current = profile?.wallet ?? 0;
   const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { const paid = p.wallet - purse.current; ding(); track.earn(paid); say(paid ? `+${paid} ₴` : 'Каса порожня: сьогодні без зарплати'); } }), [run, say]);
 
+  // Games with other people: the server runs them, this only shows them.
+  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), inGame = game.phase !== 'idle';
+  useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
+  const full = inGame || open?.type === 'dice' || (!!open && isSolo(open.type));
+  useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
+  const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
+  useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
+  const prize = useCallback((n: number) => { engine.current?.feed({ fun: 25 }); ding(); track.earn(n); reload(); }, [reload]);
+  const quitGame = useCallback(() => { match.leave(); engine.current?.stopPlaying(); }, []);
+  const puck = useCallback(() => match.puck, []);
+
   const onEvent = useRef<(e: GameEvent) => void>(() => undefined);
   const learn = (list: Goal[]) => { setLearned(list); saveGuide(list); };
   onEvent.current = (e) => {
@@ -118,7 +129,8 @@ export default function App() {
       ding(); say('Пиш воду');
       engine.current?.feed(WATER_EFFECT.gives);
     } else if (e.type === 'endWork') setOpen((o) => (o?.type === 'work' ? null : o));
-    else { if (['ttt', 'four', 'dice', 'catch', 'snake', 'pinball', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
+    else if (isMatch(e.type)) { track.game(e.type); match.seek(e.type); }
+    else { if (['dice', 'catch', 'snake', 'pinball', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
   };
 
   useEffect(() => {
@@ -150,7 +162,7 @@ export default function App() {
 
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing ? nextGoal(learned) : null;
   /** The end of a life clears the screen: no windows, no wheel, no music. */
-  useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
+  useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
   useEffect(() => {
     if (!playing || !engine.current) return;
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
@@ -163,7 +175,7 @@ export default function App() {
   }, [playing]);
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
-  useEffect(() => engine.current?.guide(open || rival ? null : goal), [goal, open, rival]);
+  useEffect(() => engine.current?.guide(open || rival || inGame ? null : goal), [goal, open, rival, inGame]);
   useEffect(() => muffle(hud?.out ?? false), [hud?.out]);
   const toggleMic = async () => {
     const v = voice.current;
@@ -173,7 +185,7 @@ export default function App() {
   };
   const gestures = () => engine.current?.gestures(innerWidth / 2, innerHeight / 2);
   const keyRef = useRef<(code: string) => void>(() => undefined);
-  keyRef.current = (code) => { if (!playing || open || rival || office) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
+  keyRef.current = (code) => { if (!playing || open || rival || office || inGame) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.repeat && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest?.('input,textarea,select')) keyRef.current(e.code); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   const toggleMusic = () => { if (jukebox.now) return jukebox.toggle(); setMusic(!music); setMusicOn(!music); };
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);
@@ -213,14 +225,11 @@ export default function App() {
       {ready && screen === 'quick' && <QuickLook look={look} owned={profile?.owned ?? []} onChange={change} onMore={() => { setEditFrom('quick'); go('edit'); }} onDone={() => void done()} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
-      {goal && !open && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
+      {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
-<<<<<<< HEAD
           onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
-=======
           onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onTime={(ms) => engine.current?.setTime(ms)}
->>>>>>> c206ea52dc9f96bc5ab8cb0aaa7242642ae40a89
           onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(s === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))} />
       )}
@@ -235,7 +244,7 @@ export default function App() {
           onClose={() => setShowRoomNav(false)}
         />
       )}
-      {playing && !bare && !office && !open && !rival && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
+      {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
       {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onToss={() => engine.current?.tossButt()} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
@@ -251,35 +260,18 @@ export default function App() {
       {profile && open?.type === 'atm' && <Atm profile={profile} busy={busy} test={testMoney} onClose={close} onPay={(n) => void run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); say(`+${n} ₴`); } })} />}
       {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, r) => { engine.current?.serve(o); if (r) void reward(r); else say('Гість не заплатив: рецепт не той'); }} />}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
-      {open?.type === 'ttt' && <TicTacToe onClose={close} onWin={() => { engine.current?.feed({ fun: 15 }); void reward('ttt_win'); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
-      {open?.type === 'four' && <Four onClose={close} onWin={() => { engine.current?.feed({ fun: 15 }); void reward('four_win'); }} />}
-      {(open?.type === 'catch' || open?.type === 'snake' || open?.type === 'pinball') && <Arcade key={open.type} kind={open.type} onClose={close} onWin={() => { engine.current?.feed({ fun: 25 }); void reward('arcade'); }} />}
+      {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} />}
+      {inGame && <Match state={game} me={profile?.nick ?? ''} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
+      {playing && invite && game.phase !== 'play' && <CallCard call={invite} onYes={() => match.accept()} onNo={() => match.decline()} />}
       {watching && !hud?.over && open?.type !== 'karaoke' && engine.current && <Watch song={watching} name={engine.current.nameOf(watching.id)} tv={(c) => engine.current?.tv(c) ?? null} />}
       {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} />}
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>
-        <div className="grid gap-2">
-          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setOpen({ type: 'ttt' }); }}>
-            <span>Хрестики-нулики<br /><span className="text-sm font-semibold">Класична гра</span></span>
-          </button>
-          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setOpen({ type: 'four' }); }}>
-            <span>Чотири в ряд<br /><span className="text-sm font-semibold">Стратегічна гра</span></span>
-          </button>
-          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setOpen({ type: 'dice' }); }}>
-            <span>Кості<br /><span className="text-sm font-semibold">Гра на ставки</span></span>
-          </button>
-          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setOpen({ type: 'catch' }); }}>
-            <span>Автомат «Вишнепад»<br /><span className="text-sm font-semibold">Аркада</span></span>
-          </button>
-          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setOpen({ type: 'snake' }); }}>
-            <span>Автомат «Змійка»<br /><span className="text-sm font-semibold">Класика</span></span>
-          </button>
-          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setOpen({ type: 'pinball' }); }}>
-            <span>Пінбол<br /><span className="text-sm font-semibold">Аркада</span></span>
-          </button>
-        </div>
+        <div className="grid gap-2">{(Object.keys(MATCHES) as MatchGame[]).map((g) => (
+          <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => match.ask(g, open.simId, open.name)}><span>{MATCHES[g].title}<br /><span className="text-sm font-semibold">{MATCHES[g].help}</span></span></button>
+        ))}</div>
       </Modal>}
       {rival && <Duel key={rival.id + (rival.game ?? '')} rival={rival} inbox={inbox} onClose={() => { setRival(null); setInbox([]); }} send={(m) => hall.current?.duel({ ...m, to: rival.id })}
         onWin={() => { engine.current?.feed({ fun: 18, social: 12 }); void reward('duel_win'); }} />}
@@ -291,10 +283,7 @@ export default function App() {
       {live && hud?.over?.done && <Summary cause={hud.over.cause} run={track.get()} onAgain={() => engine.current?.revive()} />}
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
-<<<<<<< HEAD
-=======
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
->>>>>>> c206ea52dc9f96bc5ab8cb0aaa7242642ae40a89
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} say={say} onPlay={() => setMusic(false)} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}

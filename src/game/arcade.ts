@@ -1,6 +1,8 @@
-/** Small games for the machines in the corner. The screen is 240 x 300. */
-export interface Input { x: number; y: number; pointer: number | null; press: boolean }
-export interface Machine { title: string; help: string; goal: number; score: number; over: boolean; update: (dt: number, i: Input) => void; draw: (c: CanvasRenderingContext2D) => void }
+import { pinball } from './pinball';
+
+/** Small games for the machines in the games room. Most screens are 240 x 300. */
+export interface Input { x: number; y: number; pointer: number | null; press: boolean; left: boolean; right: boolean }
+export interface Machine { title: string; help: string; goal: number; score: number; over: boolean; /** Size of its own picture. */ w: number; h: number; /** What was just heard; the screen plays it and clears it. */ sound: 'bump' | 'hit' | 'kick' | null; update: (dt: number, i: Input) => void; draw: (c: CanvasRenderingContext2D) => void }
 export const W = 240, H = 300;
 const bg = (c: CanvasRenderingContext2D, a: string) => { c.fillStyle = a; c.fillRect(0, 0, W, H); };
 const dot = (c: CanvasRenderingContext2D, x: number, y: number, r: number, f: string) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
@@ -8,7 +10,7 @@ const dot = (c: CanvasRenderingContext2D, x: number, y: number, r: number, f: st
 export function catcher(): Machine {
   let x = W / 2, next = 0, miss = 0, t = 0, list: { x: number; y: number; vx: number; vy: number; bad: boolean; spin: number }[] = [];
   return {
-    title: 'Вишнепад', help: 'Ловіть вишні, обминайте шишки', goal: 20, score: 0, over: false,
+    title: 'Вишнепад', help: 'Ведіть кошик мишкою чи пальцем. Ловіть вишні, обминайте шишки', goal: 20, score: 0, over: false, w: W, h: H, sound: null,
     update(dt, i) {
       t += dt; x = i.pointer !== null ? i.pointer : Math.max(22, Math.min(W - 22, x + i.x * 260 * dt));
       if ((next -= dt) < 0) { next = Math.max(0.28, 0.75 - t * 0.015); list.push({ x: 16 + Math.random() * (W - 32), y: -10, vx: (Math.random() - 0.5) * 60, vy: 85 + t * 4, bad: Math.random() < 0.18, spin: Math.random() * 20 }); }
@@ -24,7 +26,7 @@ export function catcher(): Machine {
         if (c.x > W - 8) { c.x = W - 8; c.vx = -Math.abs(c.vx) * 0.6; }
         // catch detection (basket is trapezoid shaped)
         const inBasket = c.y > H - 36 && c.y < H - 14 && Math.abs(c.x - x) < (27 + (c.y - (H - 36)) * 0.3);
-        if (inBasket) { if (c.bad) miss++; else this.score++; return false; }
+        if (inBasket) { if (c.bad) miss++; else this.score++; this.sound = c.bad ? 'kick' : 'hit'; return false; }
         if (c.y > H + 10) { if (!c.bad) miss++; return false; }
         return true;
       });
@@ -126,7 +128,7 @@ export function catcher(): Machine {
 export function snake(): Machine {
   const N = 15, S = 16; let body = [[7, 8], [6, 8], [5, 8]], dir = [1, 0], want = dir, wait = 0, food = [11, 8], foodTime = 0;
   return {
-    title: 'Змійка', help: 'Стрілки або кнопки, 12 вишень до перемоги', goal: 12, score: 0, over: false,
+    title: 'Змійка', help: 'Стрілки або проведіть пальцем. 12 вишень до призу', goal: 12, score: 0, over: false, w: W, h: H, sound: null,
     update(dt, i) {
       if (i.x && !dir[0]) want = [Math.sign(i.x), 0]; else if (i.y && !dir[1]) want = [0, Math.sign(i.y)];
       if ((wait -= dt) > 0) return;
@@ -135,7 +137,7 @@ export function snake(): Machine {
       if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(at(h))) { this.over = true; return; }
       body.unshift(h);
       foodTime += dt;
-      if (at(h)(food)) { this.score++; do food = [Math.floor(Math.random() * N), Math.floor(Math.random() * N)]; while (body.some(at(food))); foodTime = 0; } else body.pop();
+      if (at(h)(food)) { this.score++; this.sound = 'hit'; do food = [Math.floor(Math.random() * N), Math.floor(Math.random() * N)]; while (body.some(at(food))); foodTime = 0; } else body.pop();
     },
     draw(c) {
       bg(c, '#0a1f1a');
@@ -185,121 +187,6 @@ export function snake(): Machine {
       c.moveTo(food[0] * S + 8, 38 + food[1] * S - 5);
       c.lineTo(food[0] * S + 8, 38 + food[1] * S - 9);
       c.stroke();
-    },
-  };
-}
-export function pinball(): Machine {
-  const pins = [[70, 80, 17], [170, 80, 17], [120, 125, 19], [60, 165, 12], [180, 165, 12]], lit = pins.map(() => 0);
-  let x = 226, y = 250, vx = 0, vy = 0, live = false, balls = 3, l = 0, r = 0;
-  const flip = (px: number, side: 1 | -1, up: number) => {
-    // Flipper: a short line from its pivot, hit from above.
-    const a = side > 0 ? 0.45 - up * 0.95 : Math.PI - 0.45 + up * 0.95, dx = Math.cos(a), dy = Math.sin(a), k = Math.max(0, Math.min(52, (x - px) * dx + (y - 262) * dy)), nx = x - px - dx * k, ny = y - 262 - dy * k, d = Math.hypot(nx, ny);
-    if (d < 10 && d > 0) { const ux = nx / d, uy = ny / d, v = vx * ux + vy * uy; x += ux * (10 - d); y += uy * (10 - d); if (v < 0) { vx -= 1.6 * v * ux; vy -= 1.6 * v * uy; } if (up > 0.2 && up < 0.95) { vy -= 330 * (0.4 + k / 52); vx += (120 - x) * 0.9; } }
-    return [px, 262, px + dx * 52, 262 + dy * 52];
-  };
-  let bars: number[][] = [];
-  return {
-    title: 'Пінбол', help: 'Ліва й права стрілки або кнопки рухають лапки', goal: 600, score: 0, over: false,
-    update(dt, i) {
-      if (!live) { x = 60 + Math.random() * 120; y = 22; vx = Math.random() * 120 - 60; vy = 40; live = true; }
-      for (let n = 0; n < 4; n++) {
-        const h = dt / 4; vy += 330 * h; x += vx * h; y += vy * h;
-        // walls with damping
-        if (x < 8) { x = 8; vx = Math.abs(vx) * 0.82; } 
-        if (x > W - 8) { x = W - 8; vx = -Math.abs(vx) * 0.82; } 
-        if (y < 8) { y = 8; vy = Math.abs(vy) * 0.80; }
-        // bumpers/pins collision
-        pins.forEach(([px, py, R], k) => { 
-          const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); 
-          if (d < R + 8 && d > 0) { 
-            const ux = dx / d, uy = dy / d; 
-            x = px + ux * (R + 8); 
-            y = py + uy * (R + 8); 
-            const s = Math.max(230, Math.hypot(vx, vy) * 0.92); 
-            vx = ux * s; 
-            vy = uy * s; 
-            lit[k] = 0.25; 
-            this.score += 25; 
-          } 
-        });
-        l += ((i.x < 0 || i.press ? 1 : 0) - l) * Math.min(1, h * 28); 
-        r += ((i.x > 0 || i.press ? 1 : 0) - r) * Math.min(1, h * 28);
-        bars = [flip(56, 1, l), flip(184, -1, r)];
-      }
-      for (let k = 0; k < lit.length; k++) lit[k] -= dt;
-      if (y > H + 12) { live = false; if (--balls <= 0) this.over = true; }
-    },
-    draw(c) {
-      bg(c, '#1a0f26');
-      // bumpers/pins with 3D effect
-      pins.forEach(([px, py, R], k) => {
-        // outer shadow
-        c.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        c.beginPath();
-        c.arc(px, py, R + 2, 0, Math.PI * 2);
-        c.fill();
-        // main bumper
-        const isLit = lit[k] > 0;
-        const g = c.createRadialGradient(px - 4, py - 4, 0, px, py, R);
-        g.addColorStop(0, isLit ? '#ffed4e' : '#ffc080');
-        g.addColorStop(1, isLit ? '#ffa500' : '#d0744a');
-        c.fillStyle = g;
-        c.beginPath();
-        c.arc(px, py, R, 0, Math.PI * 2);
-        c.fill();
-        // inner dark circle
-        c.fillStyle = isLit ? 'rgba(255, 255, 100, 0.4)' : 'rgba(0, 0, 0, 0.3)';
-        c.beginPath();
-        c.arc(px, py, R * 0.55, 0, Math.PI * 2);
-        c.fill();
-        // highlight glow when lit
-        if (isLit) {
-          c.fillStyle = 'rgba(255, 255, 255, 0.6)';
-          c.beginPath();
-          c.arc(px - R / 3, py - R / 3, R / 3, 0, Math.PI * 2);
-          c.fill();
-        }
-      });
-      // flippers with gradient
-      c.lineWidth = 11; 
-      c.lineCap = 'round';
-      for (const [a, b, d, e] of bars) {
-        const g = c.createLinearGradient(a, b, d, e);
-        g.addColorStop(0, '#f4d58a');
-        g.addColorStop(1, '#d4a567');
-        c.strokeStyle = g;
-        c.beginPath();
-        c.moveTo(a, b);
-        c.lineTo(d, e);
-        c.stroke();
-      }
-      // ball with reflection
-      const ballGradient = c.createRadialGradient(x - 2, y - 2, 1, x, y, 8);
-      ballGradient.addColorStop(0, '#ffffff');
-      ballGradient.addColorStop(0.4, '#e8f4f8');
-      ballGradient.addColorStop(1, '#7a9fb8');
-      c.fillStyle = ballGradient;
-      c.beginPath();
-      c.arc(x, y, 8, 0, Math.PI * 2);
-      c.fill();
-      // ball outline
-      c.strokeStyle = '#4a5f78';
-      c.lineWidth = 1;
-      c.beginPath();
-      c.arc(x, y, 8, 0, Math.PI * 2);
-      c.stroke();
-      // remaining balls indicator
-      for (let i = 0; i < balls - 1; i++) {
-        c.fillStyle = '#7a9fb8';
-        c.beginPath();
-        c.arc(W - 14 - i * 16, 14, 5, 0, Math.PI * 2);
-        c.fill();
-        c.strokeStyle = '#c8d8e8';
-        c.lineWidth = 1;
-        c.beginPath();
-        c.arc(W - 14 - i * 16, 14, 5, 0, Math.PI * 2);
-        c.stroke();
-      }
     },
   };
 }

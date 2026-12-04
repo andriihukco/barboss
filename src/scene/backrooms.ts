@@ -3,13 +3,14 @@ import { GLASSES } from '../game/content';
 import { BACKROOMS, HALF_D, SINKS, STAFF_DOOR, type Backroom } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
+import { gamesRoom } from './gamesroom';
 import { staffDoor } from './office';
 
 /** The passage has no lamp of its own: the same colours, only much darker. */
 const darkMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#6b6778' });
-const H = 2.7, WALL = HALF_D + 0.2;
+const WALL = HALF_D + 0.2, LOW = 2.7;
 
-function shell(b: Builder, r: Backroom, wall: string, low: string, floor: string, ceil: string): void {
+export function shell(b: Builder, r: Backroom, wall: string, low: string, floor: string, ceil: string, H = LOW): void {
   const w = r.x1 - r.x0, c = (r.x0 + r.x1) / 2, d = -WALL - r.z, m = (r.z - WALL) / 2, [a, e] = r.door;
   b.box(floor, w, 0.04, d + 0.3, c, -0.02, m + 0.15); b.box(ceil, w, 0.08, d, c, H + 0.04, m);
   for (const [x, k] of [[r.x0, -1], [r.x1, 1]]) { b.box(wall, 0.1, H, d, x + k * 0.05, H / 2, m); b.box(low, 0.02, 1.2, d, x - k * 0.01, 0.6, m); }
@@ -39,8 +40,10 @@ export class Backrooms {
     b.box('#c9d0d4', 0.56, 0.05, 1.9, -1.28, 0.86, -6.9); for (const z of [-7.75, -6.05]) b.box('#8f989d', 0.46, 0.84, 0.06, -1.28, 0.42, z);
     b.box('#3f6f9c', 0.46, 0.3, 0.6, -1.28, 0.2, -6.9);
     b.box('#d6b36a', 0.5, 0.03, 0.9, 0.5, 0.015, -5.75);
-    for (const x of [-0.2, 2]) b.box('#fff6dd', 1.2, 0.04, 0.12, x, H - 0.03, -6.8, true);
+    for (const x of [-0.2, 2]) b.box('#fff6dd', 1.2, 0.04, 0.12, x, LOW - 0.03, -6.8, true);
     b.build(this.root, false);
+
+    gamesRoom(pack, room('games'), this.root);
 
     const d = new Builder(pack, darkMaterial);
     shell(d, passage, '#4c4146', '#37262a', '#3a302d', '#2a2628');
