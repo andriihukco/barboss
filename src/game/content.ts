@@ -48,8 +48,8 @@ export const MEDICINE: Medicine[] = [
 /** Amounts the cash machine offers, in hryvnias. */
 export const TOP_UPS = [200, 500, 1000];
 
-export type Reward = 'serve_perfect' | 'serve_ok' | 'dishes' | 'ttt_win' | 'four_win' | 'duel_win' | 'arcade' | 'karaoke';
-export const REWARDS: Record<Reward, number> = { serve_perfect: 110, serve_ok: 45, dishes: 40, ttt_win: 30, four_win: 40, duel_win: 35, arcade: 35, karaoke: 70 };
+export type Reward = 'serve_perfect' | 'serve_ok' | 'dishes' | 'ttt_win' | 'four_win' | 'pool_win' | 'hockey_win' | 'duel_win' | 'arcade' | 'karaoke';
+export const REWARDS: Record<Reward, number> = { serve_perfect: 110, serve_ok: 45, dishes: 40, ttt_win: 30, four_win: 40, pool_win: 60, hockey_win: 45, duel_win: 35, arcade: 35, karaoke: 70 };
 
 export const NPC_NAMES = { female: ['Соломія', 'Катря', 'Дарина', 'Леся', 'Мар’яна', 'Зоряна', 'Юля'], male: ['Тарас', 'Богдан', 'Остап', 'Назар', 'Андрій', 'Левко', 'Максим'] };
 

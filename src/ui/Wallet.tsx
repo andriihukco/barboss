@@ -6,7 +6,7 @@ import { Modal } from './Modals';
 interface Tx { id: number; kind: string; note: string; amount: number; balance: number; created_at: string }
 interface Statement { items: Tx[]; income: number; spent: number; wins: number; losses: number }
 
-const REWARD: Record<string, string> = { serve_perfect: 'Ідеальне замовлення', serve_ok: 'Замовлення', dishes: 'Миття посуду', ttt_win: 'Хрестики-нулики', four_win: 'Чотири в ряд', duel_win: 'Перемога в дуелі', arcade: 'Аркада', karaoke: 'Караоке' };
+const REWARD: Record<string, string> = { serve_perfect: 'Ідеальне замовлення', serve_ok: 'Замовлення', dishes: 'Миття посуду', ttt_win: 'Хрестики-нулики', four_win: 'Чотири в ряд', pool_win: 'Більярд', hockey_win: 'Аерохокей', duel_win: 'Перемога в дуелі', arcade: 'Аркада', karaoke: 'Караоке' };
 const item = (id: string) => SHOP.find((s) => s.id === id)?.name ?? MEDICINE.find((m) => m.id === id)?.name ?? id;
 function title(t: Tx): [string, string] {
   switch (t.kind) {
