@@ -58,8 +58,8 @@ nook(0, 1.6); nook(0, -1.7, GREEN); nook(0, -5);
 roundTable(0, 0.9, -0.35, 3, 0.4); roundTable(0, -2, -0.35, 3, 1.4);
 // Fireplace corner.
 put(0, 'manor-fireplace', -5.2, -4.65); put(0, 'carpet-blue', -5.2, -2.5, PI / 2); armchair(0, -5.95, -1.9, PI - 0.3); armchair(0, -4.45, -1.9, PI + 0.3);
-put(0, 'lobby-sofa-3', -6.5, 0.2, PI / 2, [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
-put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'office-aquarium', 6.72, 4.05, -PI / 2); put(0, 'coat-stand', 5.4, 4.6); put(0, 'gumball-machine', 4.25, -4.65);
+put(0, 'lobby-sofa-3', -6.5, 0, PI / 2, [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
+put(0, 'parlour-plant', -6.5, -4.4); put(0, 'gumball-machine', 4.25, -4.65);
 put(0, 'upright-cabinet', 6.48, -4.2, -PI / 2); put(0, 'upright-cabinet', 6.48, -3.3, -PI / 2); put(0, 'pinball-machine', 6.2, -2.3, -PI / 2);
 put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
 /** Loudspeakers all round the hall, along the windows one between every two sofas: what is playing on the music machine comes out of every one of them. */

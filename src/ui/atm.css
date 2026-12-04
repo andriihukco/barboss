@@ -1,0 +1,49 @@
+/* The cash machine: green steel, a glowing display and a panel with keys. Flat facets, like the rest of the interface. */
+.game:has(.atm) { background: linear-gradient(135deg, #1c9149 0 50%, #17803f 50%); }
+.game:has(.atm) .game-top { padding-bottom: 8px; background: #0c5a2b; border-bottom: 5px solid #f6c431; }
+.game:has(.atm) .game-body { padding: 0; }
+.atm { display: flex; flex: 1; min-width: 0; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+.atm-sign { text-align: center; font-size: clamp(20px, 3vw, 30px); font-weight: 800; color: #fff; }
+.atm-face { display: grid; grid-template-columns: 1fr clamp(250px, 26vw, 360px); gap: clamp(12px, 2vw, 28px); flex: 1; min-width: 0; min-height: 0; padding: clamp(12px, 2.4vw, 32px); }
+.atm-crt { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 20px; color: #eafff2; background: radial-gradient(120% 120% at 40% 20%, #12613a, #07301c 75%); box-shadow: inset 0 0 0 6px #22262a, inset 0 0 40px 8px rgba(0, 0, 0, 0.55); }
+.atm-say { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; text-align: center; display: flex; flex-direction: column; animation: atm-in 0.18s; }
+.atm-say::before, .atm-say::after { content: ''; margin: auto; }
+@keyframes atm-in { from { opacity: 0; } }
+.atm-say h2 { font-size: clamp(20px, 3vw, 28px); font-weight: 800; } .atm-say p { margin-top: 6px; font-weight: 500; color: #b9e8cb; }
+.atm-say strong { display: block; margin-top: 6px; font-size: clamp(36px, 7vw, 60px); font-weight: 800; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.atm-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.atm-options button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px 6px 6px; text-align: left; font-weight: 700; line-height: 1.15; color: #07301c; background: #a6f0bd; }
+.atm-options button:hover:enabled { background: #c9f9d7; } .atm-options button:active:enabled { background: #f6c431; } .atm-options button:disabled { opacity: 0.4; }
+.atm-options button:only-child { grid-column: 1 / -1; justify-content: center; }
+.atm-options i { display: grid; place-items: center; width: 32px; height: 32px; flex: none; font-style: normal; color: #fff; background: #17803f; }
+.atm button:focus-visible { outline: 3px solid #f6c431; outline-offset: 2px; }
+.atm-list { margin-top: 10px; text-align: left; } .atm-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px; border-bottom: 1px solid rgba(166, 240, 189, 0.25); font-weight: 600; }
+.atm-list small { margin-left: 8px; font-weight: 500; color: #9fd6b4; } .atm-list b { white-space: nowrap; font-variant-numeric: tabular-nums; color: #ffd0c4; } .atm-list b[data-in='true'] { color: #a6f0bd; }
+
+.atm-panel { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: linear-gradient(135deg, #cfd6dc 0 50%, #bcc5cc 50%); box-shadow: inset 0 -6px 0 #8f9aa3; }
+.atm-slot { position: relative; height: 74px; flex: none; overflow: hidden; background: linear-gradient(#59636b 0 0) top / 100% 8px no-repeat; }
+.atm-slot::before { content: ''; position: absolute; left: 6%; right: 6%; top: 10px; height: 7px; z-index: 1; background: #15181a; box-shadow: 0 0 0 3px #f6c431; }
+.atm-card { position: absolute; left: 16%; right: 16%; top: 20px; height: 62px; padding: 8px; font-size: 13px; font-weight: 800; text-align: right; color: #fff; background: linear-gradient(135deg, #b3123d 0 55%, #7d0b2a 55%); transition: transform 0.7s; }
+.atm-card i { position: absolute; left: 10px; top: 16px; width: 20px; height: 15px; background: #f3d27a; }
+.atm-slot[data-in='true'] .atm-card { transform: translateY(-74px); } .atm-slot:hover .atm-card { filter: brightness(1.12); }
+.atm-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; flex: 1; }
+.atm-pad button { min-height: 44px; font-size: 20px; font-weight: 800; color: #26262a; background: #f3f5f6; box-shadow: inset 0 -4px 0 #a9b3bb; }
+.atm-pad button:disabled { color: #939ca3; } .atm-pad button:hover:enabled { background: #fff; } .atm-pad button:active:enabled { transform: translateY(2px); box-shadow: none; }
+.atm-pad .red { color: #fff; background: #c2341f; box-shadow: inset 0 -4px 0 #7f1f11; } .atm-pad .red:hover:enabled { background: #d6452f; }
+.atm-pad .yellow { background: #f6c431; box-shadow: inset 0 -4px 0 #b38a12; } .atm-pad .yellow:hover:enabled { background: #ffd75c; }
+.atm-pad .green { color: #fff; background: #17803f; box-shadow: inset 0 -4px 0 #0c5a2b; } .atm-pad .green:hover:enabled { background: #1f9a4e; } .atm-pad .green:disabled { color: rgba(255, 255, 255, 0.5); }
+.atm-out { height: 96px; flex: none; overflow: hidden; border-top: 8px solid #15181a; }
+.atm-receipt { display: grid; width: 78%; margin: 0 auto; padding: 6px 10px; font-size: 13px; line-height: 1.35; text-align: center; color: #26262a; background: #fff; animation: atm-print 1.1s steps(9); }
+@keyframes atm-print { from { transform: translateY(-100%); } }
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .atm-face { grid-template-columns: 1fr; grid-template-rows: 1fr auto; gap: 10px; padding: 10px; }
+  .atm-crt { padding: 14px; }
+  .atm-panel { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; padding: 10px 10px 14px; } .atm-pad { grid-row: 1 / 3; grid-column: 2; } .atm-out { height: 92px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .game:has(.atm) .game-top { padding-block: 3px; border-width: 3px; } .atm-face { gap: 10px; padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); grid-template-columns: 1fr 210px; }
+  .atm-crt { padding: 12px; gap: 8px; } .atm-options { gap: 6px; } .atm-options button { min-height: 44px; } .atm-say strong { font-size: 30px; }
+  .atm-panel { padding: 8px; gap: 6px; } .atm-slot, .atm-out { display: none; } .atm-pad { gap: 5px; } .atm-pad button { min-height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) { .atm-card { transition: none; } .atm-receipt, .atm-say { animation: none; } }

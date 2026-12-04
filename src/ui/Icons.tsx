@@ -97,6 +97,8 @@ const ART = {
   staff: <>{facets([['10,5 24,5 24,43 10,43', '#a8744a'], ['24,5 38,5 38,43 24,43', '#8a5a34'], ['14,10 24,10 24,22 14,22', '#c9925f'], ['24,10 34,10 34,22 24,22', '#a8744a'], ['30,26 35,26 35,31 30,31', '#f2c14e']])}</>,
   tidy: <>{facets([['30,3 34,5 18,29 14,26', '#8a5a34'], ['8,26 22,30 17,43 3,38', '#ffd23f'], ['15,28 22,30 17,43 11,41', '#e2a93b']])}</>,
   eye: <>{facets([['3,24 14,14 34,14 45,24', '#ffffff'], ['3,24 14,34 34,34 45,24', '#dfe6f0']])}<polygon points={octagon(24, 24, 9)} fill="#4a7fd0" /><polygon points={octagon(24, 24, 4)} fill="#1a1a1c" /></>,
+  /** First or third person: a film camera. */
+  view: <>{facets([['5,18 18,18 18,39 5,39', '#8a94a8'], ['18,18 31,18 31,39 18,39', '#6a748a'], ['31,25 43,18 43,39 31,32', '#58b6e6'], ['31,28 43,28 43,39 31,32', '#3a98c8'], ['9,22 14,22 14,27 9,27', '#e0274f']])}<polygon points={octagon(12, 12, 6)} fill="#ffd23f" /><polygon points={octagon(25, 11, 7)} fill="#f2b93a" /></>,
   zoomIn: <>{facets([['29,29 33,25 43,35 39,39', '#8a4a16']])}<polygon points={octagon(20, 20, 14)} fill="#8fd2ee" /><polygon points={octagon(20, 20, 14)} fill="#58b6e6" opacity=".35" />{facets([['17,12 23,12 23,17 28,17 28,23 23,23 23,28 17,28 17,23 12,23 12,17 17,17', '#ffffff']])}</>,
   zoomOut: <>{facets([['29,29 33,25 43,35 39,39', '#8a4a16']])}<polygon points={octagon(20, 20, 14)} fill="#8fd2ee" /><polygon points={octagon(20, 20, 14)} fill="#58b6e6" opacity=".35" />{facets([['12,17 28,17 28,23 12,23', '#ffffff']])}</>,
   turnL: <><path d="M36 29a13 13 0 1 1-3-15" fill="none" stroke="#4aa8d8" strokeWidth="5" strokeLinecap="butt" />{facets([['27,5 40,15 26,21', '#2a7fb0']])}</>,
