@@ -93,6 +93,8 @@ export const PARK_PATCH = { x: 8.75, z: 19.65, w: 8.5, d: 9.6 };
 /** The cat's hole, at the back of the park, and how far it strolls from it each way. */
 export const CAT_HOLE_POS = { x: 8.75, z: 23.0 };
 export const CAT_ROAM = { x: 1.4, z: 0.8 };
+/** The zoo shop behind the park, in the row of houses: its door is on the axis of the path, and its front is at z (the street side). It is 6 m wide, like the other shops. */
+export const ZOO = { x: 8.75, z: 24.8, w: 6.02 };
 /** Benches either side of the path, turned towards it. */
 const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0, PI / 2], [10.0, 18.0, -PI / 2], [7.5, 21.0, PI / 2], [10.0, 21.0, -PI / 2]];
 for (const [x, z, yaw] of PARK_BENCH_AT) put(0, 'street-bench', x, z, yaw);
@@ -193,6 +195,7 @@ export const STATIONS: Station[] = [
   { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0], z: 4.1, yaw: 0 }, box: [BOARD[0], BOARD[1], BOARD[2], BOARD[3], BOARD[4], 0.12], actions: [['plan', 'План і правила']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 6.15, z: 6.5, yaw: PI }, box: [6.15, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
+  { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },
   { id: 'bench', title: 'Лавка', outside: true, stage: 0, spot: { x: -2.6, z: 6.4, yaw: 0 }, box: [-2.6, 0.45, 5.75, 1.8, 0.9, 0.6], actions: [['sit', 'Сісти']] },
   { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.6, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },

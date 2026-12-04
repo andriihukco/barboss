@@ -3,10 +3,12 @@ import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
+import { FEED_NEEDS } from '../game/feeding';
 import type { Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import { Pack } from '../models/pack';
 import { petName } from '../models/pets';
+import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
 import { Bikes, type Bike } from './Bikes';
 import { Barrier } from './barrier';
@@ -32,7 +34,7 @@ import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | Game } | { type: 'aura'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -241,8 +243,8 @@ export class Engine {
     } else if (d.slot) menu('Реклама', [['ad', 'Роздивитися']], () => this.cb.onEvent({ type: 'ad', slot: d.slot }));
     else if (d.pet === 'stray') this.meetCat();
     else if (d.pet) {
-      const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!;
-      menu(petName(pet.kind), [['stroke', 'Погладити']], () => this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
+      const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!, mine = d.pet === this.player.id;
+      menu(petName(pet.kind), mine ? [['stroke', 'Погладити'], ['feed', 'Погодувати']] : [['stroke', 'Погладити']], (id) => id === 'feed' ? this.cb.onEvent({ type: 'feed', target: d.pet }) : this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
     } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
     else { this.marker.position.set(hit.point.x, 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
   }
@@ -277,7 +279,21 @@ export class Engine {
   }
   private meetCat(): void {
     const r = this.el0, cat = this.cat;
-    this.cb.onMenu({ x: r.clientWidth / 2, y: r.clientHeight / 2, title: petName(cat.pet.kind), actions: [['stroke', 'Погладити']], run: () => this.strokeCat() });
+    this.cb.onMenu({ x: r.clientWidth / 2, y: r.clientHeight / 2, title: petName(cat.pet.kind), actions: [['stroke', 'Погладити'], ['feed', 'Погодувати']], run: (id) => (id === 'feed' ? this.cb.onEvent({ type: 'feed', target: 'stray' }) : this.strokeCat()) });
+  }
+  private petOf(target: string): Pet | null { return target === 'stray' ? (this.cat.out ? this.cat.pet : null) : target === this.player.id ? this.player.pet : null; }
+  /** Seconds before this pet will eat again: 0 when it may, -1 when it is not around. */
+  feedWait(target: string): number { const pet = this.petOf(target); return pet ? pet.appetite.wait : -1; }
+  /** The server has taken a portion of food: walk up to the pet and let it eat. */
+  feedPet(target: string): void {
+    const pet = this.petOf(target);
+    if (!pet || !pet.appetite.feed()) return;
+    if (target === 'stray') this.cat.cuddle();
+    const c = pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
+    this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
+      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.reach(c.clone().setY(0.15), 2.6);
+      pet.eat(); this.needs = addNeeds(this.needs, FEED_NEEDS);
+    });
   }
   private strokeCat(): void {
     const c = this.cat.pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;

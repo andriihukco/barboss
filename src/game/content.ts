@@ -55,6 +55,12 @@ export const MEDICINE: Medicine[] = [
   { id: 'salts', name: 'Сольовий розчин', note: 'Здоров’я +25, спрага +30', price: 50, gives: { health: 25, thirst: 30 } },
   { id: 'vitamin-c', name: 'Вітамін C', note: 'Здоров’я +10, енергія +20', price: 35, gives: { health: 10, energy: 20 } },
 ];
+/** Sold at the zoo shop by the park. A portion feeds a pet once; the number of portions is kept in the profile and spent on the server. */
+export interface PetFood { id: string; name: string; note: string; price: number; qty: number; stock: 'pet_food' }
+export const PET_FOOD: PetFood[] = [
+  { id: 'pet-food-small', name: 'Корм «Смаколик»', note: 'Пакетик, 3 порції', price: 30, qty: 3, stock: 'pet_food' },
+  { id: 'pet-food-big', name: 'Корм «Мурчик» великий', note: 'Мішок, 12 порцій', price: 100, qty: 12, stock: 'pet_food' },
+];
 /** Amounts the cash machine offers, in hryvnias. */
 export const TOP_UPS = [200, 500, 1000];
 

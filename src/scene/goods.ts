@@ -66,6 +66,17 @@ const pharma = (title: string, dose: string, color: string): Draw => (c, w, h) =
   words(c, title, w * 0.52, h * 0.47, w * 0.86, h * 0.2, '#1b2a3a'); words(c, dose, w / 2, h * 0.87, w * 0.8, h * 0.13, '#ffffff');
 };
 
+/** A bag of pet food with a paw print on it. */
+function petFood(w: number, h: number, top: string, bottom: string, name: string, note: string): THREE.Group {
+  return bag(w, h, 0.15, (c, W, H) => {
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(1, bottom); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    words(c, 'КОРМ', W / 2, H * 0.2, W * 0.7, 110, '#fff7e0'); words(c, name, W / 2, H * 0.32, W * 0.8, 60, '#fff7e0');
+    c.fillStyle = '#fff7e0'; c.beginPath(); c.ellipse(W / 2, H * 0.62, W * 0.14, H * 0.09, 0, 0, 7); c.fill();
+    for (const [dx, dy] of [[-0.2, -0.1], [-0.07, -0.16], [0.07, -0.16], [0.2, -0.1]]) { c.beginPath(); c.ellipse(W / 2 + dx * W, H * 0.62 + dy * H, W * 0.05, H * 0.035, 0, 0, 7); c.fill(); }
+    words(c, note, W / 2, H * 0.86, W * 0.8, 40, '#fff7e0');
+  });
+}
+
 function glassOf(kind: Cocktail['glass']): { wall: [number, number][]; drink: [number, number][]; top: number; r: number } {
   if (kind === 'coupe') return { wall: [[0.001, 0], [0.26, 0.01], [0.24, 0.03], [0.03, 0.06], [0.025, 0.5], [0.08, 0.55], [0.3, 0.66], [0.42, 0.84], [0.44, 0.98]], drink: [[0.001, 0.56], [0.09, 0.57], [0.29, 0.675], [0.4, 0.84], [0.405, 0.88], [0.001, 0.88]], top: 0.88, r: 0.4 };
   const [r, h] = kind === 'highball' ? [0.24, 1.15] : [0.34, 0.68];
@@ -152,5 +163,7 @@ export const GOODS: Record<string, () => THREE.Group> = {
     return group(mesh(cyl(0.19, 0.19, 0.95), mat('#ffffff', CARD)), at(wrap(0.193, 0.193, 0.9, (c, w, h) => { fill(c, '#f7941d', 0, 0, w, h); fill(c, '#ffffff', 0, h * 0.8, w, h * 0.06); words(c, 'C', w / 2, h * 0.34, w * 0.24, 420, '#ffffff'); words(c, 'ВІТАМІН', w / 2, h * 0.62, w * 0.25, 90, '#ffffff'); }), 0, 0, 0),
       mesh(cyl(0.2, 0.2, 0.13), mat('#ffffff', { roughness: 0.4 }), 0, 0.53, 0), at(pill(), 0.4, -0.44, 0.06, 0), at(pill(), 0.36, -0.36, 0.22, 0, 1.15));
   },
+  'pet-food-small': () => petFood(0.7, 0.92, '#e8903a', '#a8521b', 'СМАКОЛИК', 'для котів і собак'),
+  'pet-food-big': () => petFood(0.95, 1.2, '#3b8fb8', '#1d4f6e', 'МУРЧИК', 'великий мішок'),
   ...Object.fromEntries(COCKTAILS.map((c) => [c.id, () => cocktail(c)])),
 };
