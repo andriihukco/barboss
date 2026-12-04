@@ -134,7 +134,6 @@ export class Street {
     for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
     for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5, x * 2);
     for (const x of [-17, -4.4, 8, 19]) n.model('street-lamp', x, 0, 8.1);
-    n.model('bicycle', -8.2, 0, 5.7, Math.PI / 2 + 0.1);
     // Cafés across the road.
     for (const [k, x] of [['cafe-shopfront-blue', -15], ['cafe-shopfront-red', -8.5], ['cafe-shopfront', 1.5]] as const) n.model(k, x, 0, 17.7, Math.PI);
     n.model('info-pillar', -3.6, 0, 15.6);
