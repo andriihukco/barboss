@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { ATM_X, BACKROOMS, GAMES_PROPS, HALF_D, PHARMACY_X, PROPS, STATIONS, type Station } from '../game/layout';
 import type { Pack } from '../models/pack';
+import { bikeShape, type Bike } from './Bikes';
 import type { Pet } from './Pet';
 import type { Mover } from './room';
 import type { Sim } from './Sim';
 
 /** What the player can use right now. */
-export type Focus = { station: Station } | { sim: Sim } | { pet: Pet };
-export interface Around { pos: THREE.Vector3; yaw: number; stage: number; dark: boolean; people: Sim[]; movers: Mover[]; pet: Pet | null; width: number; height: number; scale: number }
+export type Focus = { station: Station } | { sim: Sim } | { pet: Pet } | { bike: Bike };
+export interface Around { pos: THREE.Vector3; yaw: number; stage: number; dark: boolean; people: Sim[]; movers: Mover[]; pet: Pet | null; /** Bicycles nobody rides. */ bikes: Bike[]; width: number; height: number; scale: number }
 
 const BLUE = new THREE.Color('#38d6ff'), YELLOW = new THREE.Color('#ffe23d');
 /** Things without a model of their own that are not as large as the place one clicks. */
@@ -52,6 +53,7 @@ export const roomAt = (x: number, z: number): string => (z > HALF_D + 0.1 ? 'str
 export class Hints {
   private glows = new Map<string, Glow>();
   private person: { mesh: THREE.SkinnedMesh; parts: THREE.SkinnedMesh[]; mat: THREE.MeshBasicMaterial; px: { value: number }; geo: THREE.BufferGeometry } | null = null;
+  private wheels = new Map<number, Glow>();
   private near: Station[] = [];
   private wait = 0; private time = 0;
   focus: Focus | null = null;
@@ -69,6 +71,11 @@ export class Hints {
     if (!found.length) add(smooth(new THREE.BoxGeometry(w, h, d)), [x, y, z]);
     root.visible = false; this.scene.add(root);
     return { root, mat, px, mover, on: 0 };
+  }
+  private wheel(): Glow {
+    const { mat, px } = rim(), root = new THREE.Group(), geo = smooth(bikeShape(this.pack));
+    for (const m of [mask, mat]) { const o = new THREE.Mesh(geo, m); o.renderOrder = m === mask ? 50 : 51; root.add(o); }
+    this.scene.add(root); return { root, mat, px, on: 0 };
   }
   private show(mesh: THREE.SkinnedMesh | undefined): void {
     const old = this.person;
@@ -95,10 +102,19 @@ export class Hints {
       g.mat.color.copy(color); g.mat.opacity = id === main ? g.on * beat : g.on; g.px.value = (id === main ? 3 : 1.4) * a.scale;
       if (g.mover) { g.root.position.copy(g.mover.mesh.position); g.root.rotation.copy(g.mover.mesh.rotation); }
     }
+    for (const b of a.bikes) {
+      const d = Math.hypot(b.x - a.pos.x, b.z - a.pos.z), main = !!this.focus && 'bike' in this.focus && this.focus.bike === b;
+      let g = this.wheels.get(b.id);
+      if (!g) { if (d > FAR || room !== 'street') continue; this.wheels.set(b.id, g = this.wheel()); }
+      g.on = main ? 1 : room === 'street' ? Math.max(0, 0.5 * (1 - d / FAR)) : 0; g.root.visible = g.on > 0.02;
+      g.root.position.copy(b.root.position); g.root.rotation.copy(b.root.rotation);
+      g.mat.color.copy(color); g.mat.opacity = main ? beat : g.on; g.px.value = (main ? 3 : 1.4) * a.scale;
+    }
+    for (const [id, g] of this.wheels) if (!a.bikes.some((b) => b.id === id)) g.root.visible = false;
     if (this.person) { this.person.mat.color.copy(color); this.person.mat.opacity = beat; this.person.px.value = 2.4 * a.scale; }
   }
   private look(a: Around | null): void {
-    if (!a) { this.focus = null; this.near = []; this.show(undefined); for (const g of this.glows.values()) { g.on = 0; g.root.visible = false; } return; }
+    if (!a) { this.focus = null; this.near = []; this.show(undefined); for (const g of [...this.glows.values(), ...this.wheels.values()]) { g.on = 0; g.root.visible = false; } return; }
     const room = roomAt(a.pos.x, a.pos.z), was = this.focus;
     this.near = STATIONS.filter((s) => s.stage <= a.stage && gap(s, a.pos) < FAR && roomAt(s.spot.x, s.spot.z) === room).sort((p, q) => gap(p, a.pos) - gap(q, a.pos)).slice(0, MOST);
     let best = 1.6, next: Focus | null = null;
@@ -107,6 +123,7 @@ export class Hints {
     for (const s of this.near) { const d = gap(s, a.pos); if (d < NEAR) weigh({ station: s }, d, s.box[0], s.box[2], !!was && 'station' in was && was.station === s); }
     for (const s of a.people) { const d = s.pos.distanceTo(a.pos); if (d < 1.6 && roomAt(s.pos.x, s.pos.z) === room) weigh({ sim: s }, d - 0.1, s.pos.x, s.pos.z, !!was && 'sim' in was && was.sim === s); }
     if (a.pet) { const d = a.pet.pos.distanceTo(a.pos); if (d < 1.8) weigh({ pet: a.pet }, d - 0.2, a.pet.pos.x, a.pet.pos.z, !!was && 'pet' in was); }
+    if (room === 'street') for (const b of a.bikes) { const d = Math.hypot(b.x - a.pos.x, b.z - a.pos.z); if (d < 1.8) weigh({ bike: b }, d - 0.3, b.x, b.z, !!was && 'bike' in was && was.bike === b); }
     this.focus = next;
     const f = next as Focus | null;
     this.show(!f ? undefined : 'sim' in f ? f.sim.person.mesh : 'pet' in f ? f.pet.mesh : undefined);
@@ -115,6 +132,7 @@ export class Hints {
   at(out: THREE.Vector3): THREE.Vector3 | null {
     const f = this.focus;
     if (!f) return null;
+    if ('bike' in f) return out.set(f.bike.x, 1.2, f.bike.z);
     if ('pet' in f) return out.copy(f.pet.pos).setY(0.75);
     if ('sim' in f) return out.copy(f.sim.pos).setY(f.sim.seat ? f.sim.seat.h + 0.7 : 1.25);
     const [x, y, z, , h] = f.station.box;

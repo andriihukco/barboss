@@ -85,6 +85,19 @@ function cocktail(c: Cocktail): THREE.Group {
   return g;
 }
 
+/** A drinks can; the print goes round it. */
+const can = (draw: Draw): THREE.Group => {
+  const tin = mat('#d5dade', { metalness: 0.85, roughness: 0.28 });
+  return group(at(wrap(0.2, 0.2, 0.92, draw), 0, 0, 0), mesh(cyl(0.165, 0.2, 0.06), tin, 0, 0.49, 0), mesh(cyl(0.2, 0.16, 0.05), tin, 0, -0.485, 0), mesh(new RoundedBoxGeometry(0.1, 0.015, 0.16, 2, 0.007), tin, 0, 0.53, 0.03));
+};
+/** A plastic bottle with a drink, a label and a cap. */
+const bottle = (drink: string, cap: string, draw: Draw): THREE.Group => {
+  const shape = ([[0.001, -0.6], [0.2, -0.6], [0.23, -0.55], [0.23, 0.16], [0.2, 0.3], [0.08, 0.47], [0.075, 0.55]] as const).map(([x, y]) => new THREE.Vector2(x, y));
+  return group(mesh(new THREE.LatheGeometry(shape, 40), mat(drink, { transparent: true, opacity: 0.85, roughness: 0.12, clearcoat: 1, side: THREE.DoubleSide })), at(wrap(0.236, 0.236, 0.42, draw), 0, -0.14, 0), mesh(cyl(0.09, 0.09, 0.1), mat(cap, { roughness: 0.4 }), 0, 0.59, 0));
+};
+/** A short name on a plain coloured label. */
+const label = (text: string, back: string, ink: string, size = 150): Draw => (c, w, h) => { fill(c, back, 0, 0, w, h); fill(c, ink, 0, h * 0.05, w, h * 0.03); fill(c, ink, 0, h * 0.92, w, h * 0.03); words(c, text, w / 2, h / 2, w * 0.25, size, ink); };
+
 /** Everything that can be bought, as small studio models. */
 export const GOODS: Record<string, () => THREE.Group> = {
   'cigs-step': () => cigarettes('СТЕПОВІ', '#24374f', '#e8d9a8', 7),
@@ -96,6 +109,36 @@ export const GOODS: Record<string, () => THREE.Group> = {
   }),
   coffee: () => group(mesh(cyl(0.33, 0.235, 0.92), mat('#f4efe4', { roughness: 0.7 })), at(wrap(0.322, 0.28, 0.42, (c, w, h) => { fill(c, '#7a4a28', 0, 0, w, h); for (let x = 0; x < w; x += 14) fill(c, 'rgba(0,0,0,0.12)', x, 0, 5, h); words(c, 'КАВА', w / 2, h / 2, w * 0.2, 110, '#f4e6cc'); }), 0, -0.02, 0),
     mesh(cyl(0.35, 0.35, 0.05), mat('#2a2320', { roughness: 0.35 }), 0, 0.47, 0), mesh(cyl(0.28, 0.31, 0.08), mat('#2a2320', { roughness: 0.35 }), 0, 0.53, 0), mesh(new RoundedBoxGeometry(0.1, 0.02, 0.04, 2, 0.01), mat('#0c0a09'), 0, 0.573, 0.17)),
+  'red-bull': () => can((c, w, h) => {
+    fill(c, '#1d3f8f', 0, 0, w, h); fill(c, '#d3d9df', w * 0.36, 0, w * 0.28, h);
+    c.fillStyle = '#f5c518'; c.beginPath(); c.arc(w / 2, h * 0.3, w * 0.062, 0, 7); c.fill(); words(c, 'Red\nBull', w / 2, h * 0.64, w * 0.22, 150, '#c8102e');
+  }),
+  zhyvchyk: () => bottle('#e0a93a', '#2f8f3a', label('ЖИВЧИК', '#3d9b3f', '#fff6c9')),
+  kvas: () => bottle('#4a2412', '#c9982f', label('КВАС', '#e7c26a', '#5a2a12')),
+  soda: () => bottle('#bfe0ee', '#2a6fb5', label('ВОДА\nз газом', '#2a6fb5', '#ffffff', 120)),
+  'sausage-roll': () => {
+    const g = new THREE.Group(), meat = mesh(new THREE.CapsuleGeometry(0.1, 0.95, 8, 20), mat('#b5472f', { roughness: 0.3, clearcoat: 0.6 })); meat.rotation.z = Math.PI / 2; g.add(meat);
+    for (let i = 0; i < 6; i++) { const d = mesh(new THREE.TorusGeometry(0.125, 0.085, 14, 28), mat(i % 2 ? '#d9963f' : '#e0a14a', { roughness: 0.45, clearcoat: 0.35 })); g.add(at(d, (i - 2.5) * 0.145, 0, 0, Math.PI / 2 - 0.3)); }
+    g.rotation.set(0.25, -0.2, 0.3); return group(g);
+  },
+  mivina: () => bag(0.98, 0.86, 0.12, (c, w, h) => {
+    fill(c, '#f3c01f', 0, 0, w, h); fill(c, '#c8202c', 0, h * 0.1, w, h * 0.32); words(c, 'МІВІНА', w / 2, h * 0.26, w * 0.8, 110, '#ffffff');
+    c.lineWidth = 9; for (let i = 0; i < 9; i++) { c.strokeStyle = i % 2 ? '#fff0b0' : '#e09a1a'; c.beginPath(); for (let x = w * 0.18; x < w * 0.82; x += 6) c.lineTo(x, h * (0.52 + i * 0.035) + Math.sin(x / 13 + i) * 8); c.stroke(); }
+  }),
+  seeds: () => bag(0.74, 1.04, 0.14, (c, w, h) => {
+    fill(c, '#1f1c1a', 0, 0, w, h); c.fillStyle = '#f2b81c'; for (let i = 0; i < 16; i++) { c.save(); c.translate(w / 2, h * 0.64); c.rotate((i * Math.PI) / 8); c.beginPath(); c.ellipse(0, -86, 17, 40, 0, 0, 7); c.fill(); c.restore(); }
+    c.fillStyle = '#4a2c14'; c.beginPath(); c.arc(w / 2, h * 0.64, 54, 0, 7); c.fill(); words(c, 'НАСІННЯ', w / 2, h * 0.27, w * 0.78, 84, '#f7e3b0');
+  }),
+  'corn-puffs': () => bag(0.84, 1.1, 0.19, (c, w, h) => {
+    fill(c, '#2f7fc4', 0, 0, w, h); words(c, 'КУКУРУДЗЯНІ\nПАЛИЧКИ', w / 2, h * 0.28, w * 0.8, 74, '#ffffff');
+    c.lineCap = 'round'; c.lineWidth = 34; for (let i = 0; i < 8; i++) { c.strokeStyle = i % 2 ? '#ffe07a' : '#f7c93e'; const x = w * (0.26 + (i % 4) * 0.16), y = h * (0.56 + Math.floor(i / 4) * 0.16); c.beginPath(); c.moveTo(x - 18, y - 18 * (i % 3 - 1)); c.lineTo(x + 18, y + 18 * (i % 3 - 1)); c.stroke(); }
+  }),
+  'curd-bar': () => bag(1.05, 0.5, 0.12, (c, w, h) => { fill(c, '#f7f1e6', 0, 0, w, h); fill(c, '#5a2d18', 0, h * 0.68, w, h * 0.18); words(c, 'СИРОК', w / 2, h * 0.42, w * 0.6, 100, '#c8202c'); }),
+  chocolate: () => {
+    const bar = mesh(new RoundedBoxGeometry(0.58, 0.5, 0.07, 3, 0.015), mat('#4a2716', { roughness: 0.3, clearcoat: 0.5 }), 0, 0.36, 0), g = group(bar);
+    for (let i = 0; i < 6; i++) g.add(mesh(new RoundedBoxGeometry(0.16, 0.13, 0.05, 3, 0.02), mat('#5a311d', { roughness: 0.3, clearcoat: 0.5 }), (i % 3 - 1) * 0.185, 0.51 - Math.floor(i / 3) * 0.16, 0.045));
+    g.add(mesh(new THREE.BoxGeometry(0.62, 0.1, 0.1), mat('#dfe3e6', { metalness: 0.8, roughness: 0.3 }), 0, 0.22, 0), at(box(0.64, 0.72, 0.11, '#6b1f7a', (c, w, h) => { fill(c, '#6b1f7a', 0, 0, w, h); words(c, 'ШОКОЛАД', w / 2, h * 0.45, w * 0.84, 80, '#f5d98a'); words(c, 'молочний', w / 2, h * 0.64, w * 0.6, 42, '#ffffff'); }), 0, -0.16, 0)); return g;
+  },
   charcoal: () => {
     const foil = mat('#ced3d8', { metalness: 0.9, roughness: 0.3 }), strip = group(mesh(new RoundedBoxGeometry(0.46, 1, 0.02, 2, 0.01), foil));
     for (let i = 0; i < 10; i++) { const t = mesh(new THREE.SphereGeometry(0.085, 24, 16), mat('#17181a', { roughness: 0.25, clearcoat: 1 }), i % 2 ? 0.11 : -0.11, 0.38 - Math.floor(i / 2) * 0.19, 0.01); t.scale.z = 0.45; strip.add(t); }

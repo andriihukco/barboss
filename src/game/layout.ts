@@ -104,8 +104,8 @@ for (const [x, z] of PARK_TREES) solid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
 for (const [x, z] of PARK_LAMPS) solid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
 
 /** Only players sit here, so guests keep to the hall. */
-/** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the bike, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
-for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-8.2, 5.7, 0.5, 1.7], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
+/** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
+for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
@@ -160,6 +160,17 @@ export function createNav(stage = 0): NavGrid {
     ...solid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
+}
+
+/** Bicycles everybody shares, and where they stand in an empty street. */
+export interface BikeState { id: number; x: number; z: number; yaw: number; by: string | null }
+export const BIKES: (Point & { yaw: number })[] = [{ x: -8.4, z: 6, yaw: PI / 2 }, { x: 10.6, z: 6, yaw: -PI / 2 }, { x: 6.9, z: 15.9, yaw: PI / 2 }, { x: 10.7, z: 15.9, yaw: -PI / 2 }];
+/** Nobody rides closer to the bar's wall than this, so nobody rides in. */
+export const RIDE_Z = 5.7;
+/** Where a bicycle ends up when somebody leaves it here: never on the road, inside a wall or indoors. */
+export function parkAt(nav: NavGrid, p: Point): Point {
+  const z = Math.max(p.z, RIDE_Z), to = { x: p.x, z: z > 8.2 && z < 14.8 ? (z < 11.5 ? 7.9 : 15.2) : z };
+  return nav.isFree(to.x, to.z) ? to : (nav.path(to, to).at(-1) ?? to);
 }
 
 /** The framed plan of the hall on the street wall, next to the door: x, y, z, width, height. */
