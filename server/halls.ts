@@ -1,3 +1,4 @@
+import { BIKES, createNav, parkAt, type BikeState } from '../src/game/layout';
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
 import { SONG_LIMIT } from '../src/game/queue';
@@ -15,9 +16,14 @@ type Message = Record<string, unknown>;
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 /** What one hall has besides people: the music machine's playlist and the karaoke line. */
 interface Room { play: Playlist; sing: SingLine }
+type Place = { x: number; z: number; yaw: number; tx: number; tz: number };
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 
+/** The street is the same in every hall, however large its room is. */
+const street = createNav(0);
+
 export class Halls {
+  private bikes = new Map<number, BikeState[]>();
   private halls = new Map<number, Map<string, Member>>();
   private rooms = new Map<number, Room>();
   /** Songs being paid for right now, so two quick taps cannot get past the limit. */
@@ -76,7 +82,8 @@ export class Halls {
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
     const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; this.rooms.set(best, room);
     room.play.tick(Date.now());
-    m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look })) }));
+    if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
+    m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
@@ -86,16 +93,24 @@ export class Halls {
     const list = this.halls.get(m.hall);
     if (!list?.delete(m.id)) return;
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
+    const b = this.bikes.get(m.hall)?.find((o) => o.by === m.id); if (b) this.park(m, b, m.last as Place | null);
     this.tell(m, { t: 'out', id: m.id, people: list.size });
     const room = this.rooms.get(m.hall);
     if (!list.size) {
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
-      this.halls.delete(m.hall); this.rooms.delete(m.hall);
+      this.halls.delete(m.hall); this.rooms.delete(m.hall); this.bikes.delete(m.hall);
     } else if (room?.sing.has(m.id)) { room.sing.leave(m.id, Date.now()); this.line(m.hall, Date.now()); }
   }
   private tell(from: Member, what: Message): void {
     const text = JSON.stringify(what);
     for (const o of this.halls.get(from.hall)?.values() ?? []) if (o !== from) { o.send(text); this.sent++; }
+  }
+
+  /** The bicycle stays where its rider left it; without a believable place it goes back to its stand. */
+  private park(m: Member, b: BikeState, at: Omit<Place, 'tx' | 'tz'> | null): void {
+    const last = m.last as Place | null, near = at && last && Math.hypot(at.x - last.x, at.z - last.z) < 8;
+    Object.assign(b, near ? { ...parkAt(street, at), yaw: at.yaw } : BIKES[b.id], { by: null });
+    this.tell(m, { t: 'b', ...b });
   }
 
   /** Everything a browser says is checked here; the sender's id always comes from the server. */
@@ -106,10 +121,17 @@ export class Halls {
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
-      m.last = { x: num(p.x, 60), z: num(p.z, 20), tx: num(p.tx, 60), tz: num(p.tz, 20), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), pose: String(p.pose).slice(0, 12) };
+      m.last = { x: num(p.x, 60), z: num(p.z, 26), tx: num(p.tx, 60), tz: num(p.tz, 26), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
+    } else if (p?.t === 'b') {
+      const all = this.bikes.get(m.hall) ?? [], mine = all.find((o) => o.by === m.id), last = m.last as Place | null;
+      if (p.on === undefined) { if (mine) { this.park(m, mine, { x: num(p.x, 60), z: num(p.z, 26), yaw: num(p.yaw, 50) }); m.send(JSON.stringify({ t: 'b', ...mine })); } return; }
+      const b = all.find((o) => o.id === p.on);
+      // Only a free bicycle that stands next to the player, and only one at a time.
+      if (!b || b.by || mine || !last || Math.min(Math.hypot(last.x - b.x, last.z - b.z), Math.hypot(last.tx - b.x, last.tz - b.z)) > 3) return;
+      b.by = m.id; this.tell(m, { t: 'b', ...b }); m.send(JSON.stringify({ t: 'b', ...b }));
     } else if (p?.t === 'v') {
       // Voice: one player's browser introduces itself to another; the sound itself never comes here.
       const to = this.halls.get(m.hall)?.get(String(p.to));

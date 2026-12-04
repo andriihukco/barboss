@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Ad, type Cocktail } from '../game/content';
-import { BOARD, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import type { Pose } from '../models/Animator';
@@ -8,6 +8,7 @@ import type { Appearance } from '../models/look';
 import { Pack } from '../models/pack';
 import { petName } from '../models/pets';
 import { Backrooms } from './backrooms';
+import { Bikes, type Bike } from './Bikes';
 import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
 import { Crowd, type Order } from './crowd';
@@ -22,6 +23,7 @@ import { Hints } from './Hints';
 import { Sim } from './Sim';
 import { Smoke, isSmoking } from './smoke';
 import { Stage, type Mode } from './Stage';
+import { Stray } from './Stray';
 import { openStudio } from './studio';
 import { RoomManager } from './RoomManager';
 import { PortalManager, type PortalConfig } from './RoomPortal';
@@ -38,7 +40,7 @@ export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: O
 export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; a?: Appearance }
 interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
 
-const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, LAST = 7;
+const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, RIDE = 6.5, LAST = 7;
 const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
 /** Turns on unfinished parts of the world. */
@@ -63,7 +65,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 29.6).rotateX(-Math.PI / 2).translate(-10, 0, 1.6), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 38).rotateX(-Math.PI / 2).translate(-10, 0, 5.8), new THREE.MeshBasicMaterial({ visible: false }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();
@@ -99,6 +101,10 @@ export class Engine {
   private slow = 0.016; private tuned = 0;
   /** People in this hall, as told by the server; the room grows with them. */
   population = 1;
+  private cat!: Stray;
+  private bikes!: Bikes;
+  /** Asks the server for a bicycle, or tells it where one was left. */
+  askBike: (m: { on: number } | { x: number; z: number; yaw: number }) => void = () => undefined;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
@@ -150,6 +156,10 @@ export class Engine {
     this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
     this.crowd.gate = () => this.stage.street.traffic.gate;
     
+    this.cat = new Stray(this.scene, this.pack, 'cat-ginger', CAT_HOLE_POS, CAT_ROAM);
+
+    this.bikes = new Bikes(this.scene, this.pack); this.clickables.push(...this.bikes.list.map((b) => b.pick));
+
     // Initialize room system
     this.roomManager = new RoomManager(this.scene, this.pack);
     this.portalManager = new PortalManager(this.scene);
@@ -208,11 +218,12 @@ export class Engine {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible);
-    const open = this.stage.room.stage, out = this.outside, pets = [this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : []));
+    const open = this.stage.room.stage, out = this.outside, pets = [...[this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : [])), ...(this.cat.out ? [this.cat.pet.pick] : [])];
     // The sliding wall hides whatever is behind it; the street wall stops everything else.
     const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
       if (o === this.floor) return (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || Math.abs(point.x - DOOR_X) < 0.6;
       if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
+      if (o.userData.bike !== undefined) return out && !this.bikes.list[o.userData.bike].by;
       if (o.userData.seat) return o.userData.seat.stage <= open && (out ? o.userData.seat.z > OUT_Z : o.userData.seat.z < OUT_Z);
       return !o.userData.station || STATIONS.find((s) => s.id === o.userData.station)!.stage <= open;
     });
@@ -221,17 +232,60 @@ export class Engine {
     const d = hit.object.userData, menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if (d.wall) return;
     if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
+    else if (d.bike !== undefined) menu('Велосипед', [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
     else if (d.seat) { const s = d.seat as Seat; if (!this.crowd.occupied(s)) menu('Вільне місце', [['sit', 'Сісти']], () => this.sitDown(s)); }
     else if (d.station) {
       const st = STATIONS.find((s) => s.id === d.station)!;
       menu(st.title, st.actions, (id) => this.use(st, id));
     } else if (d.slot) menu('Реклама', [['ad', 'Роздивитися']], () => this.cb.onEvent({ type: 'ad', slot: d.slot }));
+    else if (d.pet === 'stray') this.meetCat();
     else if (d.pet) {
       const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!;
       menu(petName(pet.kind), [['stroke', 'Погладити']], () => this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
     } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
-    else { this.marker.position.set(hit.point.x, 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
+    else { this.marker.position.set(hit.point.x, 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
+  }
+  // ---- bicycles ----
+  private get riding(): Bike | undefined { return this.bikes?.of('me'); }
+  /** What the server says about a bicycle. */
+  bike(b: BikeState): void { this.bikes?.set(b); }
+  private takeBike(b: Bike): void {
+    this.getOff();
+    const side = Math.cos(b.yaw) * (this.player.pos.x - b.x) - Math.sin(b.yaw) * (this.player.pos.z - b.z) < 0 ? -0.5 : 0.5;
+    this.go({ x: b.x + Math.cos(b.yaw) * side, z: b.z - Math.sin(b.yaw) * side }, () => { if (!b.by) { this.cig?.toss(); this.player.yaw = b.yaw; this.askBike({ on: b.id }); } });
+  }
+  /** Leaves the bicycle right here, for whoever wants it next. */
+  private getOff(): void {
+    const b = this.riding, p = this.player;
+    if (!b) return;
+    const at = { x: p.pos.x, z: p.pos.z, yaw: p.yaw };
+    this.askBike(at); Object.assign(b, parkAt(this.nav, at), { yaw: at.yaw, by: null });
+    p.ride(null); p.stop(); p.pace = 0; this.vel = { x: 0, z: 0 };
+    for (const s of [0.55, -0.55]) { const x = at.x + Math.cos(at.yaw) * s, z = at.z - Math.sin(at.yaw) * s; if (this.nav.isFree(x, z) && z > RIDE_Z) { p.place({ x, z }, at.yaw); break; } }
+  }
+  /** A bicycle turns in an arc and rolls on for a moment. `push` is how hard the player pedals. */
+  private pedal(dt: number, dx: number, dz: number, push: number): void {
+    const p = this.player, x = p.pos.x, z = p.pos.z, off = push ? Math.atan2(Math.sin(Math.atan2(dx, dz) - p.yaw), Math.cos(Math.atan2(dx, dz) - p.yaw)) : 0, turn = 3.4 * dt;
+    const yaw = p.yaw + Math.max(-turn, Math.min(turn, off)), want = RIDE * push * (Math.abs(off) > 1.2 ? 0.35 : 1);
+    let v = p.pace + Math.max(-9 * dt, Math.min(5 * dt, want - p.pace));
+    p.step(this.nav, Math.sin(yaw), Math.cos(yaw), v * dt);
+    if (p.pos.z < RIDE_Z) p.pos.z = Math.max(z, RIDE_Z);
+    // Against a wall or a tree the bicycle stops.
+    if (dt > 0) v = Math.min(v, Math.hypot(p.pos.x - x, p.pos.z - z) / dt + 0.6);
+    p.yaw = yaw; p.speed = p.pace = v;
+  }
+  private meetCat(): void {
+    const r = this.el0, cat = this.cat;
+    this.cb.onMenu({ x: r.clientWidth / 2, y: r.clientHeight / 2, title: petName(cat.pet.kind), actions: [['stroke', 'Погладити']], run: () => this.strokeCat() });
+  }
+  private strokeCat(): void {
+    const c = this.cat.pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
+    this.cat.cuddle();
+    this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
+      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.reach(c.clone().setY(0.35), 2.4);
+      this.cat.cuddle(); this.needs = addNeeds(this.needs, { fun: 15, social: 5 });
+    });
   }
   private meet(sim: Sim, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const i = this.crowd.keepers.indexOf(sim), real = this.remotes.has(sim.id);
@@ -249,19 +303,22 @@ export class Engine {
   }
   /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
   act(): void {
+    if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
-    if ('sim' in f) this.meet(f.sim, menu);
+    if ('pet' in f) this.strokeCat();
+    else if ('bike' in f) this.takeBike(f.bike);
+    else if ('sim' in f) this.meet(f.sim, menu);
     else if (f.station.actions.length === 1) this.use(f.station, f.station.actions[0][0]);
     else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
   }
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
     const c = this.renderer.domElement, free = play && !this.death && !this.staff && !this.singing && !this.working && !this.covered;
-    this.hints.update(dt, free ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.holder.visible), movers: this.stage.room.movers, width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
-    const f = this.hints.focus, text = !f ? '' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    this.hints.update(dt, free && !this.riding ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.holder.visible), movers: this.stage.room.movers, pet: this.cat.out ? this.cat.pet : null, bikes: this.bikes.list.filter((b) => !b.by), width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
+    const f = this.hints.focus, text = free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
-    const p = this.hints.at(this.spot);
+    const p = free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
     p.project(this.camera);
     const w = this.el0.clientWidth, h = this.el0.clientHeight, behind = p.z > 1, keep = THREE.MathUtils.clamp;
@@ -298,8 +355,9 @@ export class Engine {
   private go(to: { x: number; z: number }, then?: () => void, toWork = false): void {
     if (this.working && !toWork) this.endWork();
     const end = toWork ? KEEPER : to;
+    if (then || end.z < RIDE_Z) this.getOff();
     this.crossing = end.z > OUT_Z !== this.outside;
-    this.player.speed = Math.hypot(end.x - this.player.pos.x, end.z - this.player.pos.z) > 3.5 ? RUN : WALK;
+    this.player.speed = this.riding ? RIDE : Math.hypot(end.x - this.player.pos.x, end.z - this.player.pos.z) > 3.5 ? RUN : WALK;
     this.player.walk(this.nav, end, then);
   }
   /** Walking with the keyboard, relative to the camera. */
@@ -308,6 +366,13 @@ export class Engine {
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
+    if (this.riding) {
+      const a = this.stage.heading, n = Math.hypot(x, z) || 1, f = z / n, r = x / n, p = this.player;
+      if (on && !this.walkingKeys) this.cb.onMenu(null);
+      if (on || (!p.moving && p.pace > 0.05)) this.pedal(dt, Math.sin(a) * f - Math.cos(a) * r, Math.cos(a) * f + Math.sin(a) * r, on ? Math.min(1, n) * (this.keys.has('Shift') ? 0.5 : 1) : 0);
+      this.walkingKeys = on || (!p.moving && p.pace > 0.3); this.crossing = false;
+      return;
+    }
     if (on) {
       if (this.working) this.endWork();
       if (!this.walkingKeys) this.cb.onMenu(null);
@@ -388,6 +453,7 @@ export class Engine {
   // ---- commands from the UI ----
   endWork(): void { if (this.working) { this.working = this.crowd.playerWorks = false; this.cb.onEvent({ type: 'endWork' }); } }
   drink(c: Cocktail): void {
+    this.getOff();
     this.did('drink');
     const seat = this.crowd.freeSeat('bar') ?? this.crowd.freeSeat();
     const sip = () => { this.player.hold(c); this.player.act('drink', 14, () => { this.needs = addNeeds(this.needs, { thirst: 45, fun: 12 }); this.hurt({ liver: -14 }); }); };
@@ -395,7 +461,7 @@ export class Engine {
   }
   // ---- smoking and health ----
   private hurt(d: Partial<Body>): void { this.body = change(this.body, d); saveBody(this.body); }
-  smokeCigarette(): void { this.cig = new Cigarette(this.player); track.cig(); }
+  smokeCigarette(): void { this.getOff(); this.cig = new Cigarette(this.player); track.cig(); }
   puff(): void { if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
   tapAsh(): void { this.cig?.tap(); }
   tossButt(): void { this.cig?.toss(); }
@@ -453,12 +519,13 @@ export class Engine {
     if (!this.stage) return;
     this.stage.mode = mode;
     if (mode === 'play') return;
+    this.getOff();
     this.player.stop(); this.endWork(); this.crossing = false;
     this.spawnAt(this.outside ? START_OUT : START_IN, this.player.yaw);
     this.player.yaw = this.outside ? 0.12 : Math.PI + 0.72;
   }
   /** Returning guests start at the bar, not on the street. */
-  startInside(): void { this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.look(0.75); }
+  startInside(): void { this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.look(0.75); }
   setAds(a: Ad[]): void { this.stage?.room.setAds(a); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); }
   private pushHud(): void {
@@ -476,7 +543,7 @@ export class Engine {
   }
   private die(cause: 'car' | 'health', dir = 0, speed = 0): void {
     if (this.death) return;
-    this.cig?.toss(); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
+    this.getOff(); this.cig?.toss(); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
     this.singing = false; this.stage.shot = 'follow'; this.stage.room.play(null);
     this.player.stop(); this.player.hold(null);
     this.death = new Death(this.scene, this.pack, this.player, cause, dir, speed, this.camera, this.stage.room.left);
@@ -569,8 +636,9 @@ export class Engine {
     if (key === r.last) return;
     r.last = key;
     const sim = r.sim, gap = Math.hypot(s.x - sim.pos.x, s.z - sim.pos.z), far = Math.hypot(s.tx - sim.pos.x, s.tz - sim.pos.z);
-    if (gap > 4) sim.place(s);
-    sim.speed = far > 3.5 || gap > 1 ? RUN : WALK;
+    const rides = !!this.bikes.of(s.id);
+    if (gap > (rides ? 9 : 4)) sim.place(s);
+    sim.speed = rides ? RIDE * (gap > 3 ? 1.3 : 1) : far > 3.5 || gap > 1 ? RUN : WALK;
     const act = () => {
       sim.yaw = s.yaw;
       if (s.h) sim.sit({ x: s.tx, z: s.tz, yaw: s.yaw, h: s.h, kind: 'bar', stage: 0 } satisfies Seat);
@@ -638,8 +706,11 @@ export class Engine {
     }
     
     const cam = this.camera.position;
+    // Anything done on the spot, like waving or sitting down, is done on foot.
+    if (this.riding && (this.player.seat || (this.player.busy && !this.player.moving))) this.getOff();
+    this.bikes.update([this.player, ...[...this.remotes.values()].map((r) => r.sim)]);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    this.player.update(dt); this.crowd.update(dt, cam);
+    this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
     this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
@@ -687,5 +758,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }

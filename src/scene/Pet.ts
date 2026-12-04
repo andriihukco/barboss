@@ -14,7 +14,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Pet {
   readonly group = new THREE.Group();
   readonly pick = new THREE.Mesh(pickGeo, pickMat);
-  private mesh: THREE.SkinnedMesh;
+  readonly mesh: THREE.SkinnedMesh;
   private skeleton: THREE.Skeleton;
   private bones: Record<string, THREE.Bone> = {};
   private trail = new Trail();
