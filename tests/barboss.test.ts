@@ -235,3 +235,24 @@ for (const total of [10, 100, 1000]) test(`${total} players at once`, async (t) 
   for (let i = 0; i < 200 && app.halls.list().length; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(app.halls.list().length, 0);
 });
+
+test('ads: bundles of up to five places, frames, details, house rules', async () => {
+  const a = await Browser.open(), admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  const bid = (slot: number, amount: number, more = {}) => a.rpc('place_bid', { slot, title: 'Пакет', subtitle: '', link_url: 'https://example.com', image: null, contact: 'user@example.com', amount, details: 'Докладний опис', frames: [], ...more });
+  const next = async (slot: number) => (await a.rpc('current_ads')).find((x: Any) => x.slot === slot).next_bid;
+  assert.equal(await next(2), 200);
+  await assert.rejects(bid(2, 200, { title: 'Найкраще казино' }), /banned_text/); await assert.rejects(bid(2, 200, { details: 'Швидкі гроші для всіх' }), /banned_text/);
+  await assert.rejects(bid(2, 200, { frames: [1, 2, 3, 4, 5].map((n) => ({ title: `Кадр ${n}`, subtitle: '', image: null })) }), /too_many_frames/);
+  await assert.rejects(bid(2, 200, { frames: [{ title: 'Порно', subtitle: '', image: null }] }), /banned_text/);
+  const first = (await bid(2, 200, { frames: [{ title: 'Кадр 2', subtitle: 'Текст', image: null }] }))[0];
+  assert.equal(await next(4), 180); await assert.rejects(bid(4, 179), /low_bid/);
+  await bid(4, 180); assert.equal(await next(6), 170); await bid(6, 170); assert.equal(await next(5), 400); // the karaoke screen costs 500, less a fifth
+  await bid(5, 400); assert.equal(await next(3), 440); // an accepted bid in that place still has to be beaten by a tenth
+  await bid(3, 440);
+  await assert.rejects(bid(1, 1000), /too_many_slots/);
+  // After a person has checked it, the ad shows all its frames and its details on the wall.
+  await admin.rpc('admin_set_bid', { id: first.id, status: 'approved', note: '' }); await admin.rpc('admin_set_bid', { id: first.id, status: 'paid', note: '' });
+  const shown = (await a.rpc('current_ads')).find((x: Any) => x.slot === 2);
+  assert.equal(shown.details, 'Докладний опис'); assert.deepEqual(shown.frames.map((f: Any) => f.title), ['Кадр 2']);
+  assert.equal((await admin.rpc('admin_bids')).find((b: Any) => b.id === first.id).frames.length, 1);
+});
