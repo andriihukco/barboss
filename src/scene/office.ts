@@ -9,9 +9,9 @@ export const OFFICE_SPOT = { x: 0.2, z: -48.65, yaw: Math.PI };
 /** Where the camera stands and looks while somebody is inside. */
 export const OFFICE_VIEW = { pos: new THREE.Vector3(1.9, 1.95, -46.3), at: new THREE.Vector3(0.3, 1.0, -49.5) };
 
-/** The steel door behind the bar, with a lit key pad and a sign. */
-export function staffDoor(pack: Pack): THREE.Group {
-  const g = new THREE.Group(), b = new Builder(pack, solidMaterial);
+/** The steel door at the end of the dark passage, with a lit key pad and a sign. */
+export function staffDoor(pack: Pack, mat: THREE.Material = solidMaterial): THREE.Group {
+  const g = new THREE.Group(), b = new Builder(pack, mat);
   b.box('#3b3f46', 1.1, 2.25, 0.08, 0, 1.125, 0); b.box('#2a2d33', 1.22, 2.37, 0.04, 0, 1.18, -0.03);
   b.box('#c9a43a', 0.9, 0.12, 0.09, 0, 1.55, 0.01); b.box('#c9a43a', 0.9, 0.12, 0.09, 0, 0.65, 0.01);
   b.box('#161820', 0.26, 0.4, 0.05, 0.72, 1.3, 0.04); b.box('#4ee08b', 0.18, 0.06, 0.02, 0.72, 1.42, 0.07, true);
@@ -21,7 +21,7 @@ export function staffDoor(pack: Pack): THREE.Group {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!;
   x.fillStyle = '#b3123d'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(8, 8, 496, 112);
   x.fillStyle = '#fff'; x.font = '900 52px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ТІЛЬКИ ПЕРСОНАЛ', 256, 66);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.225), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.225), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#6e6a70' }));
   sign.position.set(0, 2.0, 0.05); g.add(sign);
   return g;
 }

@@ -60,12 +60,12 @@ put(0, 'manor-fireplace', -5.2, -4.65); put(0, 'carpet-blue', -5.2, -2.5, PI / 2
 put(0, 'lobby-sofa-3', -6.5, 0.2, PI / 2, [[-0.75, 0.06, 0.44], [0, 0.06, 0.44], [0.75, 0.06, 0.44]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
 put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'office-aquarium', 6.72, 4.05, -PI / 2); put(0, 'coat-stand', 5.4, 4.6); put(0, 'gumball-machine', 4.25, -4.65);
 put(0, 'upright-cabinet', 6.48, -4.2, -PI / 2); put(0, 'upright-cabinet', 6.48, -3.3, -PI / 2); put(0, 'pinball-machine', 6.2, -2.3, -PI / 2);
-put(0, 'claw-crane', 5.1, -4.42); put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
+put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
 /** Loudspeakers all round the hall: what is playing on the music machine comes out of every one of them. */
 export const SPEAKERS: (Point & { y: number })[] = [[6.5, -0.9, -PI / 2], [6.5, 2.9, -PI / 2], [-1.0, -4.65, 0], [-6.65, -3.2, PI / 2], [-4.5, 4.7, PI], [2.0, 4.7, PI]].map(([x, z, yaw]) => { put(0, 'pa-speaker', x, z, yaw); return { x, z, y: 1.1 }; });
 /** Things that stand on something or hang on a wall take no floor. */
 const on = (stage: number, model: string, x: number, y: number, z: number, yaw = 0) => void PROPS.push({ model, x, y, z, yaw, stage });
-on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI); on(0, 'neon-palm', 5.1, 2.25, -4.97);
+on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI); on(0, 'neon-palm', 5.28, 2.45, -4.97);
 // ---- sections that open when it gets crowded ----
 for (let s = 1; s <= MAX_STAGE; s++) {
   const c = -3.5 - BAY * s;
@@ -106,9 +106,24 @@ export const SCREEN = [6.9, 2.35, 1, 2.7, 1.52] as const;
 /** Windows of the street wall, per section: [from, to]. */
 export const windowsOf = (stage: number): [number, number][] => (stage ? [[-3.5 - BAY * stage - 2.9, -3.5 - BAY * stage - 0.3], [-3.5 - BAY * stage + 0.3, -3.5 - BAY * stage + 2.9]] : [[-6.4, -3.6], [-3.1, -0.3], [0.2, 3]]);
 
+/** Rooms behind the back wall, each with one doorway [from, to] in it: the scullery right behind the bar, and an unlit passage in the far corner. Listed from left to right, without overlaps. */
+export interface Backroom { id: string; x0: number; x1: number; z: number; door: [number, number]; h: number }
+export const BACKROOMS: Backroom[] = [{ id: 'scullery', x0: -1.6, x1: 3.2, z: -8.4, door: [-0.1, 1.1], h: 2.15 }, { id: 'passage', x0: 4.62, x1: 6.6, z: -9.4, door: [4.66, 5.9], h: 2.3 }];
+/** Where somebody stands to wash glasses. */
+export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
+/** In front of the staff door, at the dark end of the passage. */
+export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
+solid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
+const BACK_Z = -9.75;
+function behind(x0: number): Rect[] {
+  const box = (a: number, b: number, z0: number, z1: number): Rect => ({ x: (a + b) / 2, z: (z0 + z1) / 2, w: b - a, d: z1 - z0 }), out: Rect[] = [];
+  let from = x0;
+  for (const r of BACKROOMS) { out.push(box(from, r.x0, BACK_Z, -4.9), box(r.x0, r.x1, BACK_Z, r.z), box(r.x0, r.door[0], -5.2, -4.9), box(r.door[1], r.x1, -5.2, -4.9)); from = r.x1; }
+  return [...out, box(from, 13, BACK_Z, -4.9)];
+}
 export function createNav(stage = 0): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, -5, 16.25, [
+  return new NavGrid(x0, 13, BACK_Z, 16.25, [...behind(x0),
     ...solid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
@@ -117,10 +132,11 @@ export function createNav(stage = 0): NavGrid {
 export interface Station { id: string; title: string; outside?: boolean; stage: number; spot: Point & { yaw: number }; box: [number, number, number, number, number, number]; actions: [string, string][] }
 const machine = (id: string, title: string, z: number): Station => ({ id, title, stage: 0, spot: { x: 5.65, z, yaw: PI / 2 }, box: [6.4, 0.9, z, 0.9, 1.8, 0.75], actions: [[id, 'Грати']] });
 export const STATIONS: Station[] = [
-  ...[0, ...Array.from({ length: MAX_STAGE }, (_, i) => i + 1)].map((s): Station => { const x = s ? -3.2 - BAY * s : 0; return { id: `bar${s}`, title: 'Барна стійка', stage: s, spot: { x: s ? x + 1.85 : 3.45, z: -2.2, yaw: PI }, box: [x, 0.55, -2.9, s ? 3.1 : 6.2, 1.1, 0.8], actions: s ? [['order', 'Замовити коктейль'], ['water', 'Пити воду']] : [['order', 'Замовити коктейль'], ['work', 'Стати за стійку'], ['wash', 'Помити посуд'], ['water', 'Пити воду']] }; }),
+  ...[0, ...Array.from({ length: MAX_STAGE }, (_, i) => i + 1)].map((s): Station => { const x = s ? -3.2 - BAY * s : 0; return { id: `bar${s}`, title: 'Барна стійка', stage: s, spot: { x: s ? x + 1.85 : 3.45, z: -2.2, yaw: PI }, box: [x, 0.55, -2.9, s ? 3.1 : 6.2, 1.1, 0.8], actions: s ? [['order', 'Замовити коктейль'], ['water', 'Пити воду']] : [['order', 'Замовити коктейль'], ['work', 'Стати за стійку'], ['wash', 'Помити посуд'], ['till', 'Каса бару'], ['water', 'Пити воду']] }; }),
+  ...SINKS.map((spot, i): Station => ({ id: `sink${i}`, title: 'Мийка', stage: 0, spot, box: [spot.x, 0.8, -8.05, 1.4, 1.6, 0.75], actions: [['wash', 'Помити склянки'], ['till', 'Каса бару']] })),
   { id: 'karaoke', title: 'Караоке', stage: 0, spot: SING, box: [6.6, 1.6, 1, 0.7, 3, 2.9], actions: [['karaoke', 'Співати'], ['dance', 'Танцювати']] },
   machine('catch', 'Автомат «Вишнепад»', -4.2), machine('snake', 'Автомат «Змійка»', -3.3), { ...machine('pinball', 'Пінбол', -2.3), spot: { x: 5.1, z: -2.3, yaw: PI / 2 }, box: [6.2, 0.9, -2.3, 1.4, 1.9, 0.8] },
-  { id: 'staff', title: 'Службовий вхід', stage: 0, spot: { x: 0, z: -1.7, yaw: PI }, box: [0.5, 1.2, -4.8, 1.1, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
+  { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [STAFF_DOOR.x, 1.2, -9.25, 1.2, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
   { id: 'music', title: 'Музичний автомат', stage: 0, spot: { x: 3.55, z: -3.85, yaw: PI }, box: [3.55, 0.8, -4.62, 0.9, 1.6, 0.7], actions: [['music', 'Музика'], ['dance', 'Танцювати']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 6.15, z: 6.5, yaw: PI }, box: [6.15, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
