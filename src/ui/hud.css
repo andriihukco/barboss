@@ -1,0 +1,47 @@
+/* Game HUD: one job per corner, the middle of the screen stays free. */
+.hud { position: absolute; z-index: 10; display: flex; gap: 6px; pointer-events: none; color: var(--color-wood); font-weight: 600; }
+.hud > * { pointer-events: auto; }
+.hud-tl { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); }
+.hud-tr { right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); flex-direction: column; align-items: flex-end; }
+.hud-tr .hud-pop { top: 52px; }
+.hud-bl { left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
+.hud-br { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); flex-direction: column; align-items: flex-end; }
+
+.hud-key { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 11px; border-radius: 6px; background: #fff; border: 1px solid var(--edge); box-shadow: 0 1px 0 var(--edge-deep), 0 3px 10px rgba(20, 16, 12, 0.18); font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background 0.12s; }
+.hud-key:hover:enabled { background: var(--color-cream-2); }
+.hud-key:active:enabled { transform: translateY(1px); box-shadow: none; }
+.hud-key:focus-visible, .hud-need:focus-visible { outline: 2px solid var(--color-cherry); outline-offset: 2px; }
+.hud-key svg { width: 20px; height: 20px; flex: none; }
+.hud-key[aria-pressed='true'], .hud-key[aria-expanded='true'], .hud-key.main { color: #fff; background: #26262a; border-color: #26262a; box-shadow: inset 0 -2px 0 var(--color-cherry), 0 3px 10px rgba(20, 16, 12, 0.18); }
+.hud-key.main:hover { background: #3a3a40; }
+
+.hud-who { height: 52px; padding: 0 12px 0 5px; }
+.hud-who img, .hud-who .face { width: 40px; height: 40px; border-radius: 4px; background: var(--color-cream-2); }
+.hud-track { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: #dcd6cc; }
+.hud-track span { display: block; height: 100%; transition: width 0.4s; }
+
+.hud-pop { position: absolute; top: calc(100% + 8px); padding: 6px; border-radius: 8px; background: var(--color-cream); border: 1px solid var(--edge); box-shadow: 0 1px 0 var(--edge-deep), 0 10px 28px rgba(20, 16, 12, 0.28); }
+.hud-pop[hidden] { display: none; }
+.hud-tl .hud-pop { left: 0; width: 264px; }
+.hud-tr .hud-pop { right: 0; padding: 10px 12px; }
+.hud-need { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; width: 100%; padding: 8px; border-radius: 6px; text-align: left; font-size: 14px; }
+.hud-need:hover { background: #fff; }
+.hud-need small { font-size: 13px; color: #6a645c; }
+.hud-need .hud-track { grid-column: 1 / -1; }
+
+.hud-item { width: 52px; height: 52px; padding: 4px; }
+.hud-item img { width: 40px; height: 40px; }
+.hud-item b { position: absolute; right: -4px; top: -6px; min-width: 20px; padding: 0 5px; border-radius: 4px; background: #26262a; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+/* Fingers turn and zoom the view directly, and the joystick lives in this corner. */
+@media (pointer: coarse) { .hud-bl { display: none; } }
+@media (max-height: 420px) { .hud-tl .hud-pop { max-height: calc(100dvh - 84px); overflow-y: auto; touch-action: pan-y; } }
+
+.hud-dot { position: absolute; right: -4px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #e0274f; border: 2px solid #fff; animation: hud-ping 1.2s ease-in-out infinite; }
+@keyframes hud-ping { 50% { transform: scale(1.25); } }
+
+.hud-tl .hud-stats { width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 90px); overflow-y: auto; }
+.hud-organ { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border-radius: 12px; background: #fff; font-size: 12px; line-height: 1.1; }
+.hud-organ svg { width: 52px; height: 46px; } .hud-organ .hud-track { width: 100%; }
+.hud-stats .hud-need { grid-template-columns: 34px 1fr; align-items: center; padding: 8px; border-radius: 12px; background: #fff; }
+.hud-stats .hud-need svg { width: 34px; height: 34px; }
+.hud-stats .hud-need span { display: grid; line-height: 1.15; } .hud-stats .hud-need small { font-size: 12px; }

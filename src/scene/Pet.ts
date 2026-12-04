@@ -1,0 +1,97 @@
+import * as THREE from 'three';
+import type { Pack } from '../models/pack';
+import { personMaterial, personOutside } from '../models/Person';
+import { GAP, Trail, type Spot } from '../models/pets';
+import { blob } from './textures';
+
+const PARTS = ['body', 'head', 'tail', 'leg0', 'leg1', 'leg2', 'leg3'] as const;
+const shadowGeo = new THREE.PlaneGeometry(0.75, 0.75).rotateX(-Math.PI / 2);
+let shadowMat: THREE.MeshBasicMaterial | null = null;
+const pickGeo = new THREE.BoxGeometry(0.5, 0.75, 1).translate(0, 0.37, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** A dog or a cat: one mesh with seven bones. It follows its owner's footsteps and sits down when they stop. */
+export class Pet {
+  readonly group = new THREE.Group();
+  readonly pick = new THREE.Mesh(pickGeo, pickMat);
+  private mesh: THREE.SkinnedMesh;
+  private skeleton: THREE.Skeleton;
+  private bones: Record<string, THREE.Bone> = {};
+  private trail = new Trail();
+  private t = Math.random() * 9;
+  private speed = 0;
+  private sat = 0;
+  private rest = 0;
+  private joy = 0;
+  private cat: boolean;
+
+  constructor(pack: Pack, readonly kind: string, ownerId: string) {
+    this.cat = kind.startsWith('cat');
+    const a = pack.head.assets, pos: number[] = [], nor: number[] = [], col: number[] = [], joint: number[] = [], weight: number[] = [], idx: number[] = [], box = (p: string) => a[`${kind}:${p}`];
+    const front = box('leg2'), head = box('head'), tail = box('tail'), top = front.min[1] + front.size[1] - 0.03;
+    const at: Record<string, [number, number, number]> = {
+      body: [0, top, front.min[2] + front.size[2] / 2], head: [0, head.min[1] + head.size[1] * 0.3, head.min[2] + 0.05], tail: [0, tail.min[1] + 0.02, tail.min[2] + tail.size[2]],
+    };
+    for (const l of ['leg0', 'leg1', 'leg2', 'leg3']) { const b = box(l); at[l] = [b.min[0] + b.size[0] / 2, b.min[1] + b.size[1] - 0.03, b.min[2] + b.size[2] / 2]; }
+    const list = PARTS.map((p) => { const b = new THREE.Bone(); b.position.set(...at[p]); this.bones[p] = b; return b; });
+    // Sitting tips the body over the front legs, which stay where they are.
+    for (const p of ['head', 'tail', 'leg0', 'leg1'] as const) { this.bones[p].position.sub(this.bones.body.position); this.bones.body.add(this.bones[p]); }
+    this.group.add(this.bones.body, this.bones.leg2, this.bones.leg3);
+    PARTS.forEach((p, j) => {
+      const g = pack.asset(`${kind}:${p}`), base = pos.length / 3, n = g.getAttribute('position').count;
+      pos.push(...g.getAttribute('position').array); nor.push(...g.getAttribute('normal').array); col.push(...g.getAttribute('color').array);
+      for (let i = 0; i < n; i++) { joint.push(j, 0, 0, 0); weight.push(1, 0, 0, 0); }
+      for (const i of g.index!.array) idx.push(i + base);
+      g.dispose();
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joint, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4)); g.setIndex(idx);
+    this.mesh = new THREE.SkinnedMesh(g, personMaterial);
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.3, 0), 0.8);
+    this.group.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(list);
+    this.mesh.bind(this.skeleton, new THREE.Matrix4());
+    shadowMat ??= new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false });
+    const s = new THREE.Mesh(shadowGeo, shadowMat); s.position.y = 0.032; s.renderOrder = 1;
+    this.pick.userData.pet = ownerId;
+    this.group.add(this.mesh, s, this.pick);
+    this.height = this.bones.body.position.y;
+  }
+  private height: number;
+  get pos() { return this.group.position; }
+
+  /** Puts the pet beside its owner, for example after a jump. */
+  place(owner: Spot, yaw: number): void {
+    this.group.position.set(owner.x + Math.sin(yaw + 1.25) * 0.7, 0, owner.z + Math.cos(yaw + 1.25) * 0.7);
+    this.group.rotation.y = yaw; this.trail.reset(owner); this.speed = 0;
+  }
+  cuddle(): void { this.joy = 4; }
+
+  update(dt: number, owner: Spot, yaw: number, pace: number): void {
+    const p = this.group.position;
+    if (!this.trail.push(owner)) this.place(owner, yaw);
+    const gap = this.trail.length(p) - GAP, want = gap > 0.12 ? Math.min(pace * 1.35, gap * 4 + 0.6) : 0;
+    this.speed += (want - this.speed) * (1 - Math.exp(-dt * 8));
+    const moving = want > 0 && this.speed > 0.15;
+    if (moving) {
+      const to = this.trail.advance(p, Math.min(gap, this.speed * dt)), dx = to.x - p.x, dz = to.z - p.z;
+      if (Math.hypot(dx, dz) > 0.002) this.group.rotation.y += wrap(Math.atan2(dx, dz) - this.group.rotation.y) * (1 - Math.exp(-dt * 10));
+      p.set(to.x, 0, to.z); this.rest = 0;
+    } else if ((this.rest += dt) > 0.6) this.group.rotation.y += wrap(Math.atan2(owner.x - p.x, owner.z - p.z) + (this.cat ? 0.7 : 0.25) - this.group.rotation.y) * (1 - Math.exp(-dt * 3));
+    this.joy = Math.max(0, this.joy - dt);
+    this.sat += ((!moving && this.rest > 1.2 && !this.joy ? 1 : 0) - this.sat) * (1 - Math.exp(-dt * 6));
+    this.pose(dt, moving);
+    this.mesh.material = p.z > 5.1 ? personOutside : personMaterial;
+  }
+  private pose(dt: number, moving: boolean): void {
+    this.t += dt * (moving ? Math.max(1, this.speed) : 1);
+    const b = this.bones, t = this.t, s = this.sat, k = 1 - Math.exp(-dt * 14), turn = (bone: string, x: number, y = 0, z = 0) => { const r = b[bone].rotation; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k; };
+    const step = moving ? Math.sin(t * 6.5) * Math.min(0.65, 0.25 + this.speed * 0.16) : 0, tip = this.cat ? 0.62 : 0.55, hop = this.joy ? Math.abs(Math.sin(t * 9)) * 0.05 : moving ? Math.abs(Math.sin(t * 6.5)) * 0.012 : 0;
+    turn('body', -tip * s); turn('leg0', step - s * (1.5 - tip)); turn('leg1', -step - s * (1.5 - tip)); turn('leg2', -step); turn('leg3', step);
+    turn('head', tip * s * 0.9 + Math.sin(t * 0.9) * 0.05, Math.sin(t * 0.5) * 0.25 * s, this.joy ? Math.sin(t * 5) * 0.15 : 0);
+    turn('tail', s * (this.cat ? 0.9 : 0.3), Math.sin(t * (this.cat ? 1.6 : 11)) * (this.cat ? 0.35 : this.joy || s > 0.5 ? 0.5 : 0.25));
+    b.body.position.y = this.height + hop;
+  }
+  dispose(): void { this.group.removeFromParent(); this.mesh.geometry.dispose(); this.skeleton.dispose(); }
+}

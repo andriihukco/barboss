@@ -1,0 +1,53 @@
+{
+  "name": "barboss",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3177 --strictPort --host=0.0.0.0",
+    "build": "tsc --noEmit && vite build && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=build/server.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint && tsc --noEmit",
+    "test": "tsx --test src/**/*.test.ts tests/*.test.ts",
+    "test:ci": "tsx --test --test-concurrency=1 src/**/*.test.ts tests/*.test.ts",
+    "storybook": "storybook dev -p 6006 --no-open",
+    "build-storybook": "storybook build",
+    "check:stories": "node scripts/check-stories.mjs",
+    "models": "node scripts/fetch-models.mjs && node scripts/pack-models.mjs",
+    "start": "node build/server.js",
+    "deploy:cf": "wrangler deploy --env production",
+    "deploy:cf-preview": "wrangler deploy"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.181.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241203.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@storybook/react-vite": "^11.0.2",
+    "@tailwindcss/vite": "^4.1.17",
+    "@types/node": "^22.14.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.181.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^5.1.1",
+    "esbuild": "^0.28.2",
+    "oxlint": "^1.96.0",
+    "storybook": "^11.0.2",
+    "storybook-addon-pseudo-states": "^11.0.2",
+    "tailwindcss": "^4.1.17",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4",
+    "wrangler": "^3.80.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

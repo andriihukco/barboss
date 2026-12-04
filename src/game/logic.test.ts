@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { sanitizeAppearance, DEFAULT_APPEARANCE } from '../models/look';
+import { COCKTAILS } from './content';
+import { KEEPER, MAX_STAGE, SEATS, SING, SMOKE, START_IN, STATIONS, STREET_ENDS, createNav, keeperAt, stageFor } from './layout';
+import { daylight, kyivClock, sunAt } from './time';
+import { MACHINES } from './arcade';
+import { drop, emptyFour, fourMove, fourWinner, rps } from './boards';
+import { beats, SONGS } from './songs';
+import { addNeeds, decayNeeds, judgeMix, npcMove, winner } from './logic';
+
+test('mix judging', () => {
+  const c = COCKTAILS[0];
+  assert.equal(judgeMix(c, c), 'serve_perfect');
+  assert.equal(judgeMix(c, { ...c, garnish: 'x' }), 'serve_ok');
+  assert.equal(judgeMix(c, { base: null, mixer: null, garnish: c.garnish }), null);
+});
+test('every recipe is unique', () => {
+  assert.equal(new Set(COCKTAILS.map((c) => c.base + c.mixer + c.garnish)).size, COCKTAILS.length);
+});
+test('tic-tac-toe', () => {
+  assert.equal(winner(['X', 'X', 'X', null, null, null, null, null, null]), 'X');
+  assert.equal(npcMove(['O', 'O', null, 'X', 'X', null, null, null, null]), 2);
+});
+test('needs stay within 0..100', () => {
+  const n = { thirst: 1, energy: 99, fun: 50, social: 50, health: 80 };
+  assert.equal(decayNeeds(n, 1000).thirst, 0);
+  assert.equal(addNeeds(n, { energy: 50 }).energy, 100);
+});
+test('every seat and station is reachable from the street, at every room size', () => {
+  for (let stage = 0; stage <= MAX_STAGE; stage++) {
+    const nav = createNav(stage), open = <T extends { stage: number }>(a: T[]) => a.filter((x) => x.stage <= stage);
+    for (const p of [...open(SEATS), ...open(STATIONS).map((s) => s.spot), KEEPER, SMOKE, SING, START_IN, ...(stage ? [keeperAt(stage)] : [])]) {
+      const end = nav.path(STREET_ENDS[0], p).at(-1);
+      assert.ok(end && Math.hypot(end.x - p.x, end.z - p.z) < 1.15, `stage ${stage}: ${JSON.stringify(p)} -> ${JSON.stringify(end)}`);
+    }
+  }
+});
+test('the room grows with people and does not flap', () => {
+  assert.deepEqual([1, 9, 10, 15, 20, 24].map((n) => stageFor(n)), [0, 0, 1, 2, 3, 3]);
+  assert.equal(stageFor(8, 1), 1); // stays open until it is clearly too big
+  assert.equal(stageFor(6, 1), 0);
+  for (let s = 0; s <= MAX_STAGE; s++) assert.ok(SEATS.filter((x) => x.stage <= s).length >= [24, 30, 40, 60][s], `seats at stage ${s}`);
+});
+test('sun over Kyiv follows the real sky', () => {
+  const at = (iso: string) => sunAt(new Date(iso)).height;
+  assert.ok(Math.abs(at('2026-06-21T10:00:00Z') - 63) < 1); // local noon, midsummer
+  assert.ok(Math.abs(at('2026-12-21T10:00:00Z') - 16) < 1);
+  assert.ok(Math.abs(at('2026-12-03T13:56:00Z')) < 1.5); // sunset on 3 December, 15:56 in Kyiv
+  assert.equal(daylight(at('2026-12-03T22:00:00Z')), 0);
+  assert.equal(kyivClock(new Date('2026-07-01T12:05:00Z')), '15:05');
+});
+test('appearance from other players is validated', () => {
+  const a = sanitizeAppearance({ hair: 'constructor', skin: 'red', name: 'x'.repeat(99) });
+  assert.equal(a.hair, DEFAULT_APPEARANCE.hair);
+  assert.equal(a.skin, DEFAULT_APPEARANCE.skin);
+  assert.equal(a.name.length, 25);
+});
+test('connect four: wins, blocks and never overfills', () => {
+  let b = emptyFour();
+  for (const c of [0, 1, 2]) b = drop(b, c, 1)!;
+  assert.equal(fourMove(b, () => 0), 3);
+  assert.equal(fourWinner(drop(b, 3, 1)!), 1);
+  for (let i = 0; i < 6; i++) b = drop(b, 6, i % 2 ? 1 : 2)!;
+  assert.equal(drop(b, 6, 1), null);
+  assert.deepEqual([rps(1, 0), rps(2, 1), rps(0, 2), rps(0, 1), rps(1, 1)], [1, 1, 1, -1, 0]);
+});
+test('songs: every line fits its eight beats', () => {
+  for (const s of SONGS) { const n = beats(s); s.lines.forEach((_, i) => assert.ok(n.filter((b) => b.line === i).length <= 8, `${s.id} ${i}`)); assert.ok(n.every((b) => Number.isFinite(b.note))); }
+});
+test('arcade games end and can be won', () => {
+  const still = { x: 0, y: 0, pointer: null, press: false };
+  for (const make of Object.values(MACHINES)) { const m = make(); for (let i = 0; i < 60 * 240 && !m.over; i++) m.update(1 / 60, still); assert.ok(m.over, m.title); }
+});

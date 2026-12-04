@@ -1,0 +1,148 @@
+import * as THREE from 'three';
+import { BAR_NAME } from '../game/content';
+import type { Ad } from '../game/content';
+import { AD_SLOTS, BAY, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
+import type { Pack } from '../models/pack';
+import { Builder, solidMaterial } from './build';
+import { adTexture, planks, sign, neonSign } from './textures';
+
+const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
+
+/** Tables and chairs give way when somebody walks into them, and can be put back. */
+const MOVABLE: Record<string, number> = { 'bistro-table': 0.5, 'bistro-chair': 0.3 };
+interface Mover { mesh: THREE.Mesh; hx: number; hz: number; yaw: number; r: number; stage: number; chair: boolean }
+
+/** The hall: section 0 is always open, the others wait behind a sliding wall. */
+export class Room {
+  readonly root = new THREE.Group();
+  readonly adMeshes: THREE.Mesh[] = [];
+  readonly movers: Mover[] = [];
+  readonly screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private bays: THREE.Group[] = [];
+  private wall = new THREE.Group();
+  private closed: THREE.Group[] = [];
+  /** Where the sliding wall stands right now. */
+  left = leftEdge(0);
+  stage = 0;
+
+  constructor(pack: Pack) {
+    const floorMat = new THREE.MeshLambertMaterial({ map: planks() });
+    for (let s = 0; s <= MAX_STAGE; s++) {
+      const g = new THREE.Group(), b = new Builder(pack), x0 = leftEdge(s), x1 = s ? x0 + BAY : RIGHT, w = x1 - x0, c = (x0 + x1) / 2, D = HALF_D * 2;
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, D).rotateX(-Math.PI / 2), floorMat), uv = floor.geometry.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 2, (uv.getY(i) * D) / 2);
+      floor.position.x = c; floor.receiveShadow = true; g.add(floor);
+      // Back wall, ceiling with beams.
+      b.box(PAINT, w, WALL_H, 0.2, c, WALL_H / 2, -HALF_D - 0.1); b.box(WALNUT, w, 1.1, 0.06, c, 0.55, -HALF_D + 0.03); b.box(BRASS, w, 0.07, 0.1, c, 1.12, -HALF_D + 0.04);
+      b.box(CEIL, w, 0.12, D + 0.4, c, WALL_H + 0.06, 0);
+      for (let x = x0 + 1.75; x < x1; x += 3.5) b.box(OAK, 0.2, 0.22, D, x, WALL_H - 0.11, 0);
+      b.box(OAK, w, 0.2, 0.16, c, WALL_H - 0.1, -HALF_D + 0.08);
+      for (let x = x0 + 1.75; x < x1; x += 1.4) b.box(BRASS, 0.05, 0.9, 0.03, x, 0.55, -HALF_D + 0.07);
+      if (!s) {
+        b.box(PAINT, 0.2, WALL_H, D, RIGHT + 0.1, WALL_H / 2, 0); b.box(WALNUT, 0.06, 1.1, D, RIGHT - 0.03, 0.55, 0); b.box(BRASS, 0.1, 0.07, D, RIGHT - 0.04, 1.12, 0);
+        const [sx, sy, sz, sw, sh] = SCREEN;
+        b.box('#1d1c20', 0.1, sh + 0.14, sw + 0.14, sx + 0.07, sy, sz);
+        b.rod('#26262a', [5.35, 0, 1], [5.35, 1.35, 1], 0.015); b.cyl('#26262a', 0.15, 0.17, 0.03, 5.35, 0.015, 1, 14); b.rod('#26262a', [5.35, 1.33, 1], [5.5, 1.43, 1], 0.012); b.cyl('#8a8e94', 0.035, 0.03, 0.08, 5.53, 1.45, 1);
+        b.model('carpet', 4.1, 0, 0.9, 0);
+      }
+      // A few glass globes over the bar and one chandelier over the tables.
+      for (let x = x0 + 1.75; x < x1; x += 3.5) b.model('globe-pendant', x, WALL_H - 0.8, -2.9);
+      if (s === 3) b.model('library-chandelier', c, WALL_H - 0.9, 0.4); else for (const d of [-1.75, 1.75]) b.model('globe-pendant', c + d, WALL_H - 0.8, 0.2);
+      for (const p of PROPS) if (p.stage === s && p.z < HALF_D) {
+        if (MOVABLE[p.model]) {
+          const m = new THREE.Mesh(pack.asset(p.model, p.tint), solidMaterial); m.position.set(p.x, p.y ?? 0, p.z); m.rotation.y = p.yaw; m.castShadow = m.receiveShadow = true; m.userData.mover = s; g.add(m);
+          this.movers.push({ mesh: m, hx: p.x, hz: p.z, yaw: p.yaw, r: MOVABLE[p.model], stage: s, chair: p.model === 'bistro-chair' });
+        } else b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint);
+      }
+      // The street wall seen from inside, with its windows and the door.
+      const zf = HALF_D - 0.01, strip = (a: number, e: number, y0: number, y1: number, c2: string) => { if (e - a > 0.01) b.box(c2, e - a, y1 - y0, 0.03, (a + e) / 2, (y0 + y1) / 2, zf); };
+      const holes: [number, number, number, number][] = [...windowsOf(s).map(([a, e]): [number, number, number, number] => [a, e, 0.95, 2.85]), ...(s ? [] : [[DOOR_X - 0.6, DOOR_X + 0.6, 0, 2.35] as [number, number, number, number]])];
+      let from = x0;
+      for (const [a, e, y0, y1] of holes) { strip(from, a, 0, 1.1, WALNUT); strip(from, a, 1.1, WALL_H, PAINT); if (y0) strip(a, e, 0, y0, WALNUT); strip(a, e, y1, WALL_H, PAINT); from = e; }
+      strip(from, x1, 0, 1.1, WALNUT); strip(from, x1, 1.1, WALL_H, PAINT);
+      // Curtains between windows.
+      for (const [a, e] of windowsOf(s)) for (const [x, k] of [[a, 1], [e, -1]] as const) for (let i = 0; i < 4; i++) b.box(i % 2 ? '#7d3a26' : '#8f452d', 0.08, 1.95, 0.05 + (i % 2) * 0.03, x + k * (0.02 + i * 0.075), 1.88, HALF_D - 0.08);
+      b.build(g);
+      this.bays.push(g); this.root.add(g);
+      // Windows of a section that is still closed: drawn curtains, seen from the street.
+      if (s) { const cl = new THREE.Group(), q = new Builder(pack); for (const [a, e] of windowsOf(s)) q.box('#6d2332', e - a, 1.9, 0.04, (a + e) / 2, 1.9, HALF_D - 0.05); q.build(cl, false); this.closed.push(cl); this.root.add(cl); }
+    }
+    const b = new Builder(pack);
+    b.box(PAINT, 0.16, WALL_H, HALF_D * 2, 0, WALL_H / 2, 0); b.box(WALNUT, 0.2, 1.1, HALF_D * 2, 0, 0.55, 0); b.box(BRASS, 0.24, 0.07, HALF_D * 2, 0, 1.12, 0);
+    for (let z = -3.75; z < 5; z += 2.5) b.box(OAK, 0.22, WALL_H, 0.1, 0, WALL_H / 2, z);
+    b.build(this.wall); this.root.add(this.wall);
+
+    for (const s of AD_SLOTS) {
+      const [x, y, z, yaw, w, h] = s.at, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: s.id === 5 ? '#ffffff' : '#d8d2c8' }));
+      m.position.set(x, y, z); m.rotation.y = yaw; m.userData.slot = s.id; this.adMeshes.push(m);
+      if (s.id !== 5) { const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.05), new THREE.MeshLambertMaterial({ color: '#4a3020' })); f.position.z = -0.035; m.add(f); }
+      (s.id === 6 ? this.wall : this.root).add(m);
+    }
+    this.screen = this.adMeshes[4] as typeof this.screen;
+    const name = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.56), new THREE.MeshBasicMaterial({ map: sign(BAR_NAME, '#f2c96f'), transparent: true }));
+    name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
+    
+    // Neon signs for bar atmosphere
+    const neon1 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.56), new THREE.MeshBasicMaterial({ map: neonSign('DRINKS'), transparent: true, toneMapped: false }));
+    neon1.position.set(2.2, 1.8, HALF_D - 0.15); neon1.rotation.y = Math.PI; this.root.add(neon1);
+    
+    const neon2 = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.56), new THREE.MeshBasicMaterial({ map: neonSign('LIVE'), transparent: true, toneMapped: false }));
+    neon2.position.set(-3.5, 2.1, HALF_D - 0.15); neon2.rotation.y = Math.PI; this.root.add(neon2);
+    
+    const neon3 = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.56), new THREE.MeshBasicMaterial({ map: neonSign('24/7'), transparent: true, toneMapped: false }));
+    neon3.position.set(-1.0, 1.5, HALF_D - 0.15); neon3.rotation.y = Math.PI; this.root.add(neon3);
+    
+    this.apply(); this.slide(1);
+  }
+
+  setAds(ads: Ad[]): void {
+    for (const ad of ads) {
+      const i = AD_SLOTS.findIndex((s) => s.id === ad.slot);
+      if (i < 0) continue;
+      const [, , , , w, h] = AD_SLOTS[i].at, mat = this.adMeshes[i].material as THREE.MeshBasicMaterial;
+      const show = (t: THREE.Texture) => { if (i === 4) this.idle = t; if (i !== 4 || !this.live) mat.map = t; mat.needsUpdate = true; };
+      show(adTexture(ad, w / h));
+      if (ad.image_url) new THREE.TextureLoader().setCrossOrigin('anonymous').load(ad.image_url, (t) => {
+        // Fill the frame without stretching the picture.
+        const im = t.image as { width: number; height: number }, k = im.width / im.height / (w / h);
+        t.colorSpace = THREE.SRGBColorSpace;
+        if (k > 1) { t.repeat.x = 1 / k; t.offset.x = (1 - 1 / k) / 2; } else { t.repeat.y = k; t.offset.y = (1 - k) / 2; }
+        show(t);
+      });
+    }
+  }
+  private idle: THREE.Texture | null = null;
+  private live = false;
+  /** Karaoke takes over the screen; the ad returns afterwards. */
+  play(t: THREE.Texture | null): void { this.live = !!t; this.screen.material.map = t ?? this.idle; this.screen.material.needsUpdate = true; }
+
+  private apply(): void { this.bays.forEach((g, s) => { g.visible = s <= Math.ceil(Math.max(0, (-7 - this.left) / BAY - 0.01)) || s <= this.stage; }); this.closed.forEach((g, i) => { g.visible = i + 1 > this.stage; }); }
+  /** @returns true while the wall is moving. */
+  /** Furniture the player has pushed away from its place. */
+  get untidy(): boolean { return this.movers.some((m) => Math.hypot(m.mesh.position.x - m.hx, m.mesh.position.z - m.hz) > 0.04); }
+  private returning = false;
+  tidy(): void { this.returning = true; }
+  /** One step of furniture: whoever walks into a piece pushes it a little; pieces that are being put back (or sat at) glide home. `held` says a seat at that place is taken. */
+  moveFurniture(dt: number, who: THREE.Vector3, walking: boolean, held: (x: number, z: number) => boolean): void {
+    let home = true;
+    for (const m of this.movers) {
+      const p = m.mesh.position, dx = p.x - who.x, dz = p.z - who.z, d = Math.hypot(dx, dz), back = this.returning || (m.chair && held(m.hx, m.hz));
+      if (!back && walking && m.stage <= this.stage && d < m.r + 0.3 && d > 0.01 && Math.abs(who.y) < 1) {
+        const ox = p.x - m.hx, oz = p.z - m.hz, k = 1.4 * dt;
+        if (Math.hypot(ox + (dx / d) * k, oz + (dz / d) * k) < 0.45) { p.x += (dx / d) * k; p.z += (dz / d) * k; m.mesh.rotation.y += m.chair ? (dx / d) * k * 0.8 : 0; }
+      } else if (back) {
+        const k = Math.min(1, dt * 5); p.x += (m.hx - p.x) * k; p.z += (m.hz - p.z) * k; m.mesh.rotation.y += (m.yaw - m.mesh.rotation.y) * k;
+        if (Math.hypot(p.x - m.hx, p.z - m.hz) < 0.01) { p.x = m.hx; p.z = m.hz; m.mesh.rotation.y = m.yaw; } else home = false;
+      }
+    }
+    if (this.returning && home) this.returning = false;
+  }
+  slide(dt: number): boolean {
+    const to = leftEdge(this.stage), d = to - this.left, moving = Math.abs(d) > 0.005;
+    this.left = moving ? this.left + Math.sign(d) * Math.min(Math.abs(d), dt * 1.6) : to;
+    this.wall.position.x = this.left - 0.1;
+    this.apply();
+    return moving;
+  }
+}
+export { DOOR_X };

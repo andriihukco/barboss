@@ -1,0 +1,556 @@
+{
+ "characters": {
+  "barista": {
+   "id": "barista",
+   "clips": [
+    "idle"
+   ]
+  },
+  "commuter-f": {
+   "id": "commuter-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "shop-clerk-f": {
+   "id": "shop-clerk-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "metalhead-f": {
+   "id": "metalhead-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "session-player-f": {
+   "id": "session-player-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "student-f": {
+   "id": "student-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "apres-guest-f": {
+   "id": "apres-guest-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "suburban-mom": {
+   "id": "suburban-mom",
+   "clips": [
+    "idle"
+   ]
+  },
+  "roller-skater-f": {
+   "id": "roller-skater-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "power-suit-f": {
+   "id": "power-suit-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "villager-f": {
+   "id": "villager-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "saloon-hostess": {
+   "id": "saloon-hostess",
+   "clips": [
+    "idle"
+   ]
+  },
+  "van-cruiser-f": {
+   "id": "van-cruiser-f",
+   "clips": [
+    "idle"
+   ]
+  },
+  "bartender": {
+   "id": "bartender",
+   "clips": [
+    "idle"
+   ]
+  },
+  "commuter": {
+   "id": "commuter",
+   "clips": [
+    "relaxed",
+    "idle",
+    "wave",
+    "walk",
+    "run",
+    "sit",
+    "drink",
+    "sit_drink"
+   ]
+  },
+  "shop-clerk": {
+   "id": "shop-clerk",
+   "clips": [
+    "idle"
+   ]
+  },
+  "metalhead": {
+   "id": "metalhead",
+   "clips": [
+    "idle"
+   ]
+  },
+  "jazz-elder": {
+   "id": "jazz-elder",
+   "clips": [
+    "idle"
+   ]
+  },
+  "student-m": {
+   "id": "student-m",
+   "clips": [
+    "idle"
+   ]
+  },
+  "professor": {
+   "id": "professor",
+   "clips": [
+    "idle"
+   ]
+  },
+  "suburban-dad": {
+   "id": "suburban-dad",
+   "clips": [
+    "idle"
+   ]
+  },
+  "surfer": {
+   "id": "surfer",
+   "clips": [
+    "idle"
+   ]
+  },
+  "van-cruiser": {
+   "id": "van-cruiser",
+   "clips": [
+    "idle"
+   ]
+  },
+  "it-tech": {
+   "id": "it-tech",
+   "clips": [
+    "idle"
+   ]
+  },
+  "office-manager": {
+   "id": "office-manager",
+   "clips": [
+    "idle"
+   ]
+  },
+  "trucker": {
+   "id": "trucker",
+   "clips": [
+    "idle"
+   ]
+  },
+  "luthier": {
+   "id": "luthier",
+   "clips": [
+    "idle"
+   ]
+  },
+  "apres-guest": {
+   "id": "apres-guest",
+   "clips": [
+    "idle"
+   ]
+  },
+  "gym-member": {
+   "id": "gym-member",
+   "clips": [
+    "idle"
+   ]
+  }
+ },
+ "assets": {
+  "bar-counter": {
+   "id": "bar-counter"
+  },
+  "back-shelf": {
+   "id": "back-shelf"
+  },
+  "bistro-table": {
+   "id": "bistro-table"
+  },
+  "bistro-chair": {
+   "id": "bistro-chair"
+  },
+  "bar-stool": {
+   "id": "bar-stool"
+  },
+  "armchair": {
+   "id": "armchair",
+   "params": {
+    "cloth": "#a8623a",
+    "wood": "#6b4226",
+    "accent": "#e0b25a",
+    "pillow": false
+   }
+  },
+  "pa-speaker": {
+   "id": "pa-speaker"
+  },
+  "upright-cabinet": {
+   "id": "upright-cabinet"
+  },
+  "pinball-machine": {
+   "id": "pinball-machine"
+  },
+  "claw-crane": {
+   "id": "claw-crane"
+  },
+  "pool-table": {
+   "id": "pool-table"
+  },
+  "foosball-table": {
+   "id": "foosball-table"
+  },
+  "music-box": {
+   "id": "music-box"
+  },
+  "vending-machine": {
+   "id": "vending-machine"
+  },
+  "parlour-plant": {
+   "id": "parlour-plant"
+  },
+  "floor-planter": {
+   "id": "floor-planter"
+  },
+  "espresso-machine": {
+   "id": "espresso-machine"
+  },
+  "street-lamp": {
+   "id": "street-lamp"
+  },
+  "street-bench": {
+   "id": "street-bench"
+  },
+  "street-tree": {
+   "id": "street-tree"
+  },
+  "planter-box": {
+   "id": "planter-box"
+  },
+  "apartment-building": {
+   "id": "apartment-building"
+  },
+  "shopfront-building": {
+   "id": "shopfront-building"
+  },
+  "taxi-cab": {
+   "id": "taxi-cab"
+  },
+  "delivery-van": {
+   "id": "delivery-van"
+  },
+  "ash-urn": {
+   "id": "ash-urn"
+  },
+  "bicycle": {
+   "id": "bicycle"
+  },
+  "lobby-sofa": {
+   "id": "lobby-sofa",
+   "params": {
+    "seats": 2
+   },
+   "colourway": "Night Shift"
+  },
+  "lobby-sofa-3": {
+   "id": "lobby-sofa",
+   "params": {
+    "seats": 3
+   },
+   "colourway": "Night Shift"
+  },
+  "lobby-table": {
+   "id": "lobby-table"
+  },
+  "retro-chair": {
+   "id": "retro-chair",
+   "colourway": "Mint Cassette"
+  },
+  "grand-piano": {
+   "id": "grand-piano"
+  },
+  "manor-fireplace": {
+   "id": "manor-fireplace",
+   "params": {
+    "mirror": true
+   }
+  },
+  "globe-pendant": {
+   "id": "library-chandelier",
+   "params": {
+    "kind": "globe-pendant",
+    "drop": 0.8
+   }
+  },
+  "library-chandelier": {
+   "id": "library-chandelier",
+   "params": {
+    "kind": "ring",
+    "drop": 0.9
+   }
+  },
+  "office-aquarium": {
+   "id": "office-aquarium"
+  },
+  "carpet": {
+   "id": "carpet",
+   "params": {
+    "size": "medium"
+   }
+  },
+  "carpet-blue": {
+   "id": "carpet",
+   "params": {
+    "ground": "indigo",
+    "pattern": "lattice",
+    "size": "medium"
+   }
+  },
+  "hifi-stack": {
+   "id": "hifi-stack"
+  },
+  "framed-art": {
+   "id": "framed-art"
+  },
+  "torchiere-lamp": {
+   "id": "torchiere-lamp",
+   "colourway": "Graphite"
+  },
+  "coat-stand": {
+   "id": "coat-stand"
+  },
+  "air-hockey-table": {
+   "id": "air-hockey-table"
+  },
+  "slush": {
+   "id": "snack-machines",
+   "params": {
+    "kind": "slush"
+   }
+  },
+  "soda-fountain": {
+   "id": "snack-machines",
+   "params": {
+    "kind": "soda-fountain"
+   }
+  },
+  "gumball-machine": {
+   "id": "gumball-machine"
+  },
+  "popcorn": {
+   "id": "snack-machines",
+   "params": {
+    "kind": "popcorn"
+   }
+  },
+  "fridge-cooler": {
+   "id": "fridge-cooler"
+  },
+  "mood-lamp": {
+   "id": "mood-lamp"
+  },
+  "neon-palm": {
+   "id": "neon-sign",
+   "params": {
+    "shape": "palm",
+    "backing": "clips"
+   },
+   "colourway": "Sunset Drive"
+  },
+  "cafe-shopfront": {
+   "id": "cafe-shopfront",
+   "params": {
+    "awning": 0.8
+   }
+  },
+  "cafe-shopfront-red": {
+   "id": "cafe-shopfront",
+   "params": {
+    "door": "left"
+   },
+   "colourway": "Raspberry Cream"
+  },
+  "cafe-shopfront-blue": {
+   "id": "cafe-shopfront",
+   "params": {
+    "door": "middle"
+   },
+   "colourway": "Blueberry Bloom"
+  },
+  "apron-bus": {
+   "id": "apron-bus",
+   "colourway": "Sunset Red"
+  },
+  "apron-bus-open": {
+   "id": "apron-bus",
+   "params": {
+    "doorOpen": true
+   },
+   "colourway": "Sunset Red"
+  },
+  "bus-shelter": {
+   "id": "bus-shelter",
+   "colourway": "Cherry Red"
+  },
+  "cafe-parasol": {
+   "id": "cafe-parasol"
+  },
+  "coffee-truck": {
+   "id": "coffee-truck"
+  },
+  "flower-stand": {
+   "id": "flower-stand"
+  },
+  "info-pillar": {
+   "id": "info-pillar"
+  },
+  "passenger-car": {
+   "id": "passenger-car"
+  },
+  "dog-shiba": {
+   "id": "dog",
+   "params": {
+    "earType": "pointy",
+    "tailType": "curled",
+    "hasCollar": true
+   },
+   "colourway": "Shiba"
+  },
+  "dog-beagle": {
+   "id": "dog",
+   "params": {
+    "earType": "floppy",
+    "tailType": "long",
+    "legLength": 0.18,
+    "patches": 0.45,
+    "hasCollar": true
+   },
+   "colourway": "Beagle"
+  },
+  "dog-dalmatian": {
+   "id": "dog",
+   "params": {
+    "earType": "floppy",
+    "tailType": "long",
+    "legLength": 0.28,
+    "bodyLength": 0.7,
+    "patches": 0.8,
+    "chubby": 0.15,
+    "hasCollar": true
+   },
+   "colourway": "Dalmatian"
+  },
+  "dog-lab": {
+   "id": "dog",
+   "params": {
+    "earType": "floppy",
+    "tailType": "long",
+    "legLength": 0.26,
+    "bodyLength": 0.74,
+    "patches": 0,
+    "hasCollar": true
+   },
+   "colourway": "Black lab"
+  },
+  "dog-corgi": {
+   "id": "dog",
+   "params": {
+    "earType": "pointy",
+    "tailType": "stub",
+    "legLength": 0.09,
+    "chubby": 0.6,
+    "socks": true,
+    "hasCollar": true
+   },
+   "colourway": "Corgi"
+  },
+  "cat-ginger": {
+   "id": "cat",
+   "params": {
+    "hasCollar": true
+   },
+   "colourway": "Ginger"
+  },
+  "cat-tuxedo": {
+   "id": "cat",
+   "params": {
+    "patches": 0,
+    "hasCollar": true
+   },
+   "colourway": "Tuxedo"
+  },
+  "cat-grey": {
+   "id": "cat",
+   "params": {
+    "earType": "folded",
+    "chubby": 0.6,
+    "hasCollar": true
+   },
+   "colourway": "Grey tabby"
+  },
+  "cat-siamese": {
+   "id": "cat",
+   "params": {
+    "patches": 0,
+    "chubby": 0.1,
+    "legLength": 0.14,
+    "hasCollar": true
+   },
+   "colourway": "Siamese"
+  },
+  "cat-calico": {
+   "id": "cat",
+   "params": {
+    "patches": 0.7,
+    "tailType": "curled",
+    "hasCollar": true
+   },
+   "colourway": "Calico"
+  },
+  "ghost": {
+   "id": "ghost",
+   "params": {
+    "pose": "float",
+    "lights": true,
+    "pivot": "center"
+   }
+  },
+  "pharmacy-counter": {
+   "id": "pharmacy-counter"
+  },
+  "medicine-cabinet": {
+   "id": "medicine-cabinet"
+  },
+  "shelf-unit": {
+   "id": "shelf-unit"
+  },
+  "weighing-scale": {
+   "id": "weighing-scale"
+  }
+ }
+}

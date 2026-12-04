@@ -1,0 +1,59 @@
+import { POSES, type Pose } from '../models/Animator';
+import { sanitizeAppearance, type Appearance } from '../models/look';
+import type { VoiceMessage } from './voice';
+import type { Engine, PlayerState } from '../scene/Engine';
+
+export type DuelGame = 'rps' | 'arm' | 'quick';
+export interface DuelMessage { from: string; to: string; kind: 'ask' | 'yes' | 'no' | 'value'; game: DuelGame; round?: number; value?: number }
+export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number }
+export interface Hall { sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; leave: () => void }
+type Move = Omit<PlayerState, 'a'>;
+type Message = { t: 'hall'; me: string; people: number; others: ({ id: string; a: unknown } & Partial<Move>)[] } | ({ t: 's' } & Move) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | ({ t: 'k' } & Karaoke);
+
+/** At least this long between two messages of one player; nothing is sent while they do nothing new. */
+const PAUSE = 300;
+
+/** The server picks a hall with free places and passes on what people do there. Comes back by itself after a lost connection. */
+export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: DuelMessage) => void, onVoice: (m: VoiceMessage) => void, onAura: (total: number) => void, onKaraoke: (k: Karaoke) => void = () => undefined): Hall {
+  let ws: WebSocket, gone = false, tries = 0, last = '', sentAt = 0, again = 0;
+  const looks = new Map<string, Appearance>(), send = (m: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
+  const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, pose: POSES.includes(p.pose as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
+
+  const read = (m: Message) => {
+    if (m.t === 'hall') {
+      for (const id of looks.keys()) engine.leave(id);
+      looks.clear(); tries = 0; last = ''; engine.population = m.people;
+      for (const o of m.others) { looks.set(o.id, sanitizeAppearance(o.a)); move(o.id, o); }
+    } else if (m.t === 's') move(m.id, m);
+    else if (m.t === 'in') { looks.set(m.id, sanitizeAppearance(m.a)); engine.population = m.people; }
+    else if (m.t === 'out') { looks.delete(m.id); engine.leave(m.id); engine.population = m.people; }
+    else if (m.t === 'look') { const a = sanitizeAppearance(m.a); looks.set(m.id, a); engine.relook(m.id, a); }
+    else if (m.t === 'd') onDuel(m);
+    else if (m.t === 'v') onVoice(m);
+    else if (m.t === 'aura') onAura(m.aura);
+    else if (m.t === 'k') onKaraoke(m);
+  };
+  const open = () => {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => send({ a: look() });
+    ws.onmessage = (e) => read(JSON.parse(e.data as string) as Message);
+    ws.onclose = (e) => {
+      if (gone) return;
+      for (const id of looks.keys()) engine.leave(id);
+      looks.clear(); engine.population = 1;
+      // Blocked, or the game is open in another tab: do not fight over the place.
+      // The admin removed this player: start again from the beginning.
+      if (e.code === 4005) location.reload();
+      if (e.code < 4000) again = window.setTimeout(open, Math.min(15000, 600 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
+    };
+  };
+  open();
+  const timer = setInterval(() => {
+    const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.tx},${s.tz},${s.pose},${s.h}`;
+    if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
+  }, 100);
+  return {
+    sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), voice: (m) => send({ t: 'v', ...m }),
+    leave: () => { gone = true; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
+  };
+}

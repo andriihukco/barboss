@@ -1,0 +1,55 @@
+# BarBoss
+
+Ukrainian online bar: React 19 HUD over a Three.js scene, one Node server (HTTP + WebSocket), Postgres. Live at barboss.bar on Railway. Player-facing text is Ukrainian.
+
+## Commands
+
+| | |
+|---|---|
+| `npm run dev` | Game and real server on :3177, database in `.data` |
+| `npm run typecheck` / `npm run lint` | tsc / oxlint + tsc |
+| `npm run test:ci` | All tests, one file at a time (use this, not `npm test`: parallel runs are flaky) |
+| `npm run storybook` / `npm run build-storybook` | UI workshop on :6006 / static build in `storybook-static/` |
+| `npm run check:stories` | Fails when a UI component has no complete story |
+
+## Map
+
+- `src/scene/` Three.js: `Engine` (loop, input), `Stage` (camera, light), `Sim` (one person: walk, sit, hold), `Crowd` (computer guests)
+- `src/models/` people: `Person` (one merged skinned mesh), `Animator` (clips + procedural poses), `reach` (arm IK), `look` (appearance schema)
+- `src/game/` rules and data without rendering; `layout.ts` holds seats and furniture
+- `src/net/` client networking; `src/ui/` React HUD
+- `server/` `halls.ts` (who hears whom, in memory), `app.ts` (API), `migrations/` (SQL, applied at start)
+
+## Facts that are easy to get wrong
+
+- The rig has 25 bones: **no finger bones and no morph targets**. Finger curl and facial expressions need generated geometry.
+- Halls live in the memory of one process. **Never run more than one server replica.**
+- The browser is never trusted: money, clothes, names and ratings are decided in SQL functions and `server/halls.ts`.
+- The repository is public. `public/models.pack` and `public/music/*.mp3` may be used in the game but not given away, so they are git-ignored. Never commit them, and never write a secret into a tracked file.
+- Never edit a migration that has been applied; add the next number.
+
+## Agents: use the cheapest one that can do the job
+
+| Work | Agent | Model |
+|---|---|---|
+| Planning, cross-system design, netcode/physics maths, hard bugs, architecture review | `architect` | claude-opus-4-6 |
+| Features, shaders, networking, API | `gameplay-engineer` | claude-sonnet-4-6 |
+| HUD, menus, design tokens, stories | `ui-designer` | claude-sonnet-4-6 |
+| Rig, IK, sockets, expressions, clothes | `technical-artist` | claude-sonnet-4-6 |
+| Tests, types, lint, PR text, small fixes | `qa-engineer` | claude-haiku-4-5 |
+
+Delegate only when the user asks or a slash command does it: `/plan-feature`, `/build-ui`, `/qa-check`. Small edits stay in the current session. `architect` plans and reviews; it does not write features.
+
+## Branches
+
+- `main`: production, protected, changed only by a PR from `staging`.
+- `staging`: integration, deploys the staging game and Storybook.
+- `feat/*`, `fix/*`, `art/*`: short-lived, cut from `staging`, merged back by PR with green CI.
+
+Commit, push and deploy only when the user asks.
+
+## UI rule
+
+No component in `src/ui/` merges to `staging` without a `.stories.tsx` showing Default, Hover, Active, Loading and Error. If a state cannot exist, say so in the story file: `// no Loading: <reason>`. Components older than this rule are listed in `.storybook/legacy.json`; when you change one, write its story and remove it from the list. Colours, spacing, glass and layers come from `src/ui/tokens.ts`.
+
+Priorities and the technical audit: [ROADMAP.md](ROADMAP.md).

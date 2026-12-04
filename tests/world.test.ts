@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import * as THREE from 'three';
+import { HALF_D, PROPS, SEATS, createNav, leftEdge, MAX_STAGE } from '../src/game/layout';
+import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
+import { sanitizeAppearance } from '../src/models/look';
+import type { Pack } from '../src/models/pack';
+import { Traffic } from '../src/scene/traffic';
+
+const list = JSON.parse(readFileSync(new URL('../scripts/models.json', import.meta.url), 'utf8'));
+const models = new Set(Object.keys({ ...list.characters, ...list.assets }));
+
+test('everything in the bar has a model to show', () => {
+  for (const p of PROPS) assert.ok(models.has(p.model), p.model);
+  for (const [id] of PETS) if (id) assert.ok(models.has(id), id);
+});
+
+test('two people never share a seat', () => {
+  for (const [i, a] of SEATS.entries()) for (const b of SEATS.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.4, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
+});
+
+test('furniture stays inside the walls', () => {
+  for (const p of PROPS) if (p.z < HALF_D) assert.ok(p.x > leftEdge(p.stage) && p.x < leftEdge(p.stage - 1 < 0 ? -2 : p.stage - 1), `${p.model} ${p.x} in section ${p.stage}`);
+});
+
+test('a pet steps only where its owner walked, and never overtakes', () => {
+  const nav = createNav(MAX_STAGE), way = nav.path({ x: 3.9, z: 7.6 }, { x: -5, z: 0.5 }), trail = new Trail(), walked: { x: number; z: number }[] = [];
+  let pet = { x: 3.9, z: 7.6 }, me = { ...pet };
+  trail.reset(me);
+  for (const to of way) {
+    const d = Math.hypot(to.x - me.x, to.z - me.z), n = Math.ceil(d / 0.05), from = { ...me };
+    for (let i = 1; i <= n; i++) {
+      me = { x: from.x + ((to.x - from.x) * i) / n, z: from.z + ((to.z - from.z) * i) / n }; walked.push(me);
+      assert.ok(trail.push(me));
+      pet = trail.advance(pet, Math.max(0, trail.length(pet) - GAP));
+      assert.ok(Math.min(...walked.map((w) => Math.hypot(w.x - pet.x, w.z - pet.z))) < 0.15, 'left the trail');
+      assert.ok(trail.length(pet) <= GAP + 0.2, 'fell behind');
+    }
+  }
+  assert.ok(Math.hypot(me.x - pet.x, me.z - pet.z) > 0.4, 'stands inside the owner');
+  assert.equal(trail.push({ x: me.x + 9, z: me.z }), false, 'a jump starts a new trail');
+});
+
+test('companions from other players are checked', () => {
+  assert.equal(sanitizeAppearance({ pet: 'cat-ginger' }).pet, 'cat-ginger');
+  for (const pet of ['dragon', 5, null, undefined, '../x']) assert.equal(sanitizeAppearance({ pet }).pet, '');
+  assert.ok(isPet('') && petName('dog-corgi') === 'Коргі');
+});
+
+/** Half an hour of traffic, 30 steps a second. The street is drawn by the same class; only the models are empty here. */
+function street(player: THREE.Vector3, seconds: number, each: (cars: { m: THREE.Object3D; dir: number; half: number; v: number; z: number }[], t: Traffic) => void): void {
+  const t = new Traffic({ asset: () => new THREE.BufferGeometry() } as unknown as Pack, new THREE.Group()), cam = new THREE.Vector3(0, 2, 20);
+  for (let i = 0; i < seconds * 30; i++) { t.update(1 / 30, cam, player); each((t as unknown as { cars: never[] }).cars, t); }
+}
+test('cars keep to the right and never drive into each other', () => {
+  let buses = 0, open = false;
+  street(new THREE.Vector3(0, 0, 0), 1800, (cars, t) => {
+    for (const a of cars) {
+      assert.equal(a.z > 11.5, a.dir > 0);
+      for (const b of cars) if (a !== b && a.dir === b.dir && a.m.visible && b.m.visible) assert.ok(Math.abs(a.m.position.x - b.m.position.x) > (a.half + b.half) * 0.95 || Math.abs(a.m.position.x) > 55, `crash at ${a.m.position.x}`);
+    }
+    if (!!t.gate !== open) { open = !!t.gate; if (open) buses++; }
+  });
+  assert.ok(buses >= 10, `the bus let people off ${buses} times in half an hour`);
+});
+test('cars stop for somebody standing on the road', () => {
+  const me = new THREE.Vector3(2, 0, 13);
+  let hits = 0;
+  street(me, 300, (_, t) => { if (t.hit(me)) hits++; });
+  assert.equal(hits, 0);
+});

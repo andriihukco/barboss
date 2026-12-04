@@ -1,0 +1,81 @@
+import { dress } from '../src/game/wear';
+import { sanitizeAppearance } from '../src/models/look';
+
+/** Who is in which hall, and who hears whom. Kept in memory: one server process runs the whole bar. */
+export const HALL_SIZE = 24;
+/** What the database knows about a player and others may see. */
+export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
+/** The name, the rating and paid clothes come from the server, whatever the browser says. */
+export const clothe = (look: unknown, c: Card) => ({ ...dress(sanitizeAppearance(look), c.owned), name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined });
+export interface Member { card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+type Message = Record<string, unknown>;
+const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
+
+export class Halls {
+  private halls = new Map<number, Map<string, Member>>();
+  /** Messages delivered so far; the load test reads it. */
+  sent = 0;
+
+  /** The fullest hall with a free place; a new one opens when all are full. */
+  join(m: Member): void {
+    let best = 0, most = -1;
+    for (const [h, list] of this.halls) if (list.size < HALL_SIZE && (list.size > most || (list.size === most && h < best))) { best = h; most = list.size; }
+    if (!best) { best = 1; while (this.halls.has(best)) best++; }
+    const list = this.halls.get(best) ?? new Map<string, Member>();
+    this.halls.set(best, list.set(m.id, m)); m.hall = best;
+    m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look })) }));
+    this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
+    // Whoever is singing right now: the newcomer joins the song where it has got to.
+    for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < 31000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
+  }
+  leave(m: Member): void {
+    const list = this.halls.get(m.hall);
+    if (!list?.delete(m.id)) return;
+    m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
+    this.tell(m, { t: 'out', id: m.id, people: list.size });
+    if (!list.size) this.halls.delete(m.hall);
+  }
+  private tell(from: Member, what: Message): void {
+    const text = JSON.stringify(what);
+    for (const o of this.halls.get(from.hall)?.values() ?? []) if (o !== from) { o.send(text); this.sent++; }
+  }
+
+  /** Everything a browser says is checked here; the sender's id always comes from the server. */
+  receive(m: Member, raw: string, now = Date.now()): void {
+    m.budget = Math.min(12, m.budget + ((now - m.at) / 1000) * 5); m.at = now;
+    if (raw.length > 7000 || m.budget < 1) return;
+    m.budget--;
+    let p: Message;
+    try { p = JSON.parse(raw) as Message; } catch { return; }
+    if (p?.t === 's') {
+      m.last = { x: num(p.x, 60), z: num(p.z, 20), tx: num(p.tx, 60), tz: num(p.tz, 20), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), pose: String(p.pose).slice(0, 12) };
+      this.tell(m, { t: 's', id: m.id, ...m.last });
+    } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
+      m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
+    } else if (p?.t === 'v') {
+      // Voice: one player's browser introduces itself to another; the sound itself never comes here.
+      const to = this.halls.get(m.hall)?.get(String(p.to));
+      if (!to || to === m || !['offer', 'answer', 'bye'].includes(String(p.kind))) return;
+      to.send(JSON.stringify({ t: 'v', from: m.id, kind: p.kind, dir: p.dir === 'in' ? 'in' : 'out', sdp: String(p.sdp ?? '').slice(0, 6500) })); this.sent++;
+    } else if (p?.t === 'k') {
+      // Karaoke: the singer tells the hall which song plays. Only a small description travels; the lyrics and the 30 s preview are fetched by each browser.
+      const url = String(p.url ?? '');
+      if (p.on === true && !/^https:\/\/[a-z0-9.-]+\.(?:apple\.com|mzstatic\.com)\//.test(url)) return;
+      const was = m.song, off = Math.abs(num(p.off, 600));
+      m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() } : null;
+      this.tell(m, { t: 'k', id: m.id, ago: m.song ? (Date.now() - m.song.since) / 1000 : 0, on: p.on === true, title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: p.on === true ? url.slice(0, 400) : '', off: Math.abs(num(p.off, 600)), sec: Math.abs(num(p.sec, 600)) });
+    } else if (p?.t === 'd') {
+      const to = this.halls.get(m.hall)?.get(String(p.to));
+      if (!to || to === m || !['ask', 'yes', 'no', 'value'].includes(String(p.kind)) || !['rps', 'arm', 'quick'].includes(String(p.game))) return;
+      to.send(JSON.stringify({ t: 'd', from: m.id, to: to.id, kind: p.kind, game: p.game, round: num(p.round, 9), value: num(p.value, 10000) })); this.sent++;
+    }
+  }
+
+  /** A new name, rating or purchase is shown to everybody at once. */
+  renew(m: Member, c: Card): void { m.card = c; m.look = clothe(m.look, c); this.tell(m, { t: 'look', id: m.id, a: m.look }); }
+  /** The player behind a figure, if both are in the same hall. */
+  beside(uid: string, id: string): string | null { for (const m of this.of(uid)) { const o = this.halls.get(m.hall)?.get(id); if (o) return o.uid; } return null; }
+
+  list(): { hall: number; people: number }[] { return [...this.halls].map(([hall, l]) => ({ hall, people: l.size })).sort((a, b) => a.hall - b.hall); }
+  of(uid: string): Member[] { return [...this.halls.values()].flatMap((l) => [...l.values()].filter((m) => m.uid === uid)); }
+}

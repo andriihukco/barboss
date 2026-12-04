@@ -1,0 +1,62 @@
+import type { Needs } from './logic';
+
+export const BAR_NAME = 'BarBoss';
+
+/** Shown on the door and accepted once by every player. */
+/** Three rules, each with an icon (a 24-grid stroke path) used both in the dialog and on the door glass. */
+export const RULES: [title: string, text: string, icon: string][] = [
+  ['Поважай усіх', 'Без ворожнечі, погроз і домагань. Почули «ні» — зупинилися.', 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
+  ['Без спаму й шахрайства', 'Не видурюємо гроші й не розсилаємо посилань.', 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM12 8v5M12 16h.01'],
+  ['Приватність', 'Не публікуємо чужих імен, адрес і фото.', 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3'],
+];
+
+export interface Cocktail { id: string; name: string; price: number; base: string; mixer: string; garnish: string; color: string; glass: 'rocks' | 'coupe' | 'highball' }
+export const BASES = ['Горілка', 'Вишнівка', 'Медовуха', 'Хріновуха'];
+export const MIXERS = ['Узвар', 'Імбирний ель', 'Ігристе', 'Березовий сік'];
+export const GARNISHES = ['Вишня', 'Лайм', 'М’ята', 'Стручок перцю'];
+export const COCKTAILS: Cocktail[] = [
+  { id: 'try-vyshni', name: 'Три вишні', price: 95, base: 'Вишнівка', mixer: 'Ігристе', garnish: 'Вишня', color: '#b3123d', glass: 'coupe' },
+  { id: 'kyivskyi-mul', name: 'Київський мул', price: 85, base: 'Горілка', mixer: 'Імбирний ель', garnish: 'Лайм', color: '#e0c27a', glass: 'highball' },
+  { id: 'karpatskyi-vechir', name: 'Карпатський вечір', price: 80, base: 'Медовуха', mixer: 'Узвар', garnish: 'М’ята', color: '#b8651b', glass: 'rocks' },
+  { id: 'kozatska-vdacha', name: 'Козацька вдача', price: 75, base: 'Хріновуха', mixer: 'Березовий сік', garnish: 'Стручок перцю', color: '#d9d3a0', glass: 'rocks' },
+  { id: 'odeskyi-briz', name: 'Одеський бриз', price: 90, base: 'Горілка', mixer: 'Ігристе', garnish: 'М’ята', color: '#9fd8c8', glass: 'coupe' },
+  { id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
+];
+
+export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock: 'cigarettes' | 'snack' | 'coffee' }
+export const SHOP: ShopItem[] = [
+  { id: 'cigs-step', name: 'Цигарки «Степові»', note: 'Пачка, 20 шт.', price: 120, qty: 20, stock: 'cigarettes' },
+  { id: 'cigs-nich', name: 'Цигарки «Тиха ніч»', note: 'Півпачки, 10 шт.', price: 65, qty: 10, stock: 'cigarettes' },
+  { id: 'snack', name: 'Грінки з часником', note: '+ настрій та енергія', price: 45, qty: 1, stock: 'snack' },
+  { id: 'coffee', name: 'Кава з собою', note: '+ багато енергії', price: 40, qty: 1, stock: 'coffee' },
+];
+
+/** Sold at the pharmacy next door and taken on the spot. */
+/** Free water from the bar tap. */
+export interface WaterEffect { id: string; name: string; note: string; gives: Partial<Needs> }
+export const WATER_EFFECT: WaterEffect = { id: 'water', name: 'Вода з крана', note: 'Безплатно. Спрага -30', gives: { thirst: -30 } };
+
+export interface Medicine { id: string; name: string; note: string; price: number; gives: Partial<Needs> }
+export const MEDICINE: Medicine[] = [
+  { id: 'charcoal', name: 'Активоване вугілля', note: 'Сорбент. Здоров’я +20', price: 25, gives: { health: 20 } },
+  { id: 'sorbent', name: 'Сорбент у порошку', note: 'Діє сильніше. Здоров’я +45', price: 55, gives: { health: 45 } },
+  { id: 'salts', name: 'Сольовий розчин', note: 'Здоров’я +25, спрага +30', price: 50, gives: { health: 25, thirst: 30 } },
+  { id: 'vitamin-c', name: 'Вітамін C', note: 'Здоров’я +10, енергія +20', price: 35, gives: { health: 10, energy: 20 } },
+];
+/** Amounts the cash machine offers, in hryvnias. */
+export const TOP_UPS = [200, 500, 1000];
+
+export type Reward = 'serve_perfect' | 'serve_ok' | 'dishes' | 'ttt_win' | 'four_win' | 'duel_win' | 'arcade' | 'karaoke';
+export const REWARDS: Record<Reward, number> = { serve_perfect: 110, serve_ok: 45, dishes: 40, ttt_win: 30, four_win: 40, duel_win: 35, arcade: 35, karaoke: 70 };
+
+export const NPC_NAMES = { female: ['Соломія', 'Катря', 'Дарина', 'Леся', 'Мар’яна', 'Зоряна', 'Юля'], male: ['Тарас', 'Богдан', 'Остап', 'Назар', 'Андрій', 'Левко', 'Максим'] };
+
+export interface Ad { slot: number; title: string; subtitle: string; image_url?: string | null; link_url?: string | null; color?: string; ends_at?: string | null; next_bid?: number }
+export const HOUSE_ADS: Ad[] = [
+  { slot: 1, title: 'Тут може бути ваша реклама', subtitle: 'Рекламне місце №1', color: '#b3123d' },
+  { slot: 2, title: 'Жива музика щоп’ятниці', subtitle: 'BarBoss, 20:00', color: '#23456b' },
+  { slot: 3, title: 'Турнір із хрестиків-нуликів', subtitle: '30 ₴ за кожну перемогу', color: '#a8632a' },
+  { slot: 4, title: 'Тут може бути ваша реклама', subtitle: 'Місце №4', color: '#2f4a3d' },
+  { slot: 5, title: 'Караоке щовечора', subtitle: 'Підійдіть до мікрофона', color: '#5a2348' },
+  { slot: 6, title: 'Зал росте разом із гостями', subtitle: 'За цією стіною ще столики', color: '#2f5f86' },
+];

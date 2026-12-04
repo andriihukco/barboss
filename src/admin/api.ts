@@ -1,0 +1,23 @@
+import type { Bid, BidStatus, Slot } from '../game/auction';
+import { picture, post, rpc as call, type ApiError } from '../net/api';
+
+export interface User { id: string; name: string; wallet: number; blocked: boolean; created_at: string; seen_at: string; hall: number | null }
+export interface Visit { id: number; name: string; device: string; kind: string; place: string; first: boolean; created_at: string; players_on_ip: number }
+export interface Overview { users: number; today: number; income: number; halls: { hall: number; people: number }[]; slots: Slot[] }
+
+const MESSAGES: Record<string, string> = { not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин' };
+const say = (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Сервер не відповідає'); };
+const rpc = <T>(fn: string, args: object = {}): Promise<T> => call<T>(fn, args).catch(say);
+
+/** The admin has a separate cookie, so signing in here never replaces the player in the next tab. */
+export const api = {
+  signedIn: () => post<{ admin: boolean }>('admin/me').then((r) => r.admin, () => false),
+  signInPin: (pin: string) => post('admin/pin', { pin }).catch(say),
+  signIn: (password: string) => post('admin/login', { password }).catch(say),
+  signOut: () => post('admin/logout').catch(say),
+  overview: () => rpc<Overview>('admin_overview'), users: (search: string, page: number) => rpc<User[]>('admin_users', { search, page }), block: (id: string, off: boolean) => rpc('admin_block', { id, off }),
+  removeUsers: (target: string | null) => rpc<number>('admin_remove_users', { target }),
+  visits: () => rpc<Visit[]>('admin_visits'),
+  bids: async () => (await rpc<Bid[]>('admin_bids')).map((b) => ({ ...b, image_url: picture(b.image) })),
+  setBid: (id: string, status: BidStatus, note: string) => rpc('admin_set_bid', { id, status, note }), setSlot: (s: Slot) => rpc('admin_set_slot', { slot: s.slot, title: s.title, subtitle: s.subtitle, min_bid: s.min_bid }),
+};

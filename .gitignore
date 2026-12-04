@@ -1,0 +1,21 @@
+node_modules/
+build/
+dist/
+storybook-static/
+.wrangler/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.backup/
+.claude/*.local.json
+.claude/worktrees/
+.aistudio/
+.vercel
+.models/
+# The repository is public, and these licences forbid giving the files away.
+public/models.pack
+public/music/*.mp3
+.data/
+.admin-pin

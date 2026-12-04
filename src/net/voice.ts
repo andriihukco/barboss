@@ -1,0 +1,91 @@
+import { post } from './api';
+
+export interface VoiceMessage { from: string; kind: 'offer' | 'answer' | 'bye'; dir: 'in' | 'out'; sdp: string }
+type Send = (m: Omit<VoiceMessage, 'from'> & { to: string }) => void;
+/** Metres: how far a voice carries, and how many people one browser talks to. */
+const FAR = 9, MOST = 8;
+
+/**
+ * Live voices between browsers. Whoever speaks opens a one-way line to everybody near; listeners only answer.
+ * So people can listen without a microphone, and nothing is sent while the microphone is off.
+ */
+export class Voice {
+  private mic: MediaStream | null = null;
+  private outs = new Map<string, { pc: RTCPeerConnection; since: number }>();
+  private ins = new Map<string, { pc: RTCPeerConnection; audio: HTMLAudioElement }>();
+  private wait = new Map<string, number>();
+  private ice: Promise<RTCIceServer[]> | null = null;
+  readonly muted = new Set<string>();
+  private timer = setInterval(() => this.tick(), 350);
+  private wake = () => { for (const { audio } of this.ins.values()) if (audio.paused) void audio.play().catch(() => undefined); };
+
+  /** `near` gives the distance to every player in the hall; `talks` reports who is heard now. */
+  constructor(private send: Send, private near: () => Map<string, number>, private talks: (id: string, on: boolean) => void) { addEventListener('pointerdown', this.wake); }
+  get on() { return !!this.mic; }
+  private servers() { return (this.ice ??= post<RTCIceServer[]>('voice').catch(() => { this.ice = null; return []; })); }
+
+  async start(): Promise<void> {
+    if (!navigator.mediaDevices) throw new Error('Мікрофон працює лише через https');
+    this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch((e: Error) => {
+      throw new Error(e.name === 'NotFoundError' ? 'Мікрофон не знайдено' : 'Дозвольте мікрофон у налаштуваннях браузера');
+    });
+  }
+  stop(): void { for (const t of this.mic?.getTracks() ?? []) t.stop(); this.mic = null; for (const id of [...this.outs.keys()]) this.hang(id); }
+  mute(id: string): boolean {
+    if (this.muted.delete(id)) return false;
+    this.muted.add(id); this.drop(id); this.send({ to: id, kind: 'bye', dir: 'in', sdp: '' });
+    return true;
+  }
+  private hang(id: string, tell = true): void { const o = this.outs.get(id); if (!o) return; o.pc.close(); this.outs.delete(id); if (tell) this.send({ to: id, kind: 'bye', dir: 'out', sdp: '' }); }
+  private drop(id: string): void { const i = this.ins.get(id); if (!i) return; i.pc.close(); i.audio.srcObject = null; this.ins.delete(id); this.talks(id, false); }
+
+  /** Waits for the network addresses, so that one message is enough. */
+  private async ready(pc: RTCPeerConnection): Promise<string> {
+    if (pc.iceGatheringState !== 'complete') await new Promise<void>((ok) => { const t = setTimeout(ok, 1500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+    return pc.localDescription?.sdp ?? '';
+  }
+  private async open(id: string): Promise<void> {
+    const mic = this.mic!, iceServers = await this.servers();
+    if (this.mic !== mic || this.outs.has(id)) return;
+    const pc = new RTCPeerConnection({ iceServers });
+    this.outs.set(id, { pc, since: performance.now() });
+    const t = pc.addTransceiver(mic.getAudioTracks()[0], { direction: 'sendonly', streams: [mic] }), opus = RTCRtpSender.getCapabilities('audio')?.codecs.filter((c) => c.mimeType === 'audio/opus');
+    if (opus?.length) t.setCodecPreferences?.(opus);
+    await pc.setLocalDescription(await pc.createOffer());
+    const sdp = await this.ready(pc);
+    if (this.outs.get(id)?.pc === pc) this.send({ to: id, kind: 'offer', dir: 'out', sdp });
+  }
+  async receive(m: VoiceMessage): Promise<void> {
+    if (m.kind === 'bye') { if (m.dir === 'out') this.drop(m.from); else { this.hang(m.from, false); this.wait.set(m.from, performance.now() + 60000); } return; }
+    if (m.kind === 'answer') { const o = this.outs.get(m.from); if (o?.pc.signalingState === 'have-local-offer') await o.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => this.hang(m.from)); return; }
+    if (this.muted.has(m.from)) return this.send({ to: m.from, kind: 'bye', dir: 'in', sdp: '' });
+    this.drop(m.from);
+    const pc = new RTCPeerConnection({ iceServers: await this.servers() }), audio = new Audio();
+    this.ins.set(m.from, { pc, audio });
+    pc.ontrack = (e) => { audio.srcObject = e.streams[0] ?? new MediaStream([e.track]); void audio.play().catch(() => undefined); };
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer());
+      const sdp = await this.ready(pc);
+      if (this.ins.get(m.from)?.pc === pc) this.send({ to: m.from, kind: 'answer', dir: 'in', sdp });
+    } catch { this.drop(m.from); }
+  }
+
+  private tick(): void {
+    const near = this.near(), now = performance.now();
+    for (const [id, i] of this.ins) {
+      const d = near.get(id);
+      if (d === undefined || i.pc.connectionState === 'failed') { this.drop(id); continue; }
+      i.audio.volume = Math.min(1, Math.max(0, 1 - (d - 1.5) / FAR)) ** 1.5;
+      this.talks(id, (i.pc.getReceivers()[0]?.getSynchronizationSources?.()[0]?.audioLevel ?? 0) > 0.015);
+    }
+    for (const [id, o] of this.outs) {
+      const d = near.get(id), stuck = o.pc.connectionState !== 'connected' && now - o.since > 12000;
+      if (d === undefined || d > FAR + 2 || stuck || o.pc.connectionState === 'failed') { this.hang(id); if (stuck) this.wait.set(id, now + 15000); }
+    }
+    if (!this.mic || this.outs.size >= MOST) return;
+    // One new line at a time, so moving about stays smooth.
+    const next = [...near].filter(([id, d]) => d < FAR && !this.outs.has(id) && !this.muted.has(id) && (this.wait.get(id) ?? 0) < now).sort((a, b) => a[1] - b[1])[0];
+    if (next) void this.open(next[0]).catch(() => this.hang(next[0]));
+  }
+  close(): void { clearInterval(this.timer); removeEventListener('pointerdown', this.wake); this.stop(); for (const id of [...this.ins.keys()]) this.drop(id); }
+}

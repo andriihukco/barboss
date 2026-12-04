@@ -1,0 +1,40 @@
+import { BEARDS, CLOTHES, DEFAULT_APPEARANCE, HAIR, HAIR_COLORS, OUTFITS, randomAppearance, type Appearance, type Gender } from '../models/look';
+import { PETS } from '../models/pets';
+
+/** Everything that is not listed here belongs to everybody. `aura` is the rating needed to buy it. */
+export const WEAR: Record<string, { price: number; aura?: number }> = {
+  'outfit:van-cruiser-f': { price: 180 }, 'outfit:shop-clerk-f': { price: 180 }, 'outfit:commuter-f': { price: 260 }, 'outfit:session-player-f': { price: 320 }, 'outfit:power-suit-f': { price: 450 },
+  'outfit:saloon-hostess': { price: 600 }, 'outfit:metalhead-f': { price: 350 }, 'outfit:apres-guest-f': { price: 300 }, 'outfit:roller-skater-f': { price: 220 }, 'outfit:barista': { price: 160 },
+  'outfit:van-cruiser': { price: 180 }, 'outfit:student-m': { price: 200 }, 'outfit:jazz-elder': { price: 320 }, 'outfit:professor': { price: 380 }, 'outfit:commuter': { price: 450 },
+  'outfit:it-tech': { price: 240 }, 'outfit:metalhead': { price: 350 }, 'outfit:apres-guest': { price: 300 }, 'outfit:gym-member': { price: 180 }, 'outfit:luthier': { price: 160 },
+  'hat:jazz-elder': { price: 120 }, 'hat:apres-guest-f': { price: 90 }, 'hat:bartender': { price: 110 }, 'hat:session-player-f': { price: 200 },
+  'glasses:professor': { price: 80 }, 'glasses:van-cruiser': { price: 150 },
+  'extra:vinok': { price: 250 }, 'extra:ears': { price: 300 }, 'extra:horns': { price: 400 }, 'extra:crown': { price: 1500, aura: 10 }, 'extra:halo': { price: 800, aura: 25 },
+};
+/** Free to everybody: two hairstyles, the first 4 hair and clothes colours, every skin tone. The rest is bought. */
+const FREE_HAIR = ['commuter', 'suburban-mom', ''], FREE_COLOURS = 4;
+const price = (item: string, p: number) => { WEAR[item] = { price: p }; };
+HAIR.forEach(([id], i) => { if (!FREE_HAIR.includes(id)) price(`hair:${id}`, 90 + (i % 3) * 30); });
+BEARDS.forEach(([id], i) => { if (id) price(`beard:${id}`, 100 + i * 40); });
+price('hat:trucker', 100); price('glasses:student-m', 100);
+PETS.forEach(([id]) => { if (id) price(`pet:${id}`, id.startsWith('dog') ? 250 : 220); });
+HAIR_COLORS.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 60));
+CLOTHES.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 50));
+const SLOTS = ['outfit', 'hat', 'glasses', 'extra', 'hair', 'beard', 'pet'] as const;
+const COLOURS = ['skin', 'hairColor', 'topColor', 'layerColor', 'bottomColor', 'shoeColor'] as const;
+export const has = (owned: readonly string[], item: string) => !Object.hasOwn(WEAR, item) || owned.includes(item);
+
+/** Takes off what the player has not bought. */
+export function dress(a: Appearance, owned: readonly string[]): Appearance {
+  const out = { ...a };
+  for (const s of SLOTS) if (!has(owned, `${s}:${a[s]}`)) out[s] = s === 'outfit' ? OUTFITS[a.gender][0][0] : s === 'hair' ? (a.gender === 'male' ? 'commuter' : DEFAULT_APPEARANCE.hair) : '';
+  for (const c of COLOURS) if (a[c] && !has(owned, `colour:${a[c]}`)) out[c] = c === 'hairColor' ? DEFAULT_APPEARANCE.hairColor : c === 'skin' ? DEFAULT_APPEARANCE.skin : '';
+  return out;
+}
+/** The first thing on this person that still has to be bought. */
+export const unpaid = (a: Appearance, owned: readonly string[]) => [...SLOTS.map((s) => `${s}:${a[s]}`), ...COLOURS.map((c) => `colour:${a[c]}`)].find((i) => !has(owned, i)) ?? null;
+/** A random look made of things the player may wear. */
+export function randomOwned(owned: readonly string[], name: string, gender?: Gender): Appearance {
+  const a = randomAppearance(Math.random, name, gender), mine = OUTFITS[a.gender].filter(([id]) => has(owned, `outfit:${id}`));
+  return dress({ ...a, outfit: mine[Math.floor(Math.random() * mine.length)][0] }, owned);
+}

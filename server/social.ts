@@ -1,0 +1,31 @@
+import { nickProblem } from '../src/game/names';
+import { WEAR, dress } from '../src/game/wear';
+import { sanitizeAppearance } from '../src/models/look';
+import type { Db, Who } from './db';
+import type { Card, Halls } from './halls';
+
+export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin } = profile as Card & { is_admin?: boolean }; return { nick, aura, owned, admin: !!is_admin }; };
+/** Refusals travel like those raised in the database. */
+const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
+
+/** Checks and completes what a browser asked for, before the database does it. */
+export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
+  if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
+  if (fn === 'buy_wear') {
+    const item = String(args.item);
+    if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');
+    args.price = WEAR[item].price; args.need = WEAR[item].aura ?? 0;
+  }
+  if (fn === 'give_aura') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }
+  if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {
+    const c = card(await db.call(me, 'my_profile', {}));
+    const { aura: _, ...look } = dress(sanitizeAppearance(args.look), c.owned);
+    args.look = { ...look, name: c.nick ?? 'Гість' };
+  }
+}
+
+/** Browsers use these to find each other. VOICE_TURN="turn:host:3478|user|password" also helps players behind strict networks. */
+export function iceServers(turn = process.env.VOICE_TURN): object[] {
+  const [urls, username, credential] = turn?.split('|') ?? [];
+  return [{ urls: 'stun:stun.l.google.com:19302' }, ...(urls ? [{ urls, username, credential }] : [])];
+}

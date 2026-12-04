@@ -1,0 +1,11 @@
+# The Storybook service, staging environment only.
+# In Railway: new service from the same repository, branch staging, Settings > Config file path: /railway.storybook.toml
+
+[build]
+builder = "RAILPACK"
+buildCommand = "npm run build-storybook"
+
+[deploy]
+startCommand = "node scripts/serve-storybook.mjs"
+restartPolicyType = "ON_FAILURE"
+numReplicas = 1

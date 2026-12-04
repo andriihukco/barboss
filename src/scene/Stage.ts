@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { BAY, DOOR_X, HALF_D, MAX_STAGE, RIGHT, SING } from '../game/layout';
+import { daylight, sunAt } from '../game/time';
+import type { Pack } from '../models/pack';
+import { personMaterial, personOutside } from '../models/Person';
+import { glowMaterial, solidMaterial, streetMaterial } from './build';
+import { Room } from './room';
+import { Street } from './street';
+
+export type Mode = 'title' | 'edit' | 'play';
+export type Shot = 'follow' | 'sing';
+const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
+const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const WALL = HALF_D + 0.1;
+
+/** Light follows the real sky over Kyiv. The camera lives where people live: inside the hall or out on the street. */
+export class Stage {
+  readonly camera = new THREE.PerspectiveCamera(54, 1, 0.08, 140);
+  readonly room: Room;
+  readonly street: Street;
+  private sun = new THREE.DirectionalLight('#fff', 1);
+  private lamps: THREE.PointLight[] = [];
+  private outLamp = new THREE.PointLight('#ffc67a', 0, 11, 1.5);
+  private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private fog = new THREE.Fog('#000', 24, 62);
+  private lightIn = 0;
+  private shadowAt = new THREE.Vector3();
+  private az = 2.6; private el = 0.32; private want = 4.6; private dist = 4.6;
+  private target = new THREE.Vector3();
+  private idle = 9; private time = 0;
+  private off = { x: 0, y: 0 };
+  mode: Mode = 'title';
+  shot: Shot = 'follow';
+  snap = true;
+  /** A fixed shot (the staff room): the camera stands here and looks there. */
+  fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
+  private shift = 0;
+  shadowDirty = true;
+
+  constructor(scene: THREE.Scene, pack: Pack) {
+    this.room = new Room(pack); this.street = new Street(pack);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006;
+    Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 1, far: 70 });
+    const spots: [number, number][] = [[3.2, 0], [-3.2, 0], ...Array.from({ length: MAX_STAGE }, (_, i): [number, number] => [-3.5 - BAY * (i + 1), i + 1])];
+    for (const [x, s] of spots) { const l = new THREE.PointLight('#ffd9ae', 5, 9, 1.3); l.position.set(x, 2.5, -0.6); l.userData.stage = s; l.visible = s === 0; this.lamps.push(l); }
+    this.outLamp.position.set(DOOR_X - 1, 3.2, 7);
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(110, 24, 14), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, stars: { value: 0 } },
+      vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 d; uniform vec3 top, low; uniform float stars;
+        void main(){ vec3 c = mix(low, top, smoothstep(0.0, 0.5, d.y)); vec3 g = floor(d * 130.0); float h = fract(sin(dot(g, vec3(12.9, 78.2, 37.7))) * 43758.5);
+        c += step(0.9975, h) * stars * smoothstep(0.05, 0.3, d.y) * 0.8; gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+        }`,
+    }));
+    scene.fog = this.fog;
+    scene.add(this.room.root, this.street.root, new THREE.HemisphereLight('#fffaf2', '#c4b59e', 2.5), this.sun, this.sun.target, this.outLamp, this.sky, ...this.lamps);
+    this.light();
+  }
+
+  /** Shows the light of another moment, so many milliseconds from now. */
+  setTime(shift: number): void { this.shift = shift; this.light(); }
+  private light(): void {
+    const s = sunAt(new Date(Date.now() + this.shift)), day = daylight(s.height), h = Math.max(s.height, 4) * (Math.PI / 180), a = s.azimuth * (Math.PI / 180), c = (x: string, y: string, k: number) => new THREE.Color(x).lerp(new THREE.Color(y), k);
+    const dusk = Math.max(0, 1 - Math.abs(s.height) / 9);
+    // The street faces south; at night a faint moon keeps the shapes readable.
+    this.sun.position.set(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
+    if (s.height < -2) this.sun.position.set(-0.4, 0.75, 0.55);
+    this.sun.position.normalize().multiplyScalar(34); this.sun.target.position.set(-2, 0, 4);
+    this.sun.color.copy(s.height < -2 ? new THREE.Color('#9db4e0') : c('#ff9d5c', '#fff3df', clamp(s.height / 18, 0, 1))); this.sun.intensity = s.height < -2 ? 0.9 : 0.5 + 2 * day;
+    const u = this.sky.material.uniforms;
+    u.top.value.copy(c('#0d1730', '#5f9fd6', day)); u.low.value.copy(c('#26334f', '#cfe3ee', day)).lerp(new THREE.Color('#f0a06a'), dusk * 0.6); u.stars.value = 1 - day;
+    this.fog.color.copy(u.low.value);
+    streetMaterial.color.copy(c('#8d99bd', '#ffffff', day)); personOutside.color.copy(c('#a9b1cc', '#ffffff', day));
+    solidMaterial.color.copy(c('#f7ecdd', '#fffaf2', day)); personMaterial.color.copy(solidMaterial.color);
+    glowMaterial.color.setScalar(lerp(1, 0.62, day)); this.outLamp.intensity = (1 - day) * 42;
+    for (const l of this.lamps) l.intensity = lerp(5, 3, day);
+    if (this.shadowAt.distanceTo(this.sun.position) > 0.25) { this.shadowAt.copy(this.sun.position); this.shadowDirty = true; }
+  }
+
+  setStage(n: number): void { this.room.stage = n; for (const l of this.lamps) l.visible = l.userData.stage <= n; this.shadowDirty = true; }
+  get facing() { return this.az; }
+  get heading() { return this.az + Math.PI; }
+  drag(dx: number, dy: number): void { this.az -= dx * 0.006; this.el = clamp(this.el + dy * 0.004, -0.12, 0.9); this.idle = 0; }
+  zoom(k: number): void { this.want = clamp(this.want * k, 1.6, 8); }
+  look(az: number): void { this.az = az; this.snap = true; }
+
+  /** How far the camera can go from `t` in direction `d` before it meets a wall. */
+  private reach(t: THREE.Vector3, d: THREE.Vector3, max: number): number {
+    const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
+    let r = Math.min(max, hit(t.x, d.x, out ? -34 : this.room.left + 0.3, out ? 34 : RIGHT - 0.3), hit(t.y, d.y, 0.25, out ? 9 : 2.75));
+    r = Math.min(r, out ? (d.z > 0 ? (16.8 - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
+    // The street wall has one opening: the door.
+    const cross = (WALL - t.z) / d.z;
+    if (cross > 0 && cross < r + 0.4 / Math.max(0.05, Math.abs(d.z))) {
+      const through = Math.abs(t.x + d.x * cross - DOOR_X) < 0.5 && t.y + d.y * cross < 2.2;
+      if (!through) r = Math.min(r, cross - 0.35 / Math.max(0.05, Math.abs(d.z)));
+    }
+    return Math.max(0.25, r);
+  }
+
+  update(dt: number, p: THREE.Vector3, yaw: number, moving: boolean, seated: boolean, crossing: boolean, w: number, h: number): void {
+    this.time += dt; this.idle += dt;
+    if ((this.lightIn -= dt) < 0) { this.lightIn = 20; this.light(); }
+    const narrow = w < 760, snap = this.snap ? 1 : 0;
+    this.sky.position.copy(this.camera.position);
+    let ox = 0, oy = 0;
+    if (this.fixed) { this.camera.position.copy(this.fixed.pos); this.camera.lookAt(this.fixed.at); ox = narrow ? 0 : Math.min(300, w * 0.28); oy = narrow ? h * 0.3 : 0; }
+    else if (this.mode === 'title') {
+      const a = Math.sin(this.time * 0.14);
+      // Inside the bar, by the window: the whole crowd, the counter and the jukebox drift past slowly.
+      this.camera.position.set(5.2 + a * 0.5, 1.65, narrow ? 4.6 : 4.4); this.camera.lookAt(0.3 + a * 2.2, 1.35, -1.5);
+    } else {
+      const t = new THREE.Vector3(p.x, seated ? 1.25 : 1.5, p.z);
+      let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
+      if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 4.4 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.25 : 0; }
+      else if (this.shot === 'sing') { az = SING.yaw + 0.35 + Math.sin(this.time * 0.25) * 0.35; el = 0.06; want = 4.4; t.y = 1.6; }
+      else {
+        // Settle behind a walking player unless they are steering the view themselves.
+        const k = crossing ? 5 : moving && this.idle > 1.6 ? 1.1 : 0, d = turn(this.az, yaw + Math.PI);
+        if (crossing || Math.abs(d) < 2.5) this.az += d * damp(k, dt);
+        if (crossing) this.el += (0.18 - this.el) * damp(3, dt);
+        az = this.az; el = this.el;
+      }
+      this.target.lerp(t, snap || damp(14, dt));
+      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.reach(this.target, dir, want);
+      this.dist = r < this.dist || snap ? lerp(this.dist, r, snap || damp(30, dt)) : lerp(this.dist, r, damp(4, dt));
+      const to = this.target.clone().addScaledVector(dir, Math.min(this.dist, r));
+      if (this.mode === 'edit' || this.shot === 'sing') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);
+      this.camera.lookAt(this.target);
+    }
+    this.snap = false;
+    this.off.x += (ox - this.off.x) * (snap || damp(5, dt)); this.off.y += (oy - this.off.y) * (snap || damp(5, dt));
+    if (Math.abs(this.off.x) + Math.abs(this.off.y) > 0.5) this.camera.setViewOffset(w, h, this.off.x, this.off.y, w, h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+  }
+}

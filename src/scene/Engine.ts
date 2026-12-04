@@ -1,0 +1,635 @@
+import * as THREE from 'three';
+import { type Ad, type Cocktail } from '../game/content';
+import { BENCH, OUTSEATS, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
+import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
+import type { Pose } from '../models/Animator';
+import type { Appearance } from '../models/look';
+import { Pack } from '../models/pack';
+import { petName } from '../models/pets';
+import { Barrier } from './barrier';
+import { Cigarette, type CigState } from './cigarette';
+import { Crowd, type Order } from './crowd';
+import { Death } from './death';
+import { deathScore, hear, placeSpeakers } from '../ui/sound';
+import { track } from '../game/stats';
+import { NeonSign } from './NeonSign';
+import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
+import { Sim } from './Sim';
+import { Smoke, isSmoking } from './smoke';
+import { Stage, type Mode } from './Stage';
+import { openStudio } from './studio';
+import { RoomManager } from './RoomManager';
+import { PortalManager, type PortalConfig } from './RoomPortal';
+import type { RoomType } from '../game/rooms';
+import { OFFICE_SPOT, OFFICE_VIEW, buildOffice, staffDoor } from './office';
+
+export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
+export type Game = 'ttt' | 'four' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
+export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+/** Things a new player learns, in order. */
+export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
+export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
+/** What other players need to show somebody: where they are, where they go and what they do there. */
+export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; a?: Appearance }
+interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void }
+
+const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, LAST = 7;
+const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+
+/** Turns on unfinished parts of the world. */
+const DRAFTS = false;
+
+export class Engine {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private nav = createNav();
+  private pack!: Pack;
+  private stage!: Stage;
+  private smoke!: Smoke;
+  private barrier!: Barrier;
+  private neonSign!: NeonSign;
+  private streetNeon: NeonDecoration[] = [];
+  private roomManager!: RoomManager;
+  private portalManager!: PortalManager;
+  private inTransition = false;
+  private currentRoomType: RoomType | null = null;
+  private bumpIn = 0;
+  private player!: Sim;
+  private crowd!: Crowd;
+  private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
+  private clickables: THREE.Object3D[] = [];
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 21.4).rotateX(-Math.PI / 2).translate(-10, 0, 5.7), new THREE.MeshBasicMaterial({ visible: false }));
+  private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
+  private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
+  private keys = new Set<string>();
+  private walkingKeys = false;
+  private vel = { x: 0, z: 0 }; private walked = 0;
+  /** Touch joystick: right and forward, up to 1. */
+  stick = { x: 0, y: 0 };
+  private goal: Goal | null = null;
+  private crossing = false;
+  private death: Death | null = null;
+  private stopScore: (() => void) | null = null;
+  /** Seconds left to heal once an organ has failed. */
+  private crit: number | null = null;
+  private lastPos = new THREE.Vector2(NaN, 0);
+  private wasOut = true;
+  private needs: Needs = { thirst: 60, energy: 80, fun: 55, social: 50, health: 80 };
+  private hudIn = 0;
+  private body = readBody();
+  private cig: Cigarette | null = null;
+  private talking = new Set<string>();
+  private last = 0;
+  private working = false;
+  private singing = false;
+  private off = new AbortController();
+  private disposed = false;
+  /** Seconds each ad has been in view, and which ones were already reported. */
+  private adLook = new Map<number, number>(); private adSeen = new Set<number>(); private adFrustum = new THREE.Frustum(); private adMat = new THREE.Matrix4(); private adAt = new THREE.Vector3(); private adTo = new THREE.Vector3();
+  private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
+  private slow = 0.016; private tuned = 0;
+  /** People in this hall, as told by the server; the room grows with them. */
+  population = 1;
+
+  constructor(private el0: HTMLElement, private cb: Callbacks) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
+    const canvas = this.renderer.domElement;
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    el0.append(canvas);
+  }
+
+  async init(appearance: Appearance): Promise<void> {
+    [this.pack] = await Promise.all([Pack.load(), document.fonts.load('900 40px Nunito', 'Три Bar')]);
+    if (this.disposed) return;
+    openStudio(this.pack);
+    this.stage = new Stage(this.scene, this.pack);
+    const sd = staffDoor(this.pack); sd.position.set(0.5, 0, -4.9); this.scene.add(sd);
+    this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
+    this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
+    
+    // Drafts: English neon signs that the awnings cover, and doors to rooms made of grey boxes.
+    if (DRAFTS) {
+    this.neonSign = new NeonSign({ text: 'BarBoss', fontSize: 1.2, neonColor: 0x00ffff, glowIntensity: 2.5, blink: true, position: [0, 2.8, -4.5] });
+    this.neonSign.initialize().catch(e => console.error('Failed to initialize neon sign:', e)).then(() => {
+      this.scene.add(this.neonSign);
+    });
+    
+    // Initialize street neon decorations (outside the bar)
+    this.streetNeon = createStreetNeon(this.scene);
+    }
+    
+    placeSpeakers(SPEAKERS);
+    this.scene.add(this.floor, this.marker, this.arrow);
+    this.marker.visible = this.arrow.visible = false; this.arrow.renderOrder = 9;
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, data: object) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); m.userData = data; this.scene.add(m); this.clickables.push(m); };
+    for (const s of STATIONS) { const [x, y, z, w, h, d] = s.box; box(w, h, d, x, y, z, { station: s.id }); }
+    for (const s of [...SEATS, ...OUTSEATS]) box(0.55, s.h + 0.45, 0.55, s.x, (s.h + 0.45) / 2, s.z, { seat: s });
+    box(1.2, 2.4, 0.3, DOOR_X, 1.2, 5.1, { door: true });
+    // The street wall stops clicks on either side.
+    box(DOOR_X - 0.6 + 30, WALL_H, 0.1, (DOOR_X - 0.6 - 30) / 2, WALL_H / 2, 5.1, { wall: true }); box(8, WALL_H, 0.1, DOOR_X + 4.6, WALL_H / 2, 5.1, { wall: true });
+    this.clickables.push(this.floor, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
+    this.player = new Sim(this.pack, appearance, 'me');
+    this.spawnAt(START_OUT, 0.3);
+    this.scene.add(this.player.holder);
+    this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
+    this.crowd.gate = () => this.stage.street.traffic.gate;
+    
+    // Initialize room system
+    this.roomManager = new RoomManager(this.scene, this.pack);
+    this.portalManager = new PortalManager(this.scene);
+    
+    // Create room portals
+    const portalConfigs: PortalConfig[] = [
+      { position: { x: -20.5, z: 0 }, targetRoom: 'kitchen', label: 'Кухня', yaw: 0 },
+      { position: { x: -20.5, z: 9 }, targetRoom: 'playroom', label: 'Ігрова кімната', yaw: 0 },
+      { position: { x: -20.5, z: 20 }, targetRoom: 'billiards', label: 'Більярдна', yaw: 0 },
+      { position: { x: -20.5, z: 33 }, targetRoom: 'arcade', label: 'Аркада', yaw: 0 },
+    ];
+    if (DRAFTS) portalConfigs.forEach(config => this.portalManager.addPortal(config));
+    
+    this.bind(); this.resize(); this.warm();
+    this.renderer.setAnimationLoop((t) => this.tick(t));
+  }
+  /** Draws everything once at every room size, so nothing has to be prepared while people walk. */
+  private warm(): void {
+    const shown: [THREE.Object3D, boolean, boolean][] = [], size = this.renderer.getSize(new THREE.Vector2());
+    this.scene.traverse((o) => { if (!(o as THREE.Light).isLight) { shown.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+    this.renderer.setSize(64, 64, false);
+    for (let n = MAX_STAGE; n >= 0; n--) { this.stage.setStage(n); for (const [o] of shown) o.visible = true; this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera); }
+    for (const [o, visible, culled] of shown) { o.visible = visible; o.frustumCulled = culled; }
+    this.renderer.setSize(size.x, size.y); this.stage.shadowDirty = true;
+  }
+
+  private bind(): void {
+    const o = { signal: this.off.signal }, c = this.renderer.domElement, pts = new Map<number, { x: number; y: number }>();
+    let moved = 0;
+    addEventListener('resize', () => this.resize(), o);
+    addEventListener('keydown', (e) => { if (KEYS[e.code] && this.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]')) { this.keys.add(e.code); e.preventDefault(); } if (e.key === 'Shift') this.keys.add('Shift'); }, o);
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.key === 'Shift') this.keys.delete('Shift'); }, o);
+    addEventListener('blur', () => this.keys.clear(), o);
+    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = pts.size > 1 ? 99 : 0; }, o);
+    c.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (pts.size === 2) {
+        const other = [...pts.entries()].find(([id]) => id !== e.pointerId)![1];
+        this.stage.zoom(Math.hypot(p.x - other.x, p.y - other.y) / Math.max(1, Math.hypot(e.clientX - other.x, e.clientY - other.y)));
+      } else if ((moved += Math.abs(dx) + Math.abs(dy)) > 7) { if (this.stage.mode === 'edit') this.player.yaw += dx * 0.01; else if (this.stage.mode === 'play') this.stage.drag(dx, dy); }
+      p.x = e.clientX; p.y = e.clientY;
+    }, o);
+    c.addEventListener('pointerup', (e) => { pts.delete(e.pointerId); if (moved <= 7 && this.stage.mode === 'play' && !this.singing) this.click(e.clientX, e.clientY); }, o);
+    c.addEventListener('pointercancel', (e) => pts.delete(e.pointerId), o);
+    c.addEventListener('wheel', (e) => { e.preventDefault(); this.stage.zoom(1 + e.deltaY * 0.001); }, { ...o, passive: false });
+  }
+  private get camera() { return this.stage.camera; }
+  private get outside() { return this.player.pos.z > OUT_Z; }
+  private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+
+  private click(x: number, y: number): void {
+    if (this.death || this.staff) return;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
+    const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible);
+    const open = this.stage.room.stage, out = this.outside, pets = [this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : []));
+    // The sliding wall hides whatever is behind it; the street wall stops everything else.
+    const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
+      if (o === this.floor) return (out ? point.z > OUT_Z : point.z < OUT_Z && point.x > this.stage.room.left) || Math.abs(point.x - DOOR_X) < 0.6;
+      if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
+      if (o.userData.seat) return o.userData.seat.stage <= open && (out ? o.userData.seat.z > OUT_Z : o.userData.seat.z < OUT_Z);
+      return !o.userData.station || STATIONS.find((s) => s.id === o.userData.station)!.stage <= open;
+    });
+    this.cb.onMenu(null);
+    if (!hit) return;
+    const d = hit.object.userData, menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
+    if (d.wall) return;
+    if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
+    else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
+    else if (d.seat) { const s = d.seat as Seat; if (!this.crowd.occupied(s)) menu('Вільне місце', [['sit', 'Сісти']], () => this.sitDown(s)); }
+    else if (d.station) {
+      const st = STATIONS.find((s) => s.id === d.station)!;
+      menu(st.title, st.actions, (id) => this.use(st, id));
+    } else if (d.slot) menu('Реклама', [['ad', 'Роздивитися']], () => this.cb.onEvent({ type: 'ad', slot: d.slot }));
+    else if (d.pet) {
+      const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!;
+      menu(petName(pet.kind), [['stroke', 'Погладити']], () => this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
+    } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
+    else { this.marker.position.set(hit.point.x, 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
+  }
+  private meet(sim: Sim, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
+    const i = this.crowd.keepers.indexOf(sim), real = this.remotes.has(sim.id);
+    if (i >= 0) { const s = STATIONS.find((x) => x.id === `bar${i}`)!.spot; return menu(`За стійкою ${sim.appearance.name}`, [['order', 'Замовити коктейль'], ['talk', 'Побалакати']], (id) => this.go(s, () => { this.player.yaw = s.yaw; if (id === 'order') this.doStation('order'); else this.talk(sim); })); }
+    const acts: [string, string][] = real ? [['aura', '+1 аура'], ['wave', 'Помахати'], ['duel', 'Викликати на дуель'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['duel', 'Викликати на дуель'], ['wave', 'Помахати']];
+    if (!real) acts.push(['treat', 'Пригостити']);
+    menu(sim.appearance.name, acts, (id) => {
+      if (id === 'wave') { this.player.yaw = this.facing(sim); this.player.act('wave', 2.5); this.needs = addNeeds(this.needs, { social: 4 }); return; }
+      if (id === 'aura' || id === 'mute') return this.cb.onEvent({ type: id, simId: sim.id });
+      if (id === 'games') return this.cb.onEvent({ type: 'games', simId: sim.id, name: sim.appearance.name, real });
+      this.approach(sim, () => {
+        if (id === 'treat') this.cb.onEvent({ type: 'treat', simId: sim.id }); else if (id === 'duel') this.cb.onEvent({ type: 'duel', simId: sim.id, name: sim.appearance.name, real }); else this.talk(sim);
+      });
+    });
+  }
+  private approach(sim: Sim, then: () => void): void {
+    const a = Math.atan2(this.player.pos.x - sim.pos.x, this.player.pos.z - sim.pos.z);
+    this.go({ x: sim.pos.x + Math.sin(a) * 0.95, z: sim.pos.z + Math.cos(a) * 0.95 }, () => { this.player.yaw = this.facing(sim); then(); });
+  }
+  /** Walk to any free seat, inside or out, and rest there. */
+  private sitDown(seat: Seat): void {
+    this.go(seat, () => { this.player.place(seat, seat.yaw); this.player.sit(seat); this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); });
+  }
+  private use(st: Station, id: string): void { this.go(id === 'dance' ? DANCE : st.spot, () => { this.player.yaw = st.spot.yaw; this.doStation(id); }, id === 'work' || id === 'wash'); }
+  /** A hand on the invisible wall. */
+  private bump(yaw: number): void {
+    if (this.bumpIn > 0) return;
+    this.bumpIn = 0.9; this.player.yaw = yaw;
+    const at = this.ahead(yaw, 0.45, 1.3);
+    this.player.reach(at, 0.55); this.barrier.touch(at, yaw);
+  }
+  private ahead(yaw: number, far: number, y: number) { return new THREE.Vector3(this.player.pos.x + Math.sin(yaw) * far, y, this.player.pos.z + Math.cos(yaw) * far); }
+  private facing(s: Sim) { return Math.atan2(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z); }
+
+  private go(to: { x: number; z: number }, then?: () => void, toWork = false): void {
+    if (this.working && !toWork) this.endWork();
+    const end = toWork ? KEEPER : to;
+    this.crossing = end.z > OUT_Z !== this.outside;
+    this.player.speed = Math.hypot(end.x - this.player.pos.x, end.z - this.player.pos.z) > 3.5 ? RUN : WALK;
+    this.player.walk(this.nav, end, then);
+  }
+  /** Walking with the keyboard, relative to the camera. */
+  private drive(dt: number): void {
+    if (this.staff) return;
+    let x = this.stick.x, z = this.stick.y;
+    for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
+    const on = (x !== 0 || z !== 0) && !this.singing;
+    if (on) {
+      if (this.working) this.endWork();
+      if (!this.walkingKeys) this.cb.onMenu(null);
+      if (!this.walkingKeys) { const p = this.player; this.vel = { x: Math.sin(p.yaw) * p.pace, z: Math.cos(p.yaw) * p.pace }; if (!p.moving) this.vel = { x: 0, z: 0 }; this.walked = 0; }
+      // A few steps at a walk, then a light run; Shift keeps to a walk, and so does half a push of the joystick.
+      const a = this.stage.heading, n = Math.hypot(x, z), f = z / n, r = x / n, push = Math.min(1, n);
+      this.walked += dt;
+      const speed = this.keys.has('Shift') || push < 0.75 ? WALK * Math.max(0.5, push) : this.walked > 0.45 ? RUN : WALK;
+      const dx = Math.sin(a) * f - Math.cos(a) * r, dz = Math.cos(a) * f + Math.sin(a) * r, p = this.player.pos;
+      this.glide(dt, dx * speed, dz * speed);
+      const end = this.outside ? this.nav.edge(p.x + dx * 0.15, p.z + dz * 0.15) : null;
+      if (end !== null && dx * Math.sin(end) + dz * Math.cos(end) > 0.6) this.bump(end);
+      this.crossing = Math.abs(this.player.pos.x - DOOR_X) < 0.7 && Math.abs(this.player.pos.z - OUT_Z) < 0.9;
+    } else if (!this.player.moving && Math.hypot(this.vel.x, this.vel.z) > 0.5 && !this.singing) { this.glide(dt, 0, 0); return; }
+    else if (this.walkingKeys && !this.player.moving) { this.player.animator.pose = 'idle'; this.player.pace = 0; this.vel = { x: 0, z: 0 }; }
+    this.walkingKeys = on;
+  }
+  /** Changes speed and direction smoothly instead of at once. */
+  private glide(dt: number, x: number, z: number): void {
+    const v = this.vel, k = 1 - Math.exp(-dt * (x || z ? 9 : 14));
+    v.x += (x - v.x) * k; v.z += (z - v.z) * k;
+    const p = this.player, n = Math.hypot(v.x, v.z) || 1;
+    p.speed = p.pace = n; p.step(this.nav, v.x / n, v.z / n, n * dt);
+  }
+  /** People walk around each other instead of through each other. */
+  private avoid(everyone: Sim[], dt: number): void {
+    for (const s of everyone) {
+      if (s.seat || s.held || !(s.moving || (s === this.player && this.walkingKeys))) continue;
+      for (const o of everyone) {
+        const dx = s.pos.x - o.pos.x, dz = s.pos.z - o.pos.z, d = Math.hypot(dx, dz);
+        if (o === s || d > 0.55 || d < 0.01 || o.seat || !o.holder.visible || Math.abs(s.pos.z - OUT_Z) < 0.8) continue;
+        // Away from the other person and to the right of one's own way.
+        const k = (0.55 - d) * Math.min(1, dt * 9), x = s.pos.x + (dx / d - Math.cos(s.yaw)) * k, z = s.pos.z + (dz / d + Math.sin(s.yaw)) * k;
+        if (this.nav.isFree(x, z)) { s.pos.x = x; s.pos.z = z; }
+      }
+    }
+    // Nobody stands inside somebody else, whether they arrived by walking or by appearing on the same spot.
+    const R = 0.5, shove = (s: Sim, x: number, z: number) => { if (!s.seat && this.nav.isFree(s.pos.x + x, s.pos.z + z)) { s.pos.x += x; s.pos.z += z; } };
+    for (let i = 0; i < everyone.length; i++) for (let j = i + 1; j < everyone.length; j++) {
+      const a = everyone[i], b = everyone[j]; if (a.held || b.held || !a.holder.visible || !b.holder.visible) continue;
+      let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz); if (d >= R) continue;
+      if (d < 0.01) { dx = Math.random() - 0.5; dz = Math.random() - 0.5; d = Math.hypot(dx, dz) || 1; }
+      const k = (R - d) / d, share = a.seat || b.seat ? 1 : 0.5;
+      shove(a, -dx * k * share, -dz * k * share); shove(b, dx * k * share, dz * k * share);
+    }
+  }
+  private prevPos = new THREE.Vector3();
+  /** Appears at the nearest free spot that no one stands on, a little different for everybody. */
+  private spawnAt(base: { x: number; z: number }, yaw: number): void {
+    const others = [...(this.crowd?.sims.values() ?? []), ...[...this.remotes.values()].map((r) => r.sim)], a0 = Math.random() * 6.28;
+    for (let i = 0; i < 60; i++) {
+      const r = i ? 0.4 + i * 0.05 : 0, x = base.x + Math.cos(a0 + i * 2.4) * r, z = base.z + Math.sin(a0 + i * 2.4) * r;
+      if (this.nav.isFree(x, z) && others.every((s) => Math.hypot(s.pos.x - x, s.pos.z - z) > 0.8)) return this.player.place({ x, z }, yaw);
+    }
+    this.player.place(base, yaw);
+  }
+  private talk(sim: Sim): void {
+    if (!sim.busy && !sim.seat) sim.yaw = Math.atan2(this.player.pos.x - sim.pos.x, this.player.pos.z - sim.pos.z);
+    this.player.act('talk', 5, () => { this.needs = addNeeds(this.needs, { social: 24 }); this.did('talk'); });
+  }
+  private doStation(id: string): void {
+    if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
+    else if (id === 'sit') {
+      // For bench (old behavior)
+      const benchSeat = BENCH.find((b) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - b.x, r.sim.pos.z - b.z) < 0.4));
+      if (benchSeat) { 
+        this.player.sit(benchSeat); 
+        this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); 
+      }
+    } else if (id === 'wash') this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); });
+    else if (['catch', 'snake', 'pinball'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
+    else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
+    else this.cb.onEvent({ type: id } as GameEvent);
+  }
+
+  private did(what: Goal): void { this.cb.onEvent({ type: 'did', what }); }
+
+  // ---- commands from the UI ----
+  endWork(): void { if (this.working) { this.working = this.crowd.playerWorks = false; this.cb.onEvent({ type: 'endWork' }); } }
+  drink(c: Cocktail): void {
+    this.did('drink');
+    const seat = this.crowd.freeSeat('bar') ?? this.crowd.freeSeat();
+    const sip = () => { this.player.hold(c); this.player.act('drink', 14, () => { this.needs = addNeeds(this.needs, { thirst: 45, fun: 12 }); this.hurt({ liver: -14 }); }); };
+    if (seat) this.player.walk(this.nav, seat, () => { this.player.sit(seat); sip(); }); else sip();
+  }
+  // ---- smoking and health ----
+  private hurt(d: Partial<Body>): void { this.body = change(this.body, d); saveBody(this.body); }
+  smokeCigarette(): void { this.cig = new Cigarette(this.player); track.cig(); }
+  puff(): void { if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
+  tapAsh(): void { this.cig?.tap(); }
+  tossButt(): void { this.cig?.toss(); }
+  /** What the player can do right where they stand. */
+  gestures(x: number, y: number): void {
+    const acts: [string, string][] = [['wave', 'Помахати'], ['dance', 'Танцювати'], ['emote', 'Емоції'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
+    if (this.outside) acts.push(['smoke', 'Закурити']);
+    this.cb.onMenu({ x, y, title: 'Дії', actions: acts, run: (id) => {
+      if (id === 'mic') return this.cb.onEvent({ type: 'mic' });
+      if (id === 'inventory') return this.cb.onEvent({ type: 'inventory' });
+      if (id === 'emote') return this.emotes(x, y);
+      this.endWork(); if (this.player.moving) this.player.stop();
+      if (id === 'smoke') this.cb.onEvent({ type: 'smoke' });
+      else if (id === 'dance') this.doStation('dance'); else this.player.act(id as Pose, 3);
+    } });
+  }
+  /** The feelings a person can show; the others in the hall see them too. */
+  emotes(x: number, y: number): void {
+    const acts: [string, string][] = [['cheer', 'Радіти'], ['clap', 'Аплодувати'], ['laugh', 'Сміятися'], ['shrug', 'Знизати плечима'], ['think', 'Задуматися'], ['facepalm', 'Фейспалм'], ['sad', 'Сумувати'], ['bow', 'Вклонитися'], ['salute', 'Віддати честь']];
+    this.cb.onMenu({ x, y, title: 'Емоції', actions: acts, run: (id) => { this.endWork(); if (this.player.moving) this.player.stop(); this.player.act(id as Pose, 4); } });
+  }
+  // ---- voices ----
+  /** Distance to every player; a wall between two people counts as a few metres. */
+  distances(): Map<string, number> { return new Map([...this.remotes].map(([id, r]) => [id, r.sim.pos.distanceTo(this.player.pos) + (r.sim.pos.z > OUT_Z !== this.outside ? 4 : 0)])); }
+  setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
+  shake(): void { this.player.act('mix', 2.5); }
+  serve(o: Order): void { this.crowd.serve(o); this.did('serve'); }
+  treat(simId: string, c: Cocktail): void {
+    const s = this.crowd.sims.get(simId);
+    if (!s) return;
+    const order = this.crowd.orders.find((x) => x.simId === simId);
+    if (order) this.crowd.serve(order);
+    else if (!s.moving) s.hold(c);
+    this.needs = addNeeds(this.needs, { social: 32 }); this.did('talk');
+  }
+  /** Walks to whatever helps with this need. */
+  wish(n: Need): void {
+    if (this.singing) return;
+    const at = (id: string, act: string) => this.use(STATIONS.find((s) => s.id === id)!, act);
+    if (n === 'thirst') at('bar0', 'order'); else if (n === 'energy') at('bench', 'sit'); else if (n === 'fun') at('music', 'dance'); else if (n === 'health') at('pharmacy', 'medicine');
+    else {
+      const s = [...this.crowd.sims.values()].filter((x) => !this.crowd.isKeeper(x.id) && x.seat && x.holder.visible).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos))[0];
+      if (s) this.approach(s, () => this.talk(s));
+    }
+  }
+  turn(d: number): void { this.stage.drag(d, 0); }
+  zoom(k: number): void { this.stage.zoom(k); }
+  /** Presses a button on the machine in front. */
+  press(): void { this.player.reach(this.ahead(this.player.yaw, 0.48, 1.25), 0.5); }
+  feed(d: Partial<Needs>): void { this.needs = addNeeds(this.needs, d); if (d.health) { this.body = heal(this.body, d.health); saveBody(this.body); } }
+  setAppearance(a: Appearance): void { this.player?.setAppearance(a); }
+  /** Floating pointer towards the next thing to learn. */
+  guide(goal: Goal | null): void { this.goal = goal; }
+  setMode(mode: Mode): void {
+    if (!this.stage) return;
+    this.stage.mode = mode;
+    if (mode === 'play') return;
+    this.player.stop(); this.endWork(); this.crossing = false;
+    this.spawnAt(this.outside ? START_OUT : START_IN, this.player.yaw);
+    this.player.yaw = this.outside ? 0.12 : Math.PI + 0.72;
+  }
+  /** Returning guests start at the bar, not on the street. */
+  startInside(): void { this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.look(0.75); }
+  setAds(a: Ad[]): void { this.stage?.room.setAds(a); }
+  stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); }
+  private pushHud(): void {
+    const d = this.death;
+    this.cb.onHud({ body: this.body, cig: this.cig?.state ?? null, needs: this.needs, orders: [...this.crowd.orders], busy: this.player.busy, out: this.outside, people: Math.max(this.population, this.remotes.size + 1), over: d ? { cause: d.cause, done: d.done, fade: d.fading } : null, last: this.crit === null ? null : Math.max(1, Math.ceil(this.crit)) });
+  }
+  // ---- the end of a life ----
+  /** Distance walked, cars on the road, and the last seven seconds after an organ fails. */
+  private vitals(dt: number): void {
+    const p = this.player.pos;
+    if (Number.isFinite(this.lastPos.x)) { const d = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.y); if (d < 1.5) track.walk(d); }
+    this.lastPos.set(p.x, p.z);
+    if (p.z > 8.3 && p.z < 14.7) { const h = this.stage.street.traffic.hit(p); if (h) return this.die('car', h.dir, h.v); }
+    if (Math.min(this.body.lungs, this.body.liver) < 1) { this.crit = (this.crit ?? LAST) - dt; if (this.crit <= 0) this.die('health'); } else this.crit = null;
+  }
+  private die(cause: 'car' | 'health', dir = 0, speed = 0): void {
+    if (this.death) return;
+    this.cig?.toss(); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
+    this.singing = false; this.stage.shot = 'follow'; this.stage.room.play(null);
+    this.player.stop(); this.player.hold(null);
+    this.death = new Death(this.scene, this.pack, this.player, cause, dir, speed, this.camera, this.stage.room.left);
+    this.stopScore = deathScore(cause);
+    this.pushHud();
+  }
+  /** Skips the film and goes straight to the summary. */
+  /** Test triggers for the death film and the road. */
+  trigger(what: 'car' | 'health' | 'wild' | 'revive' | 'skip'): void {
+    if (what === 'revive') return this.revive();
+    if (what === 'skip') return this.skipDeath();
+    if (this.death) return;
+    if (what === 'health') return this.die('health');
+    if (what === 'car') return this.die('car', this.player.pos.x > 0 ? -1 : 1, 9);
+    const p = this.player.pos; this.player.stop();
+    if (p.z < 8.6 || p.z > 14.4) this.player.place({ x: p.x, z: 10.4 }, this.player.yaw);
+    this.stage.street.traffic.strike(this.player.pos);
+  }
+  skipDeath(): void { this.stopScore?.(); this.stopScore = null; this.death?.skip(); this.pushHud(); }
+  /** A new life: full health, back at the bar. Money stays. */
+  revive(): void {
+    this.stopScore?.(); this.stopScore = null; this.death?.dispose(this.camera); this.death = null; this.crit = null;
+    this.body = { lungs: 100, liver: 100 }; saveBody(this.body); this.needs = { thirst: 60, energy: 80, fun: 55, social: 50, health: 100 };
+    this.player.stop(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.crossing = false; this.lastPos.set(NaN, 0); this.stage.look(0.75);
+    track.reset(); this.pushHud();
+  }
+  /** Karaoke: the singer takes the microphone and the song goes on the big screen. */
+  sing(screen: HTMLCanvasElement | null): (() => void) | null {
+    this.stage.room.play(null); this.singing = !!screen;
+    if (!screen) { this.stage.shot = 'follow'; this.stage.look(SING.yaw); this.player.stop(); return null; }
+    const t = new THREE.CanvasTexture(screen); t.colorSpace = THREE.SRGBColorSpace;
+    this.player.place(SING, SING.yaw); this.player.act('sing', 9999); this.stage.shot = 'sing'; this.stage.room.play(t); this.crowd.gather();
+    return () => { t.needsUpdate = true; };
+  }
+  /** The singer's voice reaches the hall: `level` goes from 0 to 1. */
+  heard(level: number): void { this.crowd.listen(level, SING); }
+  /** Puts a picture on the screen behind the stage without sending the player there (somebody else is singing). */
+  tv(screen: HTMLCanvasElement | null): (() => void) | null {
+    if (!screen) { if (!this.singing) this.stage.room.play(null); return null; }
+    const t = new THREE.CanvasTexture(screen); t.colorSpace = THREE.SRGBColorSpace; this.stage.room.play(t);
+    return () => { t.needsUpdate = true; };
+  }
+  applause(): void { this.crowd.cheer(); this.needs = addNeeds(this.needs, { fun: 30, social: 18 }); }
+
+  // ---- other players ----
+  /** Staff go through the steel door behind the bar into a room nobody else can see. */
+  enterOffice(): void {
+    this.staff = { x: this.player.pos.x, z: this.player.pos.z }; this.player.stop(); this.player.place(OFFICE_SPOT, OFFICE_SPOT.yaw);
+    // Sit at the desk and keep working: the seat holds the body, the 'play' pose keeps the hands busy at the keyboard.
+    this.player.sit({ x: OFFICE_SPOT.x, z: OFFICE_SPOT.z, yaw: OFFICE_SPOT.yaw, h: 0.46, kind: 'table', stage: 0 }); this.player.act('play', 99999);
+    this.office.visible = true; this.stage.fixed = OFFICE_VIEW; this.cb.onMenu(null);
+  }
+  /** An ad counts as seen after two seconds in front of the camera, close enough to read. */
+  private watchAds(dt: number): void {
+    if (this.stage.mode !== 'play' || this.staff || this.death) return;
+    this.adMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.adFrustum.setFromProjectionMatrix(this.adMat);
+    for (const m of this.stage.room.adMeshes) {
+      const slot = m.userData.slot as number; if (this.adSeen.has(slot) || !m.visible) continue;
+      m.getWorldPosition(this.adAt); this.adTo.copy(this.adAt).sub(this.camera.position);
+      const d = this.adTo.length(), facing = Math.sin(m.rotation.y) * this.adTo.x + Math.cos(m.rotation.y) * this.adTo.z < 0;
+      if (d < 10 && facing && this.adFrustum.containsPoint(this.adAt)) {
+        const t = (this.adLook.get(slot) ?? 0) + dt; this.adLook.set(slot, t);
+        if (t > 2) { this.adSeen.add(slot); this.cb.onEvent({ type: 'adseen', slot }); }
+      }
+    }
+  }
+  leaveOffice(): void {
+    if (!this.staff) return;
+    this.player.stop(); this.player.place({ x: 0, z: -1.7 }, Math.PI); this.staff = null; this.office.visible = false; this.stage.fixed = null; this.stage.look(this.stage.facing);
+  }
+  state(id: string): PlayerState {
+    if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0 };
+    const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
+    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0 };
+  }
+  /** Others announce where they are going; their figure walks there by itself. */
+  remote(s: PlayerState): void {
+    let r = this.remotes.get(s.id);
+    if (!r) {
+      if (!s.a || this.remotes.size >= 40) return;
+      const sim = new Sim(this.pack, s.a, s.id);
+      sim.speed = WALK; sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); this.scene.add(sim.holder);
+      this.remotes.set(s.id, (r = { sim, seen: 0, last: '' }));
+    } else if (s.a && JSON.stringify(s.a) !== JSON.stringify(r.sim.appearance)) r.sim.setAppearance(s.a);
+    r.seen = performance.now();
+    const key = `${s.tx},${s.tz},${s.pose},${s.h}`;
+    if (key === r.last) return;
+    r.last = key;
+    const sim = r.sim, gap = Math.hypot(s.x - sim.pos.x, s.z - sim.pos.z), far = Math.hypot(s.tx - sim.pos.x, s.tz - sim.pos.z);
+    if (gap > 4) sim.place(s);
+    sim.speed = far > 3.5 || gap > 1 ? RUN : WALK;
+    const act = () => {
+      sim.yaw = s.yaw;
+      if (s.h) sim.sit({ x: s.tx, z: s.tz, yaw: s.yaw, h: s.h, kind: 'bar', stage: 0 } satisfies Seat);
+      sim.animator.pose = s.pose; sim.smoking = isSmoking(s.pose); if (sim.smoking) sim.hold('cig'); else if (s.pose === 'flick') sim.hold(null);
+    };
+    if (far > 0.25 && !(s.h && sim.seat)) sim.walk(this.nav, { x: s.tx, z: s.tz }, act); else { if (!s.h) sim.stop(); act(); }
+  }
+  relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
+  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } }
+  nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
+
+  setTime(shift: number): void { this.stage.setTime(shift); }
+  // ---- for tests ----
+  private fake: { guests: number | null; stage: number | null } = { guests: null, stage: null };
+  simulate(guests: number | null, stage: number | null): void { this.fake = { guests, stage }; this.crowd.rush = guests !== null; }
+  stats() { const i = this.renderer.info.render; return { fps: Math.round(1 / this.slow), draws: i.calls, triangles: i.triangles, guests: this.crowd?.guests ?? 0, stage: this.stage?.room.stage ?? 0 }; }
+
+  private grow(): void {
+    const n = this.fake.guests ?? Math.max(this.population, this.remotes.size + 1), next = this.fake.stage ?? stageFor(n, this.stage.room.stage);
+    this.crowd.size = this.fake.guests ?? 0;
+    if (next === this.stage.room.stage) return;
+    this.stage.setStage(next); this.nav = createNav(next); this.crowd.setStage(next, this.nav);
+    if (this.player.pos.x < this.stage.room.left && !this.outside) this.player.walk(this.nav, START_IN);
+  }
+
+  private async transitionToRoom(roomType: RoomType): Promise<void> {
+    if (this.inTransition) return;
+    this.inTransition = true;
+    
+    try {
+      await this.roomManager.enterRoom(roomType);
+      this.currentRoomType = roomType;
+      this.cb.onEvent({ type: 'room-entered', roomType });
+    } catch (e) {
+      console.error('Room transition failed:', e);
+    } finally {
+      this.inTransition = false;
+    }
+  }
+
+  private tick(t: number): void {
+    const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
+    this.last = t;
+    this.slow += (dt - this.slow) * 0.02;
+    if (this.slow > 0.027 && t - this.tuned > 4000 && this.renderer.getPixelRatio() > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.25)); }
+    if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
+    if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
+    this.neonSign?.update(dt); // Update neon sign animation
+    updateStreetNeon(this.streetNeon, dt); // Update street decorations
+    
+    // Check for room portal collisions
+    if (!this.inTransition && play && !this.outside) {
+      const hitRoom = this.portalManager?.checkPortalCollision(this.player.pos, 1.5);
+      if (hitRoom && this.currentRoomType !== hitRoom) {
+        void this.transitionToRoom(hitRoom);
+      }
+    }
+    
+    const cam = this.camera.position;
+    this.player.update(dt); this.crowd.update(dt, cam);
+    for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
+    const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
+    this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
+    this.avoid(everyone, dt); this.smoke.update(dt, everyone);
+    { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
+    if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
+    if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
+    if (!this.player.moving && !this.walkingKeys) this.crossing = false;
+    this.barrier.update(dt); this.bumpIn -= dt;
+    this.point(t);
+    const mm = this.marker.material as THREE.MeshBasicMaterial;
+    if (this.marker.visible && (mm.opacity -= dt * 1.4) <= 0) this.marker.visible = false;
+    if (this.stage.room.slide(dt)) this.stage.shadowDirty = true;
+    this.stage.update(dt, this.player.pos, this.player.yaw, this.player.moving || this.walkingKeys, !!this.player.seat, this.crossing && Math.abs(this.player.pos.z - OUT_Z) < 2.4, this.el0.clientWidth, this.el0.clientHeight);
+    { const f = new THREE.Vector3(); this.camera.getWorldDirection(f); hear(this.player.pos.x, this.player.pos.z, Math.atan2(f.x, f.z)); }
+    if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
+    // Nobody fills the whole picture: figures right at the lens are hidden.
+    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > 0.7;
+    if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
+    this.renderer.render(this.scene, this.camera);
+    this.watchAds(dt);
+    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id)); this.pushHud(); }
+  }
+
+  private point(t: number): void {
+    const p = this.arrow.position;
+    this.arrow.visible = !!this.goal && this.stage.mode === 'play' && !this.player.busy;
+    if (!this.arrow.visible) return;
+    if (this.outside || this.goal === 'enter') p.set(DOOR_X, 2.6, 5.4);
+    else if (this.goal === 'talk') {
+      const near = [...this.crowd.sims.values()].filter((s) => !this.crowd.isKeeper(s.id) && s.pos.z < 5).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos))[0];
+      if (near) p.set(near.pos.x, near.seat ? near.seat.h + 1.45 : 2.2, near.pos.z);
+    } else p.set(1.5, 1.7, -2.8);
+    p.y += Math.sin(t / 300) * 0.06; this.arrow.rotation.y = t / 700;
+  }
+  getRoomManager(): RoomManager {
+    return this.roomManager;
+  }
+
+  getCurrentRoom(): RoomType | null {
+    return this.currentRoomType;
+  }
+
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+}

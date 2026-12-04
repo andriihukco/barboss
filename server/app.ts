@@ -1,0 +1,225 @@
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer, type WebSocket } from 'ws';
+import type { Db, Who } from './db';
+import { describe } from './device';
+import { place } from './geo';
+import { Halls, clothe, type Member } from './halls';
+import { card, iceServers, prepare } from './social';
+
+/** What a browser may call, and with which arguments. */
+const PLAYER: Record<string, string[]> = {
+  my_profile: [], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
+  current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], ad_look: ['ad', 'kind'],
+};
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'] };
+const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
+
+class Refuse extends Error { constructor(readonly status: number, code: string) { super(code); } }
+
+export interface Options { adminPassword?: string; /** The code on the staff-room door: two letters and two digits. */ adminPin?: string; limits?: boolean; /** Mixed into the stored form of an address, so the database never holds the address itself. */
+  salt?: string;
+  /** Looks up the country and city of visitors (their address goes to a lookup service). */
+  geo?: boolean;
+  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Lets the cash machine give play money. */ testMoney?: boolean }
+export interface App {
+  halls: Halls;
+  /** @returns false when the address is not part of the game server. */
+  http: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
+  upgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
+  close: () => void;
+}
+
+export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, salt = 'barboss', geo = false }: Options = {}): App {
+  const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
+  const halls = new Halls(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
+
+  /** At most `n` of something per address in `seconds`. */
+  const limit = (req: IncomingMessage, what: string, n: number, seconds: number) => {
+    if (!limits) return;
+    const ip = String(req.headers['x-real-ip'] ?? req.socket.remoteAddress), key = `${what} ${ip}`, now = Date.now(), list = (tries.get(key) ?? []).filter((t) => t > now - seconds * 1000);
+    if (list.length >= n) throw new Refuse(429, 'too_fast');
+    tries.set(key, [...list, now]);
+  };
+  const body = async (req: IncomingMessage, max: number): Promise<Buffer> => {
+    const parts: Buffer[] = []; let size = 0;
+    for await (const c of req) { size += (c as Buffer).length; if (size > max) throw new Refuse(413, 'too_big'); parts.push(c as Buffer); }
+    return Buffer.concat(parts);
+  };
+  const cookie = (req: IncomingMessage, name: string) => new RegExp(`(?:^|; )${name}=([\\w-]{43})(?:;|$)`).exec(req.headers.cookie ?? '')?.[1];
+  const who = async (req: IncomingMessage, admin = false): Promise<Who | null> => {
+    const token = cookie(req, admin ? 'bb_admin' : 'bb');
+    if (!token) return null;
+    const { rows } = await db.query('select user_id from public.sessions where token = $1 and expires_at > now()', [hash(token)]);
+    return !rows.length || !rows[0].user_id !== admin ? null : admin ? { admin: true } : { uid: String(rows[0].user_id) };
+  };
+  const start = async (req: IncomingMessage, res: ServerResponse, user: string | null): Promise<void> => {
+    const token = randomBytes(32).toString('base64url'), days = user ? 365 : 1;
+    await db.query(`insert into public.sessions values ($1, $2, now() + $3 * interval '1 day')`, [hash(token), user, days]);
+    res.setHeader('set-cookie', `${user ? 'bb' : 'bb_admin'}=${token}; Path=/; HttpOnly; SameSite=${user ? 'Lax' : 'Strict'}; Max-Age=${days * DAY}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+  };
+
+  /** Whoever opens the staff door gets a diamond by their name in the world. */
+  async function markAdmin(req: IncomingMessage): Promise<void> {
+    const me = await who(req);
+    if (!me?.uid) return;
+    await db.call(me, 'my_profile', {});
+    await db.query('update public.profiles set is_admin = true where user_id = $1', [me.uid]);
+    const c = card(await db.call(me, 'my_profile', {}));
+    for (const m of halls.of(me.uid)) halls.renew(m, c);
+  }
+  const address = (req: IncomingMessage) => String(req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? req.socket.remoteAddress).split(',')[0].trim();
+  const ipHash = (req: IncomingMessage) => createHash('sha256').update(`${salt}|${address(req)}`).digest('hex').slice(0, 32);
+  /** Records a visit (at most one per player per half hour) and tells the owner who came, on what, and whether this address is new. */
+  async function visited(req: IncomingMessage, uid: string): Promise<void> {
+    const ip = ipHash(req), d = describe(String(req.headers['user-agent'] ?? ''));
+    const { rows: recent } = await db.query(`select 1 from public.visits where user_id = $1 and created_at > now() - interval '30 minutes'`, [uid]);
+    if (recent.length) return;
+    const { rows: seen } = await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ip]);
+    const first = Number(seen[0].n) === 0, where = geo ? await place(address(req)) : '';
+    await db.query('insert into public.visits (user_id, ip_hash, device, kind, place, first) values ($1, $2, $3, $4, $5, $6)', [uid, ip, d.label, d.kind, where, first]);
+    const others = Number((await db.query('select count(distinct user_id)::int as n from public.visits where ip_hash = $1', [ip])).rows[0].n);
+    const { rows: who } = await db.query(`select coalesce(appearance ->> 'name', '') as name, (select count(*) from public.visits where user_id = $1)::int as times from public.profiles where user_id = $1`, [uid]);
+    const name = String(who[0]?.name || 'Без імені'), times = Number(who[0]?.times ?? 1);
+    notify(`<b>${html(name)}</b> у барі\n${html(d.label)} · ${d.kind}${where ? `\n${html(where)}` : ''}\n${times <= 1 ? 'Перший візит гравця' : `Візит №${times}`} · ${first ? 'нова адреса (IP)' : `адреса вже бачена, гравців з неї: ${others}`}`);
+  }
+
+  /** Tells the owner about the moments that matter. */
+  async function tell(me: Who, fn: string, args: Record<string, unknown>, out: unknown): Promise<void> {
+    if (admin_noise.has(fn) || !me.uid) return;
+    if (fn === 'place_bid') {
+      const b = (out as { id: string; slot: number; title: string; amount: number }[])[0];
+      if (b) notify(`<b>Нова ставка</b> · слот ${b.slot} · ${b.amount} ₴\n${html(b.title)}`, [['Схвалити', `bid:${b.id}:approved`], ['Відхилити', `bid:${b.id}:rejected`]]);
+    } else if (fn === 'set_nick') notify(`Гравець обрав ім’я: <b>${html((out as { nick?: string }).nick ?? args.nick)}</b>`);
+    else if (fn === 'top_up') notify(`Поповнення на ${html(args.amount)} ₴ (тестові гроші)`);
+    else if (fn === 'claim_invite') {
+      const { rows } = await db.query('select invited_by from public.profiles where user_id = $1', [me.uid]);
+      if (rows[0]?.invited_by) notify('Хтось зайшов за запрошенням друга');
+    }
+  }
+
+  async function answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> {
+    if (path === '/api/health') { await db.query('select 1'); return { ok: true, people: halls.list().reduce((a, h) => a + h.people, 0) }; }
+    const pic = /^\/api\/ads\/([0-9a-f-]{36})\.jpg$/.exec(path);
+    if (pic && req.method === 'GET') {
+      const { rows } = await db.query('select data from public.ad_images where id = $1', [pic[1]]);
+      if (!rows.length) throw new Refuse(404, 'not_found');
+      res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+      return Buffer.from(rows[0].data as Uint8Array);
+    }
+    if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+
+    if (path === '/api/session') {
+      if (await who(req)) return { testMoney };
+      limit(req, 'session', 60, 3600);
+      const { rows } = await db.query('insert into public.users default values returning id');
+      await start(req, res, String(rows[0].id));
+      const dv = describe(String(req.headers['user-agent'] ?? '')), known = Number((await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ipHash(req)])).rows[0].n) > 0;
+      notify(`Новий відвідувач: ${html(dv.label)} · ${dv.kind}\n${known ? 'Ця адреса (IP) вже бувала' : 'Нова адреса (IP)'}`);
+      return { testMoney };
+    }
+    if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return iceServers(); }
+    if (path === '/api/admin/login') {
+      limit(req, 'login', 10, 900);
+      const { password } = JSON.parse((await body(req, 1000)).toString()) as { password?: string };
+      if (!adminPassword || !timingSafeEqual(hash(String(password)), hash(adminPassword))) throw new Refuse(403, adminPassword ? 'bad_password' : 'no_admin');
+      await start(req, res, null);
+      notify('Вхід в адмінку (пароль)'); await markAdmin(req);
+      return { ok: true };
+    }
+    if (path === '/api/admin/pin') {
+      // The door code opens the same admin session as the password. Few tries: 6 per quarter of an hour from one address.
+      limit(req, 'pin', 6, 900);
+      const { pin } = JSON.parse((await body(req, 200)).toString()) as { pin?: string };
+      const ok = !!adminPin && /^[A-Za-z]{2}\d{2}$/.test(String(pin)) && timingSafeEqual(hash(String(pin).toUpperCase()), hash(adminPin.toUpperCase()));
+      if (!ok) { if (adminPin) notify('Хтось вводив хибний код на службових дверях'); throw new Refuse(403, adminPin ? 'bad_pin' : 'no_admin'); }
+      await start(req, res, null);
+      notify('Вхід у кімнату персоналу (код)'); await markAdmin(req);
+      return { ok: true };
+    }
+    if (path === '/api/admin/me') return { admin: !!(await who(req, true)) };
+    if (path === '/api/admin/logout') {
+      const token = cookie(req, 'bb_admin');
+      if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
+      res.setHeader('set-cookie', 'bb_admin=; Path=/; Max-Age=0');
+      return { ok: true };
+    }
+    if (path === '/api/ads/image') {
+      const me = await who(req);
+      if (!me) throw new Refuse(401, 'no_auth');
+      const data = await body(req, 700_000);
+      if (data.length < 100 || data[0] !== 0xff || data[1] !== 0xd8) throw new Refuse(400, 'bad_image');
+      const { rows } = await db.query(`insert into public.ad_images (user_id, data) select $1, $2 where (select count(*) from public.ad_images where user_id = $1 and created_at > now() - interval '1 day') < 10 returning id`, [me.uid, data]);
+      if (!rows.length) throw new Refuse(429, 'too_fast');
+      return { id: rows[0].id };
+    }
+
+    const fn = /^\/api\/rpc\/(\w+)$/.exec(path)?.[1] ?? '', admin = Object.hasOwn(ADMIN, fn), names = admin ? ADMIN[fn] : Object.hasOwn(player, fn) ? player[fn] : null;
+    if (!names) throw new Refuse(404, 'not_found');
+    const me = await who(req, admin);
+    if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
+    const given = JSON.parse((await body(req, 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    if (!admin) await prepare(db, halls, me, fn, args);
+    const out = await db.call<unknown>(me, fn, args);
+    await tell(me, fn, args, out);
+    if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
+    if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
+    if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
+    if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
+    if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
+    if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');
+    return out;
+  }
+
+  const sockets = new Map<Member, WebSocket>();
+  async function connect(ws: WebSocket, req: IncomingMessage): Promise<void> {
+    // The first message says what the player looks like; it may come before we know who this is.
+    const first = new Promise<string>((ok) => ws.once('message', (d) => ok(String(d))));
+    const me = await who(req);
+    if (!me?.uid) return ws.close(4001, 'no_auth');
+    let mine: Member['card'];
+    try { mine = card(await db.call(me, 'my_profile', {})); } catch { return ws.close(4003, 'blocked'); }
+    let look: object;
+    try { look = (JSON.parse(await first) as { a: object }).a ?? {}; } catch { return ws.close(4000, 'bad_hello'); }
+    if (ws.readyState !== ws.OPEN) return;
+    const m: Member = { id: randomUUID(), uid: me.uid, look: clothe(look, mine), card: mine, last: null, hall: 0, send: (t) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 200_000) ws.send(t); }, budget: 12, at: Date.now() };
+    for (const old of halls.of(me.uid)) sockets.get(old)?.close(4002, 'other_tab');
+    sockets.set(m, ws); halls.join(m);
+    void visited(req, me.uid).catch((e: Error) => console.error('visit', e.message));
+    ws.on('message', (d) => halls.receive(m, String(d)));
+    ws.on('close', () => { sockets.delete(m); halls.leave(m); });
+  }
+  const beat = setInterval(() => {
+    for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }
+    for (const [k, l] of tries) if (l[l.length - 1] < Date.now() - DAY * 1000) tries.delete(k);
+  }, 30000);
+  beat.unref();
+
+  return {
+    halls,
+    async http(req, res) {
+      const path = (req.url ?? '/').split('?')[0];
+      if (!path.startsWith('/api/')) return false;
+      try {
+        const out = await answer(req, res, path);
+        if (Buffer.isBuffer(out)) { res.setHeader('content-type', 'image/jpeg'); res.setHeader('x-content-type-options', 'nosniff'); res.end(out); } else { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(out ?? null)); }
+      } catch (e) {
+        const err = e as Error & { code?: string }, known = err instanceof Refuse || err.code === 'P0001';
+        if (!known && !/^(22|23)/.test(err.code ?? '') && !(err instanceof SyntaxError)) { console.error(path, err.message); notify(`Помилка сервера: ${html(path)}\n${html(err.message).slice(0, 200)}`); }
+        res.statusCode = err instanceof Refuse ? err.status : 400; res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ error: known ? err.message : 'bad_request' }));
+      }
+      return true;
+    },
+    upgrade(req, socket, head) {
+      if (req.url !== '/ws') return false;
+      const origin = req.headers.origin;
+      if (origin && new URL(origin).host !== (req.headers['x-forwarded-host'] ?? req.headers.host)) { socket.destroy(); return true; }
+      wss.handleUpgrade(req, socket, head, (ws) => { alive.add(ws); ws.on('pong', () => alive.add(ws)); ws.on('error', () => ws.terminate()); void connect(ws, req).catch((e: Error) => { console.error('ws', e.message); ws.close(1011); }); });
+      return true;
+    },
+    close() { clearInterval(beat); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+  };
+}

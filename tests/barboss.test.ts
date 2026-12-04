@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
+import { createApp, type App } from '../server/app';
+import { createBot } from '../server/bot';
+import { openDb, type Db } from '../server/db';
+import { COCKTAILS, MEDICINE, REWARDS, SHOP } from '../src/game/content';
+
+/** The real server on a real Postgres, spoken to exactly as a browser does. */
+let app: App, db: Db, server: Server, base = '';
+before(async () => {
+  db = await openDb('');
+  app = createApp(db, { adminPassword: 'test-only', adminPin: 'ab12', limits: false });
+  server = createServer((q, r) => void app.http(q, r).then((ok) => { if (!ok) { r.statusCode = 404; r.end(); } }));
+  server.on('upgrade', (q, s, h) => { if (!app.upgrade(q, s, h)) s.destroy(); });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(async () => { app.close(); server.closeAllConnections(); server.close(); await db.close(); });
+
+type Any = any; // eslint-disable-line
+class Browser {
+  cookie = '';
+  async post(path: string, data: unknown = {}): Promise<Any> {
+    const r = await fetch(`http://${base}/api/${path}`, { method: 'POST', headers: { cookie: this.cookie }, body: Buffer.isBuffer(data) ? new Uint8Array(data) : JSON.stringify(data) }), set = r.headers.get('set-cookie');
+    if (set) this.cookie = set.split(';')[0];
+    const j = await r.json() as Any;
+    if (!r.ok) throw new Error(j.error);
+    return j;
+  }
+  rpc(fn: string, args = {}) { return this.post(`rpc/${fn}`, args); }
+  static async open() { const b = new Browser(); await b.post('session'); await b.rpc('my_profile'); return b; }
+  async enter(name = 'x') {
+    const ws = new WebSocket(`ws://${base}/ws`, { headers: { cookie: this.cookie } }), got: Any[] = [];
+    ws.on('message', (d) => got.push(JSON.parse(String(d))));
+    await new Promise((ok, no) => { ws.once('open', ok); ws.once('error', no); });
+    ws.send(JSON.stringify({ a: { name } }));
+    const wait = async (f: (m: Any) => boolean) => { for (let i = 0; i < 400; i++) { const m = got.find(f); if (m) return m; await new Promise((r) => setTimeout(r, 10)); } throw new Error('nothing came'); };
+    return { ws, got, wait, hall: await wait((m) => m.t === 'hall') };
+  }
+}
+
+test('money only moves by the rules', async () => {
+  const b = await Browser.open();
+  assert.equal((await b.rpc('buy_item', { item: 'cigs-step' })).wallet, 380);
+  assert.equal((await b.rpc('claim_reward', { kind: 'karaoke' })).wallet, 450);
+  await assert.rejects(b.rpc('claim_reward', { kind: 'karaoke' }), /too_fast/);
+  await assert.rejects(b.rpc('buy_item', { item: 'nothing' }), /no_item/);
+  await assert.rejects(b.rpc('play_dice', { stake: -50 }), /bad_stake/);
+  await assert.rejects(b.rpc('use_item', { stock: 'coffee' }), /no_stock/);
+  for (const fn of ['settle_ads', 'must_be_admin', 'constructor', 'me']) await assert.rejects(b.rpc(fn), /not_found/);
+  for (const fn of ['admin_overview', 'admin_bids', 'admin_users']) await assert.rejects(b.rpc(fn), /not_admin/);
+  await assert.rejects(new Browser().rpc('my_profile'), /no_auth/);
+});
+
+test('the server and the game agree on prices', async () => {
+  const table = async (sql: string) => Object.fromEntries((await db.query(sql)).rows.map((r) => [r.id, r.n]));
+  assert.deepEqual(await table('select id, price n from catalog'), Object.fromEntries([...COCKTAILS, ...SHOP, ...MEDICINE].map((x) => [x.id, x.price])));
+  assert.deepEqual(await table('select kind id, amount n from rewards'), REWARDS);
+});
+
+test('players see each other, cannot pretend to be someone else, and duel', async () => {
+  const [a, b, c] = await Promise.all([Browser.open(), Browser.open(), Browser.open()]);
+  await b.rpc('set_nick', { nick: 'Ivan_77' });
+  const A = await a.enter('Оля'), B = await b.enter('Admin'), C = await c.enter('Ніна');
+  assert.equal((await A.wait((m) => m.t === 'in' && m.id === B.hall.me)).a.name, 'Ivan_77');
+  assert.ok(C.hall.others.length >= 2);
+  B.ws.send(JSON.stringify({ t: 's', id: A.hall.me, x: 1e9, z: 2, tx: 3, tz: 2, yaw: 0, h: 0, pose: 'idle' }));
+  const s = await A.wait((m) => m.t === 's'); assert.equal(s.id, B.hall.me); assert.equal(s.x, 60);
+  A.ws.send(JSON.stringify({ t: 'd', to: B.hall.me, kind: 'ask', game: 'rps' }));
+  assert.equal((await B.wait((m) => m.t === 'd')).from, A.hall.me);
+  assert.equal(C.got.some((m) => m.t === 'd'), false);
+  // One flooding player is cut short.
+  const before = A.got.length; for (let i = 0; i < 200; i++) C.ws.send(JSON.stringify({ t: 's', x: i % 50 }));
+  await new Promise((r) => setTimeout(r, 300)); assert.ok(A.got.length - before < 20, `${A.got.length - before}`);
+  B.ws.close(); await A.wait((m) => m.t === 'out' && m.id === B.hall.me);
+  A.ws.close(); C.ws.close();
+});
+
+test('invite links: a stable code, the first invite counts, nobody invites themselves', async () => {
+  const [a, b, c] = await Promise.all([Browser.open(), Browser.open(), Browser.open()]);
+  const mine = await a.rpc('my_invite');
+  assert.match(mine.code, /^[0-9a-f]{8}$/); assert.equal(mine.joined, 0);
+  assert.equal((await a.rpc('my_invite')).code, mine.code);
+  await a.rpc('claim_invite', { code: mine.code }); // self
+  await b.rpc('claim_invite', { code: ` ${mine.code.toUpperCase()} ` }); await b.rpc('claim_invite', { code: (await c.rpc('my_invite')).code });
+  await c.rpc('claim_invite', { code: 'nonsense' });
+  assert.equal((await a.rpc('my_invite')).joined, 1); assert.equal((await c.rpc('my_invite')).joined, 0);
+});
+
+test('telegram bot: answers only the owner, reports, moderates bids from buttons', async () => {
+  const sent: { method: string; body: Any }[] = [];
+  const fake = createServer((q, r) => { const parts: Buffer[] = []; q.on('data', (c: Buffer) => parts.push(c)); q.on('end', () => { sent.push({ method: String(q.url).split('/').pop()!, body: JSON.parse(Buffer.concat(parts).toString() || '{}') }); r.setHeader('content-type', 'application/json'); r.end('{"ok":true,"result":true}'); }); });
+  await new Promise<void>((ok) => fake.listen(0, '127.0.0.1', ok));
+  const api = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, texts = () => sent.filter((m) => m.method === 'sendMessage').map((m) => String(m.body.text));
+  const bot = createBot(db, { token: 'T', chat: '42', api, online: () => 7, poll: false });
+  const say = (chat: number, text: string) => bot.handle({ update_id: 1, message: { text, chat: { id: chat } } });
+  await say(99, '/stats'); assert.equal(sent.length, 0); // a stranger gets nothing
+  await say(42, '/stats'); assert.match(texts()[0], /Зараз у барі: <b>7<\/b>/);
+  await say(42, '/ads'); assert.match(texts()[1], /Реклама/);
+  await say(42, '/players'); await say(42, '/bids'); await say(42, 'hello');
+  const open = createBot(db, { token: 'T', api, online: () => 0, poll: false });
+  await open.handle({ update_id: 2, message: { text: '/start', chat: { id: 555 } } });
+  assert.match(texts().at(-1)!, /TELEGRAM_CHAT_ID=555/);
+  await open.handle({ update_id: 3, message: { text: '/stats', chat: { id: 555 } } }); assert.equal(texts().filter((t) => t.includes('Зараз')).length, 1);
+  // A bid can be approved with a button.
+  const a = await Browser.open(); const jpg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(500, 1)]);
+  const { id: image } = await a.post('ads/image', jpg);
+  const bid = (await a.rpc('place_bid', { slot: 3, title: 'Тест', subtitle: '', link_url: null, image, contact: 'a@b.co', amount: 400 }))[0].id as string;
+  sent.length = 0; await say(42, '/bids');
+  assert.match(sent[0].body.reply_markup.inline_keyboard[0][0].callback_data, new RegExp(bid));
+  await bot.handle({ update_id: 4, callback_query: { id: 'c', data: `bid:${bid}:approved`, message: { chat: { id: 42 }, message_id: 1 } } });
+  assert.equal((await a.rpc('my_bids')).find((b: Any) => b.id === bid).status, 'approved');
+  assert.equal(sent.find((m) => m.method === 'answerCallbackQuery')!.body.text, 'Схвалено');
+  await bot.handle({ update_id: 5, callback_query: { id: 'd', data: `bid:${bid}:approved`, message: { chat: { id: 42 }, message_id: 1 } } });
+  assert.equal(sent.filter((m) => m.method === 'answerCallbackQuery').at(-1)!.body.text, 'Вже оброблено');
+  bot.close(); open.close(); fake.close();
+});
+
+test('visits: device, first-time address, one record per half hour, admin sees them', async () => {
+  const a = await Browser.open(), admin = new Browser(); await a.rpc('set_nick', { nick: 'Visit_1' });
+  const e = await a.enter('Visit_1');
+  await new Promise((r) => setTimeout(r, 300));
+  await admin.post('admin/pin', { pin: 'AB12' });
+  const list = await admin.rpc('admin_visits'), mine = list[0];
+  assert.ok(mine); assert.equal(typeof mine.first, 'boolean'); assert.match(mine.device, /·/);
+  assert.equal(typeof mine.players_on_ip, 'number');
+  e.ws.close(); const again = await a.enter('Visit_1'); await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await admin.rpc('admin_visits')).length, list.length); // same half hour: no second record
+  again.ws.close();
+  const b = await Browser.open(); await b.rpc('set_nick', { nick: 'Visit_2' }); (await b.enter('Visit_2')).ws.close(); await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await admin.rpc('admin_visits'))[0].first, false); // the same address came before
+  await assert.rejects(a.rpc('admin_visits'), /not_found|not_admin/);
+});
+
+test('admin can send one player or everybody back to the start', async () => {
+  const [a, b, admin] = [await Browser.open(), await Browser.open(), new Browser()];
+  await a.rpc('set_nick', { nick: 'Wipe_A' }); await b.rpc('set_nick', { nick: 'Wipe_B' });
+  const e = await a.enter('Wipe_A');
+  await assert.rejects(a.rpc('admin_remove_users', { target: null }), /not_admin|not_found/);
+  await admin.post('admin/pin', { pin: 'AB12' });
+  const bId = (await b.rpc('my_profile')).user_id;
+  assert.equal(await admin.rpc('admin_remove_users', { target: bId }), 1);
+  await assert.rejects(b.rpc('my_profile'), /no_auth/);
+  assert.ok((await a.rpc('my_profile')).nick); // somebody else is untouched
+  assert.ok(await admin.rpc('admin_remove_users', { target: null }) >= 1);
+  await assert.rejects(a.rpc('my_profile'), /no_auth/);
+  e.ws.close();
+});
+
+test('ad bids: picture, moderation, payment, queue, 24 hours', async () => {
+  const [a, b, admin] = [await Browser.open(), await Browser.open(), new Browser()];
+  await assert.rejects(admin.post('admin/login', { password: 'wrong' }), /bad_password/);
+  await assert.rejects(admin.post('admin/pin', { pin: 'ZZ99' }), /bad_pin/); await assert.rejects(admin.post('admin/pin', { pin: '1234' }), /bad_pin/);
+  await admin.post('admin/pin', { pin: 'AB12' }); assert.ok((await admin.rpc('admin_overview')).users >= 0);
+  await admin.post('admin/logout'); await assert.rejects(admin.rpc('admin_overview'), /not_admin/);
+  await admin.post('admin/login', { password: 'test-only' });
+  const bid = (w: Browser, amount: number, more = {}) => w.rpc('place_bid', { slot: 1, title: 'Моя реклама', subtitle: '', link_url: 'https://example.com/a', image: null, contact: 'user@example.com', amount, ...more });
+  const set = (id: string, status: string) => admin.rpc('admin_set_bid', { id, status, note: '' }), shown = async () => (await a.rpc('current_ads'))[0];
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(500)]);
+  await assert.rejects(a.post('ads/image', Buffer.alloc(500, 65)), /bad_image/);
+  const { id: image } = await a.post('ads/image', jpg);
+  assert.equal((await (await fetch(`http://${base}/api/ads/${image}.jpg`)).arrayBuffer()).byteLength, 503);
+  await assert.rejects(bid(a, 199), /low_bid/); await assert.rejects(bid(a, 300, { link_url: 'javascript:alert(1)' })); await assert.rejects(bid(b, 300, { image }), /bad_image/);
+  const first = (await bid(a, 200, { image }))[0].id;
+  assert.equal((await shown()).image, null); // nothing is shown before a person has checked it
+  await assert.rejects(set(first, 'live'), /bad_step/); await set(first, 'approved');
+  assert.equal((await shown()).next_bid, 220);
+  const second = (await bid(b, 500))[0].id;
+  await set(second, 'approved'); await set(first, 'paid'); await set(second, 'paid');
+  assert.equal((await shown()).image, image); assert.equal((await b.rpc('my_bids'))[0].status, 'paid');
+  // Each person counts once a day: two looks from one person are one view.
+  for (const [w, kind] of [[b, 'look'], [b, 'look'], [a, 'look'], [a, 'open']] as const) await w.rpc('ad_look', { ad: 1, kind });
+  const mine = (await a.rpc('my_bids')).find((x: { id: string }) => x.id === first); assert.deepEqual([mine.views, mine.opens], [2, 1]);
+  await db.query(`update ad_bids set ends_at = now() - interval '1 second' where status = 'live'`);
+  await shown(); assert.equal((await b.rpc('my_bids'))[0].status, 'live');
+  assert.equal((await admin.rpc('admin_overview')).income, 700);
+  // A blocked player is sent out and cannot come back.
+  const A = await a.enter('Порушник'); await a.rpc('set_nick', { nick: 'Porushnyk' }); await a.rpc('save_appearance', { look: {} });
+  const u = (await admin.rpc('admin_users', { search: 'Porush', page: 0 }))[0]; assert.equal(u.hall, A.hall.hall);
+  const closed = new Promise((ok) => A.ws.once('close', ok)); await admin.rpc('admin_block', { id: u.id, off: true });
+  assert.equal(await closed, 4003); await assert.rejects(a.rpc('my_profile'), /blocked/); await assert.rejects(bid(a, 900), /blocked/);
+  await admin.post('admin/logout'); await assert.rejects(admin.rpc('admin_overview'), /not_admin/);
+});
+
+for (const total of [10, 100, 1000]) test(`${total} players at once`, async (t) => {
+  const { rows } = await db.query(`with u as (insert into users select from generate_series(1, $1) returning id) insert into sessions select sha256(convert_to(rpad(id::text, 43, 'x'), 'UTF8')), id, now() + interval '1 hour' from u returning user_id`, [total]);
+  const start = performance.now(), all: Awaited<ReturnType<Browser['enter']>>[] = [];
+  for (let i = 0; i < total; i += 50) all.push(...await Promise.all(rows.slice(i, i + 50).map((r) => { const b = new Browser(); b.cookie = `bb=${String(r.user_id).padEnd(43, 'x')}`; return b.enter(`Гравець ${i}`); })));
+  const joined = performance.now() - start, halls = app.halls.list();
+  assert.equal(halls.reduce((a, h) => a + h.people, 0), total); assert.equal(halls.length, Math.ceil(total / 24)); assert.ok(halls.every((h) => h.people <= 24));
+  // Everybody moves once, which is far busier than real players are.
+  const sent = app.halls.sent, go = performance.now(), expect = halls.reduce((a, h) => a + h.people * (h.people - 1), 0);
+  for (const p of all) { p.got.length = 0; p.ws.send(JSON.stringify({ t: 's', x: 1, z: 1, tx: 2, tz: 2, yaw: 0, h: 0, pose: 'idle' })); }
+  while (all.reduce((a, p) => a + p.got.length, 0) < expect && performance.now() - go < 15000) await new Promise((r) => setTimeout(r, 5));
+  const ms = performance.now() - go;
+  assert.equal(app.halls.sent - sent, expect);
+  assert.equal(all.reduce((a, p) => a + p.got.length, 0), expect);
+  t.diagnostic(`${halls.length} halls; ${(joined / total).toFixed(1)} ms per join; ${expect} messages delivered in ${ms.toFixed(0)} ms`);
+  await Promise.all(all.map((p) => new Promise((ok) => { p.ws.once('close', ok); p.ws.close(); })));
+  for (let i = 0; i < 200 && app.halls.list().length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(app.halls.list().length, 0);
+});

@@ -1,0 +1,62 @@
+import { isPet } from './pets';
+
+export type Gender = 'female' | 'male';
+/** An empty colour means "as designed". */
+export interface Appearance {
+  name: string; gender: Gender; outfit: string; hair: string; hat: string; glasses: string; beard: string; extra: string;
+  skin: string; hairColor: string; topColor: string; layerColor: string; bottomColor: string; shoeColor: string;
+  /** A dog or a cat that comes along; empty for none. */
+  pet: string;
+  /** Rating shown next to the name; the server fills it in. */
+  aura?: number;
+  /** Set by the server for admins; shows a diamond by the name. */
+  admin?: boolean;
+}
+type Options = readonly (readonly [id: string, label: string])[];
+
+export const OUTFITS: Record<Gender, Options> = {
+  female: [['vyshyvanka-f', 'Вишиванка'], ['suburban-mom', 'Футболка'], ['student-f', 'Кардиган'], ['van-cruiser-f', 'Джинсівка'], ['shop-clerk-f', 'Куртка'], ['commuter-f', 'Жакет'], ['session-player-f', 'Піджак'], ['power-suit-f', 'Костюм'], ['saloon-hostess', 'Довга сукня'], ['villager-f', 'Сукня з фартухом'], ['metalhead-f', 'Рокерський жилет'], ['apres-guest-f', 'Зимова куртка'], ['roller-skater-f', 'Спідниця'], ['barista', 'Фартух']],
+  male: [['vyshyvanka', 'Вишиванка'], ['shop-clerk', 'Футболка'], ['trucker', 'Сорочка'], ['van-cruiser', 'Джинсівка'], ['student-m', 'Жилет і сорочка'], ['jazz-elder', 'Жилет із закотом'], ['professor', 'Твідовий піджак'], ['commuter', 'Костюм'], ['it-tech', 'Сорочка з краваткою'], ['metalhead', 'Рокерський жилет'], ['apres-guest', 'Зимова куртка'], ['suburban-dad', 'Шорти'], ['gym-member', 'Спортивний'], ['luthier', 'Фартух']],
+};
+export const HAIR: Options = [['commuter', 'Коротка'], ['commuter-f', 'Каре'], ['suburban-mom', 'Хвіст'], ['villager-f', 'Гулька'], ['power-suit-f', 'Хвилясте'], ['metalhead-f', 'Довге'], ['roller-skater-f', 'З обручем'], ['', 'Без волосся']];
+export const HATS: Options = [['', 'Немає'], ['trucker', 'Кепка'], ['jazz-elder', 'Картуз'], ['apres-guest-f', 'Шапка'], ['bartender', 'Козирок'], ['session-player-f', 'Навушники']];
+export const GLASSES: Options = [['', 'Немає'], ['professor', 'Тонкі'], ['student-m', 'Квадратні'], ['van-cruiser', 'Темні']];
+export const BEARDS: Options = [['', 'Немає'], ['shop-clerk', 'Щетина'], ['van-cruiser', 'Вуса'], ['metalhead', 'Борода']];
+export const EXTRAS: Options = [['', 'Немає'], ['vinok', 'Віночок'], ['ears', 'Котячі вушка'], ['horns', 'Ріжки'], ['crown', 'Корона'], ['halo', 'Німб']];
+export const SKIN = ['#f0c8a6', '#eab38c', '#d9a07a', '#c58c64', '#96623e', '#6e4630'];
+export const HAIR_COLORS = ['#1e1612', '#3a2a20', '#5a3a22', '#8a5a30', '#b07a3c', '#d8b46a', '#8a2a1e', '#b8b2a8', '#c94f7c', '#2f5fa8'];
+export const CLOTHES = ['#f4f0e6', '#24262b', '#b3123d', '#2f5f86', '#3f7d5a', '#e0a93b', '#6a4a8a', '#d8705a', '#7a8088', '#b8a27a', '#f28ab8', '#5a3a2a'];
+
+export const DEFAULT_APPEARANCE: Appearance = { name: 'Оксана', gender: 'female', outfit: 'vyshyvanka-f', hair: 'suburban-mom', hat: '', glasses: '', beard: '', extra: '', skin: SKIN[1], hairColor: HAIR_COLORS[3], topColor: '', layerColor: '', bottomColor: '', shoeColor: '', pet: '' };
+export const LAYERED = new Set(['student-f', 'van-cruiser-f', 'shop-clerk-f', 'commuter-f', 'session-player-f', 'power-suit-f', 'saloon-hostess', 'villager-f', 'metalhead-f', 'apres-guest-f', 'barista', 'van-cruiser', 'student-m', 'jazz-elder', 'professor', 'commuter', 'metalhead', 'apres-guest', 'luthier']);
+
+/** Small deterministic random source, so computer guests look the same for a given seed. */
+export function seededRandom(seed: number): () => number {
+  let s = seed >>> 0 || 1;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function randomAppearance(rnd: () => number = Math.random, name = '', only?: Gender): Appearance {
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
+  const gender = only ?? pick(['female', 'male'] as const), f = gender === 'female';
+  return {
+    name, gender, outfit: pick(OUTFITS[gender])[0], hair: f ? pick(HAIR.slice(1, 7))[0] : pick([HAIR[0], HAIR[0], HAIR[0], HAIR[5], HAIR[7]])[0],
+    hat: rnd() < 0.2 ? pick(HATS.slice(1))[0] : '', glasses: rnd() < 0.25 ? pick(GLASSES.slice(1))[0] : '', beard: f || rnd() < 0.5 ? '' : pick(BEARDS.slice(1))[0], extra: '',
+    skin: pick(SKIN.slice(0, 5)), hairColor: pick(HAIR_COLORS.slice(0, 8)),
+    topColor: rnd() < 0.3 ? pick(CLOTHES) : '', layerColor: '', bottomColor: '', shoeColor: '', pet: '',
+  };
+}
+
+/** Looks also arrive from other players, so every field is checked. */
+export function sanitizeAppearance(raw: unknown): Appearance {
+  const r = (typeof raw === 'object' && raw ? raw : {}) as Record<string, unknown>, d = DEFAULT_APPEARANCE;
+  const gender: Gender = r.gender === 'male' ? 'male' : 'female';
+  const one = (k: string, o: Options, or: string) => (o.some(([id]) => id === r[k]) ? (r[k] as string) : or);
+  const hex = (k: string, or = '') => (typeof r[k] === 'string' && /^#[0-9a-f]{6}$/i.test(r[k] as string) ? (r[k] as string) : or);
+  return {
+    name: String(r.name ?? '').slice(0, 25).trim() || d.name, gender, outfit: one('outfit', OUTFITS[gender], OUTFITS[gender][0][0]), hair: one('hair', HAIR, gender === 'male' ? HAIR[0][0] : d.hair),
+    hat: one('hat', HATS, ''), glasses: one('glasses', GLASSES, ''), beard: one('beard', BEARDS, ''), extra: one('extra', EXTRAS, ''), skin: hex('skin', d.skin), hairColor: hex('hairColor', d.hairColor),
+    topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), pet: isPet(r.pet) ? r.pet : '',
+    ...(r.admin === true ? { admin: true } : {}),
+    ...(Number.isInteger(r.aura) && (r.aura as number) > 0 ? { aura: r.aura as number } : {}),
+  };
+}

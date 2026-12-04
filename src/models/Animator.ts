@@ -1,0 +1,73 @@
+import * as THREE from 'three';
+import type { Pack } from './pack';
+import type { Person } from './Person';
+
+export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute'] as const;
+export type Pose = (typeof POSES)[number];
+type Rot = [x: number, y: number, z: number];
+const e = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = Math.sin;
+
+/** Both arms at once: raised forward, spread from the body, elbow bend. */
+const arms = (o: Record<string, Rot>, up: number, out: number, bend: number, side: 'both' | 'R' = 'both') => {
+  o.RightArm = [-up, 0, 1.42 - out]; o.RightForeArm = [0, bend, 0];
+  if (side === 'both') { o.LeftArm = [-up, 0, -1.42 + out]; o.LeftForeArm = [0, -bend, 0]; }
+};
+
+/** Movements drawn on top of the base clip. */
+export function overlay(pose: Pose, t: number, seated: boolean): Record<string, Rot> {
+  const o: Record<string, Rot> = {};
+  if (pose === 'talk') { arms(o, 0.35 + s(t * 2.4) * 0.15, 0.2, 1.25 + s(t * 3.1) * 0.35, 'R'); o.Head = [s(t * 2.2) * 0.07, s(t * 1.1) * 0.14, s(t * 0.9) * 0.05]; }
+  else if (pose === 'mix') { const k = s(t * 16) * 0.18; arms(o, 0.75 + k, 0.15, 1.5 - k); o.Head = [0.12, 0, 0]; }
+  else if (pose === 'wash') { arms(o, 0.55 + s(t * 6) * 0.14, 0.1, 1.1); o.Head = [0.22, 0, 0]; }
+  else if (pose === 'play') { arms(o, 0.75, 0.08, 0.75 + s(t * 9) * 0.06); o.RightForeArm = [0, 0.75 + s(t * 13) * 0.1, 0]; o.Head = [0.16, s(t * 1.7) * 0.06, 0]; }
+  else if (pose === 'cig') { o.RightArm = [-0.3 + s(t * 0.9) * 0.04, 0, 1.22]; o.RightForeArm = [0, 1.5, 0]; o.Head = [0, s(t * 0.5) * 0.12, 0]; }
+  else if (pose === 'puff') { o.RightArm = [-0.76, 0, 1.12]; o.RightForeArm = [0, 2.15, 0]; o.Head = [-0.06, 0, 0]; }
+  else if (pose === 'ash') { o.RightArm = [-0.5, 0, 1.12]; o.RightForeArm = [0, 0.8 + s(t * 24) * 0.14, 0]; o.Head = [0.22, 0, 0]; }
+  else if (pose === 'flick') { o.RightArm = [-1.25, 0, 1.15]; o.RightForeArm = [0, 0.25, 0]; }
+  else if (pose === 'cheer') { const k = s(t * 10) * 0.2; o.LeftArm = [0, 0, 1 + k]; o.RightArm = [0, 0, -1 - k]; }
+  else if (pose === 'clap') { arms(o, 0.95, 0.62 + s(t * 13) * 0.12, 1.95); o.Head = [0.05, 0, 0]; }
+  else if (pose === 'laugh') { const k = s(t * 15) * 0.05; arms(o, 0.45, 0.25, 1.75); o.Head = [-0.3 + k, 0, s(t * 7) * 0.04]; o.Spine = [-0.1 + k, 0, 0]; }
+  else if (pose === 'shrug') { const k = Math.min(1, t % 4 * 3); arms(o, 0.15 * k, 0.75, 1.3); o.Head = [0, 0, 0.14 * k]; }
+  else if (pose === 'think') { o.RightArm = [-0.95, 0, 1.0]; o.RightForeArm = [0, 2.2, 0]; o.Head = [0.12, 0.22 + s(t * 0.8) * 0.06, 0.08]; }
+  else if (pose === 'facepalm') { o.RightArm = [-1.15, 0, 1.0]; o.RightForeArm = [0, 2.35, 0]; o.Head = [0.4, 0, 0.05]; o.Spine = [0.1, 0, 0]; }
+  else if (pose === 'sad') { o.Head = [0.5 + s(t * 0.9) * 0.03, 0, 0]; o.Spine = [0.14, 0, 0]; o.RightArm = [0.05, 0, 1.3]; o.LeftArm = [0.05, 0, -1.3]; }
+  else if (pose === 'bow') { const k = s(Math.min(Math.PI, (t % 3) * 1.6)); o.Spine = [0.75 * k, 0, 0]; o.Head = [0.2 * k, 0, 0]; o.RightArm = [0, 0, 1.3]; o.LeftArm = [0, 0, -1.3]; }
+  else if (pose === 'salute') { o.RightArm = [-0.5, 0, 1.9]; o.RightForeArm = [0, 2.45, 0]; o.Head = [-0.05, 0, 0]; }
+  else if (pose === 'sing') {
+    o.RightArm = [-0.72, 0, 1.15]; o.RightForeArm = [0, 2.05, 0]; o.LeftArm = [-0.5 + s(t * 1.6) * 0.45, 0, -0.85 + s(t * 1.1) * 0.3]; o.LeftForeArm = [0, -0.5, 0];
+    o.Spine = [s(t * 1.3) * 0.05, s(t * 0.9) * 0.2, s(t * 2.6) * 0.05]; o.Head = [-0.08 + s(t * 2.6) * 0.05, 0, 0];
+  } else if (pose === 'dance') {
+    const b = t * 5.2; arms(o, 0.55 + s(b) * 0.4, 0.35, 1.5 + s(b * 2) * 0.2); o.Spine = [0.05, s(b * 0.5) * 0.28, s(b) * 0.1]; o.Head = [s(b * 2) * 0.08, 0, 0];
+    if (!seated) { o.LeftUpLeg = [-0.25 - s(b) * 0.16, 0, 0.05]; o.LeftLeg = [0.5 + s(b) * 0.22, 0, 0]; o.RightUpLeg = [-0.25 + s(b) * 0.16, 0, -0.05]; o.RightLeg = [0.5 - s(b) * 0.22, 0, 0]; o.LeftFoot = [-0.25, 0, 0]; o.RightFoot = [-0.25, 0, 0]; }
+  }
+  return o;
+}
+
+export class Animator {
+  pose: Pose = 'idle';
+  seated = false;
+  private t = Math.random() * 8;
+  private started = false;
+  constructor(private pack: Pack, private p: Person) {}
+
+  /** `rate` scales the steps to the walking speed; `seatY` is the height of the seat. */
+  update(dt: number, seatY = 0.46, rate = 1): void {
+    const { pose, seated } = this, clips = this.pack.head.clips, moving = pose === 'walk' || pose === 'run';
+    this.t += dt * (moving ? rate : pose === 'smoke' ? 0.55 : 1);
+    const sip = pose === 'drink' || pose === 'smoke';
+    const clip = clips[seated ? (sip ? 'sit_drink' : 'sit') : sip ? 'drink' : moving || pose === 'wave' ? pose : 'idle'];
+    const f = (this.t * clip.fps) % clip.frames, a = Math.floor(f), b = (a + 1) % clip.frames, u = f - a;
+    const k = this.started ? 1 - Math.exp(-dt * (moving ? 16 : 10)) : 1, top = overlay(pose, this.t, seated);
+    this.started = true;
+    for (const name of this.pack.head.bones) {
+      const ref = clip.tracks[name], o = top[name];
+      if (o) q.setFromEuler(e.set(o[0], o[1], o[2]));
+      else if (ref) { const v = this.pack.i16(ref); q.set(v[a * 4], v[a * 4 + 1], v[a * 4 + 2], v[a * 4 + 3]).normalize(); q2.set(v[b * 4], v[b * 4 + 1], v[b * 4 + 2], v[b * 4 + 3]).normalize(); q.slerp(q2, u); }
+      else if (pose === 'dance' || pose === 'cheer' || this.p.bones[name].quaternion.w < 0.9999) q.identity();
+      else continue;
+      this.p.bones[name].quaternion.slerp(q, k);
+    }
+    const hips = this.p.bones.Hips.position, h = clip.hips, y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? seatY - 0.46 : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0);
+    hips.y += (y - hips.y) * k;
+  }
+}

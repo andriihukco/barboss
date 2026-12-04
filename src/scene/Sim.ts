@@ -1,0 +1,173 @@
+import * as THREE from 'three';
+import type { Cocktail } from '../game/content';
+import type { Seat } from '../game/layout';
+import type { NavGrid, Point } from '../game/logic';
+import { Animator, type Pose } from '../models/Animator';
+import type { Appearance } from '../models/look';
+import type { Pack } from '../models/pack';
+import { nearestHand, reach, type Side } from '../models/reach';
+import { Person, personMaterial, personOutside } from '../models/Person';
+import { glassMesh } from './glass';
+import { Pet } from './Pet';
+import { isSmoking } from './smoke';
+import { blob, nameTag } from './textures';
+
+const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.87, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
+const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
+let blobMat: THREE.MeshBasicMaterial | null = null;
+const q = new THREE.Quaternion();
+/** Faster than this, people run. */
+const RUNS = 2.7;
+/** Nobody turns on the spot: corners of a way are cut a little. */
+function round(from: Point, path: Point[]): Point[] {
+  const out: Point[] = [];
+  path.forEach((p, i) => {
+    const a = i ? path[i - 1] : from, b = path[i + 1];
+    if (!b) return void out.push(p);
+    for (const o of [a, b]) { const d = Math.hypot(o.x - p.x, o.z - p.z), k = Math.min(0.22, d / 3) / (d || 1); out.push({ x: p.x + (o.x - p.x) * k, z: p.z + (o.z - p.z) * k }); }
+  });
+  return out;
+}
+
+/** One person in the bar: body, movement and current activity. */
+export class Sim {
+  readonly holder = new THREE.Group();
+  readonly pick: THREE.Mesh;
+  person!: Person;
+  animator!: Animator;
+  seat: Seat | null = null;
+  yaw = 0;
+  /** Metres per second this person wants to go, and goes right now. */
+  speed = 1.5; pace = 0;
+  pet: Pet | null = null;
+  smoking = false;
+  /** Waits at the closed door. */
+  held = false;
+  private hand = new THREE.Vector3(); private side: Side = 'Right'; private grip = 0; private gripLeft = 0;
+  private pushing = 0;
+  private path: Point[] = [];
+  private arrive: (() => void) | null = null;
+  private timer = 0;
+  private done: (() => void) | null = null;
+  private prop: THREE.Object3D | null = null;
+  private tag: THREE.Sprite | null = null;
+  private tagText = '';
+  private skipped = 0;
+
+  constructor(private pack: Pack, look: Appearance, readonly id: string) {
+    blobMat ??= new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false });
+    const b = new THREE.Mesh(blobGeo, blobMat); b.position.y = 0.035; b.renderOrder = 1;
+    this.pick = new THREE.Mesh(pickGeo, pickMat); this.pick.userData.sim = id;
+    this.holder.add(b, this.pick);
+    this.setAppearance(look);
+  }
+  get appearance() { return this.person.look; }
+  get pos() { return this.holder.position; }
+  get moving() { return this.path.length > 0; }
+  get dest(): Point | null { return this.path.at(-1) ?? null; }
+  get busy() { return this.moving || this.timer > 0; }
+
+  setAppearance(a: Appearance): void {
+    const old = this.animator;
+    this.person?.dispose(); this.prop = null;
+    this.person = new Person(this.pack, a);
+    this.animator = new Animator(this.pack, this.person);
+    if (old) { this.animator.pose = old.pose; this.animator.seated = old.seated; }
+    this.holder.add(this.person.group);
+    if ((this.pet?.kind ?? '') !== a.pet) { this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id) : null; }
+  }
+  place(p: Point, yaw = this.yaw): void { this.pos.set(p.x, 0, p.z); this.yaw = yaw; this.holder.rotation.y = yaw; }
+
+  walk(nav: NavGrid, to: Point, then?: () => void): void {
+    this.stop();
+    this.path = nav.path(this.pos, to);
+    // The first point is the cell you already stand in.
+    if (this.path.length > 1) this.path.shift();
+    this.path = round(this.pos, this.path);
+    this.arrive = then ?? null;
+    if (!this.path.length) { this.arrive = null; then?.(); }
+  }
+  /** Stretches a hand to a point for a moment. */
+  reach(to: THREE.Vector3, seconds: number): void {
+    this.hand.copy(to);
+    if (this.grip < 0.05) this.side = nearestHand(this.person, to);
+    this.gripLeft = seconds;
+  }
+  /** Is this person on the way to the other side of the line z? */
+  headsAcross(z: number): boolean { const to = this.dest; return to ? to.z > z !== this.pos.z > z : this.pushing > 0 && Math.cos(this.yaw) * Math.sign(z - this.pos.z) > 0.4; }
+  /** Keyboard step in a direction; slides along walls. */
+  step(nav: NavGrid, dx: number, dz: number, dist: number): void {
+    if (this.path.length || this.timer > 0 || this.seat) this.stop();
+    this.yaw = Math.atan2(dx, dz); this.pushing = 0.2;
+    if (this.held) { this.animator.pose = 'idle'; return; }
+    const x = this.pos.x + dx * dist, z = this.pos.z + dz * dist, free = nav.isFree(this.pos.x, this.pos.z);
+    if (!free) { const n = nav.path(this.pos, this.pos)[0]; if (n) { this.pos.x += (n.x - this.pos.x) * 0.2; this.pos.z += (n.z - this.pos.z) * 0.2; } }
+    else if (nav.isFree(x, z)) { this.pos.x = x; this.pos.z = z; } else if (nav.isFree(x, this.pos.z)) this.pos.x = x; else if (nav.isFree(this.pos.x, z)) this.pos.z = z;
+    this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
+  }
+  stop(): void {
+    this.path = []; this.arrive = null; this.timer = 0; this.done = null; this.smoking = false;
+    this.seat = null; this.animator.seated = false; this.animator.pose = 'idle'; this.hold(null);
+  }
+  sit(seat: Seat): void { this.seat = seat; this.animator.seated = true; this.animator.pose = 'idle'; this.yaw = seat.yaw; }
+  act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
+
+  hold(what: Cocktail | 'cig' | null): void {
+    this.prop?.removeFromParent(); this.prop = null;
+    if (!what) return;
+    if (what === 'cig') {
+      const g = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), new THREE.MeshBasicMaterial({ color: '#f4efe4' })), e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), new THREE.MeshBasicMaterial({ color: '#ff6a1f' }));
+      c.rotation.x = e.rotation.x = Math.PI / 2; c.position.z = 0.05; e.position.z = 0.1; g.add(c, e); this.prop = g;
+    } else { this.prop = glassMesh(what); this.prop.scale.setScalar(1.35); }
+    this.prop.position.set(-0.1, -0.03, 0.03);
+    this.person.bones.RightHand.add(this.prop);
+  }
+  /** Shows who this is above the head; only real players have it. */
+  label(talks: boolean): void {
+    const a = this.appearance, text = `${talks} ${a.aura ?? 0} ${a.admin ? 'A' : ''} ${a.name}`;
+    if (text === this.tagText) return;
+    this.hush(); this.tagText = text;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(a.name, a.aura ?? 0, talks, !!a.admin), transparent: true, depthWrite: false, fog: false }));
+    s.scale.set(1.2, 0.225, 1); s.renderOrder = 10;
+    this.holder.add(s); this.tag = s;
+  }
+  private hush(): void { if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); this.tag.removeFromParent(); this.tag = null; } }
+
+  /** People far from the camera move their limbs less often. */
+  update(dt: number, far = 0): void {
+    this.pushing -= dt;
+    if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
+    else if (this.path.length) {
+      // Pick up speed, and slow down before the end of the way.
+      let left = 0, at: Point = this.pos;
+      for (const p of this.path) { left += Math.hypot(p.x - at.x, p.z - at.z); at = p; if (left > 2) break; }
+      const want = Math.min(this.speed, 0.8 + left * 3.5);
+      this.pace += Math.max(-16 * dt, Math.min(7 * dt, want - this.pace));
+      let step = this.pace * dt;
+      while (step > 0 && this.path.length) {
+        const t = this.path[0], dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz);
+        if (d > 0.02) this.yaw = Math.atan2(dx, dz);
+        if (d <= step) { this.pos.set(t.x, 0, t.z); this.path.shift(); step -= d; } else { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; step = 0; }
+      }
+      this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
+      if (!this.path.length) { this.animator.pose = 'idle'; const f = this.arrive; this.arrive = null; f?.(); }
+    } else if (this.timer > 0 && (this.timer -= dt) <= 0) { this.animator.pose = 'idle'; this.smoking = false; const f = this.done; this.done = null; this.hold(null); f?.(); }
+    if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
+    const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
+    this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
+    this.skipped += dt;
+    if (far < 9 || this.skipped > (far > 18 ? 0.12 : 0.05)) {
+      this.animator.update(this.skipped, this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
+      if (this.prop) { this.person.bones.RightHand.getWorldQuaternion(q).invert(); this.holder.getWorldQuaternion(this.prop.quaternion).premultiply(q); }
+    }
+    this.grip += ((this.gripLeft > 0 ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 12)); this.gripLeft -= dt;
+    if (this.grip > 0.02) reach(this.person, this.side, this.hand, this.grip);
+    this.person.mesh.material = this.pos.z > 5.1 ? personOutside : personMaterial;
+    if (this.pet && this.holder.parent) {
+      if (!this.pet.group.parent) { this.holder.parent.add(this.pet.group); this.pet.place(this.pos, this.yaw); }
+      this.pet.group.visible = this.holder.visible; this.pet.update(dt, this.pos, this.yaw, Math.max(1.4, this.pace));
+    }
+    if (this.tag) this.tag.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + 0.3;
+  }
+  dispose(): void { this.pet?.dispose(); this.hush(); this.person.dispose(); this.holder.removeFromParent(); }
+}
