@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAR_NAME } from '../game/content';
-import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, PARK_TREES, PHARMACY_X, PROPS, RIGHT, WALL_H, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, PARK_TREES, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { Door } from './door';
@@ -82,6 +82,43 @@ export class Street {
         b.box(STONE, 1.2, 1.9, 0.08, x, y, FRONT + 0.02); b.box(f ? '#ffcf85' : '#33445a', 0.96, 1.66, 0.04, x, y, FRONT + 0.06, true); b.box(STONE, 0.06, 1.66, 0.05, x, y, FRONT + 0.07); b.box(STONE, 1.36, 0.1, 0.26, x, y - 0.98, FRONT + 0.1);
       }
     }
+    // The zoo shop behind the park, in the pharmacy's style but turned the other way: its front looks at the park, the street is at lower z.
+    {
+      const C = ZOO.x, X0 = C - ZOO.w / 2, X1 = C + ZOO.w / 2, ZF = ZOO.z, zw = ZF + T / 2, wall = '#3b6f86', board = '#e8903a', wood = '#6b4a30';
+      const wins: [number, number][] = [[X0 + 0.5, C - 1.3], [C + 1.3, X1 - 0.5]], door: [number, number] = [C - 0.6, C + 0.6];
+      const seg = (c: string, a: number, e: number, y0: number, y1: number) => b.box(c, e - a, y1 - y0, T, (a + e) / 2, (y0 + y1) / 2, zw);
+      const edges = [X0, ...wins.flat(), ...door, X1].sort((p, q) => p - q);
+      for (let i = 0; i < edges.length - 1; i++) {
+        const a = edges[i], e = edges[i + 1], m = (a + e) / 2, win = wins.some(([w0, w1]) => m > w0 && m < w1), gate = m > door[0] && m < door[1];
+        if (win) { seg(wall, a, e, 0, 0.95); seg(wall, a, e, 2.85, WALL_H); } else if (gate) seg(wall, a, e, 2.35, WALL_H); else seg(wall, a, e, 0, WALL_H);
+      }
+      for (const [a, e] of wins) {
+        const w = e - a, c = (a + e) / 2;
+        b.box(STONE, w + 0.2, 0.08, 0.36, c, 0.93, ZF - 0.04); b.box(wood, w, 0.06, 0.1, c, 0.98, zw); b.box(wood, w, 0.06, 0.1, c, 2.82, zw);
+        for (let i = 0; i <= 2; i++) b.box(wood, 0.06, 1.9, 0.1, a + (w * i) / 2, 1.9, zw);
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.9), glass); pane.position.set(c, 1.9, ZF + 0.07); pane.rotation.y = Math.PI; this.root.add(pane);
+      }
+      // The door: frame, leaf with a glass panel, a handle and a step.
+      b.box(wood, 0.1, 2.4, 0.2, door[0] - 0.05, 1.2, zw); b.box(wood, 0.1, 2.4, 0.2, door[1] + 0.05, 1.2, zw); b.box(wood, 1.3, 0.1, 0.2, C, 2.4, zw);
+      b.box('#8a5a34', 1.1, 2.3, 0.06, C, 1.15, zw + 0.05); b.box('#bfe0e6', 0.7, 0.9, 0.02, C, 1.6, zw - 0.0, true); b.box('#d9b45a', 0.05, 0.2, 0.05, C + 0.4, 1.05, zw - 0.04); b.box(STONE, 1.5, 0.08, 0.5, C, 0.04, ZF - 0.25);
+      // Awning over the pavement, and the sign above it.
+      for (const [a, e] of [[X0 + 0.2, X1 - 0.2]] as const) for (let i = 0, n = Math.round((e - a) / 0.4); i < n; i++) b.add(new THREE.BoxGeometry((e - a) / n, 0.03, 1.05).rotateX(-0.5).translate(a + ((i + 0.5) * (e - a)) / n, 3.02, ZF - 0.45), i % 2 ? '#f0e6d2' : '#e8903a');
+      b.box(board, 4.4, 0.72, 0.08, C, 3.48, ZF - 0.02);
+      // The rooms behind the glass: floor, walls, lamps, a counter, shelves and a fish tank.
+      const rz1 = ZF + 4.6, rd = rz1 - ZF, rc = (ZF + rz1) / 2;
+      b.box('#c9b58c', X1 - X0, 0.1, rd, C, 0.02, rc); b.box('#f3ead6', X1 - X0, WALL_H, 0.1, C, WALL_H / 2, rz1);
+      b.box('#e7dcc4', 0.1, WALL_H, rd, X0, WALL_H / 2, rc); b.box('#e7dcc4', 0.1, WALL_H, rd, X1, WALL_H / 2, rc); b.box('#fbf6e9', X1 - X0, 0.1, rd, C, WALL_H - 0.05, rc);
+      b.box('#ffe9a8', 2.6, 0.05, 0.5, C, WALL_H - 0.12, ZF + 1.5, true); b.box('#ffe9a8', 2.6, 0.05, 0.5, C, WALL_H - 0.12, ZF + 3.1, true);
+      b.box('#cfe6ee', X1 - X0 - 0.3, 0.5, 0.04, C, 2.55, rz1 - 0.07, true);
+      b.model('pharmacy-counter', C, 0, ZF + 3.2, Math.PI);
+      for (const [k, x, z, yaw] of [['shelf-unit', X0 + 0.35, ZF + 1.4, Math.PI / 2], ['shelf-unit', X0 + 0.35, ZF + 2.5, Math.PI / 2], ['back-shelf', X1 - 0.35, ZF + 1.6, -Math.PI / 2], ['back-shelf', X1 - 0.35, ZF + 3.0, -Math.PI / 2], ['office-aquarium', C - 2.1, ZF + 4.2, Math.PI], ['floor-planter', X1 - 0.8, ZF + 4.1, Math.PI]] as const) b.model(k, x, 0, z, yaw);
+      // The floors above, like the pharmacy's.
+      b.box('#244a40', X1 - X0, 0.12, 0.3, C, WALL_H + 0.02, ZF); b.box(BRICK, X1 - X0, 6.4, 10.2, C, WALL_H + 3.32, ZF + 5.1); b.box(STONE, X1 - X0 + 0.3, 0.35, 10.6, C, WALL_H + 6.6, ZF + 5.1);
+      for (let f = 0; f < 2; f++) for (let x = X0 + 1.1; x < X1; x += 2.2) {
+        const y = WALL_H + 1.75 + f * 3.1;
+        b.box(STONE, 1.2, 1.9, 0.08, x, y, ZF - 0.02); b.box(f ? '#ffcf85' : '#33445a', 0.96, 1.66, 0.04, x, y, ZF - 0.06, true); b.box(STONE, 0.06, 1.66, 0.05, x, y, ZF - 0.07); b.box(STONE, 1.36, 0.1, 0.26, x, y - 0.98, ZF - 0.1);
+      }
+    }
     // Cash machine.
     b.box('#17803f', 0.8, 1.75, 0.45, ATM_X, 0.875, FRONT + 0.25); b.box('#0c5a2b', 0.8, 0.26, 0.47, ATM_X, 1.62, FRONT + 0.25); b.box('#f6c431', 0.8, 0.03, 0.47, ATM_X, 1.485, FRONT + 0.25); b.box('#e4f1e8', 0.66, 0.75, 0.04, ATM_X, 1.1, FRONT + 0.48); b.box('#a6f0bd', 0.46, 0.3, 0.03, ATM_X, 1.28, FRONT + 0.5, true);
     b.box('#3a3d42', 0.42, 0.04, 0.16, ATM_X, 1.02, FRONT + 0.54); b.box('#1d1c20', 0.3, 0.03, 0.02, ATM_X, 0.85, FRONT + 0.505);
@@ -91,7 +128,7 @@ export class Street {
     const n = new Builder(pack, streetMaterial), a = pack.head.assets, front = (k: string) => a[k].min[2] + a[k].size[2];
     const tints: Record<string, string>[] = [{}, { wall1: '#c9a227', wall2: '#bd9624' }, { wall1: '#b8a58a', wall2: '#ad9a80' }, { wall1: '#7f8f86', wall2: '#76867d' }];
     const row = (from: number, to: number, zf: number, yaw: number, skip = (_: number) => false) => { let i = 0; for (let x = from; x < to; x += 6.02) { if (skip(x + 3)) { i++; continue; } if (from > 0 && !i) { i++; continue; } const k = i % 3 === (from > 0 ? 0 : 1) ? 'shopfront-building' : 'apartment-building'; n.model(k, x + 3, 0, zf - Math.cos(yaw) * front(k) + (from > 0 && !i ? 1.5 : 0), yaw, tints[(i * 3 + (yaw ? 1 : 0)) % 4], true); i++; } };
-    row(RIGHT + 0.25, 43, FRONT, 0); row(L - 36.2, L - 0.5, FRONT, 0); row(-64, 43, 17.8, Math.PI, (cx) => cx > 2 && cx < 14); row(-3.8, 14.3, 24.8, Math.PI, (cx) => cx < 2);
+    row(RIGHT + 0.25, 43, FRONT, 0); row(L - 36.2, L - 0.5, FRONT, 0); row(-64, 43, 17.8, Math.PI, (cx) => cx > 2 && cx < 14); row(-0.28, 18, 24.8, Math.PI, (cx) => Math.abs(cx - ZOO.x) < 1);
     for (const [x, z] of PARK_TREES) n.model('street-tree', x, 0, z, x * 3 + z);
     for (const [x, z] of PARK_LAMPS) n.model('street-lamp', x, 0, z);
     for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
@@ -109,6 +146,9 @@ export class Street {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.1875), new THREE.MeshBasicMaterial({ map: sign(text, '#ffffff'), transparent: true }));
       m.position.set(x, y, z); this.root.add(m);
     }
+    // The zoo's sign faces the park.
+    const zoo = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Зоомагазин', '#ffffff'), transparent: true }));
+    zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
     this.door = new Door(pack); this.root.add(this.door.root);
     this.traffic = new Traffic(pack, this.root);
   }
