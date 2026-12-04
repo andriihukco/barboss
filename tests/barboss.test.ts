@@ -270,7 +270,6 @@ test('ads: bundles of up to five places, frames, details, house rules', async ()
   assert.equal(shown.details, 'Докладний опис'); assert.deepEqual(shown.frames.map((f: Any) => f.title), ['Кадр 2']);
   assert.equal((await admin.rpc('admin_bids')).find((b: Any) => b.id === first.id).frames.length, 1);
 });
-
 test('an e-mail saves the hero and brings it back on another device', async () => {
   const lines: string[] = [], log = console.log; console.log = (...a: unknown[]) => { lines.push(a.join(' ')); };
   const codeFor = (email: string) => { const m = lines.filter((l) => l.includes(email)).at(-1)?.match(/: (\d{6})$/); assert.ok(m, 'a code was written'); return m[1]; };
