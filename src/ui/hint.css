@@ -1,0 +1,6 @@
+/* The wrapper in App only positions; the neon line matches the outline in the scene. */
+.hint { position: absolute; left: 0; top: 0; z-index: 9; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 8px; white-space: nowrap; font-weight: 700; color: #fff; background: rgba(20, 16, 12, 0.82); border: 2px solid var(--neon, #ffe23d); border-radius: 6px; transform: var(--hint, none) translate(-50%, -50%); animation: hint-in 0.15s; }
+.hint:not(:has(kbd)) { padding: 0 16px; }
+.hint:hover { background: rgba(58, 44, 30, 0.92); } .hint:active { background: #7a6400; }
+.hint kbd { display: grid; place-items: center; min-width: 28px; height: 28px; font: inherit; font-weight: 800; color: #26262a; background: var(--neon, #ffe23d); border-radius: 4px; }
+@keyframes hint-in { from { opacity: 0; } }

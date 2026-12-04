@@ -25,7 +25,7 @@ import { match } from './net/match';
 import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
-import { Atm, DrinkMenu, Modal, Pharmacy, Shift, Vending } from './ui/Modals';
+import { DrinkMenu, Modal, Pharmacy, Shift, Vending } from './ui/Modals';
 import { Stick } from './ui/Stick';
 import { TestPanel } from './ui/TestPanel';
 import { DebugTools } from './ui/DebugTools';
@@ -40,12 +40,15 @@ import { loading } from './loading';
 import { track } from './game/stats';
 import { RoomNav, RoomStatus } from './ui/RoomNav';
 import type { RoomType } from './game/rooms';
+import { Atm } from './ui/Atm';
+import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
 import './ui/lowpoly.css';
 
 type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | null;
 
 catchInvite();
+const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
 const TOUCH = matchMedia('(pointer: coarse)').matches, TEST = DEBUG && new URLSearchParams(location.search).has('test');
 
 export default function App() {
@@ -74,6 +77,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
   const [music, setMusicOn] = useState(false);
+  const [hint, setHint] = useState(''), [first, setFirst] = useState(() => readView());
+  useEffect(() => { if (ready) engine.current?.view(first); try { localStorage.setItem('bb-view', first ? '1' : '3'); } catch { /* private mode */ } }, [first, ready]);
   const [ads, setAds] = useState<Ad[]>(HOUSE_ADS);
   const lookRef = useRef(look);
   lookRef.current = look;
@@ -94,7 +99,7 @@ export default function App() {
   // Games with other people: the server runs them, this only shows them.
   const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), inGame = game.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
-  const full = inGame || open?.type === 'dice' || (!!open && isSolo(open.type));
+  const full = inGame || open?.type === 'dice' || open?.type === 'atm' || (!!open && isSolo(open.type));
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
@@ -134,7 +139,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    const en = new Engine(mount.current!, { onMenu: setMenu, onEvent: (e) => onEvent.current(e), onHud: setHud });
+    const en = new Engine(mount.current!, { onMenu: setMenu, onEvent: (e) => onEvent.current(e), onHud: setHud, onHint: setHint });
     engine.current = en;
     if (import.meta.env.DEV) Object.assign(window, { engine: en });
     let dead = false;
@@ -185,7 +190,7 @@ export default function App() {
   };
   const gestures = () => engine.current?.gestures(innerWidth / 2, innerHeight / 2);
   const keyRef = useRef<(code: string) => void>(() => undefined);
-  keyRef.current = (code) => { if (!playing || open || rival || office || inGame) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
+  keyRef.current = (code) => { if (!playing || open || rival || office || inGame) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.repeat && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest?.('input,textarea,select')) keyRef.current(e.code); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   const toggleMusic = () => { if (jukebox.now) return jukebox.toggle(); setMusic(!music); setMusicOn(!music); };
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);
@@ -229,7 +234,7 @@ export default function App() {
       {playing && !bare && !office && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
-          onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
+          first={first} onView={() => setFirst((v) => !v)} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(s === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))} />
       )}
       {playing && !bare && !office && currentRoom && <RoomStatus currentRoom={currentRoom} onOpenNav={() => setShowRoomNav(true)} />}
@@ -249,6 +254,7 @@ export default function App() {
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
+      {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
       {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} onBuy={(c) => void buyDrink(c)} onClose={close} />}
       {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(id) => { engine.current?.press(); return run(() => store.buy(id)).then((p) => { if (p) { ding(); track.buy(id); } return !!p; }); }} />}
@@ -256,7 +262,7 @@ export default function App() {
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close}
         onUse={(st) => void run(() => store.use(st)).then((p) => p && engine.current?.feed(st === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))}
         onSmoke={() => { if (!hud?.out) return say('Курити можна тільки надворі'); close(); void run(() => store.use('cigarettes')).then((p) => p && engine.current?.smokeCigarette()); }} />}
-      {profile && open?.type === 'atm' && <Atm profile={profile} busy={busy} test={testMoney} onClose={close} onPay={(n) => void run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); say(`+${n} ₴`); } })} />}
+      {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
       {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, r) => { engine.current?.serve(o); if (r) void reward(r); else say('Гість не заплатив: рецепт не той'); }} />}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}

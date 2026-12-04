@@ -18,6 +18,7 @@ import { deathScore, hear, placeSpeakers } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
+import { Hints } from './Hints';
 import { Sim } from './Sim';
 import { Smoke, isSmoking } from './smoke';
 import { Stage, type Mode } from './Stage';
@@ -35,7 +36,7 @@ export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
 /** What other players need to show somebody: where they are, where they go and what they do there. */
 export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; a?: Appearance }
-interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void }
+interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
 
 const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, LAST = 7;
 const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -92,6 +93,7 @@ export class Engine {
   private adLook = new Map<number, number>(); private adSeen = new Set<number>(); private adFrustum = new THREE.Frustum(); private adMat = new THREE.Matrix4(); private adAt = new THREE.Vector3(); private adTo = new THREE.Vector3();
   /** A game fills the whole screen: the bar goes on, but nobody needs to draw it. */
   covered = false;
+  private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
   private back!: Backrooms; private dirty = 0;
   private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
   private slow = 0.016; private tuned = 0;
@@ -99,7 +101,7 @@ export class Engine {
   population = 1;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
@@ -161,6 +163,7 @@ export class Engine {
     ];
     if (DRAFTS) portalConfigs.forEach(config => this.portalManager.addPortal(config));
     
+    this.hints = new Hints(this.scene, this.pack);
     this.bind(); this.resize(); this.warm();
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
@@ -244,6 +247,29 @@ export class Engine {
       });
     });
   }
+  /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
+  act(): void {
+    const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
+    if (!f) return;
+    const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
+    if ('sim' in f) this.meet(f.sim, menu);
+    else if (f.station.actions.length === 1) this.use(f.station, f.station.actions[0][0]);
+    else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
+  }
+  private hint(dt: number, play: boolean, everyone: Sim[]): void {
+    const c = this.renderer.domElement, free = play && !this.death && !this.staff && !this.singing && !this.working && !this.covered;
+    this.hints.update(dt, free ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.holder.visible), movers: this.stage.room.movers, width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
+    const f = this.hints.focus, text = !f ? '' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
+    const p = this.hints.at(this.spot);
+    if (!p) return;
+    p.project(this.camera);
+    const w = this.el0.clientWidth, h = this.el0.clientHeight, behind = p.z > 1, keep = THREE.MathUtils.clamp;
+    this.el0.parentElement?.style.setProperty('--neon', `#${this.hints.color.getHexString()}`);
+    this.el0.parentElement?.style.setProperty('--hint', `translate(${Math.round(behind ? w / 2 : keep((p.x + 1) * w / 2, 90, w - 90))}px, ${Math.round(behind ? h * 0.6 : keep((1 - p.y) * h / 2, 90, h - 120))}px)`);
+  }
+  /** Through the player's eyes, or from behind. */
+  view(first: boolean): void { this.stage?.setFirst(first); }
   private approach(sim: Sim, then: () => void): void {
     const a = Math.atan2(this.player.pos.x - sim.pos.x, this.player.pos.z - sim.pos.z);
     this.go({ x: sim.pos.x + Math.sin(a) * 0.95, z: sim.pos.z + Math.cos(a) * 0.95 }, () => { this.player.yaw = this.facing(sim); then(); });
@@ -627,11 +653,15 @@ export class Engine {
     const mm = this.marker.material as THREE.MeshBasicMaterial;
     if (this.marker.visible && (mm.opacity -= dt * 1.4) <= 0) this.marker.visible = false;
     if (this.stage.room.slide(dt)) this.stage.shadowDirty = true;
+    // Walking to a place by itself turns the eyes there; looking round turns the body.
+    this.led = this.player.moving && !this.walkingKeys ? 0.7 : this.walkingKeys ? 0 : this.led - dt; this.stage.led = this.led > 0;
+    if (this.stage.eyes && this.stage.steered && !this.player.seat && !this.player.moving && !this.walkingKeys && !this.player.busy) this.player.yaw = this.stage.heading;
     this.stage.update(dt, this.player.pos, this.player.yaw, this.player.moving || this.walkingKeys, !!this.player.seat, this.crossing && Math.abs(this.player.pos.z - OUT_Z) < 2.4, this.el0.clientWidth, this.el0.clientHeight);
     { const f = new THREE.Vector3(); this.camera.getWorldDirection(f); hear(this.player.pos.x, this.player.pos.z, Math.atan2(f.x, f.z)); }
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.
-    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > 0.7;
+    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
+    this.hint(dt, play, everyone);
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
     if (!this.covered) this.renderer.render(this.scene, this.camera);
     this.watchAds(dt);
