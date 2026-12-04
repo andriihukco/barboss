@@ -87,12 +87,30 @@ for (const x of [-11.1, 13.9]) solid.push({ x, z: 15.9, w: 0.6, d: 1.9, stage: 0
 solid.push({ x: -3.6, z: 15.6, w: 1.2, d: 1.2, stage: 0 });
 put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', -11, 7.35); put(0, 'planter-box', 0.6, 5.75);
 
+// ---- park: a real one on the far side of the road, with houses behind it ----
+/** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
+export const PARK_PATCH = { x: 8.75, z: 19.65, w: 8.5, d: 9.6 };
+/** The cat's hole, at the back of the park, and how far it strolls from it each way. */
+export const CAT_HOLE_POS = { x: 8.75, z: 23.0 };
+export const CAT_ROAM = { x: 1.4, z: 0.8 };
+/** Benches either side of the path, turned towards it. */
+const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0, PI / 2], [10.0, 18.0, -PI / 2], [7.5, 21.0, PI / 2], [10.0, 21.0, -PI / 2]];
+for (const [x, z, yaw] of PARK_BENCH_AT) put(0, 'street-bench', x, z, yaw);
+put(0, 'ash-urn', 6.4, 19.5); put(0, 'ash-urn', 11.1, 19.5); put(0, 'planter-box', 6.4, 24.1); put(0, 'planter-box', 11.1, 24.1);
+/** Trees and lamps of the park are built in the street scene; nobody walks through them. */
+export const PARK_TREES: [number, number][] = [[5.6, 17.2], [11.9, 17.2], [5.6, 23.4], [11.9, 23.4]];
+export const PARK_LAMPS: [number, number][] = [[5.2, 15.3], [12.3, 15.3]];
+for (const [x, z] of PARK_TREES) solid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
+for (const [x, z] of PARK_LAMPS) solid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
+
 /** Only players sit here, so guests keep to the hall. */
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the bike, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
 for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-8.2, 5.7, 0.5, 1.7], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
-/** Seats outside that only players use: the bus stop and the cafe chairs across the road (the pavement bench is BENCH). */
-export const OUTSEATS: Seat[] = [...BENCH, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25, 0], [16.55, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
+/** Park benches: two seats each, spread along the bench. */
+export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
+/** Seats outside that only players use: the bus stop, cafe chairs across the road, and park benches. */
+export const OUTSEATS: Seat[] = [...BENCH, ...PARK_BENCHES, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25, 0], [16.55, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
 export const STREET_ENDS: Point[] = [{ x: -12.4, z: 5.9 }, { x: 12.4, z: 7.1 }];
 export const START_IN: Point = { x: 3.2, z: 1.9 };
 export const START_OUT: Point = { x: 3.9, z: 7.6 };
@@ -126,6 +144,8 @@ for (const x of [-6.2, -8.6]) sofa(0, x, -5.72, PI, GREEN);
 sofa(0, -11.6, -5.72, PI); roundTable(0, -3, -11, 2, PI / 2);
 export const GAMES_PROPS = PROPS.splice(hall);
 const BACK_Z = -13;
+/** The far end of the walkable street: the back of the park. */
+const PARK_END_Z = 24.4;
 function behind(x0: number): Rect[] {
   const box = (a: number, b: number, z0: number, z1: number): Rect => ({ x: (a + b) / 2, z: (z0 + z1) / 2, w: b - a, d: z1 - z0 }), out: Rect[] = [];
   let from = x0;
@@ -134,7 +154,9 @@ function behind(x0: number): Rect[] {
 }
 export function createNav(stage = 0): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, BACK_Z, 16.25, [...behind(x0),
+  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...behind(x0),
+    // The cafés and houses along the far side, up to where the park begins.
+    { x: (x0 + 4.4) / 2, z: 21, w: 4.4 - x0, d: 6.8 },
     ...solid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);

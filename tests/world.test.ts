@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { BACKROOMS, HALF_D, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
+import { BACKROOMS, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -49,6 +49,12 @@ test('the scullery and the staff door can be reached on foot at every size of th
   }
   const nav = createNav(0);
   for (const b of BACKROOMS) assert.equal(nav.isFree(b.x0 - 0.1, b.z + 1), false, 'through the wall');
+});
+
+test('the park, its benches and the cat can be reached on foot', () => {
+  const nav = createNav(0), corners = [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ x: CAT_HOLE_POS.x + a * CAT_ROAM.x, z: CAT_HOLE_POS.z + b * CAT_ROAM.z })));
+  for (const to of [CAT_HOLE_POS, ...corners]) { const end = nav.path(START_OUT, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 0.3, JSON.stringify(to)); }
+  for (const to of PARK_BENCHES) { const end = nav.path(START_OUT, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 1.2, JSON.stringify(to)); }
 });
 
 test('every game can be walked to, and a second player fits across the table', () => {
