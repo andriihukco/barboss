@@ -5,11 +5,13 @@ import { UKRAINIAN_HITS, WORLD_HITS, type MusicTrack } from '../game/music';
 import { melody, pauseMusic } from './sound';
 import { SingAlong } from './SingAlong';
 import { Grabber, useSheet } from './Sheet';
+import { KaraokeQueue } from './KaraokeQueue';
+import type { LineState } from '../game/queue';
 
 type MusicMode = 'real' | 'classic' | 'ukrainian' | 'world';
 
 /** Tap every syllable in time. The same picture is shown on the big screen behind the singer. */
-export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice }: { stage: (c: HTMLCanvasElement | null) => (() => void) | null; onWin: () => void; onClose: () => void; onHear: (level: number) => void; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number } | null) => void; voice: { on: boolean; toggle: () => void } }) {
+export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice, line, lineBusy, lineError, onLine }: { line: LineState | null; lineBusy: boolean; lineError: string; onLine: (move: 'join' | 'leave' | 'confirm' | 'decline' | 'done') => void; stage: (c: HTMLCanvasElement | null) => (() => void) | null; onWin: () => void; onClose: () => void; onHear: (level: number) => void; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number } | null) => void; voice: { on: boolean; toggle: () => void } }) {
   const [mode, setMode] = useState<MusicMode>('real'), [words, setWords] = useState(true), [singing, setSinging] = useState(false);
   const [song, setSong] = useState<Song | null>(null);
   const [streamTrack, setStreamTrack] = useState<MusicTrack | null>(null);
@@ -169,7 +171,8 @@ export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice }: { sta
       <audio ref={audioRef} crossOrigin="anonymous" />
       <header className="mb-3 flex items-center justify-between gap-2"><h2 className="mr-auto text-xl font-black">Караоке</h2>{live && <button className="chip md:hidden" aria-pressed={words} onClick={() => setWords((w) => !w)}>Слова: {words ? 'так' : 'ні'}</button>}<button className="chip" onClick={onClose}>Закрити</button></header>
       <div className="scroll-y min-h-0 flex-1">
-      
+      <KaraokeQueue line={line} busy={lineBusy} error={lineError} onMove={onLine} />
+      {line?.you !== 'singing' ? <p className="text-sm font-bold text-wood/75">Співати можна, коли підійде ваша черга.</p> : <>
       {!song && !streamTrack && (
         <div className="grid gap-2">
           {mode === 'real' && <SingAlong words={words} onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} />}
@@ -270,6 +273,7 @@ export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice }: { sta
           </button>
         </div>
       )}
+      </>}
       </div>
     </section>
   );

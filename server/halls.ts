@@ -1,5 +1,7 @@
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
+import { SONG_LIMIT } from '../src/game/queue';
+import { Playlist, SingLine, type Song } from './songs';
 
 /** Who is in which hall, and who hears whom. Kept in memory: one server process runs the whole bar. */
 export const HALL_SIZE = 24;
@@ -9,12 +11,61 @@ export interface Card { nick: string | null; aura: number; owned: string[]; admi
 export const clothe = (look: unknown, c: Card) => ({ ...dress(sanitizeAppearance(look), c.owned), name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined });
 export interface Member { card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
+/** Refusals travel like those raised in the database. */
+const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
+/** What one hall has besides people: the music machine's playlist and the karaoke line. */
+interface Room { play: Playlist; sing: SingLine }
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 
 export class Halls {
   private halls = new Map<number, Map<string, Member>>();
+  private rooms = new Map<number, Room>();
+  /** Songs being paid for right now, so two quick taps cannot get past the limit. */
+  private pending = new Map<string, number>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  /** Called for a paid song that will never play (the hall emptied): the server gives the money back. */
+  refund: (uid: string, song: number) => void = () => undefined;
   /** Messages delivered so far; the load test reads it. */
   sent = 0;
+
+  /** Once a second the music and the karaoke line move on by themselves. */
+  start(): void { this.timer ??= setInterval(() => this.tick(), 1000); this.timer.unref(); }
+  stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  /** Time passes in every hall; whoever's turn is over loses the microphone. */
+  tick(at = Date.now()): void {
+    for (const [h, room] of this.rooms) {
+      const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
+      if (moved) this.mute(h, singer, room);
+      if (moved) this.line(h, at);
+      if (played) this.music(h, at);
+    }
+  }
+  /** The singer's song stops for everybody when the turn is no longer theirs. */
+  private mute(h: number, was: string | undefined, room: Room): void {
+    if (!was || room.sing.singer?.id === was) return;
+    const m = this.halls.get(h)?.get(was);
+    if (m?.song) { m.song = null; this.tell(m, { t: 'k', id: m.id, on: false }); }
+  }
+  private music(h: number, at: number): void { for (const m of this.halls.get(h)?.values() ?? []) m.send(JSON.stringify(this.rooms.get(h)!.play.view(at, m.uid))); }
+  private line(h: number, at: number): void { for (const m of this.halls.get(h)?.values() ?? []) m.send(JSON.stringify(this.rooms.get(h)!.sing.view(at, m.id))); }
+
+  /** Reserves a place for a song somebody is about to pay for. Throws when the limit is reached or they are not in a hall. */
+  reserve(uid: string): void {
+    const m = this.of(uid)[0], room = m && this.rooms.get(m.hall);
+    if (!room) throw refuse('no_hall');
+    if (room.play.count(uid) + (this.pending.get(uid) ?? 0) >= SONG_LIMIT) throw refuse('queue_full');
+    this.pending.set(uid, (this.pending.get(uid) ?? 0) + 1);
+  }
+  /** The song is paid: it joins the playlist of the hall its buyer is in. @returns false when there is no hall any more (the server then refunds). */
+  enqueue(uid: string, song: Omit<Song, 'uid' | 'by'>, at = Date.now()): boolean {
+    this.pending.set(uid, Math.max(0, (this.pending.get(uid) ?? 1) - 1));
+    const m = this.of(uid)[0], room = m && this.rooms.get(m.hall);
+    if (!m || !room) return false;
+    room.play.add({ ...song, uid, by: m.card.nick ?? 'Гість' }, at); this.music(m.hall, at);
+    return true;
+  }
+  /** Somebody's payment failed. */
+  release(uid: string): void { this.pending.set(uid, Math.max(0, (this.pending.get(uid) ?? 1) - 1)); }
 
   /** The fullest hall with a free place; a new one opens when all are full. */
   join(m: Member): void {
@@ -23,8 +74,11 @@ export class Halls {
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
+    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; this.rooms.set(best, room);
+    room.play.tick(Date.now());
     m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
+    m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < 31000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
   }
@@ -33,7 +87,11 @@ export class Halls {
     if (!list?.delete(m.id)) return;
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
     this.tell(m, { t: 'out', id: m.id, people: list.size });
-    if (!list.size) this.halls.delete(m.hall);
+    const room = this.rooms.get(m.hall);
+    if (!list.size) {
+      for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
+      this.halls.delete(m.hall); this.rooms.delete(m.hall);
+    } else if (room?.sing.has(m.id)) { room.sing.leave(m.id, Date.now()); this.line(m.hall, Date.now()); }
   }
   private tell(from: Member, what: Message): void {
     const text = JSON.stringify(what);
@@ -60,10 +118,22 @@ export class Halls {
     } else if (p?.t === 'k') {
       // Karaoke: the singer tells the hall which song plays. Only a small description travels; the lyrics and the 30 s preview are fetched by each browser.
       const url = String(p.url ?? '');
+      // Only the one whose turn it is may sing to the hall.
+      if (p.on === true && this.rooms.get(m.hall)?.sing.singer?.id !== m.id) return;
       if (p.on === true && !/^https:\/\/[a-z0-9.-]+\.(?:apple\.com|mzstatic\.com)\//.test(url)) return;
       const was = m.song, off = Math.abs(num(p.off, 600));
       m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() } : null;
       this.tell(m, { t: 'k', id: m.id, ago: m.song ? (Date.now() - m.song.since) / 1000 : 0, on: p.on === true, title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: p.on === true ? url.slice(0, 400) : '', off: Math.abs(num(p.off, 600)), sec: Math.abs(num(p.sec, 600)) });
+    } else if (p?.t === 'q') {
+      // The karaoke line: join, leave, say yes when asked, or hand the microphone on.
+      const room = this.rooms.get(m.hall), at = Date.now();
+      if (!room) return;
+      const was = room.sing.singer?.id;
+      if (p.do === 'join') room.sing.join(m.id, m.card.nick ?? 'Гість', at);
+      else if (p.do === 'confirm') room.sing.confirm(m.id, at);
+      else if (p.do === 'leave' || p.do === 'done' || p.do === 'decline') room.sing.leave(m.id, at);
+      else return;
+      this.mute(m.hall, was, room); this.line(m.hall, at);
     } else if (p?.t === 'd') {
       const to = this.halls.get(m.hall)?.get(String(p.to));
       if (!to || to === m || !['ask', 'yes', 'no', 'value'].includes(String(p.kind)) || !['rps', 'arm', 'quick'].includes(String(p.game))) return;
