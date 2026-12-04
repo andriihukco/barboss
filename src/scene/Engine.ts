@@ -12,6 +12,9 @@ import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
+import { Cat } from './Cat';
+import { initCat, getCatManager, tickCat, petCat } from '../game/cat';
+import { CAT_HOLE_POS } from '../game/layout';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
 import { deathScore, hear, placeSpeakers } from '../ui/sound';
@@ -97,6 +100,8 @@ export class Engine {
   private slow = 0.016; private tuned = 0;
   /** People in this hall, as told by the server; the room grows with them. */
   population = 1;
+  /** Cat easter egg */
+  private cat: Cat | null = null;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -147,6 +152,12 @@ export class Engine {
     this.scene.add(this.player.holder);
     this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
     this.crowd.gate = () => this.stage.street.traffic.gate;
+    
+    // Initialize cat easter egg
+    initCat(CAT_HOLE_POS);
+    this.cat = new Cat(this.pack, 'cat-ginger');
+    this.scene.add(this.cat.holder);
+    this.clickables.push(this.cat.pick);
     
     // Initialize room system
     this.roomManager = new RoomManager(this.scene, this.pack);
@@ -206,8 +217,10 @@ export class Engine {
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible);
     const open = this.stage.room.stage, out = this.outside, pets = [this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : []));
+    // Add cat to clickables if visible
+    const catPickables = this.cat && this.cat.holder.visible ? [this.cat.pick] : [];
     // The sliding wall hides whatever is behind it; the street wall stops everything else.
-    const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
+    const hit = ray.intersectObjects([...this.clickables, ...catPickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
       if (o === this.floor) return (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || Math.abs(point.x - DOOR_X) < 0.6;
       if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
       if (o.userData.seat) return o.userData.seat.stage <= open && (out ? o.userData.seat.z > OUT_Z : o.userData.seat.z < OUT_Z);
@@ -224,7 +237,23 @@ export class Engine {
       const st = STATIONS.find((s) => s.id === d.station)!;
       menu(st.title, st.actions, (id) => this.use(st, id));
     } else if (d.slot) menu('Реклама', [['ad', 'Роздивитися']], () => this.cb.onEvent({ type: 'ad', slot: d.slot }));
-    else if (d.pet) {
+    else if (d.cat) {
+      // Cat easter egg interaction
+      menu('🐱 Котик', [['pet', 'Погладити']], () => {
+        const catManager = getCatManager();
+        if (!catManager) return;
+        const catState = catManager.getState();
+        this.go(catState.position, () => {
+          this.player.yaw = Math.atan2(catState.position.x - this.player.pos.x, catState.position.z - this.player.pos.z);
+          this.player.reach(new THREE.Vector3(catState.position.x, 0.3, catState.position.z), 2.4);
+          const aura = petCat(this.player.pos, Date.now() / 1000);
+          if (aura > 0) {
+            this.needs = addNeeds(this.needs, { fun: 15, social: 5 });
+            void this.cb.onEvent({ type: 'aura', simId: ME });
+          }
+        });
+      });
+    } else if (d.pet) {
       const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!;
       menu(petName(pet.kind), [['stroke', 'Погладити']], () => this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
     } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
@@ -603,6 +632,15 @@ export class Engine {
     this.neonSign?.update(dt); // Update neon sign animation
     updateStreetNeon(this.streetNeon, dt); // Update street decorations
     
+    // Update cat easter egg
+    if (this.cat) {
+      tickCat(dt);
+      const catManager = getCatManager();
+      if (catManager) {
+        this.cat.update(catManager.getState());
+      }
+    }
+    
     // Check for room portal collisions
     if (!this.inTransition && play && !this.outside) {
       const hitRoom = this.portalManager?.checkPortalCollision(this.player.pos, 1.5);
@@ -657,5 +695,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }

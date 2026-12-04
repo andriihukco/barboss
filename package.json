@@ -16,7 +16,8 @@
     "models": "node scripts/fetch-models.mjs && node scripts/pack-models.mjs",
     "start": "node build/server.js",
     "deploy:cf": "wrangler deploy --env production",
-    "deploy:cf-preview": "wrangler deploy"
+    "deploy:cf-preview": "wrangler deploy",
+    "deploy": "./scripts/deploy.sh"
   },
   "dependencies": {
     "pg": "^8.23.1",

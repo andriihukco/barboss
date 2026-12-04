@@ -87,12 +87,34 @@ for (const x of [-11.1, 13.9]) solid.push({ x, z: 15.9, w: 0.6, d: 1.9, stage: 0
 solid.push({ x: -3.6, z: 15.6, w: 1.2, d: 1.2, stage: 0 });
 put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', -11, 7.35); put(0, 'planter-box', 0.6, 5.75);
 
+// ---- park zone (opposite side of bar) ----
+export const PARK_ZONE_CENTER = { x: 0, z: -12 };
+// Park boundaries - opposite to bar entrance
+export const PARK_BOUNDS = { x: -8, z: -16, w: 16, h: 8 };
+// Cat hole location near park entry (accessible smoking area)
+export const CAT_HOLE_POS = { x: -2, z: -8.5 };
+export const CAT_POS = { x: -2.3, z: -8.3 };
+// Park smoking area - accessible benches
+put(0, 'ash-urn', -1, -9.5); put(0, 'ash-urn', 1, -9.5);
+put(0, 'street-bench', -4, -9.5); put(0, 'street-bench', 4, -9.5);
+// Park barrier - no entry beyond this point (at z = -10.5)
+for (const x of [-7, -5, -3, -1, 1, 3, 5, 7]) solid.push({ x, z: -10.5, w: 0.3, d: 0.3, stage: 0 });
+// Visual park elements behind barrier (not accessible)
+put(0, 'planter-box', -6, -13); put(0, 'planter-box', -3, -13); put(0, 'planter-box', 0, -13); put(0, 'planter-box', 3, -13); put(0, 'planter-box', 6, -13);
+// Trash bins in smoking area
+put(0, 'ash-urn', -5, -9); put(0, 'ash-urn', 5, -9);
+
 /** Only players sit here, so guests keep to the hall. */
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the bike, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
 for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-8.2, 5.7, 0.5, 1.7], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
-/** Seats outside that only players use: the bus stop and the cafe chairs across the road (the pavement bench is BENCH). */
-export const OUTSEATS: Seat[] = [...BENCH, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25, 0], [16.55, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
+/** Park benches in the smoking area */
+export const PARK_BENCHES: Seat[] = [
+  ...[-0.9, 0.9].map((d) => ({ x: -4 + d, z: -9.5, yaw: Math.PI, h: 0.46, kind: 'table' as const, stage: 0 })),
+  ...[-0.9, 0.9].map((d) => ({ x: 4 + d, z: -9.5, yaw: Math.PI, h: 0.46, kind: 'table' as const, stage: 0 })),
+];
+/** Seats outside that only players use: the bus stop, cafe chairs across the road, and park benches. */
+export const OUTSEATS: Seat[] = [...BENCH, ...PARK_BENCHES, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25, 0], [16.55, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
 export const STREET_ENDS: Point[] = [{ x: -12.4, z: 5.9 }, { x: 12.4, z: 7.1 }];
 export const START_IN: Point = { x: 3.2, z: 1.9 };
 export const START_OUT: Point = { x: 3.9, z: 7.6 };
