@@ -26,6 +26,8 @@ import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
 import { DrinkMenu, Modal, Pharmacy, Shift, Vending } from './ui/Modals';
+import { Zoo } from './ui/Zoo';
+import { feedRefusal } from './game/feeding';
 import { Stick } from './ui/Stick';
 import { TestPanel } from './ui/TestPanel';
 import { DebugTools } from './ui/DebugTools';
@@ -45,7 +47,7 @@ import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | null;
 
 catchInvite();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -126,6 +128,11 @@ export default function App() {
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
     if (e.type === 'clean') return say('Увесь посуд чистий');
+    if (e.type === 'feed') {
+      const wait = engine.current?.feedWait(e.target) ?? -1, no = feedRefusal(wait, !!profile?.pet_food);
+      if (no) return say(no);
+      return void run(() => store.use('pet_food')).then((p) => p && engine.current?.feedPet(e.target));
+    }
     if (e.type === 'washed') void reward('dishes');
     else if (e.type === 'smoke') {
       if (!profile?.cigarettes) say('Цигарок немає. Автомат стоїть надворі');
@@ -148,7 +155,7 @@ export default function App() {
       const a = p?.appearance ?? DEFAULT_APPEARANCE;
       if (dead) return;
       if (p) void claimInvite();
-      setProfile(p ?? { wallet: 0, cigarettes: 0, snack: 0, coffee: 0, appearance: null, nick: null, aura: 0, owned: [] });
+      setProfile(p ?? { wallet: 0, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, appearance: null, nick: null, aura: 0, owned: [] });
       setLook({ ...a, name: p?.nick ?? '' });
       await en.init(a);
       if (dead) return;
@@ -258,6 +265,7 @@ export default function App() {
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
       {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} onBuy={(c) => void buyDrink(c)} onClose={close} />}
       {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(id) => { engine.current?.press(); return run(() => store.buy(id)).then((p) => { if (p) { ding(); track.buy(id); } return !!p; }); }} />}
+      {profile && open?.type === 'petfood' && <Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} />}
       {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.press(); engine.current?.feed(m.gives); } })} />}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close}
         onUse={(st) => void run(() => store.use(st)).then((p) => p && engine.current?.feed(st === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))}

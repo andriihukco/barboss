@@ -2,10 +2,10 @@ import { sanitizeAppearance, type Appearance } from '../models/look';
 import type { Reward } from '../game/content';
 import { ApiError, post, rpc as call } from './api';
 
-export interface Profile { wallet: number; cigarettes: number; snack: number; coffee: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[] }
+export interface Profile { wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[] }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
-export type Stock = 'cigarettes' | 'snack' | 'coffee';
+export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 
 
 const MESSAGES: Record<string, string> = {
