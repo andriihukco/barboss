@@ -10,10 +10,11 @@ import { Person, personMaterial, personOutside } from '../models/Person';
 import { glassMesh } from './glass';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
-import { blob, nameTag } from './textures';
+import { blob, nameTag, voiceBubble } from './textures';
 
 const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.87, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
+let waves: THREE.SpriteMaterial[] | null = null;
 let blobMat: THREE.MeshBasicMaterial | null = null;
 const q = new THREE.Quaternion();
 /** Faster than this, people run. */
@@ -52,6 +53,7 @@ export class Sim {
   private prop: THREE.Object3D | null = null;
   private tag: THREE.Sprite | null = null;
   private tagText = '';
+  private bubble: THREE.Sprite | null = null;
   private skipped = 0;
 
   constructor(private pack: Pack, look: Appearance, readonly id: string) {
@@ -130,6 +132,14 @@ export class Sim {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(a.name, a.aura ?? 0, talks, !!a.admin), transparent: true, depthWrite: false, fog: false }));
     s.scale.set(1.2, 0.225, 1); s.renderOrder = 10;
     this.holder.add(s); this.tag = s;
+  }
+  /** A moving sound wave above the head of whoever speaks; called on every frame. */
+  speak(on: boolean): void {
+    if (!on) { if (this.bubble) this.bubble.visible = false; return; }
+    waves ??= [0, 1, 2].map((i) => new THREE.SpriteMaterial({ map: voiceBubble(i), transparent: true, depthWrite: false, fog: false }));
+    if (!this.bubble) { this.bubble = new THREE.Sprite(waves[0]); this.bubble.scale.setScalar(0.34); this.bubble.renderOrder = 11; this.holder.add(this.bubble); }
+    this.bubble.visible = true; this.bubble.material = waves[Math.floor(performance.now() / 140) % waves.length];
+    this.bubble.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.58 : 0.3);
   }
   private hush(): void { if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); this.tag.removeFromParent(); this.tag = null; } }
 

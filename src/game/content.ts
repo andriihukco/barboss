@@ -2,8 +2,7 @@ import type { Needs } from './logic';
 
 export const BAR_NAME = 'BarBoss';
 
-/** Shown on the door and accepted once by every player. */
-/** Three rules, each with an icon (a 24-grid stroke path) used both in the dialog and on the door glass. */
+/** Three rules, accepted once by every player, each with an icon (a 24-grid stroke path). */
 export const RULES: [title: string, text: string, icon: string][] = [
   ['Поважай усіх', 'Без ворожнечі, погроз і домагань. Почули «ні» — зупинилися.', 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
   ['Без спаму й шахрайства', 'Не видурюємо гроші й не розсилаємо посилань.', 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM12 8v5M12 16h.01'],
