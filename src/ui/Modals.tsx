@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BASES, COCKTAILS, GARNISHES, MEDICINE, MIXERS, SHOP, TOP_UPS, type Cocktail, type Medicine, type Reward } from '../game/content';
+import { BASES, COCKTAILS, GARNISHES, MEDICINE, MIXERS, SHOP, type Cocktail, type Medicine, type Reward } from '../game/content';
 import { judgeMix, type Mix } from '../game/logic';
 import type { Profile } from '../net/store';
 import type { Order } from '../scene/crowd';
@@ -74,21 +74,6 @@ export const Pharmacy = ({ profile, health, busy, onBuy, onClose }: { profile: P
     <p className="mt-3 text-center font-bold">Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
   </Modal>
 );
-
-/** The cash machine never asks for card or wallet details: those belong on the payment service's own page. */
-export function Atm({ profile, busy, test, onPay, onClose }: { profile: Profile; busy: boolean; test: boolean; onPay: (amount: number) => void; onClose: () => void }) {
-  const [amount, setAmount] = useState(TOP_UPS[0]), [how, setHow] = useState('Картка');
-  return (
-    <Modal title="ПублічнийБанк" onClose={onClose}>
-      <div className="mb-3 rounded-xl bg-[#17803f] px-3 py-2 text-center font-black text-white shadow-[inset_0_-3px_0_#f6c431]">ПублічнийБанк · Банкомат</div>
-      <p className="mb-3 font-bold">У гаманці {profile.wallet} ₴</p>
-      <div className="mb-3 flex flex-wrap gap-1.5">{TOP_UPS.map((n) => <button key={n} className="chip" aria-pressed={n === amount} onClick={() => setAmount(n)}>{n} ₴</button>)}</div>
-      <div className="mb-4 flex flex-wrap gap-1.5">{['Картка', 'Криптовалюта'].map((h) => <button key={h} className="chip" aria-pressed={h === how} onClick={() => setHow(h)}>{h}</button>)}</div>
-      <button className="btn w-full !bg-[#17803f] text-white disabled:!bg-[#b9c9bf]" disabled={busy || !test} onClick={() => onPay(amount)}>Поповнити на {amount} ₴</button>
-      <p className="mt-3 text-center text-sm font-bold text-wood/75">{test ? 'Тестовий режим: справжні гроші не списуються' : 'Оплату ще не підключено'}</p>
-    </Modal>
-  );
-}
 
 const EMPTY: Mix = { base: null, mixer: null, garnish: null };
 export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; onShake: () => void; onServe: (o: Order, r: Reward | null) => void; onClose: () => void }) {

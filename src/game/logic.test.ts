@@ -77,6 +77,6 @@ test('songs: every line fits its eight beats', () => {
   for (const s of SONGS) { const n = beats(s); s.lines.forEach((_, i) => assert.ok(n.filter((b) => b.line === i).length <= 8, `${s.id} ${i}`)); assert.ok(n.every((b) => Number.isFinite(b.note))); }
 });
 test('arcade games end and can be won', () => {
-  const still = { x: 0, y: 0, pointer: null, press: false };
+  const still = { x: 0, y: 0, pointer: null, press: false, left: false, right: false };
   for (const make of Object.values(MACHINES)) { const m = make(); for (let i = 0; i < 60 * 240 && !m.over; i++) m.update(1 / 60, still); assert.ok(m.over, m.title); }
 });

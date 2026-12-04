@@ -4,11 +4,11 @@ import { rpc } from '../net/api';
 import { Modal } from './Modals';
 
 interface Tx { id: number; kind: string; note: string; amount: number; balance: number; created_at: string }
-interface Statement { items: Tx[]; income: number; spent: number; wins: number; losses: number }
+export interface Statement { items: Tx[]; income: number; spent: number; wins: number; losses: number }
 
-const REWARD: Record<string, string> = { serve_perfect: 'Ідеальне замовлення', serve_ok: 'Замовлення', dishes: 'Миття посуду', ttt_win: 'Хрестики-нулики', four_win: 'Чотири в ряд', duel_win: 'Перемога в дуелі', arcade: 'Аркада', karaoke: 'Караоке' };
+const REWARD: Record<string, string> = { serve_perfect: 'Ідеальне замовлення', serve_ok: 'Замовлення', dishes: 'Миття посуду', ttt_win: 'Хрестики-нулики', four_win: 'Чотири в ряд', pool_win: 'Більярд', hockey_win: 'Аерохокей', duel_win: 'Перемога в дуелі', arcade: 'Аркада', karaoke: 'Караоке' };
 const item = (id: string) => SHOP.find((s) => s.id === id)?.name ?? MEDICINE.find((m) => m.id === id)?.name ?? id;
-function title(t: Tx): [string, string] {
+export function title(t: Tx): [string, string] {
   switch (t.kind) {
     case 'opening': return ['Відкриття картки', 'Початковий баланс'];
     case 'buy_item': return [item(t.note), 'Покупка'];
@@ -21,8 +21,8 @@ function title(t: Tx): [string, string] {
 }
 const ICON: Record<string, string> = { opening: 'M12 3v18M5 12h14', buy_item: 'M6 8h12l1 12H5zM9 8V6a3 3 0 0 1 6 0v2', buy_wear: 'M8 4l-5 4 3 3 2-1v10h8V10l2 1 3-3-5-4a4 4 0 0 1-8 0z', claim_reward: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', play_dice: 'M5 5h14v14H5zM9 9h.01M15 9h.01M9 15h.01M15 15h.01M12 12h.01', top_up: 'M12 4v12M7 11l5 5 5-5M5 20h14' };
 const day = (iso: string) => new Date(iso).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv', day: 'numeric', month: 'long' });
-const time = (iso: string) => new Date(iso).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
-const money = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('uk-UA')} ₴`;
+export const time = (iso: string) => new Date(iso).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
+export const money = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('uk-UA')} ₴`;
 
 /** The wallet as a bank card, with a statement of everything that went in and out. */
 export function Wallet({ wallet, nick, onClose }: { wallet: number; nick: string; onClose: () => void }) {

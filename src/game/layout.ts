@@ -37,8 +37,8 @@ function roundTable(st: number, x: number, z: number, chairs: number, turn = 0):
   for (let i = 0; i < chairs; i++) { const a = turn + (i / chairs) * PI * 2; chair(st, x + Math.sin(a) * 0.72, z + Math.cos(a) * 0.72, a + PI); }
 }
 const COGNAC = { cloth: '#a8623a', band: '#7d4527', back: '#975633', accent: '#e0b25a' }, GREEN = { cloth: '#3f7a66', band: '#2c5a4b', back: '#376b59', accent: '#e0b25a' };
-const armchair = (st: number, x: number, z: number, yaw: number) => put(st, 'armchair', x, z, yaw, [[0, 0.06, 0.44]]);
-const sofa = (st: number, x: number, z: number, yaw: number, tint = COGNAC) => put(st, 'lobby-sofa', x, z, yaw, [[-0.4, 0.06, 0.44], [0.4, 0.06, 0.44]], tint);
+const armchair = (st: number, x: number, z: number, yaw: number) => put(st, 'armchair', x, z, yaw, [[0, 0.06, 0.52]]);
+const sofa = (st: number, x: number, z: number, yaw: number, tint = COGNAC) => put(st, 'lobby-sofa', x, z, yaw, [[-0.4, 0.06, 0.52], [0.4, 0.06, 0.52]], tint);
 function lowTable(st: number, x: number, z: number, yaw: number, spot: Point & { yaw: number }): void { put(st, 'lobby-table', x, z, yaw); TABLES.push({ x, z, stage: st, spot }); }
 /** Sofa under the window, a low table and two armchairs on a carpet, with room to walk between all of them (at least 0.6 m: less than that closes the path). */
 function nook(st: number, x: number, tint = COGNAC): void {
@@ -53,13 +53,13 @@ function counter(st: number, x: number): void {
 
 // ---- always open ----
 counter(0, 1.5); counter(0, -1.58);
-for (const x of [2.2, -1.2, -2.9]) put(0, 'back-shelf', x, -4.74);
+for (const x of [2.2, -1.2]) put(0, 'back-shelf', x, -4.74);
 nook(0, 1.6); nook(0, -1.7, GREEN); nook(0, -5);
 roundTable(0, 0.9, -0.35, 3, 0.4); roundTable(0, -2, -0.35, 3, 1.4);
 // Fireplace corner.
 put(0, 'manor-fireplace', -5.2, -4.65); put(0, 'carpet-blue', -5.2, -2.5, PI / 2); armchair(0, -5.95, -1.9, PI - 0.3); armchair(0, -4.45, -1.9, PI + 0.3);
-put(0, 'lobby-sofa-3', -6.5, 0, PI / 2, [[-0.75, 0.06, 0.44], [0, 0.06, 0.44], [0.75, 0.06, 0.44]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
-put(0, 'parlour-plant', -6.5, -4.4); put(0, 'torchiere-lamp', -3.75, -4.65); put(0, 'gumball-machine', 4.25, -4.65);
+put(0, 'lobby-sofa-3', -6.5, 0, PI / 2, [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]], GREEN); put(0, 'mood-lamp', -6.6, -1.35);
+put(0, 'parlour-plant', -6.5, -4.4); put(0, 'gumball-machine', 4.25, -4.65);
 put(0, 'upright-cabinet', 6.48, -4.2, -PI / 2); put(0, 'upright-cabinet', 6.48, -3.3, -PI / 2); put(0, 'pinball-machine', 6.2, -2.3, -PI / 2);
 put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
 /** Loudspeakers all round the hall, along the windows one between every two sofas: what is playing on the music machine comes out of every one of them. */
@@ -109,13 +109,23 @@ export const windowsOf = (stage: number): [number, number][] => (stage ? [[-3.5 
 
 /** Rooms behind the back wall, each with one doorway [from, to] in it: the scullery right behind the bar, and an unlit passage in the far corner. Listed from left to right, without overlaps. */
 export interface Backroom { id: string; x0: number; x1: number; z: number; door: [number, number]; h: number }
-export const BACKROOMS: Backroom[] = [{ id: 'scullery', x0: -1.6, x1: 3.2, z: -8.4, door: [-0.1, 1.1], h: 2.15 }, { id: 'passage', x0: 4.62, x1: 6.6, z: -9.4, door: [4.66, 5.9], h: 2.3 }];
+export const BACKROOMS: Backroom[] = [{ id: 'games', x0: -13.2, x1: -1.9, z: -12.6, door: [-4.05, -2.75], h: 2.3 }, { id: 'scullery', x0: -1.6, x1: 3.2, z: -8.4, door: [-0.1, 1.1], h: 2.15 }, { id: 'passage', x0: 4.62, x1: 6.6, z: -9.4, door: [4.66, 5.9], h: 2.3 }];
 /** Where somebody stands to wash glasses. */
 export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
 /** In front of the staff door, at the dark end of the passage. */
 export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
 solid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
-const BACK_Z = -9.75;
+/** The games room: billiards and air hockey in the middle, machines along the far wall, sofas by the door. */
+const hall = PROPS.length;
+for (const x of [-5.4, -8.6]) put(0, 'pool-table', x, -8.5);
+put(0, 'air-hockey-table', -11.6, -8.5);
+for (const x of [-9.6, -10.6]) put(0, 'pinball-machine', x, -11.8);
+for (const x of [-6.9, -7.8]) put(0, 'upright-cabinet', x, -12.08);
+put(0, 'claw-crane', -5.5, -12.02); put(0, 'gumball-machine', -4.5, -12.3); put(0, 'popcorn', -12.75, -12.25);
+for (const x of [-6.2, -8.6]) sofa(0, x, -5.72, PI, GREEN);
+sofa(0, -11.6, -5.72, PI); roundTable(0, -3, -11, 2, PI / 2);
+export const GAMES_PROPS = PROPS.splice(hall);
+const BACK_Z = -13;
 function behind(x0: number): Rect[] {
   const box = (a: number, b: number, z0: number, z1: number): Rect => ({ x: (a + b) / 2, z: (z0 + z1) / 2, w: b - a, d: z1 - z0 }), out: Rect[] = [];
   let from = x0;
@@ -135,7 +145,12 @@ export const BOARD = [5.95, 1.7, 4.92, 1.6, 1] as const;
 
 export interface Station { id: string; title: string; outside?: boolean; stage: number; spot: Point & { yaw: number }; box: [number, number, number, number, number, number]; actions: [string, string][] }
 const machine = (id: string, title: string, z: number): Station => ({ id, title, stage: 0, spot: { x: 5.65, z, yaw: PI / 2 }, box: [6.4, 0.9, z, 0.9, 1.8, 0.75], actions: [[id, 'Грати']] });
+const games = (id: string, act: string, title: string, stage: number, x: number, z: number, dx: number, dz: number, w: number, d: number, h = 0.9): Station => ({ id, title, stage, spot: { x: x + dx, z: z + dz, yaw: dx ? (dx > 0 ? -PI / 2 : PI / 2) : PI }, box: [x, h / 2, z, w, h, d], actions: [[act, 'Грати']] });
 export const STATIONS: Station[] = [
+  games('pool1', 'pool', 'Більярд', 0, -5.4, -8.5, 0, 1.05, 2.3, 1.35), games('pool2', 'pool', 'Більярд', 0, -8.6, -8.5, 0, 1.05, 2.3, 1.35), games('hockey1', 'hockey', 'Аерохокей', 0, -11.6, -8.5, 0, 1.55, 1.25, 2.4),
+  games('pinball1', 'pinball', 'Пінбол', 0, -9.6, -11.8, 0, 1.05, 0.8, 1.4, 1.9), games('pinball2', 'pinball', 'Пінбол', 0, -10.6, -11.8, 0, 1.05, 0.8, 1.4, 1.9),
+  games('catch1', 'catch', 'Автомат «Вишнепад»', 0, -6.9, -12.08, 0, 0.8, 0.75, 0.9, 1.8), games('snake1', 'snake', 'Автомат «Змійка»', 0, -7.8, -12.08, 0, 0.8, 0.75, 0.9, 1.8),
+  games('pool3', 'pool', 'Більярд', 1, -9.6, 0.1, 0, 1.05, 2.3, 1.35), games('hockey2', 'hockey', 'Аерохокей', 2, -18.5, 0, -1.55, 0, 2.4, 1.25),
   ...[0, ...Array.from({ length: MAX_STAGE }, (_, i) => i + 1)].map((s): Station => { const x = s ? -3.2 - BAY * s : 0; return { id: `bar${s}`, title: 'Барна стійка', stage: s, spot: { x: s ? x + 1.85 : 3.45, z: -2.2, yaw: PI }, box: [x, 0.55, -2.9, s ? 3.1 : 6.2, 1.1, 0.8], actions: s ? [['order', 'Замовити коктейль'], ['water', 'Пити воду']] : [['order', 'Замовити коктейль'], ['work', 'Стати за стійку'], ['wash', 'Помити посуд'], ['till', 'Каса бару'], ['water', 'Пити воду']] }; }),
   ...SINKS.map((spot, i): Station => ({ id: `sink${i}`, title: 'Мийка', stage: 0, spot, box: [spot.x, 0.8, -8.05, 1.4, 1.6, 0.75], actions: [['wash', 'Помити склянки'], ['till', 'Каса бару']] })),
   { id: 'karaoke', title: 'Караоке', stage: 0, spot: SING, box: [6.6, 1.6, 1, 0.7, 3, 2.9], actions: [['karaoke', 'Співати'], ['dance', 'Танцювати']] },

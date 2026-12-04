@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Ad, type Cocktail } from '../game/content';
-import { BOARD, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BOARD, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import type { Pose } from '../models/Animator';
@@ -18,6 +18,7 @@ import { deathScore, hear, placeSpeakers } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
+import { Hints } from './Hints';
 import { Sim } from './Sim';
 import { Smoke, isSmoking } from './smoke';
 import { Stage, type Mode } from './Stage';
@@ -28,14 +29,14 @@ import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
-export type Game = 'ttt' | 'four' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
+export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
 export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | Game } | { type: 'aura'; simId: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
 /** What other players need to show somebody: where they are, where they go and what they do there. */
 export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; a?: Appearance }
-interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void }
+interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
 
 const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, LAST = 7;
 const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -62,7 +63,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 26.2).rotateX(-Math.PI / 2).translate(-10, 0, 3.3), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 29.6).rotateX(-Math.PI / 2).translate(-10, 0, 1.6), new THREE.MeshBasicMaterial({ visible: false }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();
@@ -90,6 +91,9 @@ export class Engine {
   private disposed = false;
   /** Seconds each ad has been in view, and which ones were already reported. */
   private adLook = new Map<number, number>(); private adSeen = new Set<number>(); private adFrustum = new THREE.Frustum(); private adMat = new THREE.Matrix4(); private adAt = new THREE.Vector3(); private adTo = new THREE.Vector3();
+  /** A game fills the whole screen: the bar goes on, but nobody needs to draw it. */
+  covered = false;
+  private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
   private back!: Backrooms; private dirty = 0;
   private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
   private slow = 0.016; private tuned = 0;
@@ -97,7 +101,7 @@ export class Engine {
   population = 1;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
@@ -159,6 +163,7 @@ export class Engine {
     ];
     if (DRAFTS) portalConfigs.forEach(config => this.portalManager.addPortal(config));
     
+    this.hints = new Hints(this.scene, this.pack);
     this.bind(); this.resize(); this.warm();
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
@@ -206,7 +211,7 @@ export class Engine {
     const open = this.stage.room.stage, out = this.outside, pets = [this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : []));
     // The sliding wall hides whatever is behind it; the street wall stops everything else.
     const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
-      if (o === this.floor) return (out ? point.z > OUT_Z : point.z < OUT_Z && point.x > this.stage.room.left) || Math.abs(point.x - DOOR_X) < 0.6;
+      if (o === this.floor) return (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || Math.abs(point.x - DOOR_X) < 0.6;
       if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
       if (o.userData.seat) return o.userData.seat.stage <= open && (out ? o.userData.seat.z > OUT_Z : o.userData.seat.z < OUT_Z);
       return !o.userData.station || STATIONS.find((s) => s.id === o.userData.station)!.stage <= open;
@@ -242,6 +247,29 @@ export class Engine {
       });
     });
   }
+  /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
+  act(): void {
+    const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
+    if (!f) return;
+    const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
+    if ('sim' in f) this.meet(f.sim, menu);
+    else if (f.station.actions.length === 1) this.use(f.station, f.station.actions[0][0]);
+    else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
+  }
+  private hint(dt: number, play: boolean, everyone: Sim[]): void {
+    const c = this.renderer.domElement, free = play && !this.death && !this.staff && !this.singing && !this.working && !this.covered;
+    this.hints.update(dt, free ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.holder.visible), movers: this.stage.room.movers, width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
+    const f = this.hints.focus, text = !f ? '' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
+    const p = this.hints.at(this.spot);
+    if (!p) return;
+    p.project(this.camera);
+    const w = this.el0.clientWidth, h = this.el0.clientHeight, behind = p.z > 1, keep = THREE.MathUtils.clamp;
+    this.el0.parentElement?.style.setProperty('--neon', `#${this.hints.color.getHexString()}`);
+    this.el0.parentElement?.style.setProperty('--hint', `translate(${Math.round(behind ? w / 2 : keep((p.x + 1) * w / 2, 90, w - 90))}px, ${Math.round(behind ? h * 0.6 : keep((1 - p.y) * h / 2, 90, h - 120))}px)`);
+  }
+  /** Through the player's eyes, or from behind. */
+  view(first: boolean): void { this.stage?.setFirst(first); }
   private approach(sim: Sim, then: () => void): void {
     const a = Math.atan2(this.player.pos.x - sim.pos.x, this.player.pos.z - sim.pos.z);
     this.go({ x: sim.pos.x + Math.sin(a) * 0.95, z: sim.pos.z + Math.cos(a) * 0.95 }, () => { this.player.yaw = this.facing(sim); then(); });
@@ -253,7 +281,9 @@ export class Engine {
   private use(st: Station, id: string): void {
     // Washing happens in the scullery, at whichever sink is free.
     if (id === 'wash') { const free = STATIONS.filter((s) => s.id.startsWith('sink')); st = (st.id.startsWith('sink') ? st : free.find((s) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - s.spot.x, r.sim.pos.z - s.spot.z) < 0.6))) ?? free[0]; }
-    this.go(id === 'dance' ? DANCE : st.spot, () => { this.player.yaw = st.spot.yaw; this.doStation(id); }, id === 'work');
+    // Two people play at one table: the second stands across from the first.
+    const b = st.box, far = { x: 2 * b[0] - st.spot.x, z: 2 * b[2] - st.spot.z, yaw: st.spot.yaw + Math.PI }, taken = (id === 'pool' || id === 'hockey') && [...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - st.spot.x, r.sim.pos.z - st.spot.z) < 0.6), spot = taken ? far : st.spot;
+    this.go(id === 'dance' ? DANCE : spot, () => { this.player.yaw = spot.yaw; this.doStation(id); }, id === 'work');
   }
   /** A hand on the invisible wall. */
   private bump(yaw: number): void {
@@ -348,7 +378,7 @@ export class Engine {
         this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); 
       }
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
-    else if (['catch', 'snake', 'pinball'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
+    else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
     else this.cb.onEvent({ type: id } as GameEvent);
   }
@@ -571,7 +601,7 @@ export class Engine {
     this.crowd.size = this.fake.guests ?? 0;
     if (next === this.stage.room.stage) return;
     this.stage.setStage(next); this.nav = createNav(next); this.crowd.setStage(next, this.nav);
-    if (this.player.pos.x < this.stage.room.left && !this.outside) this.player.walk(this.nav, START_IN);
+    if (this.player.pos.x < this.stage.room.left && !this.outside && this.player.pos.z > -HALF_D) this.player.walk(this.nav, START_IN);
   }
 
   private async transitionToRoom(roomType: RoomType): Promise<void> {
@@ -623,13 +653,17 @@ export class Engine {
     const mm = this.marker.material as THREE.MeshBasicMaterial;
     if (this.marker.visible && (mm.opacity -= dt * 1.4) <= 0) this.marker.visible = false;
     if (this.stage.room.slide(dt)) this.stage.shadowDirty = true;
+    // Walking to a place by itself turns the eyes there; looking round turns the body.
+    this.led = this.player.moving && !this.walkingKeys ? 0.7 : this.walkingKeys ? 0 : this.led - dt; this.stage.led = this.led > 0;
+    if (this.stage.eyes && this.stage.steered && !this.player.seat && !this.player.moving && !this.walkingKeys && !this.player.busy) this.player.yaw = this.stage.heading;
     this.stage.update(dt, this.player.pos, this.player.yaw, this.player.moving || this.walkingKeys, !!this.player.seat, this.crossing && Math.abs(this.player.pos.z - OUT_Z) < 2.4, this.el0.clientWidth, this.el0.clientHeight);
     { const f = new THREE.Vector3(); this.camera.getWorldDirection(f); hear(this.player.pos.x, this.player.pos.z, Math.atan2(f.x, f.z)); }
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.
-    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > 0.7;
+    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
+    this.hint(dt, play, everyone);
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
-    this.renderer.render(this.scene, this.camera);
+    if (!this.covered) this.renderer.render(this.scene, this.camera);
     this.watchAds(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id)); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }

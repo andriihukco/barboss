@@ -1,5 +1,6 @@
 import { POSES, type Pose } from '../models/Animator';
 import { sanitizeAppearance, type Appearance } from '../models/look';
+import { match, type MatchMessage } from './match';
 import type { VoiceMessage } from './voice';
 import type { Engine, PlayerState } from '../scene/Engine';
 
@@ -8,7 +9,7 @@ export interface DuelMessage { from: string; to: string; kind: 'ask' | 'yes' | '
 export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number }
 export interface Hall { sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
-type Message = { t: 'hall'; me: string; people: number; others: ({ id: string; a: unknown } & Partial<Move>)[] } | ({ t: 's' } & Move) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | ({ t: 'k' } & Karaoke);
+type Message = { t: 'hall'; me: string; people: number; others: ({ id: string; a: unknown } & Partial<Move>)[] } | ({ t: 's' } & Move) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | ({ t: 'k' } & Karaoke) | MatchMessage;
 
 /** At least this long between two messages of one player; nothing is sent while they do nothing new. */
 const PAUSE = 300;
@@ -32,6 +33,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     else if (m.t === 'v') onVoice(m);
     else if (m.t === 'aura') onAura(m.aura);
     else if (m.t === 'k') onKaraoke(m);
+    else if (m.t === 'g') match.receive(m);
   };
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -39,6 +41,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     ws.onmessage = (e) => read(JSON.parse(e.data as string) as Message);
     ws.onclose = (e) => {
       if (gone) return;
+      match.lost();
       for (const id of looks.keys()) engine.leave(id);
       looks.clear(); engine.population = 1;
       // Blocked, or the game is open in another tab: do not fight over the place.
@@ -47,13 +50,13 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
       if (e.code < 4000) again = window.setTimeout(open, Math.min(15000, 600 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
     };
   };
-  open();
+  open(); match.link = send;
   const timer = setInterval(() => {
     const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.tx},${s.tz},${s.pose},${s.h}`;
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
   }, 100);
   return {
     sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), voice: (m) => send({ t: 'v', ...m }),
-    leave: () => { gone = true; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
+    leave: () => { gone = true; match.leave(); match.link = null; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
   };
 }

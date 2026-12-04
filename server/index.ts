@@ -12,18 +12,19 @@ import { ROBOTS, SITEMAP, withAnalytics, withCard } from './seo';
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.pack': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg' };
 const ROOT = 'dist', files = new Map<string, { data: Buffer; gzip: boolean }>();
 
-// Without this check a forgotten database would quietly lose everybody's money on each restart.
-if (process.env.RAILWAY_ENVIRONMENT_ID && !process.env.DATABASE_URL) throw new Error('Add a Postgres database to the project and set DATABASE_URL');
-const db = await openDb();
-let notify: (t: string, b?: [string, string][]) => void = () => undefined;
-const app = createApp(db, { geo: process.env.APP_ENV !== 'staging' && process.env.GEO !== 'off', salt: process.env.IP_SALT ?? process.env.TELEGRAM_BOT_TOKEN ?? process.env.ADMIN_PIN, notify: (t, b) => notify(t, b), adminPassword: process.env.ADMIN_PASSWORD, adminPin: process.env.ADMIN_PIN, testMoney: process.env.APP_ENV === 'staging' });
-const bot = process.env.TELEGRAM_BOT_TOKEN && process.env.APP_ENV !== 'staging' ? createBot(db, { token: process.env.TELEGRAM_BOT_TOKEN, chat: process.env.TELEGRAM_CHAT_ID, online: () => app.halls.list().reduce((a, h) => a + h.people, 0) }) : null;
-if (bot) notify = bot.notify;
-// Staging only: a shared login keeps strangers and search engines out (set STAGING_AUTH to user:password).
-const gate = process.env.APP_ENV === 'staging' ? process.env.STAGING_AUTH : undefined;
-const open = (req: IncomingMessage) => { if (!gate) return true; const got = Buffer.from(req.headers.authorization ?? ''), want = Buffer.from(`Basic ${Buffer.from(gate).toString('base64')}`); return got.length === want.length && timingSafeEqual(got, want); };
-if (process.env.APP_ENV === 'staging' && !gate) throw new Error('Set STAGING_AUTH on staging');
-const server = createServer((req, res) => void (async () => {
+async function start() {
+  // Without this check a forgotten database would quietly lose everybody's money on each restart.
+  if (process.env.RAILWAY_ENVIRONMENT_ID && !process.env.DATABASE_URL) throw new Error('Add a Postgres database to the project and set DATABASE_URL');
+  const db = await openDb();
+  let notify: (t: string, b?: [string, string][]) => void = () => undefined;
+  const app = createApp(db, { geo: process.env.APP_ENV !== 'staging' && process.env.GEO !== 'off', salt: process.env.IP_SALT ?? process.env.TELEGRAM_BOT_TOKEN ?? process.env.ADMIN_PIN, notify: (t, b) => notify(t, b), adminPassword: process.env.ADMIN_PASSWORD, adminPin: process.env.ADMIN_PIN, testMoney: process.env.APP_ENV === 'staging' });
+  const bot = process.env.TELEGRAM_BOT_TOKEN && process.env.APP_ENV !== 'staging' ? createBot(db, { token: process.env.TELEGRAM_BOT_TOKEN, chat: process.env.TELEGRAM_CHAT_ID, online: () => app.halls.list().reduce((a, h) => a + h.people, 0) }) : null;
+  if (bot) notify = bot.notify;
+  // Staging only: a shared login keeps strangers and search engines out (set STAGING_AUTH to user:password).
+  const gate = process.env.APP_ENV === 'staging' ? process.env.STAGING_AUTH : undefined;
+  const open = (req: IncomingMessage) => { if (!gate) return true; const got = Buffer.from(req.headers.authorization ?? ''), want = Buffer.from(`Basic ${Buffer.from(gate).toString('base64')}`); return got.length === want.length && timingSafeEqual(got, want); };
+  if (process.env.APP_ENV === 'staging' && !gate) throw new Error('Set STAGING_AUTH on staging');
+  const server = createServer((req, res) => void (async () => {
   if (!open(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="staging"' }); return void res.end(); }
   if (await app.http(req, res)) return;
   const asked = decodeURIComponent((req.url ?? '/').split('?')[0]);
@@ -58,7 +59,17 @@ const server = createServer((req, res) => void (async () => {
   });
   res.end(part ? f.data.subarray(from, to + 1) : f.data);
 })().catch((e: Error) => { console.error(e.message); if (!res.headersSent) res.statusCode = 500; res.end(); }));
-server.on('upgrade', (req, socket, head) => { if (!open(req) || !app.upgrade(req, socket, head)) socket.destroy(); });
-const port = Number(process.env.PORT ?? 3000);
-server.listen(port, () => console.log(`BarBoss is open on port ${port}`));
-process.on('SIGTERM', () => { bot?.close(); app.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
+  server.on('upgrade', (req, socket, head) => { if (!open(req) || !app.upgrade(req, socket, head)) socket.destroy(); });
+  const port = Number(process.env.PORT ?? 3000);
+  server.listen(port, () => console.log(`BarBoss is open on port ${port}`));
+  process.on('SIGTERM', () => { bot?.close(); app.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
+}
+
+export default {
+  fetch: (_req: Request) => new Promise<Response>(() => {}),
+};
+
+start().catch((e: Error) => {
+  console.error('Failed to start:', e.message);
+  process.exit(1);
+});

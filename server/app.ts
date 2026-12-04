@@ -6,16 +6,17 @@ import type { Db, Who } from './db';
 import { describe } from './device';
 import { place } from './geo';
 import { Halls, clothe, type Member } from './halls';
+import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
   my_profile: [], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
-  current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], ad_look: ['ad', 'kind'],
+  current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'] };
-const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
 class Refuse extends Error { constructor(readonly status: number, code: string) { super(code); } }
@@ -35,6 +36,7 @@ export interface App {
 
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, salt = 'barboss', geo = false }: Options = {}): App {
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
+  const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls(), wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
 
   /** At most `n` of something per address in `seconds`. */
@@ -187,10 +189,14 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (ws.readyState !== ws.OPEN) return;
     const m: Member = { id: randomUUID(), uid: me.uid, look: clothe(look, mine), card: mine, last: null, hall: 0, send: (t) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 200_000) ws.send(t); }, budget: 12, at: Date.now() };
     for (const old of halls.of(me.uid)) sockets.get(old)?.close(4002, 'other_tab');
-    sockets.set(m, ws); halls.join(m);
+    sockets.set(m, ws); halls.join(m); matches.join(m);
     void visited(req, me.uid).catch((e: Error) => console.error('visit', e.message));
-    ws.on('message', (d) => halls.receive(m, String(d)));
-    ws.on('close', () => { sockets.delete(m); halls.leave(m); });
+    ws.on('message', (d) => {
+      const text = String(d);
+      if (!text.startsWith('{"t":"g"')) return halls.receive(m, text);
+      try { matches.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
+    });
+    ws.on('close', () => { sockets.delete(m); matches.leave(m); halls.leave(m); });
   }
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }
@@ -221,6 +227,6 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       wss.handleUpgrade(req, socket, head, (ws) => { alive.add(ws); ws.on('pong', () => alive.add(ws)); ws.on('error', () => ws.terminate()); void connect(ws, req).catch((e: Error) => { console.error('ws', e.message); ws.close(1011); }); });
       return true;
     },
-    close() { clearInterval(beat); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { clearInterval(beat); matches.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

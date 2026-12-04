@@ -5,12 +5,15 @@ import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin } = profile as Card & { is_admin?: boolean }; return { nick, aura, owned, admin: !!is_admin }; };
+const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'arcade']);
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 
 /** Checks and completes what a browser asked for, before the database does it. */
 export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
   if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
+  // These are paid by the server itself, when it has seen the game end.
+  if (fn === 'claim_reward' && SERVER_PAID.has(String(args.kind))) throw refuse('no_reward');
   if (fn === 'buy_wear') {
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');

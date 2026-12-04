@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { REWARDS, RULES, type Reward } from '../game/content';
 import { MAX_STAGE, OPEN_AT, SEATS } from '../game/layout';
 import { Modal } from './Modals';
-import { MARKS, drawPlan, hallSize, planSize, type Mark, type PlanState } from './plan';
+import { MARKS, drawPlan, edgeOf, hallSize, planSize, type Mark, type PlanState } from './plan';
 
 const EARN: [Reward, string][] = [['serve_perfect', 'Коктейль точно за рецептом'], ['karaoke', 'Пісня в караоке'], ['dishes', 'Помитий посуд'], ['duel_win', 'Перемога в дуелі'], ['arcade', 'Ігрові автомати']];
-const KEYS: [string, string][] = [['WASD', 'ходити'], ['Клік', 'підійти або обрати дію'], ['Q', 'жести й емоції'], ['V', 'мікрофон'], ['I', 'інвентар'], ['H', 'сховати інтерфейс']];
+const KEYS: [string, string][] = [['WASD', 'ходити'], ['Клік', 'підійти або обрати дію'], ['E', 'використати те, що поруч'], ['C', 'вид від першої чи третьої особи'], ['Q', 'жести й емоції'], ['V', 'мікрофон'], ['I', 'інвентар'], ['H', 'сховати інтерфейс']];
 /** How often the plan is drawn again, in milliseconds. */
 const EVERY = 200;
 
@@ -26,7 +26,7 @@ export function InfoBoard({ read, onClose }: { read: () => PlanState | null; onC
   const wide = size?.[0];
   useEffect(() => {
     const el = canvas.current, me = plan?.people.find((m) => m.kind === 'me');
-    if (el?.parentElement && plan && wide) el.parentElement.scrollLeft = (((me?.x ?? 0) - plan.left) / wide) * el.clientWidth - el.parentElement.clientWidth / 2;
+    if (el?.parentElement && plan && wide) el.parentElement.scrollLeft = (((me?.x ?? 0) - edgeOf(plan)) / wide) * el.clientWidth - el.parentElement.clientWidth / 2;
   }, [wide]);
   const hall = plan && hallSize(plan), next = plan ? OPEN_AT[plan.stage] : undefined;
   const count = (k: Mark['kind']) => plan?.people.filter((m) => m.kind === k).length ?? 0;
