@@ -64,7 +64,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 38).rotateX(-Math.PI / 2).translate(-10, 0, 5.8), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.2).rotateX(-Math.PI / 2).translate(-10, 0, 4.7), new THREE.MeshBasicMaterial({ visible: false }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();

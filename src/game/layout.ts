@@ -143,18 +143,47 @@ put(0, 'claw-crane', -5.5, -12.02); put(0, 'gumball-machine', -4.5, -12.3); put(
 for (const x of [-6.2, -8.6]) sofa(0, x, -5.72, PI, GREEN);
 sofa(0, -11.6, -5.72, PI); roundTable(0, -3, -11, 2, PI / 2);
 export const GAMES_PROPS = PROPS.splice(hall);
-const BACK_Z = -13;
+/** The rear of the building: a service corridor behind all the rooms and a lounge at its east end. With the games room and the passage they close a loop, so the whole back of the bar can be walked round. */
+export const BACK_Z = -15;
+export const LOOP = {
+  /** Wall between the rooms and the corridor, at the back of the games room. */
+  wallZ: -12.6,
+  corridor: { x0: -13.2, x1: 12.6, z0: -14.7, z1: -12.65 },
+  lounge: { id: 'lounge', x0: 6.6, x1: 12.6, z0: -12.6, z1: -5.5, h: 2.9 },
+  /** Doorways (1.1 m, less closes the path): games room → corridor, corridor → lounge, passage → lounge (a gap in z along x = 6.6). */
+  gamesBack: [-12.1, -11.0] as [number, number],
+  loungeBack: [9.0, 10.1] as [number, number],
+  passageSide: [-8.4, -7.3] as [number, number],
+};
+const LOUNGE = LOOP.lounge, loungeFirst = PROPS.length;
+for (const x of [8.3, 10.9]) put(0, 'lobby-sofa', x, -11.9, 0);
+put(0, 'lobby-sofa-3', 11.55, -8.4, -PI / 2); put(0, 'lobby-table', 10.0, -8.4, PI / 2); put(0, 'armchair', 8.6, -9.2, PI / 2); put(0, 'armchair', 8.6, -7.4, PI / 2);
+put(0, 'parlour-plant', 7.1, -5.95); put(0, 'parlour-plant', 12.1, -5.95); put(0, 'torchiere-lamp', 7.1, -11.9); put(0, 'carpet', 9.6, -8.4, PI / 2);
+export const LOUNGE_PROPS = PROPS.splice(loungeFirst);
+/** The bar hall seen as walls for walking: thin boxes, doorways left open. */
+function walls(x0: number): Rect[] {
+  const W = 0.12, hz = (a: number, b: number, z: number, d = W): Rect => ({ x: (a + b) / 2, z, w: b - a, d }), vz = (z0: number, z1: number, x: number): Rect => ({ x, z: (z0 + z1) / 2, w: W, d: z1 - z0 });
+  const gap = (a: number, b: number, z: number, [g0, g1]: [number, number]) => [hz(a, g0, z), hz(g1, b, z)];
+  const out: Rect[] = [];
+  // The hall's back wall, with a doorway for each room.
+  let from = x0;
+  for (const r of BACKROOMS) { out.push(hz(from, r.door[0], -5.05, 0.3)); from = r.door[1]; }
+  out.push(hz(from, 13, -5.05, 0.3));
+  for (const r of BACKROOMS) {
+    out.push(vz(r.z, -5.2, r.x0), ...(r.id === 'games' ? [] : [hz(r.x0, r.x1, r.z)]));
+    // The passage opens east into the lounge; the games room opens at its back into the corridor.
+    if (r.id === 'passage') out.push(vz(r.z, LOOP.passageSide[0], r.x1), vz(LOOP.passageSide[1], -5.2, r.x1)); else out.push(vz(r.z, -5.2, r.x1));
+  }
+  out.push(...gap(BACKROOMS[0].x0, BACKROOMS[0].x1, BACKROOMS[0].z, LOOP.gamesBack));
+  // The lounge and the corridor behind everything.
+  out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, LOUNGE.x0, LOOP.wallZ), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
+  return out;
+}
 /** The far end of the walkable street: the back of the park. */
 const PARK_END_Z = 24.4;
-function behind(x0: number): Rect[] {
-  const box = (a: number, b: number, z0: number, z1: number): Rect => ({ x: (a + b) / 2, z: (z0 + z1) / 2, w: b - a, d: z1 - z0 }), out: Rect[] = [];
-  let from = x0;
-  for (const r of BACKROOMS) { out.push(box(from, r.x0, BACK_Z, -4.9), box(r.x0, r.x1, BACK_Z, r.z), box(r.x0, r.door[0], -5.2, -4.9), box(r.door[1], r.x1, -5.2, -4.9)); from = r.x1; }
-  return [...out, box(from, 13, BACK_Z, -4.9)];
-}
 export function createNav(stage = 0): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...behind(x0),
+  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 + 4.4) / 2, z: 21, w: 4.4 - x0, d: 6.8 },
     ...solid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
