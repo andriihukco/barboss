@@ -8,6 +8,7 @@ const sent = (got: unknown[], t: string): any[] => (got as { t: string }[]).filt
 test('the singer\'s song reaches the others in the hall, and only from Apple', () => {
   const halls = new Halls(), a: unknown[] = [], b: unknown[] = [], A = member('a', a), B = member('b', b);
   halls.join(A); halls.join(B);
+  halls.receive(A, JSON.stringify({ t: 'q', do: 'join' })); // only the one whose turn it is may sing to the hall
   const ok = 'https://audio-ssl.itunes.apple.com/x.m4a';
   halls.receive(A, JSON.stringify({ t: 'k', on: true, title: 'Song', artist: 'Band', url: ok, off: 40, sec: 200 }));
   halls.receive(A, JSON.stringify({ t: 'k', on: true, title: 'Evil', artist: 'x', url: 'https://evil.example/x.m4a', off: 0, sec: 1 }));
@@ -24,6 +25,7 @@ test('the singer\'s song reaches the others in the hall, and only from Apple', (
 test('somebody who comes in late joins the song where it has got to', () => {
   const halls = new Halls(), a: unknown[] = [], c: unknown[] = [], A = member('a', a), C = member('c', c);
   halls.join(A);
+  halls.receive(A, JSON.stringify({ t: 'q', do: 'join' }));
   halls.receive(A, JSON.stringify({ t: 'k', on: true, title: 'Song', artist: 'Band', url: 'https://audio-ssl.itunes.apple.com/x.m4a', off: 40, sec: 200 }), Date.now());
   A.song!.since -= 12000;
   halls.join(C);

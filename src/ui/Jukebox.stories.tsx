@@ -1,0 +1,22 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { JukeboxState } from '../game/queue';
+import { Jukebox } from './Jukebox';
+
+const state = (mine: number): JukeboxState => ({
+  t: 'j', mine,
+  now: { src: 'paid', key: 'paid-1', title: 'Україна', artist: 'Тарас Петриненко', by: 'Оксана', sec: 30, ago: 9 },
+  queue: [{ id: 2, title: 'Музико моя', artist: 'Василь Зінкевич', by: 'Тарас', mine: false }, { id: 3, title: 'Смерека', artist: 'Микола та Анатолій Гнатюки', by: 'Ви', mine: true }],
+});
+const meta = { title: 'Музика/Автомат', component: Jukebox, decorators: [(S) => <div style={{ position: 'relative', height: 700 }}><S /></div>], args: { state: state(1), heard: null, wallet: 120, muted: false, busy: null, error: '', onOrder: () => undefined, onMute: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Jukebox>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+export const Hover: Story = { parameters: { pseudo: { hover: true } } };
+export const Active: Story = { parameters: { pseudo: { active: true } } };
+/** The payment is going through: every button waits. */
+export const Loading: Story = { args: { busy: 7 } };
+export const Error: Story = { args: { error: 'Не вистачає гривень', wallet: 5 } };
+/** Nobody has paid: the bar's own music plays. */
+export const OwnMusic: Story = { args: { state: { t: 'j', mine: 0, queue: [], now: { src: 'own', key: 'w-pop-upbeat', title: 'Pop Upbeat', artist: 'The_Mountain', url: '/music/w-pop-upbeat.mp3', sec: 102, ago: 20 } }, muted: true } };
+export const LimitReached: Story = { args: { state: state(2) } };
