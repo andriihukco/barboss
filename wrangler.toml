@@ -3,9 +3,6 @@ main = "build/server.js"
 compatibility_date = "2024-12-03"
 compatibility_flags = ["nodejs_compat_v2"]
 
-[env.production]
-name = "barboss-prod"
-
 [[triggers.crons]]
 cron = "0 0 * * *"
 
@@ -13,8 +10,6 @@ cron = "0 0 * * *"
 command = "npm run build"
 cwd = "."
 
-[build.upload]
-format = "modules"
-
-[env.production.env]
-ENVIRONMENT = "production"
+[env.production]
+name = "barboss-prod"
+vars = { ENVIRONMENT = "production" }
