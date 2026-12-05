@@ -1,14 +1,17 @@
+import { CAROLS, carolLength } from '../src/game/carols';
 import { ALL_MUSIC } from '../src/game/music';
 import { ASK_SECONDS, GAP_SECONDS, PREVIEW_SECONDS, TURN_SECONDS, type JukeboxState, type LineState, type NowPlaying } from '../src/game/queue';
 
 /** A song somebody paid for. */
-export interface Song { id: number; uid: string; by: string; hit: number; title: string; artist: string; apple: number }
+export interface Song { id: number; uid: string; by: string; hit: number; title: string; artist: string; apple: number; carol?: string }
 interface Playing { track: Omit<NowPlaying, 'ago'>; start: number; end: number; uid?: string }
 
 /** The hall's playlist: paid songs first, fairly shared out; when nobody has paid, a random track of our own library. Time is passed in, so tests need no clock. */
 export class Playlist {
   queue: Song[] = [];
   now: Playing | null = null;
+  /** While it is Christmas the bar's own music is carols. */
+  xmas: () => boolean = () => false;
   constructor(private random: () => number = Math.random) {}
 
   /** Waiting and playing songs of one player. */
@@ -29,8 +32,14 @@ export class Playlist {
   tick(at: number): boolean {
     if (this.now && at < this.now.end) return false;
     const song = this.queue.shift();
-    if (song) { this.now = { uid: song.uid, start: at, end: at + (PREVIEW_SECONDS + GAP_SECONDS) * 1000, track: { src: 'paid', key: `paid-${song.id}`, title: song.title, artist: song.artist, apple: song.apple, by: song.by, sec: PREVIEW_SECONDS } }; return true; }
-    const last = this.now?.track.key, pool = ALL_MUSIC.filter((t) => t.id !== last);
+    if (song) { this.now = { uid: song.uid, start: at, end: at + (PREVIEW_SECONDS + GAP_SECONDS) * 1000, track: { src: 'paid', key: `paid-${song.id}`, title: song.title, artist: song.artist, apple: song.apple, ...(song.carol ? { carol: song.carol } : {}), by: song.by, sec: PREVIEW_SECONDS } }; return true; }
+    const last = this.now?.track.key;
+    if (this.xmas()) {
+      const c = CAROLS.filter((x) => x.id !== last)[Math.floor(this.random() * (CAROLS.length - 1))] ?? CAROLS[0], sec = Math.max(30, Math.round(carolLength(c) * 2));
+      this.now = { start: at, end: at + (sec + GAP_SECONDS) * 1000, track: { src: 'own', key: c.id, title: c.title, artist: c.artist, carol: c.id, sec } };
+      return true;
+    }
+    const pool = ALL_MUSIC.filter((t) => t.id !== last);
     if (!pool.length) { this.now = null; return false; }
     const t = pool[Math.floor(this.random() * pool.length)];
     this.now = { start: at, end: at + (t.duration + GAP_SECONDS) * 1000, track: { src: 'own', key: t.id, title: t.title, artist: t.artist, url: t.url, sec: t.duration } };

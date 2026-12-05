@@ -5,7 +5,11 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Db, Who } from './db';
 import { describe } from './device';
 import { place } from './geo';
+import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
+
+/** A Christmas song ordered like a hit (numbers 101 and up): the same price, the same queue. */
+const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if (!c) throw new Refuse(400, 'bad_song'); return { n: c.n, title: c.title, artist: c.artist, apple: 0, carol: c.id }; };
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
@@ -44,6 +48,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
+  halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
@@ -125,6 +130,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const address = (req: IncomingMessage) => String(req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? req.socket.remoteAddress).split(',')[0].trim();
   const ipHash = (req: IncomingMessage) => createHash('sha256').update(`${salt}|${address(req)}`).digest('hex').slice(0, 32);
   /** Records a visit (at most one per player per half hour) and tells the owner who came, on what, and whether this address is new. */
+  /** Remembers where a player was standing when they left (on the street level only), for their next visit. */
+  async function keepSpot(m: Member): Promise<void> {
+    const at = m.last as { x: number; z: number; yaw: number; floor: string } | null;
+    if (!at || at.floor !== 'ground' || ![at.x, at.z, at.yaw].every(Number.isFinite)) return;
+    await db.query('update public.profiles set last_spot = $2 where user_id = $1', [m.uid, JSON.stringify({ x: at.x, z: at.z, yaw: at.yaw })]);
+  }
   async function visited(req: IncomingMessage, uid: string): Promise<void> {
     const ip = ipHash(req), d = describe(String(req.headers['user-agent'] ?? ''));
     const { rows: recent } = await db.query(`select 1 from public.visits where user_id = $1 and created_at > now() - interval '30 minutes'`, [uid]);
@@ -346,9 +357,9 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     let out: unknown;
     try { out = await db.call<unknown>(me, fn, args); } catch (e) { undo?.(); if (fn === 'order_song') halls.release(me.uid!); throw e; }
     if (fn === 'order_song') {
-      const { song } = out as { song: number }, h = HITS[Number(args.hit) - 1];
+      const { song } = out as { song: number }, n = Number(args.hit), h = n > 100 ? carolAsHit(n) : HITS[n - 1];
       // The buyer left the hall while paying: nothing is lost, the money goes back.
-      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
+      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
     }
     await tell(me, fn, args, out);
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
@@ -384,7 +395,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!text.startsWith('{"t":"g"')) return halls.receive(m, text);
       try { matches.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
     });
-    ws.on('close', () => { sockets.delete(m); matches.leave(m); halls.leave(m); });
+    ws.on('close', () => { sockets.delete(m); matches.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
   }
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }

@@ -21,7 +21,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { deathScore, hear, placeSpeakers } from '../ui/sound';
+import { carPass, deathScore, hear, meow, placeSpeakers, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -240,7 +240,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.death || this.staff || this.locked || this.ride) return;
+    if (this.death || this.staff || this.locked || this.ride || this.pianoKeys.active) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
@@ -396,6 +396,7 @@ export class Engine {
   }
   /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
   act(): void {
+    if (this.pianoKeys.active) return;
     if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (Math.hypot(this.player.pos.x - STAIR_LANDING.x, this.player.pos.z - STAIR_LANDING.z) <= 2.2) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
@@ -490,7 +491,7 @@ export class Engine {
   }
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
-    if (this.staff || this.locked) return;
+    if (this.staff || this.locked || this.pianoKeys.active) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
@@ -588,6 +589,17 @@ export class Engine {
   /** Distance to every player; a wall between two people counts as a few metres. */
   distances(): Map<string, number> { return new Map([...this.remotes].map(([id, r]) => [id, r.sim.pos.distanceTo(this.player.pos) + (r.sim.pos.z > OUT_Z !== this.outside ? 4 : 0)])); }
   private av = new Map<string, Av>();
+  /** The sounds of the street: the road, cars going by, the cat, and sleigh bells at Christmas. */
+  private heardCar = new Map<number, number>(); private meowIn = 8; private bellsIn = 10;
+  private streetSound(dt: number): void {
+    if (this.stage?.mode !== 'play') return streetBed(false, 0, 0, false);
+    const out = this.outside, cars = this.stage.street.traffic.near(this.player.pos, out ? 26 : 14), now = performance.now() / 1000;
+    streetBed(true, out ? 1 : 0, Math.min(1, cars.reduce((s, c) => s + Math.max(0, 1 - c.d / 26), 0)), THEME.christmas);
+    for (const c of cars) if (c.d < (out ? 9 : 6) && now - (this.heardCar.get(c.id) ?? -99) > 8) { this.heardCar.set(c.id, now); carPass(c.side, c.big); }
+    if (!out) return;
+    if ((this.meowIn -= dt) < 0) { this.meowIn = 18 + Math.random() * 25; if (this.cat.out && this.cat.pet.pos.distanceTo(this.player.pos) < 14) meow((this.cat.pet.pos.x - this.player.pos.x) / 14); }
+    if (THEME.christmas && (this.bellsIn -= dt) < 0) { this.bellsIn = 7 + Math.random() * 9; sleighBells(Math.random() * 2 - 1); }
+  }
   /** Another player's microphone and speakers, shown on their name tag. */
   setAv(id: string, mic: boolean, ear: boolean): void { this.av.set(id, { mic, ear }); }
   setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
@@ -612,7 +624,7 @@ export class Engine {
   }
   /** Walks to whatever helps with this need. */
   wish(n: Need): void {
-    if (this.singing) return;
+    if (this.singing || this.pianoKeys.active) return;
     const at = (id: string, act: string) => this.use(STATIONS.find((s) => s.id === id)!, act);
     if (n === 'thirst') at('bar0', 'order'); else if (n === 'energy') at('bench', 'sit'); else if (n === 'fun') at('music', 'dance'); else if (n === 'health') at('pharmacy', 'medicine');
     else {
@@ -662,9 +674,10 @@ export class Engine {
   /** The scene is over: the player is free again. */
   unlock(): void { this.locked = false; this.keeperTalks = false; }
   /** Returning guests start at the bar, not on the street. */
-  startInside(): void {
+  /** `saved` is where the server says this player was last; without it the browser's own note is used. */
+  startInside(saved?: { x: number; z: number; yaw: number } | null): void {
     if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff();
-    const last = this.lastSpot();
+    const last = this.usable(saved) ?? this.lastSpot();
     if (last && this.nav.isFree(last.x, last.z)) { this.spawnAt(last, last.yaw); this.wasOut = this.outside; } else { this.spawnAt(START_IN, -2.4); this.wasOut = false; }
     this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75);
   }
@@ -672,9 +685,14 @@ export class Engine {
   private lastSpot(): { x: number; z: number; yaw: number } | null {
     try {
       const v = JSON.parse(localStorage.getItem('bb-last-spot') ?? 'null');
-      if (v && [v.x, v.z, v.yaw].every(Number.isFinite) && Math.abs(v.x) < 60 && v.z > -HALF_D - 8 && v.z < 26 + FAR && !(v.z > ROAD.z0 - 0.5 && v.z < ROAD.z1 + 0.5) && v.f === 'ground') return { x: v.x, z: v.z, yaw: v.yaw };
-    } catch { /* no saved spot */ }
-    return null;
+      return v?.f === 'ground' ? this.usable(v) : null;
+    } catch { return null; }
+  }
+  /** A remembered spot is used only if it is a real place to stand: inside the walkable street or hall, and not in the traffic. */
+  private usable(v: { x?: unknown; z?: unknown; yaw?: unknown } | null | undefined): { x: number; z: number; yaw: number } | null {
+    if (!v || typeof v.x !== 'number' || typeof v.z !== 'number' || typeof v.yaw !== 'number' || ![v.x, v.z, v.yaw].every(Number.isFinite)) return null;
+    if (Math.abs(v.x) >= 60 || v.z <= -HALF_D - 8 || v.z >= 26 + FAR || (v.z > ROAD.z0 - 0.5 && v.z < ROAD.z1 + 0.5)) return null;
+    return { x: v.x, z: v.z, yaw: v.yaw };
   }
   private saveIn = 0;
   /** Remembers where the player stands, so the next visit starts there. Not while dead, riding or on the stairs' other floors. */
@@ -899,7 +917,7 @@ export class Engine {
       scr.visible = true; card.visible = true;
     }
     if (!this.covered) this.renderer.render(this.scene, this.camera);
-    this.watchAds(dt);
+    this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }
 

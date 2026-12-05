@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { JukeboxState } from '../game/queue';
+import { THEME } from '../game/theme';
 import { Jukebox } from './Jukebox';
 
 const state = (mine: number): JukeboxState => ({
@@ -7,7 +8,7 @@ const state = (mine: number): JukeboxState => ({
   now: { src: 'paid', key: 'paid-1', title: 'Україна', artist: 'Тарас Петриненко', by: 'Оксана', sec: 30, ago: 9 },
   queue: [{ id: 2, title: 'Музико моя', artist: 'Василь Зінкевич', by: 'Тарас', mine: false }, { id: 3, title: 'Смерека', artist: 'Микола та Анатолій Гнатюки', by: 'Ви', mine: true }],
 });
-const meta = { title: 'Музика/Автомат', component: Jukebox, decorators: [(S) => <div style={{ position: 'relative', height: 700 }}><S /></div>], args: { state: state(1), heard: null, wallet: 120, muted: false, busy: null, error: '', onOrder: () => undefined, onMute: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Jukebox>;
+const meta = { title: 'Музика/Автомат', component: Jukebox, decorators: [(S) => { THEME.christmas = false; return <div style={{ position: 'relative', height: 700 }}><S /></div>; }], args: { state: state(1), heard: null, wallet: 120, muted: false, busy: null, error: '', onOrder: () => undefined, onMute: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Jukebox>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -20,3 +21,8 @@ export const Error: Story = { args: { error: 'Не вистачає гривен
 /** Nobody has paid: the bar's own music plays. */
 export const OwnMusic: Story = { args: { state: { t: 'j', mine: 0, queue: [], now: { src: 'own', key: 'w-pop-upbeat', title: 'Pop Upbeat', artist: 'The_Mountain', url: '/music/w-pop-upbeat.mp3', sec: 102, ago: 20 } }, muted: true } };
 export const LimitReached: Story = { args: { state: state(2) } };
+/** Christmas: the carols tab comes first and the bar's own music is bells. */
+export const Christmas: Story = {
+  decorators: [(S) => { THEME.christmas = true; return <S />; }],
+  args: { state: { t: 'j', mine: 0, queue: [], now: { src: 'own', key: 'xmas-silent', title: 'Тиха ніч', artist: 'Франц Грубер, 1818', carol: 'xmas-silent', sec: 60, ago: 12 } } },
+};

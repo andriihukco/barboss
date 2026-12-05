@@ -7,6 +7,7 @@ import { createApp, type App } from '../server/app';
 import { openDb, type Db } from '../server/db';
 import { Halls, type Member } from '../server/halls';
 import { Playlist, SingLine, type Song } from '../server/songs';
+import { CAROLS, carolLength } from '../src/game/carols';
 import { ASK_SECONDS, SONG_LIMIT, SONG_PRICE, TURN_SECONDS } from '../src/game/queue';
 
 type Any = any; // eslint-disable-line
@@ -192,4 +193,29 @@ test('no money, no song, and the place is given back; outside a hall nothing is 
 test('the browser cannot call the refund', async () => {
   const b = await Browser.open();
   await assert.rejects(b.rpc('refund_song', { song: 1 }), /not_found/);
+});
+
+test('at Christmas the bar\'s own music is carols, never the same one twice running; otherwise it is the library', () => {
+  const p = new Playlist(); p.xmas = () => true; p.tick(0);
+  const first = p.now!.track; assert.ok(first.carol && CAROLS.some((c) => c.id === first.carol) && !first.url && first.src === 'own');
+  p.tick(p.now!.end); assert.notEqual(p.now!.track.key, first.key);
+  p.xmas = () => false; p.tick(p.now!.end); assert.ok(!p.now!.track.carol && p.now!.track.url);
+});
+
+test('every carol has notes, a tune of a sensible length and a number after the hits', () => {
+  assert.equal(new Set(CAROLS.map((c) => c.n)).size, CAROLS.length);
+  for (const c of CAROLS) { assert.ok(c.n > 100 && c.n < 200 && c.notes.length > 8 && /[а-яa-z]/i.test(c.title)); assert.ok(carolLength(c) > 4 && carolLength(c) < 90, c.id); assert.ok(c.notes.every(([m, b]) => m >= 40 && m <= 100 && b > 0)); }
+});
+
+test('a carol can be ordered like a hit, only while it is Christmas', async () => {
+  const b = await Browser.open(); await b.enter();
+  await assert.rejects(b.rpc('order_song', { hit: 101 }), /no_item/);
+  app.halls.winter = true;
+  const before = (await b.rpc('my_profile')).wallet, out = await b.rpc('order_song', { hit: 101 });
+  assert.equal(out.wallet, before - SONG_PRICE);
+  for (let i = 0; i < 200 && !b.got.some((m) => m.t === 'j' && m.now?.carol); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(b.got.filter((m) => m.t === 'j').at(-1).now.carol, 'xmas-shchedryk');
+  await assert.rejects(b.rpc('order_song', { hit: 150 }), /no_item/);
+  app.halls.winter = false;
+  b.ws!.close();
 });
