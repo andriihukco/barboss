@@ -51,3 +51,14 @@ test('a bad plan is refused', () => {
   assert.deepEqual(sanitizePlan({ ...EMPTY_PLAN, doors: { games: 'glass', scullery: 'open' } }).doors, { games: 'glass' });
   assert.ok(planItems().every((i) => i.id));
 });
+test('every grand piano, built-in or added, can be played from in front of its keys', () => {
+  const piano = BASE.find((b) => b.model === 'grand-piano')!;
+  assert.ok(STATIONS.some((s) => s.id === 'piano0' && s.actions[0][0] === 'piano'));
+  applyPlan(plan({ added: [{ id: 'n1', model: 'grand-piano', x: 2, z: 0, yaw: 0 }], moved: { [piano.id]: { x: piano.x, z: piano.z, yaw: -Math.PI / 2 } } }));
+  const pianos = STATIONS.filter((s) => s.id.startsWith('piano'));
+  assert.equal(pianos.length, 2);
+  const added = pianos.find((s) => Math.abs(s.box[0] - 2) < 1e-6)!;
+  assert.ok(Math.abs(added.spot.z - 1.55) < 1e-6 && Math.abs(added.spot.yaw - Math.PI) < 1e-6, 'a piano at yaw 0 is played from the +z side, facing back');
+  applyPlan(plan({ removed: [piano.id] }));
+  assert.equal(STATIONS.filter((s) => s.id.startsWith('piano')).length, 0);
+});
