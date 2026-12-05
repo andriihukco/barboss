@@ -139,3 +139,37 @@ export function aim(balls: Ball[], x: number, y: number, dx: number, dy: number)
   const ex = x + dx * far, ey = y + dy * far;
   return { x: ex, y: ey, hit, tx: hit ? (hit.x - ex) / (2 * R) : 0, ty: hit ? (hit.y - ey) / (2 * R) : 0 };
 }
+
+/**
+ * The computer's shot for the player who is to move. It tries a ball into every pocket at a few strengths, plays each on a copy of the table,
+ * and keeps the best result. `level` 0 aims loosely, 2 almost exactly. Nothing here is random except the slip of the aim.
+ */
+export function pcShot(s: PoolState, level: 0 | 1 | 2, rnd: () => number = Math.random): Shot {
+  const me = s.turn, group = mine(s, me), cleared = group !== null && left(s, group) === 0;
+  const cue = s.balls[0];
+  let from = { x: cue.x, y: cue.y };
+  if (s.hand) { const spots: [number, number][] = [[L / 4, B / 2], [L / 4, B / 3], [L / 4, (2 * B) / 3], [L / 5, B / 2], [L / 2, B / 2]]; const ok = spots.find(([x, y]) => canPlace(s, x, y)); if (ok) from = { x: ok[0], y: ok[1] }; }
+  const targets = s.balls.filter((b) => !b.in && b.n !== 0 && (cleared ? b.n === 8 : group ? groupOf(b.n) === group : b.n !== 8));
+  const tries: { shot: Shot; near: number }[] = [];
+  for (const t of targets) for (const [px, py] of POCKETS) {
+    const ux = px - t.x, uy = py - t.y, len = Math.hypot(ux, uy) || 1, gx = t.x - (ux / len) * 2 * R, gy = t.y - (uy / len) * 2 * R, dx = gx - from.x, dy = gy - from.y, d = Math.hypot(dx, dy);
+    if (d < 1) continue;
+    const behind = (t.x - from.x) * ux + (t.y - from.y) * uy; // the pocket must lie beyond the ball
+    if (behind <= 0) continue;
+    for (const power of [0.38, 0.62, 0.9]) tries.push({ shot: { dx, dy, power, ...(s.hand ? { x: from.x, y: from.y } : {}) }, near: d + len });
+  }
+  tries.sort((a, b) => a.near - b.near);
+  const slip = [0.06, 0.025, 0.006][level];
+  let best: { shot: Shot; score: number } | null = null;
+  for (const { shot } of tries.slice(0, level === 0 ? 10 : level === 1 ? 22 : 40)) {
+    const r = shoot(s, shot);
+    if (!r) continue;
+    const after = r.state, gone = after.balls.filter((b, i) => b.in && !s.balls[i].in && b.n !== 0 && b.n !== 8).length;
+    const score = after.winner === me ? 1000 : after.winner !== null ? -1000 : (after.turn === me && !after.hand ? 40 : 0) + gone * 25 - (after.hand ? 30 : 0) + rnd();
+    if (!best || score > best.score) best = { shot, score };
+  }
+  // Nothing good was found: roll the cue ball gently at the nearest target, or anywhere.
+  const pick = best?.shot ?? { dx: (targets[0]?.x ?? L * 0.72) - from.x, dy: (targets[0]?.y ?? B / 2) - from.y, power: 0.5, ...(s.hand ? { x: from.x, y: from.y } : {}) };
+  const turn = (rnd() - 0.5) * 2 * slip, c = Math.cos(turn), n = Math.sin(turn);
+  return { ...pick, dx: pick.dx * c - pick.dy * n, dy: pick.dx * n + pick.dy * c };
+}
