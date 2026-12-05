@@ -299,7 +299,7 @@ for (const st of STATIONS) {
 
 function rebuild(items: PlanItem[]): void {
   for (const list of [PROPS, SEATS, TABLES, propSolid, GAMES_PROPS, LOUNGE_PROPS] as unknown[][]) list.length = 0;
-  for (let i = STATIONS.length - 1; i >= 0; i--) if (/^table\d+$/.test(STATIONS[i].id)) STATIONS.splice(i, 1);
+  for (let i = STATIONS.length - 1; i >= 0; i--) if (/^(table|piano)\d+$/.test(STATIONS[i].id)) STATIONS.splice(i, 1);
   for (const it of items) {
     const prop: Prop = { model: it.model, x: it.x, z: it.z, yaw: it.yaw, stage: it.stage, ...(it.tint ? { tint: it.tint } : {}), ...(it.y !== undefined ? { y: it.y } : {}) };
     (it.group === 'games' ? GAMES_PROPS : it.group === 'lounge' ? LOUNGE_PROPS : PROPS).push(prop);
@@ -310,6 +310,11 @@ function rebuild(items: PlanItem[]): void {
     if (it.table) TABLES.push(it.model === 'lobby-table' ? { x: it.x, z: it.z, stage: it.stage, spot: { x: it.x + 0.95 * c, z: it.z - 0.95 * n, yaw: it.yaw - PI / 2 } } : { x: it.x, z: it.z, stage: it.stage });
   }
   TABLES.forEach((t, i) => STATIONS.push({ id: `table${i}`, title: 'Столик', stage: t.stage, spot: t.spot ?? { x: t.x, z: t.z - 0.75, yaw: 0 }, box: [t.x, 0.4, t.z, 0.65, 0.8, 0.65], actions: [['sit', 'Сісти'], ['ttt', 'Хрестики-нулики'], ['four', 'Чотири в ряд'], ['dice', 'Кості']] }));
+  // Every grand piano can be played from the bench in front of its keys (the keys are on the model's front, +z).
+  items.filter((it) => it.model === 'grand-piano' && it.y === undefined).forEach((it, i) => {
+    const c = Math.cos(it.yaw), n = Math.sin(it.yaw);
+    STATIONS.push({ id: `piano${i}`, title: 'Рояль', stage: it.stage, spot: { x: it.x + 1.55 * n, z: it.z + 1.55 * c, yaw: it.yaw + PI }, box: [it.x, 0.65, it.z, Math.abs(1.5 * c) + Math.abs(2 * n), 1.3, Math.abs(1.5 * n) + Math.abs(2 * c)], actions: [['piano', 'Грати на роялі']] });
+  });
   const byId = new Map(items.map((i) => [i.id, i]));
   for (const a of ANCHORS) {
     const it = byId.get(a.id);
