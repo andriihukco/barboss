@@ -13,7 +13,7 @@ export interface Around { pos: THREE.Vector3; yaw: number; stage: number; dark: 
 const BLUE = new THREE.Color('#38d6ff'), YELLOW = new THREE.Color('#ffe23d');
 /** Things without a model of their own that are not as large as the place one clicks. */
 const SHAPE: Record<string, Station['box']> = { atm: [ATM_X, 0.88, HALF_D + 0.36, 0.82, 1.77, 0.5], pharmacy: [PHARMACY_X + 0.35, 1.75, HALF_D + 0.22, 4.2, 2.1, 0.1] };
-const FAR = 4.5, NEAR = 1.25, MOST = 8;
+const FAR = 3.2, NEAR = 1.25, MOST = 3;
 const screen = { value: new THREE.Vector2(1, 1) };
 
 /** Marks the shape itself, so that only the rim around it is drawn. */
@@ -93,13 +93,13 @@ export class Hints {
     if ((this.wait -= dt) < 0) { this.wait = 0.12; this.look(a); }
     if (!a) return;
     screen.value.set(a.width, a.height);
-    const room = roomAt(a.pos.x, a.pos.z), color = this.color = room === 'games' || (room === 'street' && a.dark) ? YELLOW : BLUE, beat = 0.85 + Math.sin(this.time * 4) * 0.15, main = this.focus && 'station' in this.focus ? this.focus.station.id : '';
+    const room = roomAt(a.pos.x, a.pos.z), color = this.color = room === 'games' || (room === 'street' && a.dark) ? YELLOW : BLUE, beat = 0.7 + Math.sin(this.time * 4) * 0.08, main = this.focus && 'station' in this.focus ? this.focus.station.id : '';
     for (const s of this.near) if (!this.glows.has(s.id)) this.glows.set(s.id, this.make(s, a.movers));
     for (const [id, g] of this.glows) {
-      const st = this.near.find((s) => s.id === id), want = !st ? 0 : id === main ? 1 : 0.5 * (1 - gap(st, a.pos) / FAR);
+      const st = this.near.find((s) => s.id === id), want = !st ? 0 : id === main ? 1 : 0.28 * (1 - gap(st, a.pos) / FAR);
       g.on += (want - g.on) * (1 - Math.exp(-dt * 8)); g.root.visible = g.on > 0.02;
       if (!g.root.visible) continue;
-      g.mat.color.copy(color); g.mat.opacity = id === main ? g.on * beat : g.on; g.px.value = (id === main ? 3 : 1.4) * a.scale;
+      g.mat.color.copy(color); g.mat.opacity = id === main ? g.on * beat : g.on; g.px.value = (id === main ? 2 : 1) * a.scale;
       if (g.mover) { g.root.position.copy(g.mover.mesh.position); g.root.rotation.copy(g.mover.mesh.rotation); }
     }
     for (const b of a.bikes) {
