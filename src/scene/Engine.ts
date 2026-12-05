@@ -62,6 +62,8 @@ interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) 
 /** Turns on unfinished parts of the world. */
 const DRAFTS = false;
 
+/** Where the camera looks, reused every frame. */
+const gaze = new THREE.Vector3();
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -685,7 +687,7 @@ export class Engine {
   }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
   /** The hero takes the phone out and looks at it while it is open, and puts it away after. Never interrupts sitting, working or walking. */
-  phone(on: boolean): void { const a = this.player.animator; if (on) { if (a.pose === 'idle' && !this.player.moving) this.player.act('phone', 99999); } else if (a.pose === 'phone') this.player.stop(); }
+  phone(on: boolean): void { if (!this.player) return; const a = this.player.animator; if (on) { if (a.pose === 'idle' && !this.player.moving) this.player.act('phone', 99999); } else if (a.pose === 'phone') this.player.stop(); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; this.pianoKeys.clear(); }
   /** A key of the piano went down or up, or the key to play next changed: the real piano shows it too. */
   pianoKey(midi: number, on: boolean): void { this.pianoKeys.press(midi, on); }
@@ -883,7 +885,7 @@ export class Engine {
     this.led = this.player.moving && !this.walkingKeys ? 0.7 : this.walkingKeys ? 0 : this.led - dt; this.stage.led = this.led > 0;
     if (this.stage.eyes && this.stage.steered && !this.player.seat && !this.player.moving && !this.walkingKeys && !this.player.busy) this.player.yaw = this.stage.heading;
     this.stage.update(dt, this.player.pos, this.player.yaw, this.player.moving || this.walkingKeys, !!this.player.seat, this.crossing && Math.abs(this.player.pos.z - OUT_Z) < 2.4, this.el0.clientWidth, this.el0.clientHeight);
-    { const f = new THREE.Vector3(); this.camera.getWorldDirection(f); hear(this.player.pos.x, this.player.pos.z, Math.atan2(f.x, f.z)); }
+    this.camera.getWorldDirection(gaze); hear(this.player.pos.x, this.player.pos.z, Math.atan2(gaze.x, gaze.z));
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.
     for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);

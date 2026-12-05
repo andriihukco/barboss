@@ -153,7 +153,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   }
 
   async function answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> {
-    if (path === '/api/health') { await db.query('select 1'); return { ok: true, people: halls.list().reduce((a, h) => a + h.people, 0) }; }
+    if (path === '/api/health') { await db.query('select 1'); return { ok: true, people: halls.list().reduce((a, h) => a + h.people, 0), halls: halls.list().length }; }
     // Asked while the player types a nickname. Rate-limited so the list of names cannot be read out one by one.
     if (path === '/api/nick-free') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');

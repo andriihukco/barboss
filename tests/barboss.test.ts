@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { createApp, type App } from '../server/app';
 import { createBot } from '../server/bot';
+import { HALL_TARGET } from '../server/halls';
 import { openDb, type Db } from '../server/db';
 import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
 import { FURNITURE_SLOTS } from '../src/game/interior-style';
@@ -347,7 +348,7 @@ for (const total of [10, 100, 1000]) test(`${total} players at once`, async (t) 
   const start = performance.now(), all: Awaited<ReturnType<Browser['enter']>>[] = [];
   for (let i = 0; i < total; i += 50) all.push(...await Promise.all(rows.slice(i, i + 50).map((r) => { const b = new Browser(); b.cookie = `bb=${String(r.user_id).padEnd(43, 'x')}`; return b.enter(`Гравець ${i}`); })));
   const joined = performance.now() - start, halls = app.halls.list();
-  assert.equal(halls.reduce((a, h) => a + h.people, 0), total); assert.equal(halls.length, Math.ceil(total / 24)); assert.ok(halls.every((h) => h.people <= 24));
+  assert.equal(halls.reduce((a, h) => a + h.people, 0), total); assert.equal(halls.length, Math.ceil(total / HALL_TARGET)); assert.ok(halls.every((h) => h.people <= HALL_TARGET));
   // Everybody moves once, which is far busier than real players are.
   const sent = app.halls.sent, go = performance.now(), expect = halls.reduce((a, h) => a + h.people * (h.people - 1), 0);
   for (const p of all) { p.got.length = 0; p.ws.send(JSON.stringify({ t: 's', x: 1, z: 1, tx: 2, tz: 2, yaw: 0, h: 0, pose: 'idle' })); }
