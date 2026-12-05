@@ -51,6 +51,9 @@ export class Stage {
   private off = { x: 0, y: 0 };
   mode: Mode = 'title';
   shot: Shot = 'follow';
+  /** A TV-style push-in on the singer for the song's intro: 1 comes close, 0 is the usual shot. */
+  private introZoom = 0; private introNow = 0;
+  push(on: boolean): void { this.introZoom = on ? 1 : 0; }
   snap = true;
   /** A fixed shot (the staff room): the camera stands here and looks there. */
   fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
@@ -173,7 +176,7 @@ export class Stage {
       const t = new THREE.Vector3(p.x, p.y + (seated ? 1.25 : 1.5), p.z);
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
       if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 4.4 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.25 : 0; }
-      else if (this.shot === 'sing') { az = SING.yaw + 0.35 + Math.sin(this.time * 0.25) * 0.35; el = 0.06; want = 4.4; t.y = 1.6; }
+      else if (this.shot === 'sing') { this.introNow += (this.introZoom - this.introNow) * damp(2.2, dt); const z = this.introNow; az = SING.yaw + 0.35 * (1 - z) + 0.12 * z + Math.sin(this.time * 0.25) * 0.35 * (1 - z); el = 0.06 + 0.03 * z; want = 4.4 - 2.5 * z; t.y = 1.6 - 0.1 * z; }
       else {
         // Settle behind a walking player unless they are steering the view themselves.
         const k = crossing ? 5 : moving && this.idle > 1.6 ? 1.1 : 0, d = turn(this.az, yaw + Math.PI);

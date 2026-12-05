@@ -150,14 +150,14 @@ export class Halls {
       if (p.on === true && this.rooms.get(m.hall)?.sing.singer?.id !== m.id) return;
       if (p.on === true && !/^https:\/\/[a-z0-9.-]+\.(?:apple\.com|mzstatic\.com)\//.test(url)) return;
       const was = m.song, off = Math.abs(num(p.off, 600));
-      m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() } : null;
+      m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() + Math.abs(num(p.lead, 5)) * 1000 } : null;
       this.tell(m, { t: 'k', id: m.id, ago: m.song ? (Date.now() - m.song.since) / 1000 : 0, on: p.on === true, title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: p.on === true ? url.slice(0, 400) : '', off: Math.abs(num(p.off, 600)), sec: Math.abs(num(p.sec, 600)) });
     } else if (p?.t === 'q') {
       // The karaoke line: join, leave, say yes when asked, or hand the microphone on.
       const room = this.rooms.get(m.hall), at = Date.now();
       if (!room) return;
       const was = room.sing.singer?.id;
-      if (p.do === 'join') room.sing.join(m.id, m.card.nick ?? 'Гість', at);
+      if (p.do === 'join') room.sing.join(m.id, m.card.nick ?? 'Гість', at, String(p.song ?? '').slice(0, 120));
       else if (p.do === 'confirm') room.sing.confirm(m.id, at);
       else if (p.do === 'leave' || p.do === 'done' || p.do === 'decline') room.sing.leave(m.id, at);
       else return;
