@@ -434,6 +434,17 @@ test('a saved hero signs in on a device with no session, and leaving needs an ad
   } finally { console.log = log; }
 });
 
+test('a new player can come in with only the 18+ confirmation; a saved passport counts too', async () => {
+  const a = await Browser.open();
+  assert.equal((await a.rpc('my_profile')).adult, false);
+  assert.equal((await a.rpc('confirm_adult')).adult, true);
+  assert.equal((await a.rpc('my_profile')).age, null);
+  const b = await Browser.open();
+  await assert.rejects(b.rpc('save_passport', { age: 17, city: 'Київ', trait: 'soul' }), /bad_passport_age/);
+  assert.equal((await b.rpc('save_passport', { age: 30, city: 'Київ', trait: 'soul' })).adult, true);
+  await assert.rejects(new Browser().rpc('confirm_adult'), /no_auth/);
+});
+
 test('the Christmas switch is public to read, admin-only to change, and halls are told', async () => {
   const player = await Browser.open(), game = await player.enter('Theme test');
   assert.deepEqual(await new Browser().get('theme'), { christmas: false });

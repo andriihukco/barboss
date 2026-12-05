@@ -3,7 +3,7 @@ import { normalizePassport, normalizeProfileDetails, type Passport, type Profile
 import type { Reward } from '../game/content';
 import { ApiError, post, rpc as call } from './api';
 
-export interface Profile extends ProfileDetails, Passport { welcomed: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
+export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
 export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; socials: ProfileDetails['socials'] }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
@@ -19,7 +19,7 @@ const MESSAGES: Record<string, string> = {
   no_money: 'Не вистачає гривень', queue_full: 'У вас уже є дві пісні в черзі. Дочекайтеся однієї', no_hall: 'Зайдіть до зали, щоб замовити пісню', no_item: 'Цю пісню не можна замовити', no_stock: 'У вас цього немає', too_fast: 'Зачекайте трохи', bad_stake: 'Неправильна ставка', blocked: 'Цей профіль заблоковано', not_found: 'Оплату ще не підключено' };
 async function rpc<T extends object = object>(fn: string, args: object = {}): Promise<Profile & T> {
   const p = await call<Profile & T>(fn, args).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); });
-  return { ...p, ...normalizeProfileDetails(p), ...normalizePassport(p), welcomed: (p as { welcomed?: boolean }).welcomed !== false, appearance: p.appearance && sanitizeAppearance(p.appearance) };
+  return { ...p, ...normalizeProfileDetails(p), ...normalizePassport(p), welcomed: (p as { welcomed?: boolean }).welcomed !== false, adult: (p as { adult?: boolean }).adult === true || normalizePassport(p).age !== null, appearance: p.appearance && sanitizeAppearance(p.appearance) };
 }
 /** True while the cash machine may give play money. */
 export let testMoney = false;
@@ -43,6 +43,8 @@ export const store = {
   buyWear: (item: string) => rpc('buy_wear', { item }),
   saveProfileDetails: (details: ProfileDetails) => rpc('save_profile_details', details),
   savePassport: (p: Passport) => rpc('save_passport', p),
+  /** The only thing the door asks: the player says they are 18 or older. */
+  confirmAdult: () => rpc('confirm_adult'),
   /** The barman has said hello; the welcome is never shown again. */
   finishWelcome: () => rpc('finish_welcome'),
   /** Asked while typing a nickname. */

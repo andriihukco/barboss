@@ -1,4 +1,4 @@
-import { HOBBIES, isSafeSocialUrl, MAX_BIO_LENGTH, MAX_HOBBIES, MAX_SOCIAL_LINKS, SOCIAL_PLATFORMS, type ProfileDetails, type SocialLink } from '../models/profile';
+import { CITIES, CITY_FORM, HOBBIES, MAX_AGE, MIN_AGE, TRAITS, isSafeSocialUrl, MAX_BIO_LENGTH, MAX_HOBBIES, MAX_SOCIAL_LINKS, SOCIAL_PLATFORMS, passportReady, type Passport, type ProfileDetails, type SocialLink } from '../models/profile';
 
 export function ProfileFields({ details, onChange }: { details: ProfileDetails; onChange: (details: ProfileDetails) => void }) {
   const patch = (next: Partial<ProfileDetails>) => onChange({ ...details, ...next });
@@ -61,6 +61,33 @@ export function ProfileFields({ details, onChange }: { details: ProfileDetails; 
           <span><b>Показувати посилання у профілі</b><span className="mt-0.5 block text-xs text-wood/65">Вимкнено, доки ти сам не дозволиш показ.</span></span>
         </label>
       </fieldset>
+    </div>
+  );
+}
+
+/** The passport, filled in after the player is already in the bar: age, city and character. All three are needed to save it. */
+export function PassportFields({ passport, onChange }: { passport: Passport; onChange: (p: Passport) => void }) {
+  const patch = (p: Partial<Passport>) => onChange({ ...passport, ...p });
+  const q = passport.city.trim().toLowerCase(), cities = CITIES.filter((c) => !q || c.toLowerCase().startsWith(q)).slice(0, 8);
+  const empty = passport.age === null && !passport.city && !passport.trait, ready = passportReady(passport);
+  return (
+    <div className="grid gap-3">
+      <p className={`rounded-xl p-2.5 text-sm font-bold ${ready ? 'bg-[#2f7a3d]/10 text-[#2f7a3d]' : 'bg-gold/20 text-wood'}`} role="status">{ready ? 'Паспорт заповнено. Натисни «Зберегти».' : empty ? 'Паспорт ще порожній. Додай вік, місто й характер: це видно в посвідченні.' : 'Щоб зберегти паспорт, потрібні вік, місто й характер.'}</p>
+      <div className="grid grid-cols-[auto_1fr] items-end gap-3">
+        <label className="grid gap-1 text-sm font-bold">Вік
+          <span className="flex items-center gap-1.5">
+            <button type="button" className="btn btn-ghost !min-h-12 !w-11 !px-0" aria-label="Менше" onClick={() => patch({ age: Math.max(MIN_AGE, (passport.age ?? MIN_AGE + 1) - 1) })}>−</button>
+            <input className="field !w-16 text-center text-lg" inputMode="numeric" value={passport.age ?? ''} placeholder="18+" onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '').slice(0, 2)); patch({ age: e.target.value === '' ? null : n }); }} />
+            <button type="button" className="btn btn-ghost !min-h-12 !w-11 !px-0" aria-label="Більше" onClick={() => patch({ age: Math.min(MAX_AGE, (passport.age ?? MIN_AGE - 1) + 1) })}>+</button>
+          </span>
+        </label>
+        <label className="grid gap-1 text-sm font-bold">Місто<input className="field" value={passport.city} maxLength={30} autoComplete="off" placeholder="Де ти зараз?" aria-invalid={!!passport.city && !CITY_FORM.test(passport.city.trim())} onChange={(e) => patch({ city: e.target.value })} /></label>
+      </div>
+      {passport.age !== null && (passport.age < MIN_AGE || passport.age > MAX_AGE) && <p className="-mt-1 text-xs font-bold text-cherry" role="alert">У бар пускають з {MIN_AGE} років (до {MAX_AGE}).</p>}
+      <div className="flex flex-wrap gap-1.5" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: c })}>{c}</button>)}</div>
+      <div className="grid gap-2" role="radiogroup" aria-label="Характер">
+        {TRAITS.map(([id, t, d]) => <button key={id} type="button" role="radio" aria-checked={passport.trait === id} className="pick !items-start !px-4 !py-3 !text-left !text-xs" aria-pressed={passport.trait === id} onClick={() => patch({ trait: id })}><span className="block w-full text-left"><b className="block text-base">{t}</b><span className="text-xs font-semibold text-wood/70">{d}</span></span></button>)}
+      </div>
     </div>
   );
 }

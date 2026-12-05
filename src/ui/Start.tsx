@@ -56,7 +56,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
         <ul className="grid grid-cols-2 gap-2 max-[900px]:hidden [@media(max-height:760px)]:hidden" aria-label="Про бар">
           {ABOUT.map(([title, detail]) => <li key={title} className="rounded-xl border border-white/10 bg-white/[0.05] p-2.5"><h2 className="text-sm font-extrabold">{title}</h2><p className="mt-0.5 text-xs leading-snug text-cream/70">{detail}</p></li>)}
         </ul>
-        <p className="text-center text-xs leading-relaxed text-cream/55">18+ · Для входу потрібен мікрофон: голос чують лише гості поруч, його можна вимкнути в барі. Гроші в грі вигадані.</p>
+        <p className="text-center text-xs leading-relaxed text-cream/55">18+ · Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш у барі. Гроші в грі вигадані.</p>
       </div>
     </aside>
   );
