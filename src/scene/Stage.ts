@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, RIGHT, SING } from '../game/layout';
 import { floorPlan } from '../game/interior';
 import { daylight, sunAt } from '../game/time';
+import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
 import { glowMaterial, solidMaterial, streetMaterial } from './build';
@@ -100,6 +101,7 @@ export class Stage {
     this.sun.color.copy(s.height < -2 ? new THREE.Color('#9db4e0') : c('#ff9d5c', '#fff3df', clamp(s.height / 18, 0, 1))); this.sun.intensity = s.height < -2 ? 0.9 : 0.5 + 2 * day;
     const u = this.sky.material.uniforms;
     u.top.value.copy(c('#0d1730', '#5f9fd6', day)); u.low.value.copy(c('#26334f', '#cfe3ee', day)).lerp(new THREE.Color('#f0a06a'), dusk * 0.6); u.stars.value = 1 - day;
+    if (THEME.christmas) { u.top.value.lerp(new THREE.Color('#8794a6'), 0.55 * day + 0.15); u.low.value.lerp(new THREE.Color('#e3e9ef'), 0.6 * day + 0.1); u.stars.value *= 0.5; }
     this.fog.color.copy(u.low.value);
     streetMaterial.color.copy(c('#8d99bd', '#ffffff', day)); personOutside.color.copy(c('#a9b1cc', '#ffffff', day));
     solidMaterial.color.copy(c('#f7ecdd', '#fffaf2', day)); personMaterial.color.copy(solidMaterial.color);

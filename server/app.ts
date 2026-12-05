@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -19,7 +19,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -62,6 +62,22 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     return Buffer.concat(parts);
   };
   const cookie = (req: IncomingMessage, name: string) => new RegExp(`(?:^|; )${name}=([\\w-]{43})(?:;|$)`).exec(req.headers.cookie ?? '')?.[1];
+  const PIN = /^[A-Za-z]{2}\d{2}$/;
+  /** A secret as it is stored: salted and slow, so a copy of the database does not give the password away. */
+  const seal = (secret: string): string => { const salt = randomBytes(16); return `s1$${salt.toString('hex')}$${scryptSync(secret, salt, 32).toString('hex')}`; };
+  const unseal = (secret: string, sealed: string): boolean => { const [v, salt, key] = sealed.split('$'); return v === 's1' && !!salt && !!key && timingSafeEqual(scryptSync(secret, Buffer.from(salt, 'hex'), 32), Buffer.from(key, 'hex')); };
+  const stored = async (): Promise<{ password_hash: string | null; pin_hash: string | null }> => (await db.query('select password_hash, pin_hash from public.admin_codes where one')).rows[0] as { password_hash: string | null; pin_hash: string | null } ?? { password_hash: null, pin_hash: null };
+  /** A password chosen in the panel replaces the one from the environment. */
+  const passwordOk = async (given: unknown): Promise<boolean> => {
+    const { password_hash } = await stored(), g = String(given ?? '');
+    if (password_hash) return unseal(g, password_hash);
+    return !!adminPassword && timingSafeEqual(hash(g), hash(adminPassword));
+  };
+  const pinOk = async (given: unknown): Promise<boolean> => {
+    const { pin_hash } = await stored(), g = String(given ?? '').toUpperCase();
+    if (pin_hash) return unseal(g, pin_hash);
+    return !!adminPin && timingSafeEqual(hash(g), hash(adminPin.toUpperCase()));
+  };
   const who = async (req: IncomingMessage, admin = false): Promise<Who | null> => {
     const token = cookie(req, admin ? 'bb_admin' : 'bb');
     if (!token) return null;
@@ -129,6 +145,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const { rows } = await db.query('select config from public.interior_settings where one');
       if (!rows.length) throw new Error('interior settings are missing');
       return rows[0].config;
+    }
+    if (path === '/api/theme') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const { rows } = await db.query('select christmas from public.site_settings where one');
+      return { christmas: !!rows[0]?.christmas };
     }
     if (path === '/api/plan') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
@@ -222,7 +243,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (path === '/api/admin/login') {
       limit(req, 'login', 10, 900);
       const { password } = JSON.parse((await body(req, 1000)).toString()) as { password?: string };
-      if (!adminPassword || !timingSafeEqual(hash(String(password)), hash(adminPassword))) throw new Refuse(403, adminPassword ? 'bad_password' : 'no_admin');
+      if (!(await passwordOk(password))) throw new Refuse(403, (await stored()).password_hash || adminPassword ? 'bad_password' : 'no_admin');
       await start(req, res, null);
       notify('Вхід в адмінку (пароль)'); await markAdmin(req);
       return { ok: true };
@@ -231,13 +252,31 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       // The door code opens the same admin session as the password. Few tries: 6 per quarter of an hour from one address.
       limit(req, 'pin', 6, 900);
       const { pin } = JSON.parse((await body(req, 200)).toString()) as { pin?: string };
-      const ok = !!adminPin && /^[A-Za-z]{2}\d{2}$/.test(String(pin)) && timingSafeEqual(hash(String(pin).toUpperCase()), hash(adminPin.toUpperCase()));
-      if (!ok) { if (adminPin) notify('Хтось вводив хибний код на службових дверях'); throw new Refuse(403, adminPin ? 'bad_pin' : 'no_admin'); }
+      const have = !!((await stored()).pin_hash || adminPin), ok = PIN.test(String(pin)) && (await pinOk(pin));
+      if (!ok) { if (have) notify('Хтось вводив хибний код на службових дверях'); throw new Refuse(403, have ? 'bad_pin' : 'no_admin'); }
       await start(req, res, null);
       notify('Вхід у кімнату персоналу (код)'); await markAdmin(req);
       return { ok: true };
     }
     if (path === '/api/admin/me') return { admin: !!(await who(req, true)) };
+    if (path === '/api/admin/codes') {
+      // The admin changes the door code and the password here. The current password is asked again, so a stolen door code or a left-open tab cannot take the password over.
+      if (String(req.method) !== 'POST' || !(await who(req, true))) throw new Refuse(403, 'not_admin');
+      limit(req, 'codes', 6, 900);
+      const input = JSON.parse((await body(req, 1000)).toString() || '{}') as { current?: string; password?: string; pin?: string };
+      if ((await stored()).password_hash || adminPassword) { if (!(await passwordOk(input.current))) throw new Refuse(403, 'bad_password'); }
+      const wantPassword = typeof input.password === 'string' && input.password !== '', wantPin = typeof input.pin === 'string' && input.pin !== '';
+      if (!wantPassword && !wantPin) throw new Refuse(400, 'nothing_to_change');
+      if (wantPassword && (input.password!.length < 10 || input.password!.length > 100)) throw new Refuse(400, 'weak_password');
+      if (wantPin && !PIN.test(input.pin!)) throw new Refuse(400, 'bad_pin_format');
+      await db.query('insert into public.admin_codes (one) values (true) on conflict do nothing');
+      if (wantPassword) await db.query('update public.admin_codes set password_hash = $1, updated_at = now() where one', [seal(input.password!)]);
+      if (wantPin) await db.query('update public.admin_codes set pin_hash = $1, updated_at = now() where one', [seal(input.pin!.toUpperCase())]);
+      // A new password signs everybody else out of the admin.
+      if (wantPassword) { const mine = cookie(req, 'bb_admin'); await db.query('delete from public.sessions where user_id is null and token <> $1', [hash(mine ?? '')]); }
+      notify(`Адмін змінив: ${[wantPassword && 'пароль', wantPin && 'код дверей'].filter(Boolean).join(' і ')}`);
+      return { ok: true };
+    }
     if (path === '/api/admin/logout') {
       const token = cookie(req, 'bb_admin');
       if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
@@ -284,6 +323,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
     if (fn === 'admin_plan_set') halls.broadcast({ t: 'plan' });
+    if (fn === 'admin_theme_set') halls.broadcast({ t: 'theme' });
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
     if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');

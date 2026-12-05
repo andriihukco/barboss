@@ -369,3 +369,37 @@ test('an e-mail saves the hero and brings it back on another device', async () =
     await assert.rejects(d.post('email/verify', { email: 'x@example.com', code: codeFor('x@example.com') }), /bad_code/);
   } finally { console.log = log; }
 });
+
+test('the Christmas switch is public to read, admin-only to change, and halls are told', async () => {
+  const player = await Browser.open(), game = await player.enter('Theme test');
+  assert.deepEqual(await new Browser().get('theme'), { christmas: false });
+  await assert.rejects(player.rpc('admin_theme_set', { christmas: true }), /not_found|not_admin/);
+  const admin = new Browser();
+  await admin.post('admin/pin', { pin: 'AB12' });
+  assert.deepEqual(await admin.rpc('admin_theme_set', { christmas: true }), { christmas: true });
+  await game.wait((message) => message.t === 'theme');
+  assert.deepEqual(await new Browser().get('theme'), { christmas: true });
+  await assert.rejects(admin.rpc('admin_theme_set', { christmas: null }), /bad_theme|invalid|error/i);
+  assert.deepEqual(await admin.rpc('admin_theme_set', { christmas: false }), { christmas: false });
+});
+
+test('the admin changes the password and the door code; the old ones stop working, other admin sessions are closed', async () => {
+  const admin = new Browser(), other = new Browser();
+  await admin.post('admin/login', { password: 'test-only' });
+  await other.post('admin/pin', { pin: 'AB12' });
+  await assert.rejects(new Browser().post('admin/codes', { current: 'test-only', password: 'long-enough-1' }), /not_admin/);
+  await assert.rejects(admin.post('admin/codes', { current: 'wrong', password: 'long-enough-1' }), /bad_password/);
+  await assert.rejects(admin.post('admin/codes', { current: 'test-only', password: 'short' }), /weak_password/);
+  await assert.rejects(admin.post('admin/codes', { current: 'test-only', pin: '12AB' }), /bad_pin_format/);
+  await assert.rejects(admin.post('admin/codes', { current: 'test-only' }), /nothing_to_change/);
+  await admin.post('admin/codes', { current: 'test-only', password: 'new-password-2026', pin: 'zz99' });
+  assert.equal((await admin.post('admin/me')).admin, true);
+  assert.equal((await other.post('admin/me')).admin, false);
+  await assert.rejects(new Browser().post('admin/login', { password: 'test-only' }), /bad_password/);
+  await assert.rejects(new Browser().post('admin/pin', { pin: 'AB12' }), /bad_pin/);
+  await new Browser().post('admin/login', { password: 'new-password-2026' });
+  await new Browser().post('admin/pin', { pin: 'ZZ99' });
+  // Put the originals back so the other tests of this file still sign in.
+  await db.query('delete from public.admin_codes');
+});
+
