@@ -130,13 +130,13 @@ export class Halls {
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
-      m.last = { x: num(p.x, 60), z: num(p.z, 26), tx: num(p.tx, 60), tz: num(p.tz, 26), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
+      m.last = { x: num(p.x, 60), z: num(p.z, 30), tx: num(p.tx, 60), tz: num(p.tz, 30), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
     } else if (p?.t === 'b') {
       const all = this.bikes.get(m.hall) ?? [], mine = all.find((o) => o.by === m.id), last = m.last as Place | null;
-      if (p.on === undefined) { if (mine) { this.park(m, mine, { x: num(p.x, 60), z: num(p.z, 26), yaw: num(p.yaw, 50), floor: floor(p.floor) }); m.send(JSON.stringify({ t: 'b', ...mine })); } return; }
+      if (p.on === undefined) { if (mine) { this.park(m, mine, { x: num(p.x, 60), z: num(p.z, 30), yaw: num(p.yaw, 50), floor: floor(p.floor) }); m.send(JSON.stringify({ t: 'b', ...mine })); } return; }
       const b = all.find((o) => o.id === p.on);
       // Only a free bicycle that stands next to the player, and only one at a time.
       if (!b || b.by || mine || !last || Math.min(Math.hypot(last.x - b.x, last.z - b.z), Math.hypot(last.tx - b.x, last.tz - b.z)) > 3) return;
@@ -145,7 +145,7 @@ export class Halls {
       // A snowball: pure show for the hall. Winter only, on the street only, a few a second, a short throw.
       const last = m.last as Place | null;
       if (!this.winter || !last || now - (m.ball ?? 0) < 500) return;
-      const x = num(p.x, 60), z = num(p.z, 26), tx = num(p.tx, 60), tz = num(p.tz, 26), ty = Math.max(0, Math.min(2, Math.abs(num(p.ty, 2))));
+      const x = num(p.x, 60), z = num(p.z, 30), tx = num(p.tx, 60), tz = num(p.tz, 30), ty = Math.max(0, Math.min(2, Math.abs(num(p.ty, 2))));
       if (z <= 5 || tz <= 5 || Math.hypot(tx - x, tz - z) > 14 || Math.hypot(last.x - x, last.z - z) > 4) return;
       m.ball = now; this.tell(m, { t: 'sb', id: m.id, x, z, tx, tz, ty });
     } else if (p?.t === 'v') {

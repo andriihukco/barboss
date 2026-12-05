@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR } from '../game/layout';
 import { floorPlan } from '../game/interior';
 import { daylight, sunAt } from '../game/time';
 import { THEME } from '../game/theme';
@@ -144,8 +144,8 @@ export class Stage {
     let r = Math.min(max, hit(t.x, d.x, out ? -34 : this.room.left + 0.3, out ? 34 : RIGHT - 0.3), hit(t.y, d.y, 0.25, out ? 9 : 2.75));
     // Across the road the houses stand close, except where the park opens between them.
     const left = PARK_WEST.x - PARK_WEST.w / 2, right = PARK_PATCH.x + PARK_PATCH.w / 2, park = t.x > left && t.x < right + 0.3;
-    if (t.z > 16.5) r = Math.min(r, hit(t.x, d.x, left + 0.2, right + 0.1));
-    r = Math.min(r, out ? (d.z > 0 ? ((park ? 24.6 : 16.8) - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
+    if (t.z > 16.5 + FAR) r = Math.min(r, hit(t.x, d.x, left + 0.2, right + 0.1));
+    r = Math.min(r, out ? (d.z > 0 ? ((park ? 24.6 + FAR : 16.8 + FAR) - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
     // The street wall has one opening: the door.
     const cross = (WALL - t.z) / d.z;
     if (cross > 0 && cross < r + 0.4 / Math.max(0.05, Math.abs(d.z))) {

@@ -4,6 +4,12 @@ import { CATALOG_BY_MODEL, DOOR_MATERIALS, EMPTY_PLAN, SEATS_OF, TABLE_MODELS, s
 
 /** The hall runs along x. Its right end (x = 7) is fixed; new sections open to the left, 7 m at a time. The street is at z > 5. */
 export const RIGHT = 7, HALF_D = 5, BAY = 7, MAX_STAGE = 3, DOOR_X = 4.3, WALL_H = 3.6;
+/**
+ * The road across the front of the bar. It was 6.2 m wide (z 8.4 to 14.6); it is FAR metres wider now, and everything on its far side
+ * (pavement, park, cafes, houses) stands FAR metres further back. Lane centres are where cars drive.
+ */
+export const FAR = 2.25;
+export const ROAD = { z0: 8.4, z1: 14.6 + FAR, mid: 11.5 + FAR / 2, laneN: 10.55, laneS: 14.65 };
 export const leftEdge = (stage: number) => -7 - BAY * stage;
 
 /** Sections open before the room feels full, and close only well below that, so the wall does not flap. */
@@ -93,39 +99,40 @@ group = 'street';
 export const PHARMACY_X = 10.26, ATM_X = 7.3;
 fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 // The far pavement, across the road: trees, the info pillar and the cafe tables stand in the way.
-for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5, w: 0.5, d: 0.5, stage: 0 });
-for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9, w: 0.6, d: 1.9, stage: 0 });
-fixedSolid.push({ x: -3.6, z: 15.6, w: 1.2, d: 1.2, stage: 0 });
+for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5 + FAR, w: 0.5, d: 0.5, stage: 0 });
+for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9 + FAR, w: 0.6, d: 1.9, stage: 0 });
+fixedSolid.push({ x: -3.6, z: 15.6 + FAR, w: 1.2, d: 1.2, stage: 0 });
 put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', -11, 7.35); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
-export const PARK_PATCH = { x: 8.75, z: 19.65, w: 8.5, d: 9.6 };
+export const PARK_PATCH = { x: 8.75, z: 19.65 + FAR, w: 8.5, d: 9.6 };
 /** The lawn that opens the park towards the far bus stop, level with the first one and sharing its edge (x = 4.5). */
-export const PARK_WEST = { x: 0.35, z: 19.65, w: 8.3, d: 9.6 };
+export const PARK_WEST = { x: 0.35, z: 19.65 + FAR, w: 8.3, d: 9.6 };
 /** The cat's hole, at the back of the park, and how far it strolls from it each way. */
-export const CAT_HOLE_POS = { x: 8.75, z: 23.0 };
+export const CAT_HOLE_POS = { x: 8.75, z: 23.0 + FAR };
 export const CAT_ROAM = { x: 1.4, z: 0.8 };
 /** The zoo shop behind the park, in the row of houses: its door is on the axis of the path, and its front is at z (the street side). It is 6 m wide, like the other shops. */
-export const ZOO = { x: 8.75, z: 24.8, w: 6.02 };
+export const ZOO = { x: 8.75, z: 24.8 + FAR, w: 6.02 };
 /** Benches either side of the path, turned towards it. */
-const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0, PI / 2], [10.0, 18.0, -PI / 2], [7.5, 21.0, PI / 2], [10.0, 21.0, -PI / 2], [-0.6, 18.0, PI / 2], [2.0, 18.0, -PI / 2], [-0.6, 21.0, PI / 2], [2.0, 21.0, -PI / 2]];
+const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0 + FAR, PI / 2], [10.0, 18.0 + FAR, -PI / 2], [7.5, 21.0 + FAR, PI / 2], [10.0, 21.0 + FAR, -PI / 2], [-0.6, 18.0 + FAR, PI / 2], [2.0, 18.0 + FAR, -PI / 2], [-0.6, 21.0 + FAR, PI / 2], [2.0, 21.0 + FAR, -PI / 2]];
 for (const [x, z, yaw] of PARK_BENCH_AT) put(0, 'street-bench', x, z, yaw);
-put(0, 'ash-urn', 6.4, 19.5); put(0, 'ash-urn', 11.1, 19.5); put(0, 'ash-urn', -1.9, 19.5); put(0, 'ash-urn', 3.2, 19.5); put(0, 'planter-box', 6.4, 24.1); put(0, 'planter-box', 11.1, 24.1);
+for (const x of [6.4, 11.1, -1.9, 3.2]) put(0, 'ash-urn', x, 19.5 + FAR);
+for (const x of [6.4, 11.1]) put(0, 'planter-box', x, 24.1 + FAR);
 /** Trees and lamps of the park are built in the street scene; nobody walks through them. */
-export const PARK_TREES: [number, number][] = [[5.6, 17.2], [11.9, 17.2], [5.6, 23.4], [11.9, 23.4], [-2.9, 17.2], [-2.9, 23.4], [3.4, 23.4]];
-export const PARK_LAMPS: [number, number][] = [[5.2, 15.3], [12.3, 15.3], [-2.5, 15.3]];
+export const PARK_TREES: [number, number][] = ([[5.6, 17.2], [11.9, 17.2], [5.6, 23.4], [11.9, 23.4], [-2.9, 17.2], [-2.9, 23.4], [3.4, 23.4]] as const).map(([x, z]) => [x, z + FAR]);
+export const PARK_LAMPS: [number, number][] = ([[5.2, 15.3], [12.3, 15.3], [-2.5, 15.3]] as const).map(([x, z]) => [x, z + FAR]);
 for (const [x, z] of PARK_TREES) fixedSolid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
 for (const [x, z] of PARK_LAMPS) fixedSolid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
 
 /** Only players sit here, so guests keep to the hall. */
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
-for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
+for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5 + FAR, 0.5, 0.5], [-1, 15.5 + FAR, 0.5, 0.5], [13, 15.5 + FAR, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6 + FAR, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9 + FAR, 1.0, 1.7], [13.9, 15.9 + FAR, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
 /** Seats outside that only players use: the bus stop, cafe chairs across the road, and park benches. */
-export const OUTSEATS: Seat[] = [...BENCH, ...PARK_BENCHES, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25, 0], [16.55, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
+export const OUTSEATS: Seat[] = [...BENCH, ...PARK_BENCHES, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25 + FAR, 0], [16.55 + FAR, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
 export const STREET_ENDS: Point[] = [{ x: -12.4, z: 5.9 }, { x: 12.4, z: 7.1 }];
 export const START_IN: Point = { x: 3.2, z: 1.9 };
 export const START_OUT: Point = { x: 3.9, z: 7.6 };
@@ -202,12 +209,12 @@ function walls(x0: number): Rect[] {
 /** The walls of the hall and the rooms behind it, as thin boxes, for the plan editor. */
 export const wallRects = (): Rect[] => walls(leftEdge(MAX_STAGE));
 /** The far end of the walkable street: the back of the park. */
-const PARK_END_Z = 24.4;
+const PARK_END_Z = 24.4 + FAR;
 export function createNav(stage = 0): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
-    { x: (x0 - 3.8) / 2, z: 21, w: -3.8 - x0, d: 6.8 },
+    { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
     ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
@@ -215,12 +222,12 @@ export function createNav(stage = 0): NavGrid {
 
 /** Bicycles everybody shares, and where they stand in an empty street. */
 export interface BikeState { id: number; x: number; z: number; yaw: number; by: string | null }
-export const BIKES: (Point & { yaw: number })[] = [{ x: -8.4, z: 6, yaw: PI / 2 }, { x: 10.6, z: 6, yaw: -PI / 2 }, { x: 6.9, z: 15.9, yaw: PI / 2 }, { x: 10.7, z: 15.9, yaw: -PI / 2 }];
+export const BIKES: (Point & { yaw: number })[] = [{ x: -8.4, z: 6, yaw: PI / 2 }, { x: 10.6, z: 6, yaw: -PI / 2 }, { x: 6.9, z: 15.9 + FAR, yaw: PI / 2 }, { x: 10.7, z: 15.9 + FAR, yaw: -PI / 2 }];
 /** Nobody rides closer to the bar's wall than this, so nobody rides in. */
 export const RIDE_Z = 5.7;
 /** Where a bicycle ends up when somebody leaves it here: never on the road, inside a wall or indoors. */
 export function parkAt(nav: NavGrid, p: Point): Point {
-  const z = Math.max(p.z, RIDE_Z), to = { x: p.x, z: z > 8.2 && z < 14.8 ? (z < 11.5 ? 7.9 : 15.2) : z };
+  const z = Math.max(p.z, RIDE_Z), to = { x: p.x, z: z > ROAD.z0 - 0.2 && z < ROAD.z1 + 0.2 ? (z < ROAD.mid ? 7.9 : 15.2 + FAR) : z };
   return nav.isFree(to.x, to.z) ? to : (nav.path(to, to).at(-1) ?? to);
 }
 
@@ -244,7 +251,7 @@ export const STATIONS: Station[] = [
   { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0], z: 4.1, yaw: 0 }, box: [BOARD[0], BOARD[1], BOARD[2], BOARD[3], BOARD[4], 0.12], actions: [['plan', 'План і правила']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 6.15, z: 6.5, yaw: PI }, box: [6.15, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
-  { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
+  { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9 + FAR, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },
   { id: 'bench', title: 'Лавка', outside: true, stage: 0, spot: { x: -2.6, z: 6.4, yaw: 0 }, box: [-2.6, 0.45, 5.75, 1.8, 0.9, 0.6], actions: [['sit', 'Сісти']] },
   { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.6, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },

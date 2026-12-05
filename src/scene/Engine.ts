@@ -40,7 +40,7 @@ import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 import { loadInteriorConfig } from '../net/interior';
-import { currentPlanConfig } from '../game/layout';
+import { FAR, ROAD, currentPlanConfig } from '../game/layout';
 import { buildDoors } from './doors';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
@@ -655,7 +655,7 @@ export class Engine {
   private lastSpot(): { x: number; z: number; yaw: number } | null {
     try {
       const v = JSON.parse(localStorage.getItem('bb-last-spot') ?? 'null');
-      if (v && [v.x, v.z, v.yaw].every(Number.isFinite) && Math.abs(v.x) < 60 && v.z > -HALF_D - 8 && v.z < 26 && v.f === 'ground') return { x: v.x, z: v.z, yaw: v.yaw };
+      if (v && [v.x, v.z, v.yaw].every(Number.isFinite) && Math.abs(v.x) < 60 && v.z > -HALF_D - 8 && v.z < 26 + FAR && !(v.z > ROAD.z0 - 0.5 && v.z < ROAD.z1 + 0.5) && v.f === 'ground') return { x: v.x, z: v.z, yaw: v.yaw };
     } catch { /* no saved spot */ }
     return null;
   }
@@ -683,7 +683,7 @@ export class Engine {
     this.rememberSpot(dt);
     if (Number.isFinite(this.lastPos.x)) { const d = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.y); if (d < 1.5) track.walk(d); }
     this.lastPos.set(p.x, p.z);
-    if (p.z > 8.3 && p.z < 14.7) { const h = this.stage.street.traffic.hit(p); if (h) return this.die('car', h.dir, h.v); }
+    if (p.z > ROAD.z0 - 0.1 && p.z < ROAD.z1 + 0.1) { const h = this.stage.street.traffic.hit(p); if (h) return this.die('car', h.dir, h.v); }
     if (Math.min(this.body.lungs, this.body.liver) < 1) { this.crit = (this.crit ?? LAST) - dt; if (this.crit <= 0) this.die('health'); } else this.crit = null;
   }
   private die(cause: 'car' | 'health', dir = 0, speed = 0): void {
@@ -704,7 +704,7 @@ export class Engine {
     if (what === 'health') return this.die('health');
     if (what === 'car') return this.die('car', this.player.pos.x > 0 ? -1 : 1, 9);
     const p = this.player.pos; this.player.stop();
-    if (p.z < 8.6 || p.z > 14.4) this.player.place({ x: p.x, z: 10.4 }, this.player.yaw);
+    if (p.z < ROAD.z0 + 0.2 || p.z > ROAD.z1 - 0.2) this.player.place({ x: p.x, z: ROAD.laneN - 0.1 }, this.player.yaw);
     this.stage.street.traffic.strike(this.player.pos);
   }
   skipDeath(): void { this.stopScore?.(); this.stopScore = null; this.death?.skip(); this.pushHud(); }

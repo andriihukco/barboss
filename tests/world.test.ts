@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, PHARMACY_X, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
+import { ROAD, FAR, OUTSEATS, parkAt, BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, PHARMACY_X, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -92,7 +92,7 @@ test('cars keep to the right and never drive into each other', () => {
   let buses = 0, open = false;
   street(new THREE.Vector3(0, 0, 0), 1800, (cars, t) => {
     for (const a of cars) {
-      assert.equal(a.z > 11.5, a.dir > 0);
+      assert.equal(a.z > ROAD.mid, a.dir > 0);
       for (const b of cars) if (a !== b && a.dir === b.dir && a.m.visible && b.m.visible && !a.wild && !b.wild) assert.ok(Math.abs(a.m.position.x - b.m.position.x) > (a.half + b.half) * 0.95 || Math.abs(a.m.position.x) > 55, `crash at ${a.m.position.x}`);
     }
     if (!!t.gate !== open) { open = !!t.gate; if (open) buses++; }
@@ -100,7 +100,7 @@ test('cars keep to the right and never drive into each other', () => {
   assert.ok(buses >= 10, `the bus let people off ${buses} times in half an hour`);
 });
 test('cars drive round somebody standing on the road, and no careful driver touches them', () => {
-  const me = new THREE.Vector3(20, 0, 13), behind = new Set<object>();
+  const me = new THREE.Vector3(20, 0, ROAD.laneS), behind = new Set<object>();
   let touched = 0, passed = 0;
   street(me, 300, (cars, t) => {
     if (t.overlaps(me)) touched++;
@@ -135,4 +135,13 @@ test('the back of the bar is a loop: games room, corridor, lounge and passage ca
   assert.ok(len(nav.path(games, lounge)) < 40);
   assert.equal(nav.isFree(LOOP.lounge.x0 - 0.05, -10), false, 'through the lounge wall');
   assert.equal(nav.isFree(-6, LOOP.wallZ), false, 'through the games room back wall');
+});
+
+test('the road is wide, and the far side stands behind it: nobody is placed in the traffic', () => {
+  assert.ok(ROAD.z1 - ROAD.z0 >= 8.4, 'the road is at least 8.4 m wide');
+  assert.ok(ROAD.laneS - ROAD.laneN >= 4, 'two lanes with room to pass between them');
+  const nav = createNav(0);
+  for (const s of [...PARK_BENCHES, ...OUTSEATS]) if (s.z > ROAD.mid) assert.ok(s.z > ROAD.z1 + 0.3, `seat at ${s.x},${s.z} is on the far pavement, not on the road`);
+  assert.ok(nav.isFree(8.75, 18 + FAR), 'the park is walkable');
+  assert.equal(parkAt(nav, { x: 4, z: ROAD.z1 - 0.5 }).z > ROAD.z1, true, 'a bike left in the road is moved to the pavement');
 });
