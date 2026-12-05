@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { drop, emptyFour, fourWinner, type Disc } from '../src/game/boards';
 import { MATCHES, isMatch, type MatchGame } from '../src/game/games';
 import { faceOff, pack, play, type HockeyState } from '../src/game/hockey';
@@ -11,7 +12,7 @@ interface Match {
   cells: Cell[]; discs: Disc[]; pool: PoolState; hockey: HockeyState; want: [[number, number] | null, [number, number] | null]; heard: [number, number];
 }
 type Message = Record<string, unknown>;
-const TICK = 1000 / 60, HOCKEY_LIMIT = 300_000, HOCKEY_IDLE = 25_000;
+const LINK_TTL = 10 * 60_000, TICK = 1000 / 60, HOCKEY_LIMIT = 300_000, HOCKEY_IDLE = 25_000;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
 
 /** Games between two real people. The browser only says what it wants to do; the board, the clock and the result live here. */
@@ -22,6 +23,8 @@ export class Matches {
   private busy = new Map<Member, Match>();
   private budget = new Map<Member, { n: number; at: number }>();
   private called = new Map<string, number>();
+  /** Invitation links: a code stands for one player waiting at a table. */
+  private links = new Map<string, { host: Member; game: MatchGame; until: number }>();
   private timer: NodeJS.Timeout | null = null;
   private last = 0; private frame = 0;
 
@@ -46,8 +49,18 @@ export class Matches {
     if (p.do === 'leave') return this.quit(m);
     if (p.do === 'move') return this.move(m, p, now);
     if (p.do === 'no') { const o = this.online.get(String(p.to)); if (o && this.asked.get(o)?.to === m.id) { this.asked.delete(o); this.tell(o, { is: 'no' }); } return; }
+    if (p.do === 'join') return this.joinLink(m, String(p.code ?? '').toLowerCase(), now);
     const game = p.game;
     if (!isMatch(game) || this.busy.has(m)) return;
+    if (p.do === 'link') {
+      // A link for a friend outside the hall: one code per player, good for ten minutes, until the player leaves or starts another game.
+      this.cancel(m); this.tell(m, { is: 'wait' });
+      for (const [k, l] of this.links) if (l.until < now) this.links.delete(k);
+      let code = '';
+      do code = randomBytes(8).toString('base64url').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8); while (code.length < 6 || this.links.has(code));
+      this.links.set(code, { host: m, game, until: now + LINK_TTL });
+      return this.tell(m, { is: 'link', code });
+    }
     if (p.do === 'seek') {
       const o = this.waiting.get(game);
       if (o && o.uid !== m.uid) return this.start(game, o, m);
@@ -67,7 +80,14 @@ export class Matches {
       if (o && o !== m && o.uid !== m.uid && !this.busy.has(o) && ((a?.to === m.id && a.game === game) || this.waiting.get(game) === o)) this.start(game, o, m); else this.tell(m, { is: 'no' });
     }
   }
-  private cancel(m: Member): void { for (const [g, w] of this.waiting) if (w === m) this.waiting.delete(g); this.asked.delete(m); }
+  private cancel(m: Member): void { for (const [g, w] of this.waiting) if (w === m) this.waiting.delete(g); this.asked.delete(m); for (const [k, l] of this.links) if (l.host === m) this.links.delete(k); }
+  /** Somebody opened a friend's link: if the host still waits at the table, the game begins. */
+  private joinLink(m: Member, code: string, now: number): void {
+    const l = this.links.get(code);
+    if (!l || l.until < now || this.online.get(l.host.id) !== l.host || this.busy.has(l.host) || this.busy.has(m) || l.host === m || l.host.uid === m.uid) return this.tell(m, { is: 'no' });
+    this.links.delete(code);
+    this.start(l.game, l.host, m);
+  }
   private quit(m: Member): void {
     this.cancel(m);
     const x = this.busy.get(m);

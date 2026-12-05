@@ -22,6 +22,10 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: { 
     remotes.set(s.id, (r = { sim, seen: 0, last: '' }));
   } else if (s.a && JSON.stringify(s.a) !== JSON.stringify(r.sim.appearance)) r.sim.setAppearance(s.a);
   r.seen = performance.now();
+  // Somebody riding the bus is not on the street for the others.
+  const away = (s.pose as string) === 'away';
+  r.sim.holder.visible = !away;
+  if (away) return;
   if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h}`;
   if (key === r.last) return;

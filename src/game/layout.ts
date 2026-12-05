@@ -86,7 +86,7 @@ for (let s = 1; s <= MAX_STAGE; s++) {
   if (s < 3) put(s, 'fridge-cooler', c + 2.75, -4.5);
   if (s === 1) { put(s, 'pool-table', c + 0.9, 0.1); roundTable(s, c - 2.1, 0, 3); }
   if (s === 2) { put(s, 'foosball-table', c + 2, 0); put(s, 'air-hockey-table', c - 1, 0, PI / 2); }
-  if (s === 3) { put(s, 'grand-piano', c - 1.6, -0.1, PI / 2); put(s, 'popcorn', c + 2.9, -4.6); roundTable(s, c + 1.5, 0, 3); for (const d of [-0.95, 0]) put(s, 'retro-chair', c + 0.1, d, -PI / 2, [[0, 0.08, 0.44]]); }
+  if (s === 3) { put(s, 'grand-piano', c - 1.6, -0.1, PI / 2); put(s, 'popcorn', c + 2.9, -4.6); roundTable(s, c + 1.5, 0, 3); for (const d of [-3.4, 3.2]) put(s, 'retro-chair', c + 0.55, d, -PI / 2, [[0, 0.08, 0.44]]); }
 }
 // ---- street ----
 group = 'street';
@@ -101,18 +101,20 @@ put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'stre
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
 export const PARK_PATCH = { x: 8.75, z: 19.65, w: 8.5, d: 9.6 };
+/** The lawn that opens the park towards the far bus stop, level with the first one and sharing its edge (x = 4.5). */
+export const PARK_WEST = { x: 0.35, z: 19.65, w: 8.3, d: 9.6 };
 /** The cat's hole, at the back of the park, and how far it strolls from it each way. */
 export const CAT_HOLE_POS = { x: 8.75, z: 23.0 };
 export const CAT_ROAM = { x: 1.4, z: 0.8 };
 /** The zoo shop behind the park, in the row of houses: its door is on the axis of the path, and its front is at z (the street side). It is 6 m wide, like the other shops. */
 export const ZOO = { x: 8.75, z: 24.8, w: 6.02 };
 /** Benches either side of the path, turned towards it. */
-const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0, PI / 2], [10.0, 18.0, -PI / 2], [7.5, 21.0, PI / 2], [10.0, 21.0, -PI / 2]];
+const PARK_BENCH_AT: [number, number, number][] = [[7.5, 18.0, PI / 2], [10.0, 18.0, -PI / 2], [7.5, 21.0, PI / 2], [10.0, 21.0, -PI / 2], [-0.6, 18.0, PI / 2], [2.0, 18.0, -PI / 2], [-0.6, 21.0, PI / 2], [2.0, 21.0, -PI / 2]];
 for (const [x, z, yaw] of PARK_BENCH_AT) put(0, 'street-bench', x, z, yaw);
-put(0, 'ash-urn', 6.4, 19.5); put(0, 'ash-urn', 11.1, 19.5); put(0, 'planter-box', 6.4, 24.1); put(0, 'planter-box', 11.1, 24.1);
+put(0, 'ash-urn', 6.4, 19.5); put(0, 'ash-urn', 11.1, 19.5); put(0, 'ash-urn', -1.9, 19.5); put(0, 'ash-urn', 3.2, 19.5); put(0, 'planter-box', 6.4, 24.1); put(0, 'planter-box', 11.1, 24.1);
 /** Trees and lamps of the park are built in the street scene; nobody walks through them. */
-export const PARK_TREES: [number, number][] = [[5.6, 17.2], [11.9, 17.2], [5.6, 23.4], [11.9, 23.4]];
-export const PARK_LAMPS: [number, number][] = [[5.2, 15.3], [12.3, 15.3]];
+export const PARK_TREES: [number, number][] = [[5.6, 17.2], [11.9, 17.2], [5.6, 23.4], [11.9, 23.4], [-2.9, 17.2], [-2.9, 23.4], [3.4, 23.4]];
+export const PARK_LAMPS: [number, number][] = [[5.2, 15.3], [12.3, 15.3], [-2.5, 15.3]];
 for (const [x, z] of PARK_TREES) fixedSolid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
 for (const [x, z] of PARK_LAMPS) fixedSolid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
 
@@ -205,7 +207,7 @@ export function createNav(stage = 0): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
-    { x: (x0 + 4.4) / 2, z: 21, w: 4.4 - x0, d: 6.8 },
+    { x: (x0 - 3.8) / 2, z: 21, w: -3.8 - x0, d: 6.8 },
     ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);

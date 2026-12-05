@@ -24,7 +24,9 @@ import { Account } from './ui/Account';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
-import { catchInvite, claimInvite } from './net/invite';
+import { catchInvite, catchTable, claimInvite, takeTable } from './net/invite';
+import { BusRide } from './ui/BusRide';
+import { TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { MATCHES, isMatch, isSolo, type MatchGame } from './game/games';
 import { match } from './net/match';
@@ -56,9 +58,9 @@ import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
-catchInvite();
+catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
 const TOUCH = matchMedia('(pointer: coarse)').matches, TEST = DEBUG && new URLSearchParams(location.search).has('test');
 
@@ -77,7 +79,7 @@ export default function App() {
   const [agreed, setAgreed] = useState(readRules);
   const [hud, setHud] = useState<HudState | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [open, setOpen] = useState<Open>(null), [phone, setPhone] = useState(false);
+  const [open, setOpen] = useState<Open>(null), [onBus, setOnBus] = useState(false), [phone, setPhone] = useState(false);
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
@@ -131,7 +133,7 @@ export default function App() {
   const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), inGame = game.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
-  const full = inGame || open?.type === 'dice' || open?.type === 'atm' || (!!open && isSolo(open.type));
+  const full = inGame || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || (!!open && isSolo(open.type));
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
@@ -172,6 +174,8 @@ export default function App() {
       ding(); say('Пиш воду');
       engine.current?.feed(WATER_EFFECT.gives);
     } else if (e.type === 'endWork') setOpen((o) => (o?.type === 'work' ? null : o));
+    else if (e.type === 'bus') setOnBus(e.on);
+    else if (e.type === 'ttt' || e.type === 'four') setOpen({ type: 'table', game: e.type });
     else if (isMatch(e.type)) { track.game(e.type); match.seek(e.type); }
     else { if (['dice', 'catch', 'snake', 'pinball', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
   };
@@ -208,6 +212,8 @@ export default function App() {
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
+  /** A friend's table link was opened: join that game as soon as the hall is connected. */
+  useEffect(() => { if (playing) { const c = takeTable(); if (c) match.join(c); } }, [playing]);
   useEffect(() => {
     if (!playing || !engine.current) return;
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
@@ -353,6 +359,9 @@ export default function App() {
       {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
+      {onBus && playing && <BusRide onLeave={() => engine.current?.endRide()} />}
+      {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => setOpen({ type: 'vs', game: open.game })} onGuests={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
+      {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>
         <div className="grid gap-2">{(Object.keys(MATCHES) as MatchGame[]).map((g) => (
           <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => match.ask(g, open.simId, open.name)}><span>{MATCHES[g].title}<br /><span className="text-sm font-semibold">{MATCHES[g].help}</span></span></button>
@@ -371,7 +380,7 @@ export default function App() {
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
       {saving && <Account onClose={() => setSaving(false)} say={say} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
-      {open?.type === 'piano' && <Piano onClose={close} onView={(on) => engine.current?.pianoView(on)} onNote={(m, v, on) => hall.current?.note(m, v, on)} />}
+      {open?.type === 'piano' && <Piano onClose={close} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}

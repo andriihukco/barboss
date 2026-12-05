@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, RIGHT, SING } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING } from '../game/layout';
 import { floorPlan } from '../game/interior';
 import { daylight, sunAt } from '../game/time';
 import { THEME } from '../game/theme';
@@ -10,7 +10,7 @@ import { Room } from './room';
 import { Street } from './street';
 
 export type Mode = 'title' | 'edit' | 'play';
-export type Shot = 'follow' | 'sing' | 'piano';
+export type Shot = 'follow' | 'sing' | 'piano' | 'bus';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const WALL = HALF_D + 0.1;
@@ -143,8 +143,8 @@ export class Stage {
     }
     let r = Math.min(max, hit(t.x, d.x, out ? -34 : this.room.left + 0.3, out ? 34 : RIGHT - 0.3), hit(t.y, d.y, 0.25, out ? 9 : 2.75));
     // Across the road the houses stand close, except where the park opens between them.
-    const { x: gx, w: gw } = PARK_PATCH, park = t.x > gx - gw / 2 && t.x < gx + gw / 2 + 0.3;
-    if (t.z > 16.5) r = Math.min(r, hit(t.x, d.x, gx - gw / 2 + 0.2, gx + gw / 2 + 0.1));
+    const left = PARK_WEST.x - PARK_WEST.w / 2, right = PARK_PATCH.x + PARK_PATCH.w / 2, park = t.x > left && t.x < right + 0.3;
+    if (t.z > 16.5) r = Math.min(r, hit(t.x, d.x, left + 0.2, right + 0.1));
     r = Math.min(r, out ? (d.z > 0 ? ((park ? 24.6 : 16.8) - t.z) / d.z : Infinity) : d.z < 0 ? (-HALF_D + 0.3 - t.z) / d.z : Infinity);
     // The street wall has one opening: the door.
     const cross = (WALL - t.z) / d.z;
@@ -179,7 +179,9 @@ export class Stage {
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
       if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 4.4 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.25 : 0; }
       // At the piano: from behind and a little above the player's shoulder, so the keys, the hands and the music stand are in view.
-      else if (this.shot === 'piano') { az = yaw + Math.PI + 0.28; el = 0.34; want = narrow ? 3.1 : 2.5; t.x += Math.sin(yaw) * 0.55; t.z += Math.cos(yaw) * 0.55; t.y = 1.0; this.az = az; this.el = el; }
+      else if (this.shot === 'piano') { az = yaw + Math.PI + 0.5; el = 0.72; want = narrow ? 2.9 : 2.3; t.x += Math.sin(yaw) * 0.6; t.z += Math.cos(yaw) * 0.6; t.y = p.y + 0.8; oy = -h * (narrow ? 0.2 : 0.12); this.az = az; this.el = el; }
+      // On the bus: from high above the street, so the whole round of the city goes by.
+      else if (this.shot === 'bus') { az = 0.35; el = 1.18; want = narrow ? 34 : 28; t.y = 0; this.az = az; this.el = el; }
       else if (this.shot === 'sing') { this.introNow += (this.introZoom - this.introNow) * damp(2.2, dt); const z = this.introNow; az = SING.yaw + 0.35 * (1 - z) + 0.12 * z + Math.sin(this.time * 0.25) * 0.35 * (1 - z); el = 0.06 + 0.03 * z; want = 4.4 - 2.5 * z; t.y = 1.6 - 0.1 * z; }
       else {
         // Settle behind a walking player unless they are steering the view themselves.
@@ -189,7 +191,7 @@ export class Stage {
         az = this.az; el = this.el;
       }
       this.target.lerp(t, snap || damp(14, dt));
-      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.reach(this.target, dir, want, p.y);
+      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.shot === 'bus' ? want : this.reach(this.target, dir, want, p.y); // the bus shot looks down from above the roofs
       this.dist = r < this.dist || snap ? lerp(this.dist, r, snap || damp(30, dt)) : lerp(this.dist, r, damp(4, dt));
       const to = this.target.clone().addScaledVector(dir, Math.min(this.dist, r));
       if (this.mode === 'edit' || this.shot === 'sing' || this.shot === 'piano') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);

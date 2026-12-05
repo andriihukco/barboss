@@ -21,3 +21,18 @@ export async function claimInvite(): Promise<void> {
 }
 
 export const myInvite = () => rpc<{ code: string; joined: number }>('my_invite');
+
+/** A table link looks like barboss.bar/t/<code>: whoever opens it sits down to the game of the person who made it. */
+export const tableUrl = (code: string) => `${location.hostname === 'localhost' ? location.origin : SITE}/t/${code}`;
+const TABLE = 'barboss-table-link';
+/** Called first thing at load: keeps the code of a table link until the player is in the hall. */
+export function catchTable(): void {
+  const m = /^\/t\/([a-z0-9]{6,12})\/?$/i.exec(location.pathname);
+  if (!m) return;
+  try { sessionStorage.setItem(TABLE, m[1].toLowerCase()); } catch { /* private mode */ }
+  history.replaceState(null, '', '/');
+}
+/** The code waiting to be used, taken once. */
+export function takeTable(): string | null {
+  try { const c = sessionStorage.getItem(TABLE); sessionStorage.removeItem(TABLE); return c; } catch { return null; }
+}

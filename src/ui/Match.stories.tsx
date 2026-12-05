@@ -17,5 +17,7 @@ export const Default: Story = {};
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
 export const Loading: Story = { args: { state: { ...EMPTY, phase: 'wait', game: 'ttt' } } };
+/** Waiting for a friend to open the table link. */
+export const WaitingForFriend: Story = { args: { state: { ...EMPTY, phase: 'wait', game: 'four', link: 'a1b2c3d4' } } };
 export const Won: Story = { args: { state: { ...play, phase: 'end', game: 'ttt', end: { winner: 0, why: 'won', prize: 20 } } } };
 export const Error: Story = { args: { state: { ...play, phase: 'end', game: 'four', end: { winner: null, why: 'left', prize: 0 } } } };
