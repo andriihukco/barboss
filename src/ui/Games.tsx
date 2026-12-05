@@ -30,7 +30,7 @@ export function Dice({ profile, busy, roll, onClose }: { profile: Profile; busy:
 const KEYS: Record<string, [keyof Pick<Input, 'x' | 'y'>, number]> = { ArrowLeft: ['x', -1], KeyA: ['x', -1], ArrowRight: ['x', 1], KeyD: ['x', 1], ArrowUp: ['y', -1], KeyW: ['y', -1], ArrowDown: ['y', 1], KeyS: ['y', 1] };
 const SOUND = { bump: [0.9, 1200], hit: [0.6, 1800], kick: [0.8, 320] } as const;
 /** The machines are played alone, for a place on the board of records. The server times each game and pays the prize. */
-export function Arcade({ kind, onPrize, onClose }: { kind: SoloGame; onPrize: (sum: number) => void; onClose: () => void }) {
+export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onPrize: (sum: number) => void; onClose: () => void; /** Lets the player choose another game, on the same machine. */ onMenu?: () => void }) {
   const machine = useRef(MACHINES[kind]()), [on, setOn] = useState(false), [busy, setBusy] = useState(false), [end, setEnd] = useState<{ score: number; prize: number; saved: boolean } | null>(null), [score, setScore] = useState(0), [fresh, setFresh] = useState(0);
   const input = useRef<Input>({ x: 0, y: 0, pointer: null, press: false, left: false, right: false }), run = useRef<string | null>(null), fingers = useRef(new Map<number, 'left' | 'right'>()), swipe = useRef<[number, number] | null>(null), m = machine.current;
   const start = async () => {
@@ -87,7 +87,8 @@ export function Arcade({ kind, onPrize, onClose }: { kind: SoloGame; onPrize: (s
       {!on && <div className="game-over"><div className="panel">
         <h2 className="text-2xl font-black">{end ? `Рахунок ${end.score.toLocaleString('uk-UA')}` : m.title}</h2>
         <p className="my-3 font-semibold">{end ? (end.prize ? `Приз: +${end.prize} ₴` : end.saved ? `До призу треба ${m.goal.toLocaleString('uk-UA')}` : 'Результат не зберігся: немає зв’язку') : `${m.help}. Приз ${REWARDS.arcade} ₴ за ${m.goal.toLocaleString('uk-UA')}.`}</p>
-        <button className="btn btn-primary mb-4 w-full" disabled={busy} autoFocus onClick={() => void start()}>{end ? 'Ще раз' : 'Грати'}</button>
+        <button className="btn btn-primary mb-2 w-full" disabled={busy} autoFocus onClick={() => void start()}>{end ? 'Ще раз' : 'Грати'}</button>
+        {onMenu && <button className="btn btn-ghost mb-4 w-full" onClick={onMenu}>Обрати іншу гру</button>}
         <div className="min-[1000px]:hidden"><Leaders game={kind} fresh={fresh} /></div>
       </div></div>}
     </GameScreen>

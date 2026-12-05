@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { TableGame, VsComputer } from './TableGame';
+import { GamePicker, TableGame, VsComputer } from './TableGame';
 
 const no = () => undefined;
 const meta = { title: 'Ігри/Гра за столиком', component: TableGame, args: { game: 'ttt', onComputer: no, onGuests: no, onLink: no, onClose: no } } satisfies Meta<typeof TableGame>;
@@ -15,3 +15,8 @@ export const Error: Story = { args: { game: 'four', note: 'Не вдалося �
 /** The same table, played against the computer. */
 export const TicTacToeAgainstComputer: Story = { render: () => <VsComputer game="ttt" onClose={no} /> };
 export const FourAgainstComputer: Story = { render: () => <VsComputer game="four" onClose={no} /> };
+export const PoolAgainstComputer: Story = { render: () => <VsComputer game="pool" onClose={no} /> };
+export const HockeyAgainstComputer: Story = { render: () => <VsComputer game="hockey" onClose={no} /> };
+export const PoolMode: Story = { args: { game: 'pool' } };
+/** The menu of a games machine. */
+export const MachineMenu: Story = { render: () => <GamePicker onSolo={no} onTable={no} onClose={no} /> };
