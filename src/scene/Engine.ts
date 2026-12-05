@@ -43,6 +43,8 @@ import { loadInteriorConfig } from '../net/interior';
 import { currentPlanConfig } from '../game/layout';
 import { buildDoors } from './doors';
 import { STOPS } from './traffic';
+import { Snowballs } from './snowball';
+import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
@@ -124,6 +126,10 @@ export class Engine {
   private cat!: Stray;
   private bikes!: Bikes;
   /** Asks the server for a bicycle, or tells it where one was left. */
+  /** Tells the hall about a snowball thrown by the player. */
+  askSnow: (m: { x: number; z: number; tx: number; tz: number; ty: number }) => void = () => undefined;
+  private snow = new Snowballs();
+  private armed = false;
   askBike: (m: { on: number } | { x: number; z: number; yaw: number }) => void = () => undefined;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
@@ -145,7 +151,7 @@ export class Engine {
     if (this.disposed) return;
     openStudio(this.pack);
     this.stage = new Stage(this.scene, this.pack);
-    this.back = new Backrooms(this.pack); this.scene.add(this.back.root);
+    this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root); this.snow.onLand = (at) => this.splat(at);
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.scene.add(buildDoors(currentPlanConfig().doors)); this.interior.setFloor(this.currentFloor);
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
@@ -251,6 +257,7 @@ export class Engine {
     if (!hit) return;
     const d = hit.object.userData, menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if (d.wall) return;
+    if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
     else if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
@@ -266,6 +273,7 @@ export class Engine {
       const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!, mine = d.pet === this.player.id;
       menu(petName(pet.kind), mine ? [['stroke', 'Погладити'], ['feed', 'Погодувати']] : [['stroke', 'Погладити']], (id) => id === 'feed' ? this.cb.onEvent({ type: 'feed', target: d.pet }) : this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(pet.pos.y + 0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
     } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
+    else if (THEME.christmas && out && !this.riding && d.floorPick) menu('Сніг', [['go', 'Іти сюди'], ['ball', 'Зліпити сніжку']], (id) => { if (id === 'ball') this.scoop(); else this.go(hit.point); });
     else { this.marker.position.set(hit.point.x, FLOOR_HEIGHT[this.currentFloor] + 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
   }
   private floorLinks(): [InteriorFloor, string][] {
@@ -397,7 +405,7 @@ export class Engine {
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
     const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
     this.hints.update(dt, free && !this.riding ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
-    const f = this.hints.focus, text = free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const f = this.hints.focus, text = this.armed ? 'Торкнись, куди кинути сніжку' : free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
@@ -408,6 +416,33 @@ export class Engine {
   }
   /** Through the player's eyes, or from behind. */
   view(first: boolean): void { this.stage?.setFirst(first); }
+  /** Winter, street only: bend down, scoop snow, and hold the ball until it is thrown. */
+  private scoop(): void {
+    if (!THEME.christmas || this.armed || this.riding) return;
+    this.player.stop(); this.armed = true;
+    this.player.act('scoop', 1.1, () => { if (this.armed) this.player.hold('snow'); });
+  }
+  private throwAt(to: THREE.Vector3, high: boolean): void {
+    this.armed = false; this.player.hold(null);
+    const p = this.player.pos, tx = to.x, tz = Math.max(OUT_Z + 0.2, to.z), ty = high ? 1.1 : 0.1;
+    this.player.yaw = Math.atan2(tx - p.x, tz - p.z);
+    this.player.act('throw', 0.45);
+    this.launch(p.x, p.z, tx, tz, ty);
+    this.askSnow({ x: p.x, z: p.z, tx, tz, ty });
+  }
+  private launch(x: number, z: number, tx: number, tz: number, ty: number): void {
+    this.snow.throwBall(new THREE.Vector3(x, 1.35, z), new THREE.Vector3(tx, ty, tz));
+  }
+  /** Somebody else in the hall threw a snowball. */
+  snowball(m: { x: number; z: number; tx: number; tz: number; ty: number }): void { if (THEME.christmas) this.launch(m.x, m.z, m.tx, m.tz, m.ty); }
+  /** A ball landed: whoever stands close shrugs for a moment. */
+  private splat(at: THREE.Vector3): void {
+    for (const s of [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)]) {
+      if (!s.holder.visible || s.seat || s.pos.z <= OUT_Z || Math.hypot(s.pos.x - at.x, s.pos.z - at.z) > 0.8) continue;
+      if (s === this.player && this.player.moving) continue;
+      s.act('shrug', 1.2);
+    }
+  }
   private approach(sim: Sim, then: () => void): void {
     const a = Math.atan2(this.player.pos.x - sim.pos.x, this.player.pos.z - sim.pos.z);
     this.go({ x: sim.pos.x + Math.sin(a) * 0.95, z: sim.pos.z + Math.cos(a) * 0.95 }, () => { this.player.yaw = this.facing(sim); then(); });
@@ -791,6 +826,7 @@ export class Engine {
     if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > Engine.TOUR) this.endRide(); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
+    this.snow.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
     this.neonSign?.update(dt); // Update neon sign animation
     updateStreetNeon(this.streetNeon, dt); // Update street decorations
     

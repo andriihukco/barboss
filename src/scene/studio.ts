@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Animator } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
+import type { PetWear } from '../models/pets';
 import { Person } from '../models/Person';
 import { GOODS } from './goods';
 import { Pet } from './Pet';
@@ -52,16 +53,16 @@ function goods(id: string): string {
   return url;
 }
 
-function pet(kind: string): string {
-  const p = new Pet(pack!, kind, ''); p.group.remove(p.pick); p.group.rotation.y = 0.7;
+function pet(kind: string, wear?: PetWear): string {
+  const p = new Pet(pack!, kind, '', wear); p.group.remove(p.pick); p.group.rotation.y = 0.7;
   const url = draw(p.group, 180, 180, new THREE.Vector3(0.06, 0.34, 0.06), 0.95, new THREE.Vector3(0, 0.18, 1));
   p.dispose();
   return url;
 }
 
-export type Subject = { goods: string } | { pet: string } | { look: Appearance; frame: Frame };
+export type Subject = { goods: string } | { pet: string; wear?: PetWear } | { look: Appearance; frame: Frame };
 const shots = new Map<string, string>(), queue: { key: string; what: Subject; done: ((url: string) => void)[] }[] = [];
-export const shotKey = (s: Subject) => ('goods' in s ? s.goods : 'pet' in s ? s.pet : s.frame + JSON.stringify({ ...s.look, name: '', pet: '' }));
+export const shotKey = (s: Subject) => ('goods' in s ? s.goods : 'pet' in s ? `${s.pet}${s.wear ? JSON.stringify(s.wear) : ''}` : s.frame + JSON.stringify({ ...s.look, name: '', pet: '', petHat: '', petScarf: '', petCoat: '' }));
 export const ready = (key: string) => shots.get(key);
 function work(): void {
   const j = queue[0];
@@ -69,7 +70,7 @@ function work(): void {
   if (!shots.has(j.key)) {
     if (shots.size > 400) shots.clear();
     // A picture that fails stays empty; the others still get theirs.
-    try { shots.set(j.key, 'goods' in j.what ? goods(j.what.goods) : 'pet' in j.what ? pet(j.what.pet) : person(j.what.look, j.what.frame)); } catch (e) { console.error('studio', j.key, e); }
+    try { shots.set(j.key, 'goods' in j.what ? goods(j.what.goods) : 'pet' in j.what ? pet(j.what.pet, j.what.wear) : person(j.what.look, j.what.frame)); } catch (e) { console.error('studio', j.key, e); }
   }
   queue.shift(); for (const f of j.done) f(shots.get(j.key) ?? '');
   // One picture at a time, so the game keeps moving.
