@@ -12,7 +12,7 @@ export interface Karaoke { id: string; on: boolean; title: string; artist: strin
 export type LineMove = 'join' | 'leave' | 'confirm' | 'decline' | 'done';
 export interface Hall { line: (move: LineMove, song?: string) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
-type Message = { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown } & Partial<Move>)[] } | { t: 'plan' } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage;
+type Message = { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown } & Partial<Move>)[] } | { t: 'plan' } | { t: 'theme' } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage;
 
 /** At least this long between two messages of one player; nothing is sent while they do nothing new. */
 const PAUSE = 300;
@@ -41,7 +41,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     else if (m.t === 'aura') onAura(m.aura);
     else if (m.t === 'interior') engine.applyInteriorConfig(m.config);
     // The admin changed the plan of the hall: the furniture is built once, so the page reloads (spread out, so not everybody reloads at the same second).
-    else if (m.t === 'plan') setTimeout(() => location.reload(), 3000 + Math.random() * 7000);
+    else if (m.t === 'plan' || m.t === 'theme') setTimeout(() => location.reload(), 3000 + Math.random() * 7000);
     else if (m.t === 'k') onKaraoke(m);
     else if (m.t === 'j') onJukebox(m);
     else if (m.t === 'q') onLine(m);

@@ -1,5 +1,6 @@
 import { NavGrid, type Point, type Rect } from './logic';
 import { createNav } from './layout';
+import { THEME } from './theme';
 
 export type InteriorFloor = 'ground' | 'upper' | 'basement';
 export const FLOORS: InteriorFloor[] = ['ground', 'upper', 'basement'];
@@ -14,7 +15,7 @@ export interface InteriorRoom extends Point { id: string; col: number; row: numb
 export interface InteriorWall extends Rect { axis: 'x' | 'z'; length: number }
 export interface InteriorDoor { axis: 'x' | 'z'; at: number; center: number }
 export interface InteriorProp extends Rect { id: string; room: string; model: string; yaw: number; blocks: boolean }
-export interface FloorPlan { floor: Exclude<InteriorFloor, 'ground'>; rooms: InteriorRoom[]; walls: InteriorWall[]; doors: InteriorDoor[]; props: InteriorProp[]; nav: NavGrid; entry: Point }
+export interface FloorPlan { floor: Exclude<InteriorFloor, 'ground'>; rooms: InteriorRoom[]; walls: InteriorWall[]; doors: InteriorDoor[]; props: InteriorProp[]; nav: NavGrid; entry: Point; obstacles: Rect[] }
 
 function random(seed: number): () => number {
   let state = seed >>> 0;
@@ -128,7 +129,7 @@ function buildPlan(floor: FloorPlan['floor']): FloorPlan {
     { axis: 'z', x: 0.66, z: entry.z + tunnelLength / 2, w: WALL, d: tunnelLength, length: tunnelLength },
   );
   const obstacles: Rect[] = [...walls, ...props.filter((prop) => prop.blocks)].map(({ x, z, w, d }) => ({ x, z, w, d }));
-  return { floor, rooms, walls, doors, props, nav: new NavGrid(-12, 12, -14.5, 5.2, obstacles), entry };
+  return { floor, rooms, walls, doors, props, nav: new NavGrid(-12, 12, -14.5, 5.2, obstacles), entry, obstacles };
 }
 
 const plans: Record<FloorPlan['floor'], FloorPlan> = {
@@ -137,4 +138,21 @@ const plans: Record<FloorPlan['floor'], FloorPlan> = {
 };
 
 export function floorPlan(floor: Exclude<InteriorFloor, 'ground'>): FloorPlan { return plans[floor]; }
-export function navForFloor(floor: InteriorFloor, stage = 0): NavGrid { return floor === 'ground' ? createNav(stage) : plans[floor].nav; }
+/** Where the Christmas trees stand upstairs and in the cellar: a free corner of the lounge and the guest room. */
+const treeCache = new Map<FloorPlan['floor'], { spots: Point[]; nav: NavGrid }>();
+function trees(floor: FloorPlan['floor']): { spots: Point[]; nav: NavGrid } {
+  let hit = treeCache.get(floor);
+  if (hit) return hit;
+  const plan = plans[floor], spots: Point[] = [];
+  for (const [col, row] of [[5, 3], [1, 4]]) {
+    const room = plan.rooms.find((r) => r.col === col && r.row === row)!;
+    const corner = ([[1, 1], [-1, 1], [1, -1], [-1, -1]] as const).map(([a, b]) => ({ x: room.x + a * 1.0, z: room.z + b * 1.0 })).find((c) =>
+      !plan.obstacles.some((o) => Math.abs(o.x - c.x) < o.w / 2 + 0.55 && Math.abs(o.z - c.z) < o.d / 2 + 0.55) && !plan.doors.some((d) => Math.hypot((d.axis === 'x' ? d.center : d.at) - c.x, (d.axis === 'x' ? d.at : d.center) - c.z) < 1.3));
+    if (corner) spots.push(corner);
+  }
+  hit = { spots, nav: new NavGrid(-12, 12, -14.5, 5.2, [...plan.obstacles, ...spots.map((c) => ({ x: c.x, z: c.z, w: 0.7, d: 0.7 }))]) };
+  treeCache.set(floor, hit);
+  return hit;
+}
+export const christmasTreesOn = (floor: FloorPlan['floor']): Point[] => (THEME.christmas ? trees(floor).spots : []);
+export function navForFloor(floor: InteriorFloor, stage = 0): NavGrid { return floor === 'ground' ? createNav(stage) : THEME.christmas ? trees(floor).nav : plans[floor].nav; }
