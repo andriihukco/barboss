@@ -11,7 +11,7 @@ export const HALL_SIZE = 24;
 export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
 export const clothe = (look: unknown, c: Card) => ({ ...dress(sanitizeAppearance(look), c.owned), name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined });
-export interface Member { card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -35,6 +35,8 @@ export class Halls {
   refund: (uid: string, song: number) => void = () => undefined;
   /** Messages delivered so far; the load test reads it. */
   sent = 0;
+  /** The Christmas theme is on: only then do snowballs fly. Set by the app from the database. */
+  winter = false;
 
   /** Once a second the music and the karaoke line move on by themselves. */
   start(): void { this.timer ??= setInterval(() => this.tick(), 1000); this.timer.unref(); }
@@ -138,6 +140,13 @@ export class Halls {
       // Only a free bicycle that stands next to the player, and only one at a time.
       if (!b || b.by || mine || !last || Math.min(Math.hypot(last.x - b.x, last.z - b.z), Math.hypot(last.tx - b.x, last.tz - b.z)) > 3) return;
       b.by = m.id; this.tell(m, { t: 'b', ...b }); m.send(JSON.stringify({ t: 'b', ...b }));
+    } else if (p?.t === 'sb') {
+      // A snowball: pure show for the hall. Winter only, on the street only, a few a second, a short throw.
+      const last = m.last as Place | null;
+      if (!this.winter || !last || now - (m.ball ?? 0) < 500) return;
+      const x = num(p.x, 60), z = num(p.z, 26), tx = num(p.tx, 60), tz = num(p.tz, 26), ty = Math.max(0, Math.min(2, Math.abs(num(p.ty, 2))));
+      if (z <= 5 || tz <= 5 || Math.hypot(tx - x, tz - z) > 14 || Math.hypot(last.x - x, last.z - z) > 4) return;
+      m.ball = now; this.tell(m, { t: 'sb', id: m.id, x, z, tx, tz, ty });
     } else if (p?.t === 'v') {
       // Voice: one player's browser introduces itself to another; the sound itself never comes here.
       const to = this.halls.get(m.hall)?.get(String(p.to));

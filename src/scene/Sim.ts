@@ -45,6 +45,7 @@ export class Sim {
   /** Metres per second this person wants to go, and goes right now. */
   speed = 1.5; pace = 0;
   pet: Pet | null = null;
+  private petDress = '';
   smoking = false;
   /** Waits at the closed door. */
   held = false;
@@ -80,7 +81,8 @@ export class Sim {
     this.animator = new Animator(this.pack, this.person);
     if (old) { this.animator.pose = old.pose; this.animator.seated = old.seated; }
     this.holder.add(this.person.group);
-    if ((this.pet?.kind ?? '') !== a.pet) { this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id) : null; }
+    const wear = { hat: a.petHat, scarf: a.petScarf, coat: a.petCoat }, dressed = `${a.pet}|${wear.hat}|${wear.scarf}|${wear.coat}`;
+    if (this.petDress !== dressed) { this.petDress = dressed; this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id, wear) : null; }
   }
   place(p: Point, yaw = this.yaw): void { this.pos.set(p.x, FLOOR_HEIGHT[this.floor], p.z); this.yaw = yaw; this.holder.rotation.y = yaw; }
   setFloor(floor: InteriorFloor): void { this.floor = floor; this.pos.y = FLOOR_HEIGHT[floor]; }
@@ -133,13 +135,14 @@ export class Sim {
   sit(seat: Seat): void { this.seat = seat; this.animator.seated = true; this.animator.pose = 'idle'; this.yaw = seat.yaw; }
   act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
 
-  hold(what: Cocktail | 'cig' | null): void {
+  hold(what: Cocktail | 'cig' | 'snow' | null): void {
     this.prop?.removeFromParent(); this.prop = null;
     if (!what) return;
     if (what === 'cig') {
       const g = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), new THREE.MeshBasicMaterial({ color: '#f4efe4' })), e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), new THREE.MeshBasicMaterial({ color: '#ff6a1f' }));
       c.rotation.x = e.rotation.x = Math.PI / 2; c.position.z = 0.05; e.position.z = 0.1; g.add(c, e); this.prop = g;
-    } else { this.prop = glassMesh(what); this.prop.scale.setScalar(1.35); }
+    } else if (what === 'snow') { this.prop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' })); }
+    else { this.prop = glassMesh(what); this.prop.scale.setScalar(1.35); }
     this.prop.position.set(-0.1, -0.03, 0.03);
     this.person.bones.RightHand.add(this.prop);
   }

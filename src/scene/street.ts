@@ -178,7 +178,18 @@ export class Street {
     n.build(this.root, false);
 
     const name = neonSign('name', 6.4); name.position.set(SIGN_X, WALL_H + 1.15, FRONT + 0.12); this.root.add(name);
-    const small = neonSign('mono', 1.05); small.position.set(DOOR_X, 3.22, FRONT + 0.04); this.root.add(small);
+    // The small "BB" hangs on a bracket from the wall beside the door, side-on to the street like the pharmacy's cross, and reads from both directions.
+    {
+      const bx = DOOR_X + 1.6, by = 3.3, bz = FRONT + 0.55, brass = '#c79a4e', k = new Builder(pack, streetMaterial);
+      k.box(brass, 0.07, 0.07, 0.95, bx, by + 0.42, FRONT + 0.5); k.box(brass, 0.04, 0.04, 0.5, bx, by + 0.4, bz - 0.2);
+      k.box('#1d2a26', 0.09, 0.62, 0.9, bx, by, bz); k.box(brass, 0.11, 0.05, 0.96, bx, by + 0.33, bz); k.box(brass, 0.11, 0.05, 0.96, bx, by - 0.33, bz);
+      for (const dz of [-0.36, 0.36]) k.rod(brass, [bx, by + 0.36, bz + dz], [bx, by + 0.42, bz + dz], 0.012);
+      k.build(this.root, false);
+      for (const side of [1, -1]) { const m = neonSign('mono', 0.78); m.position.set(bx + side * 0.052, by, bz); m.rotation.y = (side * Math.PI) / 2; this.root.add(m); }
+    }
+    // The name in the window, in the bar's own lettering: the logo, large, on the glass of the window left of the door.
+    const left = wins.filter(([, e]) => e < DOOR_X - 0.6).at(-1);
+    if (left) { const w = Math.min(2.2, left[1] - left[0] - 0.3), title = neonSign('name', w); title.position.set((left[0] + left[1]) / 2, 1.95, z + 0.07); this.root.add(title); }
     for (const [text, x, y, z, w] of [['Аптека', PHARMACY_X + 0.35, 3.48, FRONT + 0.07, 3.2], ['ПублічнийБанк', ATM_X, 1.62, FRONT + 0.49, 0.74]] as const) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.1875), new THREE.MeshBasicMaterial({ map: sign(text, '#ffffff'), transparent: true }));
       m.position.set(x, y, z); this.root.add(m);
