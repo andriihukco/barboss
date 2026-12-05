@@ -47,7 +47,8 @@ const RUSSIAN = /[ыэъёЫЭЪЁ]|russian|русск|шансон/i;
 const ACTS = /Руки Вверх|Ruki Vverkh|Little Big|Баста|Basta|Ленинград|Leningrad|Сплин|Splean|Splin|ДДТ|Звери|Zveri|Машина времени|Тимати|Timati|Моргенштерн|Morgenstern|Morgenshtern|Элджей|Макс Корж|Max Korzh|Maks Korzh|Шаман|Shaman|Любэ|Lyube|Мумий Тролль|Mumiy Troll|Земфира|Zemfira|Пугачёв|Pugacheva|Билан|Bilan|Гагарина|Gagarina|Монеточка|Monetochka|Zivert|Miyagi|Скриптонит|Scriptonite|Егор Крид|Egor Kreed|Dabro|Burito|Тима Белорусских|Би-2|Bi-2|Наутилус|Nautilus|Агата Кристи|Лазарев|Lazarev|Киркоров|Kirkorov|Лепс|Leps|Меладзе|Meladze|Брежнева|Brezhneva|Нюша|Nyusha|Ёлка|Elka|Netta|Кино$/i;
 const WORDS = new Set('что тебя меня мне это когда если нет уже ещё только тобой тебе мой твой всё где почему любовь ночь город дорога сердце жизнь вместе тебя́ нас вас они были будет можно нельзя хочу хочешь люблю'.split(' '));
 const russianWords = (t: string) => t.toLowerCase().split(/[^а-яіїєґё]+/).some((w) => WORDS.has(w));
-const clean = (t: Apple) => !RUSSIAN.test(`${t.trackName} ${t.artistName} ${t.primaryGenreName ?? ''}`) && !ACTS.test(t.artistName) && !russianWords(t.trackName);
+const allowed = (title: string, artist: string, genre = '') => !RUSSIAN.test(`${title} ${artist} ${genre}`) && !ACTS.test(artist) && !russianWords(title);
+const clean = (t: Apple) => allowed(t.trackName, t.artistName, t.primaryGenreName);
 const cyr = (t: Apple) => /[\u0400-\u04FF]/.test(`${t.trackName} ${t.artistName}`);
 
 /** Apple's public search: Ukrainian music (the Ukrainian store, Cyrillic titles) or the world's hits (the US store, Latin titles). */
@@ -57,8 +58,18 @@ export async function searchSongs(q: string, region: Region = 'ua'): Promise<Pre
     return ((await r.json()) as { results: Apple[] }).results.filter((t) => clean(t) && (region === 'ua' ? cyr(t) : !cyr(t))).slice(0, 14).map(toPreview).filter((p): p is Preview => !!p);
   } catch { return []; }
 }
-export async function previewById(id: number): Promise<Preview | null> {
-  try { const r = await fetch(`https://itunes.apple.com/lookup?id=${id}&country=ua`); const t = ((await r.json()) as { results: Apple[] }).results[0]; return t ? toPreview(t) : null; } catch { return null; }
+export async function previewById(id: number, country: 'ua' | 'us' = 'ua'): Promise<Preview | null> {
+  try { const r = await fetch(`https://itunes.apple.com/lookup?id=${id}&country=${country}`); const t = ((await r.json()) as { results: Apple[] }).results[0]; return t ? toPreview(t) : null; } catch { return null; }
+}
+
+export interface Charted { id: number; title: string; artist: string; art: string }
+/** What the world is listening to right now: Apple's public top-songs chart, with the same Russian filter as the search. */
+export async function chartNow(): Promise<Charted[]> {
+  try {
+    const r = await fetch('https://itunes.apple.com/us/rss/topsongs/limit=60/json');
+    const e = ((await r.json()) as { feed: { entry?: { 'im:name': { label: string }; 'im:artist': { label: string }; 'im:image': { label: string }[]; id: { attributes: { 'im:id': string } } }[] } }).feed.entry ?? [];
+    return e.map((x) => ({ id: Number(x.id.attributes['im:id']), title: x['im:name'].label, artist: x['im:artist'].label, art: x['im:image'].at(-1)?.label ?? '' })).filter((c) => c.id && allowed(c.title, c.artist)).slice(0, 40);
+  } catch { return []; }
 }
 
 /** Pitch of a voice by autocorrelation: its frequency and how clean it is (0 to 1). */
