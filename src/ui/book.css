@@ -1,0 +1,19 @@
+.book { position: relative; width: min(96vw, 980px); height: min(88dvh, 720px); display: flex; flex-direction: column; border-radius: 22px; background: linear-gradient(135deg, #7d0b2a, #4a0618); padding: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.5), inset 0 0 0 2px rgba(226,169,59,.45); }
+.book-paper { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 14px; background: linear-gradient(90deg, #efebe4 0, #faf8f5 6%, #faf8f5 94%, #efebe4 100%); color: #1a1a1c; overflow: hidden; perspective: 1400px; }
+.book-leaf { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 28px; transform-origin: left center; animation: book-turn .45s ease both; }
+.book-leaf[data-dir='back'] { transform-origin: right center; animation-name: book-turn-back; }
+@keyframes book-turn { from { opacity: 0; transform: rotateY(-70deg); } to { opacity: 1; transform: none; } }
+@keyframes book-turn-back { from { opacity: 0; transform: rotateY(70deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .book-leaf { animation: none; } }
+.book-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px 0; color: #fff3e0; }
+.book-foot .chip { color: #1a1a1c; white-space: nowrap; padding: 0 10px; }
+.book-foot .label { white-space: nowrap; }
+@media (max-width: 480px) { .book-foot .label b { display: none; } .book-leaf { padding: 18px 18px; } }
+.book-foot .chip[disabled] { opacity: .35; }
+.book h2 { font-size: 28px; font-weight: 800; color: #b3123d; }
+.book-toc button { display: flex; width: 100%; justify-content: space-between; padding: 10px 4px; min-height: 44px; border-bottom: 1px dashed rgba(26,26,28,.25); font-weight: 600; text-align: left; }
+.book-toc button:hover, .book-toc button:focus-visible { color: #b3123d; }
+.book-toc button:active { background: #efebe4; }
+.book-dots { display: flex; gap: 6px; }
+.book-dots i { width: 8px; height: 8px; border-radius: 99px; background: rgba(255,243,224,.35); }
+.book-dots i[data-on] { background: #e2a93b; }
