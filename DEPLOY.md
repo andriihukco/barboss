@@ -7,7 +7,7 @@ One server (HTTP + WebSocket), Postgres, one host: Railway. Nothing else is need
 From a Claude Code session: `/feature <task>` builds and previews, `/go-live` ships after your yes. Under the hood:
 
 ```bash
-scripts/ship.sh preview        # checks, push branch, upload to staging  -> https://stage.barboss.bar
+scripts/ship.sh preview        # checks, push branch, upload to staging  -> https://barboss-staging.up.railway.app
 scripts/ship.sh live --yes     # PR branch -> staging -> main (green CI), upload main to production, health check
 ```
 
