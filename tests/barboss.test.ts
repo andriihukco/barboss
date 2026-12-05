@@ -8,6 +8,7 @@ import { createBot } from '../server/bot';
 import { openDb, type Db } from '../server/db';
 import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
 import { FURNITURE_SLOTS } from '../src/game/interior-style';
+import { STATIONS } from '../src/game/layout';
 
 /** The real server on a real Postgres, spoken to exactly as a browser does. */
 let app: App, db: Db, server: Server, base = '';
@@ -190,6 +191,25 @@ test('players see each other, cannot pretend to be someone else, and duel', asyn
   await new Promise((r) => setTimeout(r, 300)); assert.ok(A.got.length - before < 20, `${A.got.length - before}`);
   B.ws.close(); await A.wait((m) => m.t === 'out' && m.id === B.hall.me);
   A.ws.close(); C.ws.close();
+});
+
+test('piano notes reach the hall only from somebody standing at a piano', async () => {
+  const piano = STATIONS.find((s) => s.id === 'piano0')!;
+  const [a, b] = await Promise.all([Browser.open(), Browser.open()]);
+  const A = await a.enter('Піаніст'), B = await b.enter('Слухач');
+  const stand = (x: number, z: number) => A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'play' }));
+  // Far from any piano nothing is passed on.
+  stand(0, 0); await new Promise((r) => setTimeout(r, 100)); B.got.length = 0;
+  A.ws.send(JSON.stringify({ t: 'n', m: 60, v: 0.8, on: true })); await new Promise((r) => setTimeout(r, 150));
+  assert.equal(B.got.some((m) => m.t === 'n'), false);
+  // At the bench the other player hears it, and a note outside the keyboard is dropped.
+  stand(piano.spot.x, piano.spot.z); await new Promise((r) => setTimeout(r, 100));
+  A.ws.send(JSON.stringify({ t: 'n', m: 200, v: 0.8, on: true }));
+  A.ws.send(JSON.stringify({ t: 'n', m: 64, v: 0.7, on: true }));
+  const heard = await B.wait((m) => m.t === 'n');
+  assert.deepEqual([heard.id, heard.m, heard.v, heard.on], [A.hall.me, 64, 0.7, true]);
+  assert.equal(B.got.filter((m) => m.t === 'n').length, 1);
+  A.ws.close(); B.ws.close();
 });
 
 test('invite links: a stable code, the first invite counts, nobody invites themselves', async () => {
