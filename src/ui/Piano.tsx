@@ -144,7 +144,7 @@ export function Piano({ onClose, onNote, onView, onLight, initial, error: failed
         {SONGS.map((s) => (
           <li key={s.id} className="grid gap-2 rounded-2xl border border-wood/15 p-3">
             <div className="flex items-baseline justify-between gap-2"><b className="min-w-0 truncate text-base">{s.title.replace(/ \(.*\)$/, '')}</b><span style={{ color: color.gold }} aria-label={`Складність ${stars(s.notes.length)} з 3`}>{'★'.repeat(stars(s.notes.length))}<span className="text-wood/20">{'★'.repeat(3 - stars(s.notes.length))}</span></span></div>
-            <div className="grid grid-cols-2 gap-2"><button className="btn btn-primary" onClick={() => listen(s)}>▶ Слухати</button><button className="btn btn-ghost" onClick={() => learn(s)}>♪ Вчити</button></div>
+            <button className="btn btn-primary" onClick={() => listen(s)}>▶ Слухати</button>
           </li>
         ))}
       </ul>
