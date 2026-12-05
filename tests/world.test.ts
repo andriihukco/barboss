@@ -99,11 +99,15 @@ test('cars keep to the right and never drive into each other', () => {
   });
   assert.ok(buses >= 10, `the bus let people off ${buses} times in half an hour`);
 });
-test('cars stop for somebody standing on the road', () => {
-  const me = new THREE.Vector3(2, 0, 13);
-  let hits = 0;
-  street(me, 300, (_, t) => { if (t.hit(me)) hits++; });
-  assert.equal(hits, 0);
+test('cars drive round somebody standing on the road, and no careful driver touches them', () => {
+  const me = new THREE.Vector3(2, 0, 13), behind = new Set<object>();
+  let touched = 0, passed = 0;
+  street(me, 300, (cars, t) => {
+    if (t.overlaps(me)) touched++;
+    for (const c of cars) { const x = c.m.position.x; if (c.dir < 0) continue; if (x < me.x - 3) behind.add(c); else if (x > me.x + 3 && behind.delete(c)) passed++; }
+  });
+  assert.equal(touched, 0);
+  assert.ok(passed >= 8, `cars got past the person ${passed} times in five minutes`);
 });
 
 test('the back of the bar is a loop: games room, corridor, lounge and passage can all be walked through', () => {

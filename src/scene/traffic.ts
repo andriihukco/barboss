@@ -5,7 +5,7 @@ import { streetMaterial } from './build';
 
 /** Where the middle of the bus stands at its stop, and where its doors open onto the pavement. */
 const STOP_X = -7.2, DOORS: Point = { x: -6, z: 7.9 }, WAIT = 9, AWAY = 45;
-interface Car { m: THREE.Object3D; z: number; dir: 1 | -1; v: number; max: number; half: number; hold?: number; wild?: boolean; mats?: THREE.MeshLambertMaterial[]; fade?: number }
+interface Car { m: THREE.Object3D; z: number; dir: 1 | -1; v: number; max: number; half: number; hold?: number; wild?: boolean; /** Lane centre, sideways offset now and wanted, seconds stuck behind somebody. */ base: number; off: number; to: number; stuck: number; mats?: THREE.MeshLambertMaterial[]; fade?: number }
 
 /**
  * The pack's open bus swings its doors out on both sides, so one of them would open into the traffic. The bus drives left in the near lane
@@ -46,7 +46,7 @@ export class Traffic {
   private mesh(key: string) { return new THREE.Mesh(this.pack.asset(key), streetMaterial.clone()); }
   private add(key: string, dir: 1 | -1, max: number, half: number, x: number) { return this.join(this.mesh(key), dir, max, half, x); }
   private join(m: THREE.Object3D, dir: 1 | -1, max: number, half: number, x: number): Car {
-    const c: Car = { m, z: dir < 0 ? 9.95 : 13, dir, v: max, max, half };
+    const z = dir < 0 ? 9.95 : 13, c: Car = { m, z, base: z, off: 0, to: 0, stuck: 0, dir, v: max, max, half };
     c.mats = []; m.traverse((o) => { const k = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (k) c.mats!.push(k); }); c.fade = 1;
     m.position.set(x, -0.1, c.z); m.rotation.y = (dir * Math.PI) / 2; this.root.add(m); this.cars.push(c);
     return c;
@@ -69,6 +69,10 @@ export class Traffic {
     const c = this.cars.find((o) => o !== this.bus && (o.dir < 0) === (p.z < 11.5)) ?? this.cars[0];
     c.wild = true; c.hold = 0; c.m.position.x = p.x - c.dir * 16; c.v = c.max * 1.5;
   }
+  /** Nobody comes down the other lane for the next 35 metres, so a car may pull out round an obstacle. */
+  private laneClear(c: Car): boolean {
+    return !this.cars.some((o) => o.dir !== c.dir && o.m.visible && !(o === this.bus && this.away > 0) && (o.m.position.x - c.m.position.x) * c.dir < 35 && (o.m.position.x - c.m.position.x) * c.dir > -o.half - c.half - 3);
+  }
   /** Where guests step out right now. */
   get gate(): Point | null { return this.stopped > 1 && this.stopped < WAIT - 2 ? DOORS : null; }
 
@@ -77,9 +81,23 @@ export class Traffic {
       const x = c.m.position.x;
       let free = Infinity;
       for (const o of this.cars) if (o !== c && o.dir === c.dir) { const gap = (o.m.position.x - x) * c.dir - c.half - o.half; if (gap > -c.half) free = Math.min(free, gap); }
+      // A car from the other lane that is overtaking comes down our lane: stop short of it.
+      for (const o of this.cars) if (o.dir !== c.dir && o.to !== 0 && o.m.visible) { const gap = (o.m.position.x - x) * c.dir - c.half - o.half; if (gap > -c.half) free = Math.min(free, gap - 4); }
       let want = c.max * (c.wild ? 1.5 : 1) * Math.min(1, Math.max(0, (free - 2) / 8));
       // Somebody on the road ahead in this lane: slow down and stop a few metres short. Only a step right in front of the car is too late.
       if (!c.wild && Math.abs(player.z - c.z) < 1.9 && player.z > 8.3 && player.z < 14.7) { const gap = (player.x - x) * c.dir - c.half; if (gap > -0.5) want = Math.min(want, c.max * Math.min(1, Math.max(0, (gap - 3) / 10))); }
+      // Somebody stands in the lane and does not move: after a moment drive round them through the other lane, if nothing comes the other way.
+      if (c !== this.bus && !c.wild) {
+        const ahead = (player.x - x) * c.dir - c.half, other = c.dir < 0 ? 13 : 9.95;
+        if (c.to === 0) {
+          const blocked = c.v < 1.2 && Math.abs(player.z - c.z) < 1.9 && ahead > -0.5 && ahead < 12 && player.z > 8.3 && player.z < 14.7;
+          c.stuck = blocked ? c.stuck + dt : 0;
+          if (c.stuck > 1.5 && Math.abs(player.z - other) > 1.9 && this.laneClear(c)) { c.to = other - c.base; c.stuck = 0; }
+        } else if (!(ahead > -c.half - 3 && ahead < 14 && player.z > 8.3 && player.z < 14.7)) c.to = 0; // passed, or the person left the road
+        const dz = c.to - c.off; c.off += Math.sign(dz) * Math.min(Math.abs(dz), 2.2 * dt);
+        c.z = c.base + c.off; c.m.position.z = c.z;
+        c.m.rotation.y = c.dir * (Math.PI / 2 - Math.atan2(Math.sign(dz) * Math.min(Math.abs(dz) / Math.max(dt, 1e-3), 2.2), Math.max(c.v, 4)));
+      }
       if (c === this.bus) {
         const left = x - STOP_X;
         if (this.away > 0) { this.away -= dt; want = 0; c.v = 0; }

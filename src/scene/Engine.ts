@@ -126,6 +126,7 @@ export class Engine {
   askBike: (m: { on: number } | { x: number; z: number; yaw: number }) => void = () => undefined;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
+    addEventListener('pagehide', () => this.rememberSpot(0, true));
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -393,7 +394,14 @@ export class Engine {
     if (id === 'wash') { const free = STATIONS.filter((s) => s.id.startsWith('sink')); st = (st.id.startsWith('sink') ? st : free.find((s) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - s.spot.x, r.sim.pos.z - s.spot.z) < 0.6))) ?? free[0]; }
     // Two people play at one table: the second stands across from the first.
     const b = st.box, far = { x: 2 * b[0] - st.spot.x, z: 2 * b[2] - st.spot.z, yaw: st.spot.yaw + Math.PI }, taken = (id === 'pool' || id === 'hockey') && [...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - st.spot.x, r.sim.pos.z - st.spot.z) < 0.6), spot = taken ? far : st.spot;
+    if (id === 'sit') { const seat = this.seatAt(st); if (seat) this.sitDown(seat); else this.cb.onHint('Усі місця зайняті'); return; }
     this.go(id === 'dance' ? DANCE : spot, () => { this.player.yaw = spot.yaw; this.doStation(id, spot); }, id === 'work');
+  }
+  /** The nearest free seat to a table or bench (within reach of it), if there is one. */
+  private seatAt(st: Station): Seat | undefined {
+    const free = (q: Seat) => !this.crowd.occupied(q) && ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - q.x, r.sim.pos.z - q.z) < 0.4);
+    const out = [...SEATS, ...OUTSEATS, ...BENCH], c = st.box, d = (q: Seat) => Math.hypot(q.x - c[0], q.z - c[2]);
+    return out.filter((q) => q.stage <= this.stage.room.stage && Math.abs(q.z - c[2]) < 2.2 && d(q) < 2.2 && free(q)).sort((a, b) => d(a) - d(b))[0];
   }
   /** A hand on the invisible wall. */
   private bump(yaw: number): void {
@@ -466,13 +474,7 @@ export class Engine {
   }
   private doStation(id: string, spot?: { x: number; z: number; yaw: number }): void {
     if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
-    else if (id === 'sit') {
-      // For bench (old behavior)
-      const benchSeat = BENCH.find((b) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - b.x, r.sim.pos.z - b.z) < 0.4));
-      if (benchSeat) { 
-        this.player.sit(benchSeat); 
-        this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); 
-      }
+    else if (id === 'sit') { /* handled in use(): the player walks to a real seat */
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
@@ -581,7 +583,29 @@ export class Engine {
   /** The scene is over: the player is free again. */
   unlock(): void { this.locked = false; this.keeperTalks = false; }
   /** Returning guests start at the bar, not on the street. */
-  startInside(): void { if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75); }
+  startInside(): void {
+    if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff();
+    const last = this.lastSpot();
+    if (last && this.nav.isFree(last.x, last.z)) { this.spawnAt(last, last.yaw); this.wasOut = this.outside; } else { this.spawnAt(START_IN, -2.4); this.wasOut = false; }
+    this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75);
+  }
+  /** Where this player stood when they last left: kept in the browser, used only if that spot is still free to stand on. */
+  private lastSpot(): { x: number; z: number; yaw: number } | null {
+    try {
+      const v = JSON.parse(localStorage.getItem('bb-last-spot') ?? 'null');
+      if (v && [v.x, v.z, v.yaw].every(Number.isFinite) && Math.abs(v.x) < 60 && v.z > -HALF_D - 8 && v.z < 26 && v.f === 'ground') return { x: v.x, z: v.z, yaw: v.yaw };
+    } catch { /* no saved spot */ }
+    return null;
+  }
+  private saveIn = 0;
+  /** Remembers where the player stands, so the next visit starts there. Not while dead, riding or on the stairs' other floors. */
+  private rememberSpot(dt: number, force = false): void {
+    if ((this.saveIn -= dt) > 0 && !force) return;
+    this.saveIn = 2;
+    if (this.death || this.currentFloor !== 'ground' || this.stage?.mode !== 'play') return;
+    const p = this.player, at = p.seat ?? p.pos;
+    try { localStorage.setItem('bb-last-spot', JSON.stringify({ x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, yaw: Math.round(p.yaw * 100) / 100, f: 'ground' })); } catch { /* private mode */ }
+  }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; }
   /** The piano screen is open: look over the player's shoulder at the keys. */
@@ -594,6 +618,7 @@ export class Engine {
   /** Distance walked, cars on the road, and the last seven seconds after an organ fails. */
   private vitals(dt: number): void {
     const p = this.player.pos;
+    this.rememberSpot(dt);
     if (Number.isFinite(this.lastPos.x)) { const d = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.y); if (d < 1.5) track.walk(d); }
     this.lastPos.set(p.x, p.z);
     if (p.z > 8.3 && p.z < 14.7) { const h = this.stage.street.traffic.hit(p); if (h) return this.die('car', h.dir, h.v); }
