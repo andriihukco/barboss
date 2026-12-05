@@ -41,7 +41,8 @@ async function start() {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-encoding': 'gzip', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin' });
     return void res.end(gzipSync(html));
   }
-  const path = /^\/(admin\/?)?$/.test(asked) ? '/index.html' : normalize(asked), ext = extname(path);
+  // A friend's table link is the same game page: the browser reads the code from the address.
+  const path = /^\/(admin\/?)?$/.test(asked) || /^\/t\/[a-z0-9]{6,12}$/i.test(asked) ? '/index.html' : normalize(asked), ext = extname(path);
   let f = files.get(path);
   if (!f) {
     if (!TYPES[ext] || path.includes('..')) { res.statusCode = 404; return void res.end('Not found'); }

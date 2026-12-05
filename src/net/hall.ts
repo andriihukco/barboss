@@ -52,7 +52,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
   };
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => send({ a: look() });
+    ws.onopen = () => { send({ a: look() }); match.ready(); };
     ws.onmessage = (e) => read(JSON.parse(e.data as string) as Message);
     ws.onclose = (e) => {
       if (gone) return;
