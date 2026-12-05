@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, SINKS, STAFF_DOOR, type Backroom } from '../game/layout';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, type Backroom } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { gamesRoom } from './gamesroom';
@@ -10,11 +10,19 @@ import { staffDoor } from './office';
 const darkMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#6b6778' });
 const WALL = HALF_D + 0.2, LOW = 2.7;
 
-export function shell(b: Builder, r: Backroom, wall: string, low: string, floor: string, ceil: string, H = LOW): void {
+export function shell(b: Builder, r: Backroom, wall: string, low: string, floor: string, ceil: string, H = LOW, cut?: [number, number], backCut?: [number, number]): void {
   const w = r.x1 - r.x0, c = (r.x0 + r.x1) / 2, d = -WALL - r.z, m = (r.z - WALL) / 2, [a, e] = r.door;
   b.box(floor, w, 0.04, d + 0.3, c, -0.02, m + 0.15); b.box(ceil, w, 0.08, d, c, H + 0.04, m);
-  for (const [x, k] of [[r.x0, -1], [r.x1, 1]]) { b.box(wall, 0.1, H, d, x + k * 0.05, H / 2, m); b.box(low, 0.02, 1.2, d, x - k * 0.01, 0.6, m); }
-  b.box(wall, w, H, 0.1, c, H / 2, r.z - 0.05); b.box(low, w, 1.2, 0.02, c, 0.6, r.z + 0.01);
+  for (const [x, k] of [[r.x0, -1], [r.x1, 1]]) {
+    // A doorway cut into the east wall: two pieces, and a lintel over it.
+    const parts: [number, number][] = cut && k > 0 ? [[r.z, cut[0]], [cut[1], -WALL]] : [[r.z, -WALL]];
+    for (const [z0, z1] of parts) { b.box(wall, 0.1, H, z1 - z0, x + k * 0.05, H / 2, (z0 + z1) / 2); b.box(low, 0.02, 1.2, z1 - z0, x - k * 0.01, 0.6, (z0 + z1) / 2); }
+    if (cut && k > 0) b.box(wall, 0.1, H - 2.15, cut[1] - cut[0], x + 0.05, (H + 2.15) / 2, (cut[0] + cut[1]) / 2);
+  }
+  // The back wall; a doorway cut into it opens the room to the corridor behind.
+  const rear: [number, number][] = backCut ? [[r.x0, backCut[0]], [backCut[1], r.x1]] : [[r.x0, r.x1]];
+  for (const [x0, x1] of rear) { b.box(wall, x1 - x0, H, 0.1, (x0 + x1) / 2, H / 2, r.z - 0.05); b.box(low, x1 - x0, 1.2, 0.02, (x0 + x1) / 2, 0.6, r.z + 0.01); }
+  if (backCut) b.box(wall, backCut[1] - backCut[0], H - 2.2, 0.1, (backCut[0] + backCut[1]) / 2, (H + 2.2) / 2, r.z - 0.05);
   // The hall's wall seen from this side, with the doorway cut out.
   for (const [p, q] of [[r.x0, a], [e, r.x1]]) if (q - p > 0.02) b.box(wall, q - p, H, 0.03, (p + q) / 2, H / 2, -WALL - 0.015);
   b.box(wall, e - a, H - r.h, 0.03, (a + e) / 2, (H + r.h) / 2, -WALL - 0.015);
@@ -46,10 +54,11 @@ export class Backrooms {
     gamesRoom(pack, room('games'), this.root);
 
     const d = new Builder(pack, darkMaterial);
-    shell(d, passage, '#4c4146', '#37262a', '#3a302d', '#2a2628');
+    shell(d, passage, '#4c4146', '#37262a', '#3a302d', '#2a2628', LOW, LOOP.passageSide);
     // An old crane machine nobody plugs in any more, and crates.
     d.model('claw-crane', 6.08, 0, -6.35, -Math.PI / 2); d.box('#6b4a30', 0.5, 0.36, 0.42, 4.9, 0.18, -9.05); d.box('#7a5638', 0.44, 0.34, 0.4, 4.88, 0.53, -9.06);
     d.build(this.root, false);
+    this.rear(pack);
     const door = staffDoor(pack, darkMaterial); door.position.set(STAFF_DOOR.x, 0, passage.z + 0.06); this.root.add(door);
 
     const glass = new THREE.CylinderGeometry(0.036, 0.029, 0.12, 8).translate(0, 0.06, 0), set = (color: string, n: number, at: (i: number) => [number, number, number]) => {
@@ -64,4 +73,35 @@ export class Backrooms {
     this.show(0);
   }
   show(dirty: number): void { this.dirty.count = dirty; this.clean.count = GLASSES - dirty; this.onBar.count = Math.max(0, dirty - GLASSES / 2); }
+
+  /** The service corridor behind every room, and the lounge at its east end. */
+  private rear(pack: Pack): void {
+    const { corridor: c, lounge: l, wallZ } = LOOP, H = 2.7, b = new Builder(pack, solidMaterial), L = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, cd = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2;
+    // Floor and ceiling of the corridor, dark cloth walls, a warm strip of light every few metres.
+    b.box('#82777f', L, 0.04, cd, cx, -0.02, cz); b.box('#5e5964', L, 0.08, cd, cx, H + 0.04, cz);
+    b.box('#9488a0', L, H, 0.1, cx, H / 2, c.z0 - 0.05); b.box('#675d72', L, 1.1, 0.02, cx, 0.55, c.z0 + 0.01);
+    for (const x of [c.x0, c.x1]) b.box('#9488a0', 0.1, H, cd, x + (x === c.x0 ? -0.05 : 0.05), H / 2, cz);
+    for (let x = c.x0 + 1.4; x < c.x1; x += 2.8) b.box('#ffd9a0', 0.9, 0.04, 0.12, x, H - 0.03, cz, true);
+    // Wall to the rooms, with doorways into the games room and the lounge, and a plaque above each.
+    const wallPiece = (a: number, e: number, h = H, y = 0) => { if (e - a > 0.02) b.box('#8f8399', e - a, h, 0.1, (a + e) / 2, y + h / 2, wallZ - 0.05); };
+    const [d0, d1] = LOOP.loungeBack;
+    // (the games room builds its own back wall, with its doorway)
+    const gx1 = BACKROOMS[0].x1;
+    wallPiece(gx1, d0); wallPiece(d1, c.x1);
+    for (const [a, e] of [[d0, d1]]) { b.box('#8f8399', e - a, H - 2.2, 0.1, (a + e) / 2, (H + 2.2) / 2, wallZ - 0.05); for (const x of [a, e]) b.box('#8b6a48', 0.07, 2.2, 0.14, x, 1.1, wallZ - 0.05); }
+    // Crates and a cable drum along the south wall, so the corridor is not an empty tube.
+    for (const [x, w] of [[-10.2, 0.7], [-3.5, 0.9], [2.6, 0.6], [7.8, 0.8]] as const) { b.box('#6b4a30', w, 0.5, 0.5, x, 0.25, c.z0 + 0.35); b.box('#7a5638', w - 0.1, 0.4, 0.44, x + 0.03, 0.7, c.z0 + 0.36); }
+    // The lounge: carpet, panelled walls, a strip light, and a pass-through in the wall to the passage.
+    const w = l.x1 - l.x0, d = l.z1 - l.z0, mx = (l.x0 + l.x1) / 2, mz = (l.z0 + l.z1) / 2, [p0, p1] = LOOP.passageSide;
+    b.box('#5b3a56', w, 0.04, d, mx, -0.02, mz); b.box('#3a2639', w - 0.8, 0.012, d - 0.8, mx, 0.005, mz); b.box('#2a2030', w, 0.08, d, mx, l.h + 0.04, mz);
+    b.box('#6a4a66', 0.1, l.h, d, l.x1 - 0.05, l.h / 2, mz); b.box('#6a4a66', w, l.h, 0.1, mx, l.h / 2, l.z1 - 0.05 + 0.1);
+    // West wall of the lounge: north of z = -9.4 it is the passage's east wall (built by its shell, with the pass-through); the rest is ours.
+    b.box('#6a4a66', 0.1, l.h, -9.4 - l.z0, l.x0 + 0.05, l.h / 2, (l.z0 - 9.4) / 2);
+    for (const z of [p0, p1]) b.box('#8b6a48', 0.14, 2.15, 0.07, l.x0 + 0.05, 1.075, z);
+    for (const [a, e] of [[l.x0, d0], [d1, l.x1]]) b.box('#6a4a66', e - a, l.h, 0.1, (a + e) / 2, l.h / 2, l.z0 - 0.05 + 0.0);
+    for (const x of [8.4, 9.6, 10.8]) b.box('#ffd9a0', 0.7, 0.04, 0.7, x, l.h - 0.03, -8.4, true);
+    for (const z of [-11.8, -9.6, -7.2]) b.box('#c9a05a', 0.03, 0.03, 1.2, l.x1 - 0.12, 1.5, z, true);
+    for (const p of LOUNGE_PROPS) b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint);
+    b.build(this.root, false);
+  }
 }

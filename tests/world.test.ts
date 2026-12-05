@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { BACKROOMS, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
+import { BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -96,4 +96,15 @@ test('cars stop for somebody standing on the road', () => {
   let hits = 0;
   street(me, 300, (_, t) => { if (t.hit(me)) hits++; });
   assert.equal(hits, 0);
+});
+
+test('the back of the bar is a loop: games room, corridor, lounge and passage can all be walked through', () => {
+  const nav = createNav(0), games = { x: -11.5, z: -10.6 }, back = { x: -11.55, z: -13.8 }, far = { x: 9.55, z: -13.8 }, lounge = { x: 9.5, z: -8 }, pass = { x: 5.3, z: -7.8 }, hall = { x: 5.3, z: 3 };
+  const reach = (a: { x: number; z: number }, b: { x: number; z: number }) => { const e = nav.path(a, b).at(-1); return !!e && Math.hypot(e.x - b.x, e.z - b.z) < 0.3; };
+  for (const [a, b] of [[hall, games], [games, back], [back, far], [far, lounge], [lounge, pass], [pass, hall]]) assert.ok(reach(a, b), `${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+  // Going the long way round is a real choice: from the games room to the lounge, the way through the corridor is shorter than back out through the hall.
+  const len = (w: { x: number; z: number }[]) => w.reduce((n, p, i) => n + (i ? Math.hypot(p.x - w[i - 1].x, p.z - w[i - 1].z) : 0), 0);
+  assert.ok(len(nav.path(games, lounge)) < 40);
+  assert.equal(nav.isFree(LOOP.lounge.x0 - 0.05, -10), false, 'through the lounge wall');
+  assert.equal(nav.isFree(-6, LOOP.wallZ), false, 'through the games room back wall');
 });

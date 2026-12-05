@@ -24,12 +24,23 @@ export const COCKTAILS: Cocktail[] = [
   { id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
 ];
 
-export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock: 'cigarettes' | 'snack' | 'coffee' }
+/** Goods with a `stock` go into the pocket; the others are eaten or drunk on the spot. */
+export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock?: 'cigarettes' | 'snack' | 'coffee'; gives?: Partial<Needs> }
 export const SHOP: ShopItem[] = [
   { id: 'cigs-step', name: 'Цигарки «Степові»', note: 'Пачка, 20 шт.', price: 120, qty: 20, stock: 'cigarettes' },
   { id: 'cigs-nich', name: 'Цигарки «Тиха ніч»', note: 'Півпачки, 10 шт.', price: 65, qty: 10, stock: 'cigarettes' },
   { id: 'snack', name: 'Грінки з часником', note: '+ настрій та енергія', price: 45, qty: 1, stock: 'snack' },
   { id: 'coffee', name: 'Кава з собою', note: '+ багато енергії', price: 40, qty: 1, stock: 'coffee' },
+  { id: 'red-bull', name: 'Red Bull', note: 'Енергія +50, спрага +10', price: 65, qty: 1, gives: { energy: 50, thirst: 10 } },
+  { id: 'zhyvchyk', name: 'Живчик яблучний', note: 'Спрага +35, настрій +8', price: 35, qty: 1, gives: { thirst: 35, fun: 8 } },
+  { id: 'kvas', name: 'Квас', note: 'Спрага +40', price: 35, qty: 1, gives: { thirst: 40 } },
+  { id: 'soda', name: 'Вода з газом', note: 'Спрага +30', price: 25, qty: 1, gives: { thirst: 30 } },
+  { id: 'sausage-roll', name: 'Сосиска в тісті', note: 'Енергія +30, настрій +10', price: 50, qty: 1, gives: { energy: 30, fun: 10 } },
+  { id: 'mivina', name: 'Мівіна', note: 'Енергія +20, настрій +8', price: 30, qty: 1, gives: { energy: 20, fun: 8 } },
+  { id: 'seeds', name: 'Насіння', note: 'Настрій +18', price: 30, qty: 1, gives: { fun: 18 } },
+  { id: 'corn-puffs', name: 'Кукурудзяні палички', note: 'Настрій +12, енергія +10', price: 35, qty: 1, gives: { fun: 12, energy: 10 } },
+  { id: 'curd-bar', name: 'Глазурований сирок', note: 'Енергія +12, настрій +8', price: 30, qty: 1, gives: { energy: 12, fun: 8 } },
+  { id: 'chocolate', name: 'Шоколадка', note: 'Енергія +18, настрій +12', price: 40, qty: 1, gives: { energy: 18, fun: 12 } },
 ];
 
 /** Sold at the pharmacy next door and taken on the spot. */
@@ -44,6 +55,12 @@ export const MEDICINE: Medicine[] = [
   { id: 'salts', name: 'Сольовий розчин', note: 'Здоров’я +25, спрага +30', price: 50, gives: { health: 25, thirst: 30 } },
   { id: 'vitamin-c', name: 'Вітамін C', note: 'Здоров’я +10, енергія +20', price: 35, gives: { health: 10, energy: 20 } },
 ];
+/** Sold at the zoo shop by the park. A portion feeds a pet once; the number of portions is kept in the profile and spent on the server. */
+export interface PetFood { id: string; name: string; note: string; price: number; qty: number; stock: 'pet_food' }
+export const PET_FOOD: PetFood[] = [
+  { id: 'pet-food-small', name: 'Корм «Смаколик»', note: 'Пакетик, 3 порції', price: 30, qty: 3, stock: 'pet_food' },
+  { id: 'pet-food-big', name: 'Корм «Мурчик» великий', note: 'Мішок, 12 порцій', price: 100, qty: 12, stock: 'pet_food' },
+];
 /** Amounts the cash machine offers, in hryvnias. */
 export const TOP_UPS = [200, 500, 1000];
 
@@ -52,7 +69,9 @@ export const REWARDS: Record<Reward, number> = { serve_perfect: 110, serve_ok: 4
 
 export const NPC_NAMES = { female: ['Соломія', 'Катря', 'Дарина', 'Леся', 'Мар’яна', 'Зоряна', 'Юля'], male: ['Тарас', 'Богдан', 'Остап', 'Назар', 'Андрій', 'Левко', 'Максим'] };
 
-export interface Ad { slot: number; title: string; subtitle: string; image_url?: string | null; link_url?: string | null; color?: string; ends_at?: string | null; next_bid?: number }
+/** One picture of an ad that rotates on the wall. Frame 1 is the ad itself; up to four more follow. */
+export interface AdFrame { title: string; subtitle: string; image?: string | null; image_url?: string | null }
+export interface Ad { slot: number; title: string; subtitle: string; image_url?: string | null; link_url?: string | null; color?: string; ends_at?: string | null; next_bid?: number; details?: string; frames?: AdFrame[] }
 export const HOUSE_ADS: Ad[] = [
   { slot: 1, title: 'Тут може бути ваша реклама', subtitle: 'Рекламне місце №1', color: '#b3123d' },
   { slot: 2, title: 'Жива музика щоп’ятниці', subtitle: 'BarBoss, 20:00', color: '#23456b' },
