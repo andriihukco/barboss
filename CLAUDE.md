@@ -1,6 +1,6 @@
 # BarBoss
 
-Ukrainian online bar: React 19 HUD over a Three.js scene, one Node server (HTTP + WebSocket), Postgres. Live at barboss.bar on Railway. Player-facing text is Ukrainian.
+Ukrainian online bar: React 19 HUD over a Three.js scene, one Node server (HTTP + WebSocket), Postgres. Live at www.barboss.bar on Railway. Player-facing text is Ukrainian.
 
 ## Commands
 
@@ -42,11 +42,15 @@ Delegate only when the user asks or a slash command does it: `/plan-feature`, `/
 
 ## Branches
 
-- `main`: production, protected, changed only by a PR from `staging`.
-- `staging`: integration, deploys the staging game and Storybook.
+- `main`: production, changed only by a PR from `staging`. (GitHub protection rules are not enabled yet: CI is enforced by `scripts/ship.sh`, not by GitHub.)
+- `staging`: integration; its Railway environment is the **preview** (barboss-staging.up.railway.app).
 - `feat/*`, `fix/*`, `art/*`: short-lived, cut from `staging`, merged back by PR with green CI.
 
-Commit, push and deploy only when the user asks.
+## Delivery: ask, build, preview, approve, live
+
+`/feature <task>` asks what is needed, suggests related extras, builds on a branch, and runs `scripts/ship.sh preview` (checks, push, upload to staging). The user checks https://barboss-staging.up.railway.app and says yes. `/go-live` then runs `scripts/ship.sh live --yes`: PRs branch to staging to main with green CI, upload to production, health check. Invoking `/feature` allows commits on the feature branch and the staging upload; production changes need the user's yes in chat. Anything else (push, deploy) only when the user asks.
+
+The licensed models and music exist only in the main checkout; `scripts/deploy.sh` borrows them from there, so worktrees can deploy.
 
 ## UI rule
 

@@ -10,4 +10,7 @@ if [ "${1:-}" = --copy ]; then mkdir -p "$2"; cp -R "${FILES[@]}" "$2"; exit; fi
 ENV=${1:-}; case "$ENV" in staging|production) shift;; *) echo "Usage: $0 staging|production [railway up args]" >&2; exit 1;; esac
 DIR=$(mktemp -d); trap 'rm -rf "$DIR"' EXIT
 cp -R "${FILES[@]}" "$DIR"
+# Licensed assets are git-ignored and live only in the main checkout; a worktree or temporary checkout borrows them from there.
+MAIN=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
+if [ "$MAIN" != "$PWD" ]; then for a in models.pack music; do [ -e "$MAIN/public/$a" ] && { mkdir -p "$DIR/public"; cp -Rn "$MAIN/public/$a" "$DIR/public/"; }; done; fi
 npx -y @railway/cli@5.77.1 up "$DIR" --path-as-root --environment "$ENV" --service "${RAILWAY_SERVICE:-barboss}" "$@"
