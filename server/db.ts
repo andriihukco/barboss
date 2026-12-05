@@ -9,6 +9,7 @@ export interface Db {
   close: () => Promise<void>;
 }
 const DIR = 'server/migrations';
+const MIGRATION_ALIASES: Record<string, string> = { '018_email.sql': '015_email.sql' };
 
 /** Railway gives DATABASE_URL. Without it a small built-in Postgres runs in `dir`, or in memory. */
 export async function openDb(url = process.env.DATABASE_URL, dir?: string): Promise<Db> {
@@ -36,6 +37,11 @@ export async function openDb(url = process.env.DATABASE_URL, dir?: string): Prom
   if (!existsSync(DIR)) throw new Error(`${DIR} is missing`);
   for (const f of readdirSync(DIR).sort()) {
     if ((await query('select 1 from public.migrations where name = $1', [f])).rows.length) continue;
+    const alias = MIGRATION_ALIASES[f];
+    if (alias && (await query('select 1 from public.migrations where name = $1', [alias])).rows.length) {
+      await query('insert into public.migrations (name) values ($1) on conflict do nothing', [f]);
+      continue;
+    }
     await script(`begin; ${readFileSync(`${DIR}/${f}`, 'utf8')}; insert into public.migrations values ('${f}'); commit`);
   }
   return {

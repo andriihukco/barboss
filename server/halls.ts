@@ -1,4 +1,5 @@
 import { BIKES, createNav, parkAt, type BikeState } from '../src/game/layout';
+import type { InteriorFloor } from '../src/game/interior';
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
 import { SONG_LIMIT } from '../src/game/queue';
@@ -16,8 +17,9 @@ type Message = Record<string, unknown>;
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 /** What one hall has besides people: the music machine's playlist and the karaoke line. */
 interface Room { play: Playlist; sing: SingLine }
-type Place = { x: number; z: number; yaw: number; tx: number; tz: number };
+type Place = { x: number; z: number; yaw: number; tx: number; tz: number; floor: InteriorFloor };
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
+const floor = (v: unknown): InteriorFloor => v === 'upper' || v === 'basement' ? v : 'ground';
 
 /** The street is the same in every hall, however large its room is. */
 const street = createNav(0);
@@ -37,6 +39,10 @@ export class Halls {
   /** Once a second the music and the karaoke line move on by themselves. */
   start(): void { this.timer ??= setInterval(() => this.tick(), 1000); this.timer.unref(); }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  broadcast(message: object): void {
+    const text = JSON.stringify(message);
+    for (const list of this.halls.values()) for (const member of list.values()) member.send(text);
+  }
   /** Time passes in every hall; whoever's turn is over loses the microphone. */
   tick(at = Date.now()): void {
     for (const [h, room] of this.rooms) {
@@ -121,13 +127,13 @@ export class Halls {
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
-      m.last = { x: num(p.x, 60), z: num(p.z, 26), tx: num(p.tx, 60), tz: num(p.tz, 26), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), pose: String(p.pose).slice(0, 12) };
+      m.last = { x: num(p.x, 60), z: num(p.z, 26), tx: num(p.tx, 60), tz: num(p.tz, 26), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
     } else if (p?.t === 'b') {
       const all = this.bikes.get(m.hall) ?? [], mine = all.find((o) => o.by === m.id), last = m.last as Place | null;
-      if (p.on === undefined) { if (mine) { this.park(m, mine, { x: num(p.x, 60), z: num(p.z, 26), yaw: num(p.yaw, 50) }); m.send(JSON.stringify({ t: 'b', ...mine })); } return; }
+      if (p.on === undefined) { if (mine) { this.park(m, mine, { x: num(p.x, 60), z: num(p.z, 26), yaw: num(p.yaw, 50), floor: floor(p.floor) }); m.send(JSON.stringify({ t: 'b', ...mine })); } return; }
       const b = all.find((o) => o.id === p.on);
       // Only a free bicycle that stands next to the player, and only one at a time.
       if (!b || b.by || mine || !last || Math.min(Math.hypot(last.x - b.x, last.z - b.z), Math.hypot(last.tx - b.x, last.tz - b.z)) > 3) return;

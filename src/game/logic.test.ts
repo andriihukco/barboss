@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sanitizeAppearance, DEFAULT_APPEARANCE } from '../models/look';
 import { COCKTAILS } from './content';
+import { STAIR_LANDING, floorPlan } from './interior';
 import { KEEPER, MAX_STAGE, SEATS, SING, SMOKE, START_IN, STATIONS, STREET_ENDS, TABLES, createNav, keeperAt, stageFor } from './layout';
 import { daylight, kyivClock, sunAt } from './time';
 import { MACHINES } from './arcade';
@@ -34,6 +35,30 @@ test('every seat and station is reachable from the street, at every room size', 
       const end = nav.path(STREET_ENDS[0], p).at(-1);
       assert.ok(end && Math.hypot(end.x - p.x, end.z - p.z) < 1.15, `stage ${stage}: ${JSON.stringify(p)} -> ${JSON.stringify(end)}`);
     }
+  }
+});
+test('both generated floors connect every room to the stair landing', () => {
+  assert.ok(createNav().path(STREET_ENDS[0], STAIR_LANDING).length > 0);
+  for (const floor of ['upper', 'basement'] as const) {
+    const plan = floorPlan(floor);
+    assert.equal(plan.rooms.length, 35);
+    assert.ok(plan.nav.isFree(plan.entry.x, plan.entry.z), `${floor}: stair landing is blocked`);
+    for (const prop of plan.props.filter((item) => item.blocks)) {
+      assert.equal(plan.nav.isFree(prop.x, prop.z), false, `${floor}: ${prop.model} has no collision`);
+    }
+    for (const room of plan.rooms) {
+      const end = plan.nav.path(plan.entry, room).at(-1);
+      assert.ok(end && Math.hypot(end.x - room.x, end.z - room.z) < 1.15, `${floor}: ${room.id} is unreachable`);
+    }
+    const wall = plan.walls.find((item) => {
+      const a = item.axis === 'x' ? { x: item.x, z: item.z - item.d / 2 - 0.7 } : { x: item.x - item.w / 2 - 0.7, z: item.z };
+      const b = item.axis === 'x' ? { x: item.x, z: item.z + item.d / 2 + 0.7 } : { x: item.x + item.w / 2 + 0.7, z: item.z };
+      return plan.nav.isFree(a.x, a.z) && plan.nav.isFree(b.x, b.z);
+    });
+    assert.ok(wall, `${floor}: has a wall with walkable space on both sides`);
+    const a = wall.axis === 'x' ? { x: wall.x, z: wall.z - wall.d / 2 - 0.7 } : { x: wall.x - wall.w / 2 - 0.7, z: wall.z };
+    const b = wall.axis === 'x' ? { x: wall.x, z: wall.z + wall.d / 2 + 0.7 } : { x: wall.x + wall.w / 2 + 0.7, z: wall.z };
+    assert.equal(plan.nav.isLineFree(a, b), false, `${floor}: walls block direct movement`);
   }
 });
 test('there is room to walk between every sofa, its table and the armchairs', () => {

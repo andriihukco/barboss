@@ -4,7 +4,7 @@ import { polyArt, type PolyName } from './Icons';
 
 /** One low-poly picture per action. Several actions may share one when they mean the same thing. */
 const ICONS: Record<string, PolyName> = {
-  order: 'glass', treat: 'treat', work: 'tray', wash: 'wash', water: 'water', talk: 'talk', duel: 'duel', games: 'games', aura: 'aura', mute: 'mute',
+  order: 'glass', treat: 'treat', work: 'tray', wash: 'wash', water: 'water', talk: 'talk', duel: 'duel', games: 'games', aura: 'aura', mute: 'mute', profile: 'person',
   wave: 'wave', stroke: 'stroke', clap: 'clap', salute: 'salute', bow: 'bow', cheer: 'cheer', dance: 'dance', laugh: 'laugh', sad: 'sad', emote: 'emote',
   facepalm: 'facepalm', shrug: 'shrug', think: 'think', mic: 'mic', karaoke: 'mic', music: 'note', dice: 'dice', four: 'four', ttt: 'ttt',
   shop: 'shop', inventory: 'bag', medicine: 'medicine', petfood: 'shop', feed: 'treat', atm: 'atm', ad: 'megaphone', sit: 'sit', smoke: 'smoke', staff: 'staff', tidy: 'tidy',
