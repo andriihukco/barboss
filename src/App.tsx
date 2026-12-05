@@ -137,6 +137,7 @@ export default function App() {
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
+  useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); reload(); } }; addEventListener('bb-piano-pay', f); return () => removeEventListener('bb-piano-pay', f); }, [reload]);
   const prize = useCallback((n: number) => { engine.current?.feed({ fun: 25 }); ding(); track.earn(n); reload(); }, [reload]);
   const quitGame = useCallback(() => { match.leave(); engine.current?.stopPlaying(); }, []);
   const puck = useCallback(() => match.puck, []);
@@ -318,7 +319,7 @@ export default function App() {
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
-      {playing && !bare && !office && hud && profile && (
+      {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
           first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
@@ -380,7 +381,7 @@ export default function App() {
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
       {saving && <Account onClose={() => setSaving(false)} say={say} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
-      {open?.type === 'piano' && <Piano onClose={close} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
+      {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}

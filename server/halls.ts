@@ -3,6 +3,7 @@ import type { InteriorFloor } from '../src/game/interior';
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
 import { SONG_LIMIT } from '../src/game/queue';
+import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
 import { Playlist, SingLine, type Song } from './songs';
 
 /** Who is in which hall, and who hears whom. Kept in memory: one server process runs the whole bar. */
@@ -11,7 +12,7 @@ export const HALL_SIZE = 24;
 export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
 export const clothe = (look: unknown, c: Card) => ({ ...dress(sanitizeAppearance(look), c.owned), name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined });
-export interface Member { av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -33,6 +34,8 @@ export class Halls {
   private timer: ReturnType<typeof setInterval> | null = null;
   /** Called for a paid song that will never play (the hall emptied): the server gives the money back. */
   refund: (uid: string, song: number) => void = () => undefined;
+  /** Pays for a song played on the piano; answers with the amount (0 when it was paid a moment ago). */
+  pianoPay: (uid: string, kind: string) => Promise<number> = () => Promise.resolve(0);
   /** Messages delivered so far; the load test reads it. */
   sent = 0;
   /** The Christmas theme is on: only then do snowballs fly. Set by the app from the database. */
@@ -121,6 +124,19 @@ export class Halls {
     this.tell(m, { t: 'b', ...b });
   }
 
+  /** One note of a song played for pay: the right one moves on, a wrong one counts against the player. At the end the server grades the play itself. */
+  private graded(m: Member, midi: number, now: number): void {
+    const r = m.piano!;
+    if (midi !== r.song.notes[r.i]?.midi) { r.wrong++; return; }
+    if (++r.i < r.song.notes.length) return;
+    m.piano = undefined;
+    // Nobody plays a song faster than it is written: a run in much less than its length is not a play.
+    const ok = r.song.notes.length / (r.song.notes.length + r.wrong), fast = (now - r.t0) / 1000 < songLength(r.song) * 0.7;
+    const grade = fast ? null : ok >= 0.95 ? 'perfect' : ok >= 0.85 ? 'good' : ok >= 0.7 ? 'ok' : null;
+    if (!grade) return void m.send(JSON.stringify({ t: 'pr', pay: 0, grade: 'none' }));
+    void this.pianoPay(m.uid, `piano_${grade}`).then((pay) => m.send(JSON.stringify({ t: 'pr', pay, grade })), () => undefined);
+  }
+
   /** Everything a browser says is checked here; the sender's id always comes from the server. */
   receive(m: Member, raw: string, now = Date.now()): void {
     m.budget = Math.min(12, m.budget + ((now - m.at) / 1000) * 5); m.at = now;
@@ -171,6 +187,13 @@ export class Halls {
       if (!at || (at.floor ?? 'ground') !== 'ground' || typeof midi !== 'number' || !Number.isInteger(midi) || midi < 36 || midi > 96) return;
       if (!STATIONS.some((s) => s.id.startsWith('piano') && s.stage < 99 && Math.hypot(at.x - s.box[0], at.z - s.box[2]) < 3.2)) return;
       this.tell(m, { t: 'n', id: m.id, m: midi, v: Math.max(0, Math.min(1, Math.abs(num(p.v, 1)))), on: p.on === true });
+      if (p.on === true && m.piano) this.graded(m, midi, now);
+    } else if (p?.t === 'ps') {
+      // A song played for pay starts; `pe` (or leaving) ends it without pay.
+      const song = PIANO_SONGS.find((s) => s.id === p.song);
+      m.piano = song ? { song, i: 0, wrong: 0, t0: now } : undefined;
+    } else if (p?.t === 'pe') {
+      m.piano = undefined;
     } else if (p?.t === 'q') {
       // The karaoke line: join, leave, say yes when asked, or hand the microphone on.
       const room = this.rooms.get(m.hall), at = Date.now();
