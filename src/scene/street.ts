@@ -34,7 +34,7 @@ export class Street {
     if (X) {
       snowman(b, 6.4, 24.1); snowman(b, 11.1, 24.1);
       // Drifts: along both kerbs and the foot of the bar's wall far from the door, plus big ones in the park's corners and at the street's ends.
-      drifts(b, [8.3, 14.9], -58, 58, [[4.7, 24.0], [12.9, 24.0], [4.4, 17.0], [13.2, 17.0]]);
+      drifts(b, [8.0, 15.0], -58, 58, [[4.7, 24.0], [12.9, 24.0], [3.4, 17.0], [14.1, 17.0]]);
       drifts(b, [5.45], -58, -30, []); drifts(b, [5.45], 14, 58, []);
     }
     // The bar's front: stone base, windows, red door.

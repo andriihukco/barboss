@@ -1,9 +1,8 @@
 import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
 import { SONG_PRICE } from '../src/game/queue';
-import { NEW_YEAR } from '../src/models/look';
 import { WEAR, dress } from '../src/game/wear';
-import { sanitizeAppearance } from '../src/models/look';
+import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 
