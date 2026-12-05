@@ -83,7 +83,7 @@ export default function App() {
   const [machine, setMachine] = useState<JukeboxState | null>(null), [line, setLine] = useState<LineState | null>(null), [ordering, setOrdering] = useState<number | null>(null), [orderError, setOrderError] = useState(''), [lineBusy, setLineBusy] = useState(false), [lineError, setLineError] = useState('');
   const heard = useSyncExternalStore(jukebox.subscribe, () => jukebox.now), muted = useSyncExternalStore(jukebox.subscribe, () => jukebox.muted);
   const [watching, setWatching] = useState<Sung | null>(null);
-  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __watch: unknown }).__watch = setWatching; }, []);
+  useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
   const [toast, setToast] = useState('');
   const [playerCard, setPlayerCard] = useState<{ profile: PublicProfile | null; loading: boolean; error: string } | null>(null);
   const cardRequest = useRef(0);
@@ -310,8 +310,8 @@ export default function App() {
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} />}
       {inGame && <Match state={game} me={profile?.nick ?? ''} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
       {playing && invite && game.phase !== 'play' && <CallCard call={invite} onYes={() => match.accept()} onNo={() => match.decline()} />}
-      {watching && !hud?.over && open?.type !== 'karaoke' && engine.current && <Watch song={watching} name={engine.current.nameOf(watching.id)} tv={(c) => engine.current?.tv(c) ?? null} />}
-      {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
+      {watching && !hud?.over && open?.type !== 'karaoke' && engine.current && <Watch song={watching} name={engine.current.nameOf(watching.id)} tv={(c) => engine.current?.tv(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} />}
+      {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>

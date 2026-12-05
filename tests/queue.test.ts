@@ -99,6 +99,15 @@ test('in a hall only the singer whose turn it is reaches the others, and the tur
   sing(h, B, true); assert.equal(of(a, 'k').at(-1).on, true);
 });
 
+test('a song with a count-in reaches the others as "starts in N seconds" (a negative age), and late arrivals get the same', () => {
+  const h = new Halls(), a: unknown[] = [], b: unknown[] = [], A = member('a', a), B = member('b', b);
+  h.join(A); h.join(B); q(h, A, 'join');
+  h.receive(A, JSON.stringify({ t: 'k', on: true, title: 'S', artist: 'B', url, off: 0, sec: 30, lead: 3 }));
+  const k = of(b, 'k').at(-1); assert.ok(k.ago < -2 && k.ago > -3.5, `ago was ${k.ago}`);
+  const c: unknown[] = []; h.join(member('c', c));
+  assert.ok(of(c, 'k').at(-1).ago < 0, 'somebody who comes in during the count-in waits for it too');
+});
+
 test('a newcomer is told what is playing and who is in the line', () => {
   const h = new Halls(), a: unknown[] = [], b: unknown[] = []; h.join(member('a', a));
   h.join(member('b', b));

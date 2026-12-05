@@ -8,7 +8,7 @@ import type { Engine, PlayerState } from '../scene/Engine';
 
 export type DuelGame = 'rps' | 'arm' | 'quick';
 export interface DuelMessage { from: string; to: string; kind: 'ask' | 'yes' | 'no' | 'value'; game: DuelGame; round?: number; value?: number }
-export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number }
+export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number; /** Seconds of count-in before the song starts (sent by the singer). */ lead?: number }
 export type LineMove = 'join' | 'leave' | 'confirm' | 'decline' | 'done';
 export interface Hall { line: (move: LineMove, song?: string) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;

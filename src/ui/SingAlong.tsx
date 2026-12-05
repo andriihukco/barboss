@@ -4,6 +4,8 @@ import { SONGS, type Song } from '../game/songs';
 import { chartNow, findLyrics, pitch, previewById, searchSongs, type Charted, type Lyrics, type Preview, type Region } from './lyrics';
 import { pauseMusic } from './sound';
 import { KaraokeQueue } from './KaraokeQueue';
+import { SongRibbon } from './SongRibbon';
+import { LEAD, RIBBON_AFTER, drawCard } from './intro';
 import type { LineState } from '../game/queue';
 import './dvd.css';
 
@@ -22,26 +24,28 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 type Want = { kind: 'song'; pick: Pick } | { kind: 'rhythm'; song: Song };
 let WANT: Want | null = null;
 
-export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onClose, onPhase, line: lineState, lineBusy, lineError, onLine, onDone, onLeave }: {
+export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onClose, onPhase, line: lineState, lineBusy, lineError, onLine, onDone, onLeave, intro, name }: {
   onPhase?: (singing: boolean) => void;
   /** Picking a song locks it in: with the microphone free it starts at once, otherwise the player takes a place in the line and it starts on their turn. */
   line: LineState | null; lineBusy: boolean; lineError: string; onLine: (move: 'join' | 'leave' | 'confirm' | 'decline' | 'done', song?: string) => void;
   /** The song is over: hand the microphone on. */ onDone: () => void;
   /** Leave the karaoke: hand the microphone on and close the menu. */ onLeave: () => void;
+  /** The big-screen intro (see Engine.intro) and the name to show on its ribbon. */
+  intro: (card: HTMLCanvasElement | null) => (() => void) | null; name: string;
   stage: (c: HTMLCanvasElement | null) => (() => void) | null; onWin: () => void; onHear: (level: number) => void; onRhythm: (s: Song) => void; onClose: () => void;
-  voice: { on: boolean; toggle: () => void }; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number } | null) => void;
+  voice: { on: boolean; toggle: () => void }; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number; lead?: number } | null) => void;
 }) {
   const [phase, setPhase] = useState<Phase>('pick'), [tab, setTab] = useState<Tab>('ua'), [sel, setSel] = useState(0), [notice, setNotice] = useState(''), [chart, setChart] = useState<Charted[] | null>(null);
   const [query, setQuery] = useState(''), [found, setFound] = useState<Preview[]>([]), [busy, setBusy] = useState(false);
   const [now, setNow] = useState<{ pick: Preview; lyrics: Lyrics | null } | null>(null);
   const [mic, setMic] = useState<'wait' | 'on' | 'off'>('wait');
-  const [pct, setPct] = useState<number | null>(null), [offset, setOffset] = useState(0), [prevYou, setPrevYou] = useState<LineState['you']>('none');
+  const [pct, setPct] = useState<number | null>(null), [offset, setOffset] = useState(0), [prevYou, setPrevYou] = useState<LineState['you']>('none'), [ribbon, setRibbon] = useState<{ name: string; title: string; artist: string; count: number } | null>(null);
   const ref = useRef<HTMLCanvasElement>(null), audioRef = useRef<HTMLAudioElement | null>(null), barRef = useRef<HTMLDivElement>(null), micRef = useRef<HTMLDivElement>(null), listRef = useRef<HTMLDivElement>(null);
   const you = lineState?.you ?? 'none', canSing = you === 'singing', micFree = !!lineState && !lineState.singer && !lineState.asking && !lineState.line.length;
   const myLine = lineState && you === 'line' ? lineState.line[lineState.place - 1] : null;
   const mySong = you === 'singing' ? lineState!.singer?.song : you === 'asking' ? lineState!.asking?.song : myLine?.song;
-  const api = useRef({ stage, onWin, onHear, onShare, voice, onDone }), shift = useRef(0), going = useRef(false);
-  api.current = { stage, onWin, onHear, onShare, voice, onDone }; shift.current = offset;
+  const api = useRef({ stage, onWin, onHear, onShare, voice, onDone, intro, name }), shift = useRef(0), going = useRef(false);
+  api.current = { stage, onWin, onHear, onShare, voice, onDone, intro, name }; shift.current = offset;
   useEffect(() => { onPhase?.(phase === 'sing'); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nudging the lyrics moves them on everybody's screen too.
   useEffect(() => { if (going.current && now) api.current.onShare({ title: now.pick.title, artist: now.pick.artist, url: now.pick.url, off: offset, sec: now.pick.seconds }); }, [offset, now]);
@@ -115,7 +119,15 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     pauseMusic(true);
     // Other players hear the singer through the proximity voice chat, so it goes on while the song plays.
     const lent = !api.current.voice.on; if (lent) api.current.voice.toggle();
-    audio.addEventListener('playing', () => { going.current = true; api.current.onShare({ title: pick.title, artist: pick.artist, url: pick.url, off: shift.current, sec: pick.seconds }); }, { once: true });
+    // The intro, like a TV show: the camera comes close, the big screen shows the singer with a ribbon with their name and the song, and a count of three
+    // runs before the first note. Everybody in the hall is told at once and counts down with us.
+    const t0 = performance.now(), card = document.createElement('canvas'), who = api.current.name; card.width = 768; card.height = 432;
+    const cx = card.getContext('2d')!, paintCard = api.current.intro(card);
+    let began = false, shownCount = LEAD + 1;
+    going.current = true; api.current.onShare({ title: pick.title, artist: pick.artist, url: pick.url, off: shift.current, sec: pick.seconds, lead: LEAD });
+    setRibbon({ name: who, title: pick.title, artist: pick.artist, count: LEAD });
+    const startTimer = setTimeout(() => { began = true; void audio.play().catch(() => undefined); }, LEAD * 1000);
+    const endTimer = setTimeout(() => { api.current.intro(null); setRibbon(null); }, (LEAD + RIBBON_AFTER) * 1000);
     let raf = 0, stopped = false, lastDraw = 0, lastHear = 0, active = 0, voiced = 0, level = 0, hz = 0, stream: MediaStream | null = null, actx: AudioContext | null = null;
     const buf = new Float32Array(2048);
     let an: AnalyserNode | null = null;
@@ -126,7 +138,6 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
         actx = new AudioContext(); an = actx.createAnalyser(); an.fftSize = 2048; actx.createMediaStreamSource(stream).connect(an); setMic('on');
       } catch { setMic('off'); }
     })();
-    void audio.play().catch(() => undefined);
     const lines = lyrics?.lines ?? [];
     const finish = () => {
       stopped = true; const score = an ? Math.round((voiced / Math.max(1, active)) * 100) : 0;
@@ -137,7 +148,11 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     const loop = (ms: number) => {
       if (stopped) return;
       // The lyric clock is the audio's own clock: it stops when the sound stops (buffering, pause), so the words never run ahead of the song.
-      const t = audio.currentTime + shift.current;
+      const t = audio.currentTime + shift.current, age = (performance.now() - t0) / 1000, left = Math.max(0, LEAD - age);
+      if (age < LEAD + RIBBON_AFTER) {
+        const n = Math.ceil(left); if (n !== shownCount) { shownCount = n; setRibbon((r) => r && { ...r, count: n }); }
+        drawCard(cx, { name: who, title: pick.title, artist: pick.artist, age, left }); paintCard?.();
+      }
       let i = -1; for (let k = 0; k < lines.length; k++) if (lines[k].t <= t) i = k; else break;
       const live = i >= 0 && (lines[i + 1]?.t ?? Infinity) - lines[i].t < 9 && t - lines[i].t < 9;
       // The words fill with colour as they are sung: from the line's own time to the next line's, never slower than the text takes to say.
@@ -149,7 +164,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
         let sum = 0; for (let k = 0; k < buf.length; k++) sum += buf[k] * buf[k];
         const rms = Math.sqrt(sum / buf.length); level += (Math.min(1, rms * 9) - level) * 0.5;
         const p = rms > 0.012 ? pitch(buf, actx!.sampleRate) : { hz: 0, clarity: 0 }; hz = p.clarity > 0.5 ? p.hz : 0;
-        if (live || !lines.length) { active++; if (hz) voiced++; }
+        if (began && (live || !lines.length)) { active++; if (hz) voiced++; }
         if (ms - lastHear > 900) { lastHear = ms; api.current.onHear(hz ? level : 0); }
         if (micRef.current) micRef.current.style.width = `${Math.round(level * 100)}%`;
       }
@@ -174,7 +189,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     };
     raf = requestAnimationFrame(loop);
     return () => {
-      stopped = true; cancelAnimationFrame(raf); audio.pause(); audio.removeEventListener('ended', finish); audioRef.current = null; stream?.getTracks().forEach((t) => t.stop()); void actx?.close();
+      stopped = true; clearTimeout(startTimer); clearTimeout(endTimer); api.current.intro(null); setRibbon(null); cancelAnimationFrame(raf); audio.pause(); audio.removeEventListener('ended', finish); audioRef.current = null; stream?.getTracks().forEach((t) => t.stop()); void actx?.close();
       pauseMusic(false); api.current.stage(null); api.current.onHear(0); going.current = false; api.current.onShare(null);
       if (lent && api.current.voice.on) api.current.voice.toggle();
     };
@@ -187,7 +202,8 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     const hasWords = !!now.lyrics?.lines.length;
     return (
       <>
-        <canvas ref={ref} width={768} height={432} className="hidden" />
+        <canvas ref={ref} width={768} height={432} style={{ display: 'none' }} />
+        {ribbon && <SongRibbon {...ribbon} />}
         <section className="dvd-live-bar" aria-label="Ви співаєте">
           <p className="dvd-now"><span aria-hidden>🎤</span><b className="truncate">{now.pick.title}</b><span className="truncate opacity-70">· {now.pick.artist}</span></p>
           <div className="dvd-bar"><i ref={barRef} /></div>

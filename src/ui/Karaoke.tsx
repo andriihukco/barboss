@@ -7,7 +7,7 @@ import { SingAlong } from './SingAlong';
 import './dvd.css';
 
 /** Karaoke. The menu is full screen: songs on the left, who is on stage and in the line on the right. Picking a song locks it in, and once you sing the menu shrinks to one small bar while the words run on the big screen behind the stage. */
-export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice, line, lineBusy, lineError, onLine }: { line: LineState | null; lineBusy: boolean; lineError: string; onLine: (move: 'join' | 'leave' | 'confirm' | 'decline' | 'done', song?: string) => void; stage: (c: HTMLCanvasElement | null) => (() => void) | null; onWin: () => void; onClose: () => void; onHear: (level: number) => void; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number } | null) => void; voice: { on: boolean; toggle: () => void } }) {
+export function Karaoke({ stage, intro, name, onWin, onClose, onHear, onShare, voice, line, lineBusy, lineError, onLine }: { intro: (card: HTMLCanvasElement | null) => (() => void) | null; name: string; line: LineState | null; lineBusy: boolean; lineError: string; onLine: (move: 'join' | 'leave' | 'confirm' | 'decline' | 'done', song?: string) => void; stage: (c: HTMLCanvasElement | null) => (() => void) | null; onWin: () => void; onClose: () => void; onHear: (level: number) => void; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number; lead?: number } | null) => void; voice: { on: boolean; toggle: () => void } }) {
   const [song, setSong] = useState<Song | null>(null), [result, setResult] = useState<number | null>(null), [singing, setSinging] = useState(false);
   const playing = singing || !!song;
   // Leaving hands the microphone on to the next in line, then closes the menu.
@@ -80,10 +80,10 @@ export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice, line, l
         <button className="dvd-btn" onClick={onClose}>✕ Закрити</button>
       </header>}
       <>
-        {!song && result === null && <SingAlong line={line} lineBusy={lineBusy} lineError={lineError} onLine={onLine} onDone={() => onLine('done')} onLeave={leave} onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onRhythm={setSong} onClose={onClose} />}
+        {!song && result === null && <SingAlong line={line} lineBusy={lineBusy} lineError={lineError} onLine={onLine} onDone={() => onLine('done')} onLeave={leave} intro={intro} name={name} onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onRhythm={setSong} onClose={onClose} />}
         {song && result === null && (
           <>
-            <canvas ref={ref} width={768} height={432} className="hidden" />
+            <canvas ref={ref} width={768} height={432} style={{ display: 'none' }} />
             <section className="dvd-live-bar" aria-label="Ритм">
               <p className="dvd-now"><span aria-hidden>🥁</span><b className="truncate">{song.title}</b></p>
               <p className="dvd-fine">Слова на екрані над сценою. Натискайте на кожен склад у ритм. За добрий спів {REWARDS.karaoke} ₴.</p>

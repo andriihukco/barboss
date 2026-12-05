@@ -4,7 +4,7 @@ import { Karaoke } from './Karaoke';
 
 const line = (you: LineState['you']): LineState => ({ t: 'q', singer: { id: 'a', nick: 'Оксана', left: 134, song: 'Не пара — Арсен' }, asking: null, line: [{ id: 'b', nick: 'Тарас', song: 'Shape of You — Ed Sheeran' }], you, place: you === 'line' ? 1 : 0 });
 const noop = () => undefined;
-const meta = { title: 'Караоке/Вікно', component: Karaoke, decorators: [(S) => <div style={{ position: 'relative', height: 700 }}><S /></div>], args: { stage: () => null, onWin: noop, onClose: noop, onHear: noop, onShare: noop, voice: { on: false, toggle: noop }, line: line('none'), lineBusy: false, lineError: '', onLine: noop } } satisfies Meta<typeof Karaoke>;
+const meta = { title: 'Караоке/Вікно', component: Karaoke, decorators: [(S) => <div style={{ position: 'relative', height: 700 }}><S /></div>], args: { intro: () => null, name: 'Оксана', stage: () => null, onWin: noop, onClose: noop, onHear: noop, onShare: noop, voice: { on: false, toggle: noop }, line: line('none'), lineBusy: false, lineError: '', onLine: noop } } satisfies Meta<typeof Karaoke>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
