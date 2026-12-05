@@ -28,9 +28,11 @@ function rude(nick: string): boolean {
   }
   return bad.test(low.replace(/[_\d]/g, ''));
 }
+/** True for a rude word in either alphabet. Used for nicknames and for pet names, which have no length rule of their own. */
+export const isRude = (text: string): boolean => { const t = text.trim().replace(/[\s-]+/g, '_'); return rude(t) || (CYR.test(t) && (rude(latin(t, false)) || rude(latin(t, true)))); };
 export type NickProblem = 'nick_form' | 'nick_rude' | 'nick_reserved';
 export function nickProblem(nick: unknown): NickProblem | null {
   if (typeof nick !== 'string' || !FORM.test(nick)) return 'nick_form';
   if (RESERVED.includes(nick.toLowerCase().replace(/[_\d#@?']/g, ''))) return 'nick_reserved';
-  return rude(nick) || (CYR.test(nick) && (rude(latin(nick, false)) || rude(latin(nick, true)))) ? 'nick_rude' : null;
+  return isRude(nick) ? 'nick_rude' : null;
 }

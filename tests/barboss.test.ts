@@ -406,6 +406,34 @@ test('an e-mail saves the hero and brings it back on another device', async () =
   } finally { console.log = log; }
 });
 
+test('a saved hero signs in on a device with no session, and leaving needs an address or a force', async () => {
+  const lines: string[] = [], log = console.log; console.log = (...a: unknown[]) => { lines.push(a.join(' ')); };
+  const codeFor = (email: string) => { const m = lines.filter((l) => l.includes(email)).at(-1)?.match(/: (\d{6})$/); assert.ok(m, 'a code was written'); return m[1]; };
+  try {
+    const a = await Browser.open(); await a.rpc('buy_item', { item: 'cigs-step' });
+    await a.post('email/start', { email: 'back@example.com' }); await a.post('email/verify', { email: 'back@example.com', code: codeFor('back@example.com') });
+    // Nobody has a session here. An unknown address looks the same as a known one and sends nothing.
+    const fresh = new Browser(), before = lines.length;
+    assert.deepEqual(await fresh.post('email/signin', { email: 'nobody@example.com' }), { ok: true });
+    assert.equal(lines.length, before, 'no code for an unknown address');
+    await assert.rejects(fresh.post('email/signin', { email: 'nope' }), /bad_email/);
+    await assert.rejects(fresh.post('email/signin/verify', { email: 'back@example.com', code: '000000' }), /bad_code/);
+    await fresh.post('email/signin', { email: 'Back@Example.com' });
+    await assert.rejects(fresh.post('email/signin/verify', { email: 'back@example.com', code: '000000' }), /bad_code/);
+    await fresh.post('email/signin/verify', { email: 'back@example.com', code: codeFor('back@example.com') });
+    assert.equal((await fresh.rpc('my_profile')).wallet, (await a.rpc('my_profile')).wallet);
+    // A code sent to link an address to a new hero cannot sign anyone in.
+    const g = await Browser.open(); await g.post('email/start', { email: 'new@example.com' });
+    await assert.rejects(new Browser().post('email/signin/verify', { email: 'new@example.com', code: codeFor('new@example.com') }), /bad_code/);
+    // Leaving: a hero with an address may go; one without must say so.
+    await fresh.post('logout');
+    await assert.rejects(fresh.rpc('my_profile'), /no_auth|session/);
+    await assert.rejects(g.post('logout'), /save_first/);
+    await g.post('logout', { force: true });
+    await assert.rejects(g.rpc('my_profile'));
+  } finally { console.log = log; }
+});
+
 test('the Christmas switch is public to read, admin-only to change, and halls are told', async () => {
   const player = await Browser.open(), game = await player.enter('Theme test');
   assert.deepEqual(await new Browser().get('theme'), { christmas: false });

@@ -15,12 +15,17 @@ import { Editor } from './ui/Editor';
 import { SmokeBar } from './ui/Health';
 import { Hud } from './ui/Hud';
 import { Wheel } from './ui/Wheel';
-import { ALL_GOALS, Guide, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
+import { ALL_GOALS, Guide, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
 import { Onboard } from './ui/Onboard';
 import { Welcome, type Beat } from './ui/Welcome';
 import { AdView, BidForm } from './ui/Ads';
 import { InfoBoard } from './ui/InfoBoard';
 import { Account } from './ui/Account';
+import { SignIn } from './ui/SignIn';
+import { MicGate } from './ui/MicGate';
+import { Start } from './ui/Start';
+import { askMic, type MicProblem } from './net/mic';
+import { logout, mailState } from './net/account';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
@@ -63,6 +68,7 @@ type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
+const SKIP_MIC = DEBUG && new URLSearchParams(location.search).has('nomic');
 const TOUCH = matchMedia('(pointer: coarse)').matches, TEST = DEBUG && new URLSearchParams(location.search).has('test');
 
 export default function App() {
@@ -87,6 +93,8 @@ export default function App() {
   const [mic, setMic] = useState(false), [ear, setEar] = useState(true), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); }, []);
+  const [email, setEmail] = useState<string | null>(null), [signin, setSignin] = useState(false), [micGate, setMicGate] = useState<{ problem: MicProblem | null; busy: boolean } | null>(null), [entering, setEntering] = useState(false), [startError, setStartError] = useState('');
+  const refreshMail = useCallback(() => { void mailState().then((m) => setEmail(m.email), () => setEmail(null)); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
   const [inbox, setInbox] = useState<DuelMessage[]>([]);
   const [call, setCall] = useState<DuelMessage | null>(null);
@@ -201,7 +209,8 @@ export default function App() {
       const forced = DEBUG ? new URLSearchParams(location.search).get('screen') : null;
       if (forced === 'quick') { setScreen('quick'); en.setMode('edit'); }
       else if (forced === 'title') { setScreen('title'); en.setMode('title'); }
-      else if (p?.appearance && p.nick) { try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ } en.startInside(p.last_spot); setScreen('play'); const g = readGuide(); if (g.length) setLearned(g); if (!p.welcomed && p.age) { setLearned(['enter']); setWelcome('walk'); en.welcomeAt(() => { en.barmanTalks(true); setWelcome('lore'); }); } }
+      // A hero that already exists waits on the title screen as a badge; the player chooses to go in.
+      if (!forced && p) void mailState().then((m) => { if (!dead) setEmail(m.email); }, () => undefined);
       // They pressed the enter button on the poster: go straight to making a hero.
       if (!forced && !(p?.appearance && p.nick)) { let go = false; try { go = sessionStorage.getItem('bb-go') === '1'; sessionStorage.removeItem('bb-go'); } catch { /* ignore */ } if (go) { setScreen('quick'); en.setMode('edit'); } }
       setReady(true);
@@ -263,6 +272,23 @@ export default function App() {
   useEffect(() => { if (ready) engine.current?.simulate(screen === 'title' ? 16 : null, screen === 'title' ? 0 : null); }, [ready, screen]);
   const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next); };
 
+  /** Goes into the bar as the hero on the badge. Voice is part of the bar, so the browser must allow the microphone first. */
+  const enterBar = async () => {
+    const en = engine.current, p = profile;
+    if (!en || !p?.appearance || !p.nick || entering) return;
+    setEntering(true); setStartError('');
+    try {
+      const bad = SKIP_MIC ? null : await askMic();
+      if (bad) { setMicGate({ problem: bad, busy: false }); return; }
+      setMicGate(null);
+      try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ }
+      en.startInside(p.last_spot); setScreen('play');
+      const g = readGuide(); if (g.length) setLearned(g);
+      if (!p.welcomed && p.age) { setLearned(['enter']); setWelcome('walk'); en.welcomeAt(() => { en.barmanTalks(true); setWelcome('lore'); }); }
+    } finally { setEntering(false); }
+  };
+  /** Leaves this device's hero. Starting over as a guest drops the cookie; the page reloads into a clean start. */
+  const leave = async (force: boolean) => { try { await logout(force); location.reload(); } catch { setStartError('Не вдалося вийти. Спробуй ще раз.'); } };
   const finishWelcome = () => { engine.current?.unlock(); setWelcome(null); learn(['enter', 'drink']); void store.finishWelcome().then((p) => setProfile((old) => old && { ...old, welcomed: p.welcomed }), () => undefined); };
   const change = (a: Appearance) => { if (JSON.stringify({ ...a, name: '' }) !== JSON.stringify({ ...look, name: '' })) engine.current?.setAppearance(a); setLook(a); };
   const done = async () => {
@@ -314,8 +340,8 @@ export default function App() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
-      {ready && screen === 'title' && <Title onStart={() => go('quick')} />}
-      {ready && screen === 'quick' && <Onboard look={look} owned={profile?.owned ?? []} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} onChange={change} onDetails={setDetails} onPassport={setPassport} onDone={() => void done()} />}
+      {ready && screen === 'title' && <Start badge={profile?.appearance && profile.nick ? { look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
+      {ready && screen === 'quick' && <Onboard say={say} look={look} owned={profile?.owned ?? []} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} onChange={change} onDetails={setDetails} onPassport={setPassport} onDone={() => void done()} />}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onSave={() => { finishWelcome(); setSaving(true); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
@@ -380,7 +406,9 @@ export default function App() {
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
-      {saving && <Account onClose={() => setSaving(false)} say={say} />}
+      {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} />}
+      {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email} />}
+      {micGate && <MicGate problem={micGate.problem} busy={entering} onTry={() => void enterBar()} onClose={() => setMicGate(null)} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
       {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}

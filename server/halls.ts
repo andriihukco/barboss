@@ -2,6 +2,7 @@ import { BIKES, STATIONS, createNav, parkAt, type BikeState } from '../src/game/
 import type { InteriorFloor } from '../src/game/interior';
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
+import { isRude } from '../src/game/names';
 import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
 import { Playlist, SingLine, type Song } from './songs';
@@ -13,7 +14,12 @@ export const HALL_TARGET = 10;
 /** What the database knows about a player and others may see. */
 export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
-export const clothe = (look: unknown, c: Card) => ({ ...dress(sanitizeAppearance(look), c.owned), name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined });
+export const clothe = (look: unknown, c: Card) => {
+  const l = dress(sanitizeAppearance(look), c.owned);
+  // The pet's name is held to the same rule against rude words as a nickname.
+  if (l.petName && isRude(l.petName)) delete l.petName;
+  return { ...l, name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined };
+};
 export interface Member { av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
