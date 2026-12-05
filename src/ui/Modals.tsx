@@ -40,10 +40,10 @@ export function Modal({ title, onClose, children, side, screen, max, bare }: { t
   );
 }
 
-const Row = ({ id, name, note, price, disabled, onBuy }: { id: string; name: string; note: string; price: number; disabled: boolean; onBuy: () => void }) => (
+const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string; name: string; note: string; price: number; disabled: boolean; have?: number; onBuy: () => void }) => (
   <div className="flex items-center gap-3 border-b border-wood/10 py-2 last:border-0">
     <Shot of={{ goods: id }} className="size-18 shrink-0" />
-    <div className="min-w-0 flex-1"><b>{name}</b><div className="text-[13px] text-wood/75">{note}</div></div>
+    <div className="min-w-0 flex-1"><b>{name}</b><div className="text-[13px] text-wood/75">{note}</div>{have > 0 && <div className="text-[13px] font-bold">В інвентарі: {have}</div>}</div>
     <button className="btn btn-primary shrink-0" disabled={disabled} onClick={onBuy}>{price} ₴</button>
   </div>
 );
@@ -54,8 +54,8 @@ export const DrinkMenu = ({ profile, busy, title, onBuy, onClose }: { profile: P
 
 export const Pharmacy = ({ profile, health, busy, onBuy, onClose }: { profile: Profile; health: number; busy: boolean; onBuy: (m: Medicine) => void; onClose: () => void }) => (
   <Modal title="Аптека" onClose={onClose}>
-    {MEDICINE.map((m) => <Row key={m.id} id={m.id} name={m.name} note={m.note} price={m.price} disabled={busy || profile.wallet < m.price} onBuy={() => onBuy(m)} />)}
-    <p className="mt-3 text-center font-bold">Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
+    {MEDICINE.map((m) => <Row key={m.id} id={m.id} name={m.name} note={m.note} price={m.price} disabled={busy || profile.wallet < m.price} have={profile.bag[m.id] ?? 0} onBuy={() => onBuy(m)} />)}
+    <p className="mt-3 text-center font-bold">Ліки лежать в інвентарі: приймайте, коли треба.<br />Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
   </Modal>
 );
 

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
-import { COCKTAILS, HOUSE_ADS, SHOP, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
+import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
 import { adStore } from './net/ads';
 import { enterHall, type DuelMessage, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
+import { type Carried, STOCK_EFFECT } from './game/bag';
 import { Voice } from './net/voice';
 import { store, testMoney, type Profile, type PublicProfile } from './net/store';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
@@ -183,7 +184,7 @@ export default function App() {
       const a = p?.appearance ?? DEFAULT_APPEARANCE;
       if (dead) return;
       if (p) void claimInvite();
-      setProfile(p ?? { ...EMPTY_PROFILE_DETAILS, wallet: 0, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, appearance: null, nick: null, aura: 0, owned: [] });
+      setProfile(p ?? { ...EMPTY_PROFILE_DETAILS, wallet: 0, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, bag: {}, appearance: null, nick: null, aura: 0, owned: [] });
       setDetails(p ?? EMPTY_PROFILE_DETAILS);
       if (p) setPassport({ age: p.age, city: p.city, trait: p.trait });
       setLook({ ...a, name: p?.nick ?? '' });
@@ -267,6 +268,13 @@ export default function App() {
     ask(); return () => clearInterval(t);
   }, [screen, ready, profile?.wallet]);
   const close = useCallback(() => { setOpen((o) => { if (o?.type === 'work') queueMicrotask(() => engine.current?.endWork()); return null; }); engine.current?.stopPlaying(); }, []);
+  /** Uses one thing from the inventory. The server checks that the player has it; the needs change here. */
+  const useCarried = useCallback((c: Carried) => {
+    if (c.kind === 'cigarettes') { if (!hud?.out) return say('Курити можна тільки надворі'); close(); void run(() => store.use('cigarettes')).then((p) => p && engine.current?.smokeCigarette()); return; }
+    const job = c.kind === 'stock' ? () => store.use(c.id as 'snack' | 'coffee') : c.kind === 'bag' ? () => store.useBag(c.id) : null;
+    if (job) void run(job).then((p) => { if (p) { engine.current?.feed(c.gives ?? {}); ding(); say(`${c.name}: ${c.note}`); } });
+  }, [run, say, close, hud?.out]);
+
   const buyDrink = async (c: Cocktail) => {
     const target = open;
     if (!(await run(() => store.buy(c.id)))) return;
@@ -288,7 +296,7 @@ export default function App() {
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
           first={first} onView={() => setFirst((v) => !v)} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
-          onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(s === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))} />
+          onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}
       {playing && !bare && !office && currentRoom && <RoomStatus currentRoom={currentRoom} onOpenNav={() => setShowRoomNav(true)} />}
       {showRoomNav && (
@@ -310,12 +318,10 @@ export default function App() {
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
       {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} onBuy={(c) => void buyDrink(c)} onClose={close} />}
-      {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(id) => { engine.current?.press(); return run(() => store.buy(id)).then((p) => { if (p) { ding(); track.buy(id); const g = SHOP.find((s) => s.id === id)?.gives; if (g) engine.current?.feed(g); } return !!p; }); }} />}
+      {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(id) => { engine.current?.press(); return run(() => store.buy(id)).then((p) => { if (p) { ding(); track.buy(id); say('У інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'petfood' && <Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} />}
-      {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.press(); engine.current?.feed(m.gives); } })} />}
-      {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close}
-        onUse={(st) => void run(() => store.use(st)).then((p) => p && engine.current?.feed(st === 'coffee' ? { energy: 45, thirst: 10 } : { energy: 22, fun: 15 }))}
-        onSmoke={() => { if (!hud?.out) return say('Курити можна тільки надворі'); close(); void run(() => store.use('cigarettes')).then((p) => p && engine.current?.smokeCigarette()); }} />}
+      {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.press(); say(`${m.name}: у інвентарі`); } })} />}
+      {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} />}
       {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
       {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, r) => { engine.current?.serve(o); if (r) void reward(r); else say('Гість не заплатив: рецепт не той'); }} />}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
