@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { WashingAction } from '../game/WashingStation';
-import { CocktailRecipe } from '../game/CocktailStation';
+import { WashingAction } from './minigames/WashingStation';
+import { CocktailRecipe } from './minigames/CocktailStation';
 
 interface MiniGameUIProps {
   gameType: 'washing' | 'cocktail' | 'chess' | null;

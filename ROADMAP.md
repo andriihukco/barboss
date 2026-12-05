@@ -64,5 +64,5 @@ Design, to be detailed with `/plan-feature` before any code:
 
 17. Stories for the 25 components in `.storybook/legacy.json`, a few with each UI change.
 18. Primary buttons flash pale for 0.15 s on hover: the gradient switches off before the colour fades in (`index.css`, `.btn-primary:hover`).
-19. Remove code nobody imports (`ParticleEffects`, `AmbientEffects`, `game/activities`), and decide whether the draft side rooms stay.
+19. ~~Remove code nobody imports~~ done (ChessGame, AssetManager, activities, ParticleEffects, AmbientEffects, NightclubLighting, heatmap, two unused asset scripts). Still open: decide whether the draft side rooms (`RoomManager`, `RoomPortal`) stay.
 20. ~~Remove the outdated Cloudflare, Vercel and Supabase guides and the generated reports.~~ Done.

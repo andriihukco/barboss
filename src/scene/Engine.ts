@@ -25,8 +25,13 @@ import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
 import { Hints } from './Hints';
+import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
+import { avoid } from './avoid';
+import { AdWatcher } from './AdWatcher';
+import { bindInput, KEYS } from './input';
+import { syncRemote, type Remote } from './remotes';
 import { Sim } from './Sim';
-import { Smoke, isSmoking } from './smoke';
+import { Smoke } from './smoke';
 import { Stage, type Mode } from './Stage';
 import { Stray } from './Stray';
 import { openStudio } from './studio';
@@ -46,8 +51,6 @@ export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: O
 export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; floor: InteriorFloor; a?: Appearance }
 interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
 
-const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, RIDE = 6.5, LAST = 7;
-const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
 /** Turns on unfinished parts of the world. */
 const DRAFTS = false;
@@ -71,7 +74,7 @@ export class Engine {
   private bumpIn = 0;
   private player!: Sim;
   private crowd!: Crowd;
-  private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
+  private remotes = new Map<string, Remote>();
   private clickables: THREE.Object3D[] = [];
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
   private floorPickers = new Map<InteriorFloor, THREE.Mesh>();
@@ -100,8 +103,7 @@ export class Engine {
   private singing = false;
   private off = new AbortController();
   private disposed = false;
-  /** Seconds each ad has been in view, and which ones were already reported. */
-  private adLook = new Map<number, number>(); private adSeen = new Set<number>(); private adFrustum = new THREE.Frustum(); private adMat = new THREE.Matrix4(); private adAt = new THREE.Vector3(); private adTo = new THREE.Vector3();
+  private adWatch = new AdWatcher();
   /** A game fills the whole screen: the bar goes on, but nobody needs to draw it. */
   covered = false;
   private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
@@ -210,30 +212,7 @@ export class Engine {
   }
 
   private bind(): void {
-    const o = { signal: this.off.signal }, c = this.renderer.domElement, pts = new Map<number, { x: number; y: number }>();
-    let moved = 0;
-    addEventListener('resize', () => this.resize(), o);
-    addEventListener('keydown', (e) => {
-      if (e.code === 'KeyE' && !e.repeat && this.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]')) { this.act(); e.preventDefault(); }
-      if (KEYS[e.code] && this.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]')) { this.keys.add(e.code); e.preventDefault(); }
-      if (e.key === 'Shift') this.keys.add('Shift');
-    }, o);
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.key === 'Shift') this.keys.delete('Shift'); }, o);
-    addEventListener('blur', () => this.keys.clear(), o);
-    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = pts.size > 1 ? 99 : 0; }, o);
-    c.addEventListener('pointermove', (e) => {
-      const p = pts.get(e.pointerId);
-      if (!p) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y;
-      if (pts.size === 2) {
-        const other = [...pts.entries()].find(([id]) => id !== e.pointerId)![1];
-        this.stage.zoom(Math.hypot(p.x - other.x, p.y - other.y) / Math.max(1, Math.hypot(e.clientX - other.x, e.clientY - other.y)));
-      } else if ((moved += Math.abs(dx) + Math.abs(dy)) > 7) { if (this.stage.mode === 'edit') this.player.yaw += dx * 0.01; else if (this.stage.mode === 'play') this.stage.drag(dx, dy); }
-      p.x = e.clientX; p.y = e.clientY;
-    }, o);
-    c.addEventListener('pointerup', (e) => { pts.delete(e.pointerId); if (moved <= 7 && this.stage.mode === 'play' && !this.singing) this.click(e.clientX, e.clientY); }, o);
-    c.addEventListener('pointercancel', (e) => pts.delete(e.pointerId), o);
-    c.addEventListener('wheel', (e) => { e.preventDefault(); this.stage.zoom(1 + e.deltaY * 0.001); }, { ...o, passive: false });
+    bindInput(this.renderer.domElement, { keys: this.keys, stage: this.stage, turn: (dx) => { this.player.yaw += dx; }, act: () => this.act(), click: (x, y) => this.click(x, y), resize: () => this.resize(), singing: () => this.singing }, this.off.signal);
   }
   private get camera() { return this.stage.camera; }
   private get outside() { return this.currentFloor === 'ground' && this.player.pos.z > OUT_Z; }
@@ -464,30 +443,6 @@ export class Engine {
     const p = this.player, n = Math.hypot(v.x, v.z) || 1;
     p.speed = p.pace = n; p.step(this.nav, v.x / n, v.z / n, n * dt);
   }
-  /** People walk around each other instead of through each other. */
-  private avoid(everyone: Sim[], dt: number): void {
-    for (const s of everyone) {
-      const nav = navForFloor(s.floor, this.stage.room.stage);
-      if (s.seat || s.held || !(s.moving || (s === this.player && this.walkingKeys))) continue;
-      for (const o of everyone) {
-        if (o.floor !== s.floor) continue;
-        const dx = s.pos.x - o.pos.x, dz = s.pos.z - o.pos.z, d = Math.hypot(dx, dz);
-        if (o === s || d > 0.55 || d < 0.01 || o.seat || !o.holder.visible || Math.abs(s.pos.z - OUT_Z) < 0.8) continue;
-        // Away from the other person and to the right of one's own way.
-        const k = (0.55 - d) * Math.min(1, dt * 9), x = s.pos.x + (dx / d - Math.cos(s.yaw)) * k, z = s.pos.z + (dz / d + Math.sin(s.yaw)) * k;
-        if (nav.isLineFree(s.pos, { x, z })) { s.pos.x = x; s.pos.z = z; }
-      }
-    }
-    // Nobody stands inside somebody else, whether they arrived by walking or by appearing on the same spot.
-    const R = 0.5, shove = (s: Sim, x: number, z: number) => { if (!s.seat && navForFloor(s.floor, this.stage.room.stage).isLineFree(s.pos, { x: s.pos.x + x, z: s.pos.z + z })) { s.pos.x += x; s.pos.z += z; } };
-    for (let i = 0; i < everyone.length; i++) for (let j = i + 1; j < everyone.length; j++) {
-      const a = everyone[i], b = everyone[j]; if (a.floor !== b.floor || a.held || b.held || !a.holder.visible || !b.holder.visible) continue;
-      let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz); if (d >= R) continue;
-      if (d < 0.01) { dx = Math.random() - 0.5; dz = Math.random() - 0.5; d = Math.hypot(dx, dz) || 1; }
-      const k = (R - d) / d, share = a.seat || b.seat ? 1 : 0.5;
-      shove(a, -dx * k * share, -dz * k * share); shove(b, dx * k * share, dz * k * share);
-    }
-  }
   private prevPos = new THREE.Vector3();
   /** Appears at the nearest free spot that no one stands on, a little different for everybody. */
   private spawnAt(base: { x: number; z: number }, yaw: number): void {
@@ -671,19 +626,9 @@ export class Engine {
     this.player.sit({ x: OFFICE_SPOT.x, z: OFFICE_SPOT.z, yaw: OFFICE_SPOT.yaw, h: 0.46, kind: 'table', stage: 0 }); this.player.act('play', 99999);
     this.office.visible = true; this.stage.fixed = OFFICE_VIEW; this.cb.onMenu(null);
   }
-  /** An ad counts as seen after two seconds in front of the camera, close enough to read. */
   private watchAds(dt: number): void {
     if (this.stage.mode !== 'play' || this.staff || this.death) return;
-    this.adMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.adFrustum.setFromProjectionMatrix(this.adMat);
-    for (const m of this.stage.room.adMeshes) {
-      const slot = m.userData.slot as number; if (this.adSeen.has(slot) || !m.visible) continue;
-      m.getWorldPosition(this.adAt); this.adTo.copy(this.adAt).sub(this.camera.position);
-      const d = this.adTo.length(), facing = Math.sin(m.rotation.y) * this.adTo.x + Math.cos(m.rotation.y) * this.adTo.z < 0;
-      if (d < 10 && facing && this.adFrustum.containsPoint(this.adAt)) {
-        const t = (this.adLook.get(slot) ?? 0) + dt; this.adLook.set(slot, t);
-        if (t > 2) { this.adSeen.add(slot); this.cb.onEvent({ type: 'adseen', slot }); }
-      }
-    }
+    this.adWatch.update(dt, this.camera, this.stage.room.adMeshes, (slot) => this.cb.onEvent({ type: 'adseen', slot }));
   }
   leaveOffice(): void {
     if (!this.staff) return;
@@ -695,31 +640,7 @@ export class Engine {
     return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
   }
   /** Others announce where they are going; their figure walks there by itself. */
-  remote(s: PlayerState): void {
-    const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', nav = navForFloor(floor, this.stage.room.stage);
-    let r = this.remotes.get(s.id);
-    if (!r) {
-      if (!s.a || this.remotes.size >= 40) return;
-      const sim = new Sim(this.pack, s.a, s.id);
-      sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); this.scene.add(sim.holder);
-      this.remotes.set(s.id, (r = { sim, seen: 0, last: '' }));
-    } else if (s.a && JSON.stringify(s.a) !== JSON.stringify(r.sim.appearance)) r.sim.setAppearance(s.a);
-    r.seen = performance.now();
-    if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
-    const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h}`;
-    if (key === r.last) return;
-    r.last = key;
-    const sim = r.sim, gap = Math.hypot(s.x - sim.pos.x, s.z - sim.pos.z), far = Math.hypot(s.tx - sim.pos.x, s.tz - sim.pos.z);
-    const rides = !!this.bikes.of(s.id);
-    if (gap > (rides ? 9 : 4)) sim.place(s);
-    sim.speed = rides ? RIDE * (gap > 3 ? 1.3 : 1) : far > 3.5 || gap > 1 ? RUN : WALK;
-    const act = () => {
-      sim.yaw = s.yaw;
-      if (s.h) sim.sit({ x: s.tx, z: s.tz, yaw: s.yaw, h: s.h, kind: 'bar', stage: 0 } satisfies Seat);
-      sim.animator.pose = s.pose; sim.smoking = isSmoking(s.pose); if (sim.smoking) sim.hold('cig'); else if (s.pose === 'flick') sim.hold(null);
-    };
-    if (far > 0.25 && !(s.h && sim.seat)) sim.walk(nav, { x: s.tx, z: s.tz }, act); else { if (!s.h) sim.stop(); act(); }
-  }
+  remote(s: PlayerState): void { syncRemote(this.remotes, s, { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }); }
   relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
   leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
@@ -789,7 +710,7 @@ export class Engine {
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
-    this.avoid(everyone, dt); this.smoke.update(dt, everyone);
+    avoid(everyone, dt, this.player, this.walkingKeys, this.stage.room.stage); this.smoke.update(dt, everyone);
     { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
