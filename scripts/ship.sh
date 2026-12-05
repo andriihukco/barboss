@@ -10,13 +10,18 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 # stage.barboss.bar has no DNS record yet and the bare barboss.bar is not on Railway: use the URLs that answer.
 STAGING_URL=https://barboss-staging.up.railway.app PROD_URL=https://www.barboss.bar
 
-wait_deploy() { # wait_deploy <environment>: block until the newest Railway deployment succeeds or fails
+latest_deploy() { # latest_deploy <environment>: "<id> <status>" of the newest Railway deployment
+  npx -y @railway/cli@5.77.1 deployment list --environment "$1" --service barboss 2>/dev/null | awk -F'|' '/\|/{gsub(/ /,"",$1); gsub(/ /,"",$2); print $1, $2; exit}'
+}
+wait_deploy() { # wait_deploy <environment> <id before the upload>: block until a NEWER deployment succeeds or fails
   for i in $(seq 1 60); do
-    st=$(npx -y @railway/cli@5.77.1 deployment list --environment "$1" --service barboss 2>/dev/null | awk -F'|' '/\|/{gsub(/ /,"",$2); print $2; exit}')
-    echo "[$1] deployment: ${st:-?}"
-    case "$st" in SUCCESS) return 0;; FAILED|CRASHED|REMOVED) echo "Deployment $st: check Railway logs." >&2; return 1;; esac
+    read -r id st <<<"$(latest_deploy "$1")"
+    echo "[$1] deployment: ${st:-?}${id:+ ($id)}"
+    if [ -n "$id" ] && [ "$id" != "${2:-}" ]; then
+      case "$st" in SUCCESS) return 0;; FAILED|CRASHED|REMOVED) echo "Deployment $st: check Railway logs." >&2; return 1;; esac
+    fi
     sleep 10
-  done; echo "Timed out waiting for the deployment." >&2; return 1
+  done; echo "No new successful deployment appeared: the upload probably failed." >&2; return 1
 }
 need_clean() { [ -z "$(git status --porcelain)" ] || { echo "Uncommitted changes: commit them first." >&2; exit 1; }; }
 feature_branch() { case "$BRANCH" in feat/*|fix/*|art/*|docs/*|refactor/*|chore/*) ;; *) echo "Run this from a feat/*, fix/*, art/*, docs/*, refactor/* or chore/* branch (now: $BRANCH)." >&2; exit 1;; esac; }
@@ -32,8 +37,9 @@ preview)
   feature_branch; need_clean
   npm run typecheck && npm run lint && npm run test:ci
   git push -u origin "HEAD:refs/heads/$BRANCH"
+  BEFORE=$(latest_deploy staging | cut -d' ' -f1)
   scripts/deploy.sh staging --detach
-  wait_deploy staging
+  wait_deploy staging "$BEFORE"
   echo "PREVIEW READY: $STAGING_URL  (login: STAGING_AUTH from Railway staging variables)"
   echo "Branch $BRANCH is what staging shows now; the next preview replaces it."
   ;;
@@ -46,11 +52,12 @@ live)
   git fetch origin main
   TMP=$(mktemp -d); trap 'git worktree remove --force "$TMP" 2>/dev/null || true' EXIT
   git worktree add --detach "$TMP" origin/main >/dev/null
+  BEFORE=$(latest_deploy production | cut -d' ' -f1)
   (cd "$TMP" && scripts/deploy.sh production --detach)
-  wait_deploy production
+  wait_deploy production "$BEFORE"
   for i in 1 2 3 4 5 6; do sleep 10; curl -fsS "$PROD_URL/api/health" && { echo; echo "LIVE: $PROD_URL"; exit 0; }; done
   echo "Deployed, but $PROD_URL/api/health did not answer: check Railway logs." >&2; exit 1
   ;;
-wait) wait_deploy "${2:-staging}";;
+wait) wait_deploy "${2:-staging}" "${3:-}";;
 *) echo "Usage: $0 preview | live --yes | wait [environment]" >&2; exit 1;;
 esac
