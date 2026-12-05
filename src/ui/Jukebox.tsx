@@ -5,6 +5,7 @@ import { SONG_LIMIT, SONG_PRICE, type JukeboxState } from '../game/queue';
 import { THEME } from '../game/theme';
 import type { Heard } from './hitplayer';
 import './dvd.css';
+import './jukebox.css';
 
 type Tab = 'xmas' | 'all' | 'a' | 'b' | 'c';
 const TABS: [Tab, string, number, number][] = [['all', 'Усі хіти', 0, 3000], ['a', '1991–1999', 1991, 1999], ['b', '2000–2009', 2000, 2009], ['c', '2010–2021', 2010, 2021]];
@@ -30,10 +31,10 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
   const mine = state?.mine ?? 0, full = mine >= SONG_LIMIT, poor = wallet < SONG_PRICE, now = state?.now ?? null, pick = rows.find((r) => r.n === sel) ?? null;
   const why = full ? `У вас уже ${SONG_LIMIT} пісні в черзі` : poor ? 'Не вистачає гривень' : '';
   return (
-    <section role="dialog" aria-modal="true" aria-label="Музичний автомат" className="dvd">
+    <section role="dialog" aria-modal="true" aria-label="Музичний автомат" className="dvd jukebox">
       <header className="dvd-head">
         <span className="dvd-disc" aria-hidden />
-        <h2 className="dvd-logo mr-auto">МУЗИЧНИЙ АВТОМАТ</h2>
+        <h2 className="dvd-logo mr-auto"><small>BARBOSS</small>МУЗИЧНИЙ АВТОМАТ</h2>
         <span className="font-black" aria-live="polite">{wallet} ₴</span>
         <button className="dvd-btn" onClick={onClose}>✕ Закрити</button>
       </header>
