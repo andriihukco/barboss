@@ -1,3 +1,4 @@
+import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
 import { SONG_PRICE } from '../src/game/queue';
@@ -25,8 +26,9 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   }
   if (fn === 'order_song') {
     // The price and the song come from the server's own list; the browser only says which number.
-    const hit = HITS[Number(args.hit) - 1];
-    if (!Number.isInteger(Number(args.hit)) || !hit?.apple) throw refuse('no_item');
+    const n = Number(args.hit), hit = n > 100 ? CAROLS.find((c) => c.n === n) : HITS[n - 1];
+    // Christmas songs are for sale only while it is Christmas.
+    if (!Number.isInteger(n) || !hit || ('apple' in hit && !hit.apple) || (n > 100 && !halls.winter)) throw refuse('no_item');
     args.hit = hit.n; args.price = SONG_PRICE;
     halls.reserve(me.uid!);
   }

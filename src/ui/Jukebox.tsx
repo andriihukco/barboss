@@ -1,58 +1,84 @@
 import { useMemo, useState } from 'react';
+import { CAROLS } from '../game/carols';
 import { HITS } from '../game/hits';
 import { SONG_LIMIT, SONG_PRICE, type JukeboxState } from '../game/queue';
+import { THEME } from '../game/theme';
 import type { Heard } from './hitplayer';
-import { Modal } from './Modals';
+import './dvd.css';
+import './jukebox.css';
 
-const ERAS: [string, number, number][] = [['Усі', 0, 3000], ['1991–1999', 1991, 1999], ['2000–2009', 2000, 2009], ['2010–2021', 2010, 2021]];
+type Tab = 'xmas' | 'all' | 'a' | 'b' | 'c';
+const TABS: [Tab, string, number, number][] = [['all', 'Усі хіти', 0, 3000], ['a', '1991–1999', 1991, 1999], ['b', '2000–2009', 2000, 2009], ['c', '2010–2021', 2010, 2021]];
 const lower = (s: string) => s.toLocaleLowerCase('uk');
+interface Row { n: number; title: string; sub: string }
 
-/** The music machine of the hall. Songs are bought with money only and play in turn for everybody; when nobody has paid, the bar's own music plays. */
+/**
+ * The music machine of the hall, full screen like the karaoke: songs on the left, what plays and who is waiting on the right.
+ * Songs are bought with money only and play in turn for everybody; when nobody has paid, the bar's own music plays (carols at Christmas).
+ */
 export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onMute, onClose }: {
   state: JukeboxState | null; heard: Heard | null; wallet: number; muted: boolean;
   /** The number of the song being paid for right now. */
   busy: number | null; error: string; onOrder: (hit: number) => void; onMute: () => void; onClose: () => void;
 }) {
-  const [era, setEra] = useState(0), [q, setQ] = useState('');
-  const list = useMemo(() => HITS.filter((h) => h.apple && h.year >= ERAS[era][1] && h.year <= ERAS[era][2] && (!q || lower(`${h.title} ${h.artist}`).includes(lower(q)))), [era, q]);
-  const mine = state?.mine ?? 0, full = mine >= SONG_LIMIT, poor = wallet < SONG_PRICE, now = state?.now ?? null;
+  const [tab, setTab] = useState<Tab>(THEME.christmas ? 'xmas' : 'all'), [q, setQ] = useState(''), [sel, setSel] = useState<number | null>(null);
+  const tabs: [Tab, string][] = [...(THEME.christmas ? [['xmas', '❄ Різдво'] as [Tab, string]] : []), ...TABS.map(([t, name]) => [t, name] as [Tab, string])];
+  const rows = useMemo<Row[]>(() => {
+    if (tab === 'xmas') return CAROLS.map((c) => ({ n: c.n, title: c.title, sub: c.artist }));
+    const [, , from, to] = TABS.find((t) => t[0] === tab)!;
+    return HITS.filter((h) => h.apple && h.year >= from && h.year <= to && (!q || lower(`${h.title} ${h.artist}`).includes(lower(q)))).map((h) => ({ n: h.n, title: h.title, sub: `${h.artist}, ${h.year}` }));
+  }, [tab, q]);
+  const mine = state?.mine ?? 0, full = mine >= SONG_LIMIT, poor = wallet < SONG_PRICE, now = state?.now ?? null, pick = rows.find((r) => r.n === sel) ?? null;
   const why = full ? `У вас уже ${SONG_LIMIT} пісні в черзі` : poor ? 'Не вистачає гривень' : '';
   return (
-    <Modal title="Музичний автомат" onClose={onClose} side>
-      <p className="mb-2 text-[13px] font-bold text-wood/75">Пісня коштує {SONG_PRICE} ₴ і грає для всієї зали по черзі. Коли ніхто не платив, грає музика бару.</p>
-      <div className="mb-2 flex items-center gap-2 rounded-xl bg-wood p-2 text-cream" role="group" aria-label="Зараз грає">
-        {heard?.found?.art && <img src={heard.found.art} alt="" className="size-11 rounded-md" width={44} height={44} />}
-        <div className="min-w-0 flex-1 leading-tight">
-          <b className="block truncate">{now ? now.title : 'Тиша'}</b>
-          <span className="block truncate text-xs">{now ? `${now.artist}${now.src === 'paid' ? ` · замовив(ла) ${now.by}` : ' · музика бару'}` : 'Автомат чекає'}</span>
-        </div>
-        <button className="chip !text-wood" aria-label={muted ? 'Увімкнути звук' : 'Вимкнути звук'} aria-pressed={!muted} onClick={onMute}>{muted ? '🔇' : '🔊'}</button>
+    <section role="dialog" aria-modal="true" aria-label="Музичний автомат" className="dvd jukebox">
+      <header className="dvd-head">
+        <span className="dvd-disc" aria-hidden />
+        <h2 className="dvd-logo mr-auto"><small>BARBOSS</small>МУЗИЧНИЙ АВТОМАТ</h2>
+        <span className="font-black" aria-live="polite">{wallet} ₴</span>
+        <button className="dvd-btn" onClick={onClose}>✕ Закрити</button>
+      </header>
+      <div className="dvd-tabs" role="tablist" aria-label="Розділи музики">
+        {tabs.map(([t, name]) => <button key={t} role="tab" aria-selected={tab === t} className="dvd-btn" onClick={() => { setTab(t); setQ(''); setSel(null); }}>{name}</button>)}
       </div>
-      <h3 className="mb-1 text-sm font-black">Черга ({state?.queue.length ?? 0})</h3>
-      <ol className="mb-2 max-h-[18dvh] overflow-y-auto rounded-xl bg-cream-2 p-1" aria-label="Черга пісень">
-        {state?.queue.map((s, i) => (
-          <li key={s.id} className={`flex items-center gap-2 rounded-lg px-2 py-1 ${s.mine ? 'bg-cherry/15' : ''}`}>
-            <span className="w-5 shrink-0 text-right text-xs font-extrabold text-wood/60">{i + 1}</span>
-            <div className="min-w-0 flex-1 leading-tight"><b className="block truncate">{s.title}</b><span className="block truncate text-[13px] text-wood/75">{s.artist} · {s.mine ? 'ваша' : s.by}</span></div>
-          </li>
-        ))}
-        {!state?.queue.length && <li className="p-2 text-center text-sm font-bold text-wood/75">Черга порожня. Замовте першу пісню</li>}
-      </ol>
-      <h3 className="mb-1 text-sm font-black">Замовити пісню</h3>
-      <div className="mb-2 flex flex-wrap gap-1.5">{ERAS.map(([t], i) => <button key={t} className="chip" aria-pressed={i === era} onClick={() => setEra(i)}>{t}</button>)}</div>
-      <input className="mb-2 w-full rounded-xl border-2 border-wood/25 bg-cream px-3 py-2 font-bold" placeholder="Пошук: пісня або виконавець" aria-label="Пошук пісні" value={q} onChange={(e) => setQ(e.target.value)} />
-      {error && <p role="alert" className="mb-2 rounded-xl bg-cherry/15 px-3 py-2 text-sm font-bold text-cherry-dark">{error}</p>}
-      {why && !error && <p className="mb-2 text-sm font-bold text-wood/75">{why}</p>}
-      <ol className="max-h-[30dvh] overflow-y-auto rounded-xl bg-cream-2 p-1" aria-label="Список пісень">
-        {list.map((h) => (
-          <li key={h.n} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-            <span className="w-7 shrink-0 text-right text-xs font-extrabold text-wood/60">{h.n}</span>
-            <div className="min-w-0 flex-1 leading-tight"><b className="block truncate">{h.title}</b><span className="block truncate text-[13px] text-wood/75">{h.artist}, {h.year}</span></div>
-            <button className="btn btn-primary shrink-0 !px-3 !py-1" aria-label={`Замовити: ${h.title}, ${SONG_PRICE} гривень`} disabled={busy !== null || full || poor} onClick={() => onOrder(h.n)}>{busy === h.n ? '…' : `${SONG_PRICE} ₴`}</button>
-          </li>
-        ))}
-        {!list.length && <li className="p-4 text-center font-bold">Нічого не знайдено</li>}
-      </ol>
-    </Modal>
+      <div className="dvd-main">
+        <div className="dvd-col">
+          {tab !== 'xmas' && <input className="dvd-search mb-3" placeholder="Пісня або виконавець" aria-label="Пошук пісні" value={q} onChange={(e) => setQ(e.target.value)} />}
+          <div className="dvd-list" role="listbox" aria-label="Пісні">
+            {rows.map((r) => (
+              <button key={r.n} role="option" aria-selected={r.n === sel} className="dvd-item" onClick={() => setSel(r.n)} onDoubleClick={() => !busy && !full && !poor && onOrder(r.n)}>
+                <span className="num">{tab === 'xmas' ? '❄' : String(r.n).padStart(2, '0')}</span><span className="t">{r.title}<small>{r.sub}</small></span>
+              </button>
+            ))}
+            {!rows.length && <p className="p-3 text-sm font-bold">Нічого не знайдено</p>}
+          </div>
+        </div>
+        <aside className="dvd-side">
+          <section className="dvd-card" aria-label="Зараз грає">
+            <div className="dvd-art" aria-hidden>{heard?.found?.art ? <img src={heard.found.art} alt="" /> : now?.carol ? '🔔' : '🎵'}</div>
+            <div className="min-w-0 flex-1">
+              <h3 className="dvd-h">Зараз грає</h3>
+              <b className="block truncate text-lg">{now ? now.title : 'Тиша'}</b>
+              <span className="block truncate text-sm font-semibold">{now ? `${now.artist}${now.src === 'paid' ? ` · замовив(ла) ${now.by}` : ' · музика бару'}` : 'Автомат чекає'}</span>
+              <button className="dvd-btn mt-2" aria-pressed={!muted} onClick={onMute}>{muted ? '🔇 Увімкнути звук' : '🔊 Вимкнути звук'}</button>
+            </div>
+          </section>
+          <section className="dvd-card" style={{ display: 'block' }} aria-label="Замовлення">
+            <h3 className="dvd-h">Замовлення</h3>
+            {error && <p role="alert" className="dvd-notice">{error}</p>}
+            {pick ? <p className="mb-2 font-bold">{pick.title}<small className="block text-sm font-semibold opacity-75">{pick.sub}</small></p> : <p className="mb-2 text-sm font-bold opacity-75">Оберіть пісню ліворуч. Вона коштує {SONG_PRICE} ₴ і грає для всієї зали по черзі.</p>}
+            <button className="dvd-btn dvd-go w-full" style={{ minHeight: 54, fontSize: 18 }} disabled={!pick || busy !== null || full || poor} onClick={() => pick && onOrder(pick.n)}>{busy !== null ? 'Оплата…' : `Замовити за ${SONG_PRICE} ₴`}</button>
+            {why && <p className="dvd-fine">{why}</p>}
+          </section>
+          <section className="dvd-card" style={{ display: 'block' }} aria-label="Черга пісень">
+            <h3 className="dvd-h">Черга ({state?.queue.length ?? 0})</h3>
+            <ol className="dvd-queue-list">
+              {state?.queue.map((s, i) => <li key={s.id}><span className="n">{i + 1}</span><span className="min-w-0 flex-1"><b className="block truncate">{s.title}</b><small>{s.artist} · {s.mine ? 'ваша' : s.by}</small></span></li>)}
+              {!state?.queue.length && <li><span className="empty">Черга порожня. Замовте першу пісню</span></li>}
+            </ol>
+          </section>
+        </aside>
+      </div>
+    </section>
   );
 }

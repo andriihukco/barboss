@@ -1,0 +1,25 @@
+/* The music machine keeps its own look: cherry red and cream, like the machine itself. It borrows the karaoke's layout (dvd.css) with another palette. */
+.dvd.jukebox {
+  --k-navy: #2a0a14; --k-ink: #4a1220; --k-blue: #b3123d; --k-blue-hi: #d42a56; --k-blue-lo: #7d0c2a; --k-sky: #ffc2d0; --k-pale: #fff7f2; --k-pale2: #f7e4dc; --k-line: #e6c8bd; --k-gold: #ffd66b;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 25%, transparent 25% 50%, rgba(255, 255, 255, 0.035) 50% 75%, transparent 75%) 0 0 / 220px 220px,
+    linear-gradient(160deg, #a3123a 0 50%, #2a0a14 50%);
+}
+.jukebox .dvd-btn[aria-pressed='true'], .jukebox .dvd-btn[aria-selected='true'] { background: linear-gradient(135deg, #7d0c2a 0 50%, var(--k-ink) 50%); }
+.jukebox .dvd-btn:hover:enabled, .jukebox .dvd-btn:focus-visible { background: linear-gradient(135deg, #ffffff 0 50%, #f8d9d0 50%); }
+.jukebox .dvd-go:hover:enabled, .jukebox .dvd-go:focus-visible { background: linear-gradient(135deg, #e63a66 0 50%, #c4164a 50%); box-shadow: inset 0 0 0 2px #ffd9e2, inset 0 -4px 0 var(--k-blue-lo); }
+.jukebox .dvd-go:disabled { color: #9a7a82; background: linear-gradient(135deg, #ecd9d8 0 50%, #e0c8c8 50%); box-shadow: inset 0 -4px 0 #c9aaa8; }
+.jukebox .dvd-item:hover { background: linear-gradient(135deg, #ffffff 0 50%, #fbe6df 50%); }
+.jukebox .dvd-item .num, .jukebox .dvd-queue-list .n { color: #b8707e; }
+.jukebox .dvd-notice { background: #ffe9ee; color: var(--k-blue-lo); }
+.jukebox .dvd-h { color: var(--k-blue); }
+.jukebox .dvd-art { background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue-lo) 50%); }
+/* The logo: the machine's own name, with a small record in place of the karaoke disc. */
+.jukebox .dvd-logo { color: #fff; text-shadow: 0 3px 0 var(--k-blue-lo); letter-spacing: 0.12em; }
+.jukebox .dvd-logo small { display: block; font-size: 0.34em; letter-spacing: 0.4em; color: var(--k-sky); text-shadow: none; }
+.jukebox .dvd-disc { background: conic-gradient(#1a1a1c 0 25%, #3a3a40 0 50%, #1a1a1c 0 75%, #3a3a40 0); position: relative; }
+.jukebox .dvd-disc::after { content: ''; position: absolute; inset: 32%; background: var(--k-blue); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.jukebox .dvd-item { background: linear-gradient(135deg, #ffffff 0 50%, #fbeee8 50%); }
+.jukebox .dvd-item:hover { background: linear-gradient(135deg, #ffffff 0 50%, #fbe0d8 50%); }
+.jukebox .dvd-item[aria-selected='true'] { background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue) 50%); }
+.jukebox .dvd-item[aria-selected='true'] .num { color: #ffd9e2; }
