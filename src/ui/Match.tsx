@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { MATCHES, type MatchGame } from '../game/games';
 import { left, mine as groupOfMine, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import type { Call, MatchState, Side } from '../net/match';
+import { tableUrl } from '../net/invite';
 import { Four, TicTacToe } from './Boards';
 import { GameScreen, Leaders } from './GameScreen';
 import { Hockey } from './Hockey';
@@ -36,6 +37,7 @@ export function Match({ state: s, me, puck, onMove, onSeek, onAgain, onClose }: 
         <h3 className="text-xl font-black" role="status">{s.refused ? `${s.invited || 'Суперник'} зараз не грає` : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
         <p className="my-3">{s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. Перемога приносить гривні. ${info.help}.`}</p>
         {s.refused ? <button className="btn btn-primary mb-4 w-full" onClick={() => onSeek(s.game)}>Шукати суперника</button> : null}
+        {!s.refused && s.link && <TableLink code={s.link} title={info.title} />}
         <Leaders game={s.game} wins />
       </div></div>}
       {done && <div className="game-over late"><div className="panel">
@@ -55,6 +57,23 @@ export function CallCard({ call, onYes, onNo }: { call: Call; onYes: () => void;
     <div role="alertdialog" aria-label="Запрошення до гри" className="panel absolute left-1/2 top-20 z-40 w-[min(360px,94vw)] -translate-x-1/2 p-4 text-center">
       <p className="mb-3 font-bold">{call.name} {call.open ? 'шукає суперника' : 'кличе зіграти'}: {MATCHES[call.game].title.toLowerCase()}</p>
       <div className="grid grid-cols-2 gap-2"><button className="btn btn-primary" onClick={onYes}>Грати</button><button className="btn btn-ghost" onClick={onNo}>Не зараз</button></div>
+    </div>
+  );
+}
+
+/** The friend's link of a table: copy it or send it on. The game starts when the friend opens it. */
+function TableLink({ code, title }: { code: string; title: string }) {
+  const url = tableUrl(code), [done, setDone] = useState(false);
+  const copy = () => navigator.clipboard.writeText(url).then(() => setDone(true), () => setDone(false));
+  const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text: `Зіграємо в ${title.toLowerCase()} у BarBoss?`, url }).catch(() => undefined); else void copy(); };
+  return (
+    <div className="mb-4 text-left">
+      <p className="mb-2 text-sm font-semibold">Надішліть посилання другові. Воно діє 10 хвилин, поки ви тут.</p>
+      <div className="flex items-center gap-2 rounded-xl border border-wood/20 bg-cream-2 p-2">
+        <input readOnly value={url} aria-label="Посилання на гру" onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none" />
+        <button className="btn btn-primary" onClick={() => void copy()}>{done ? 'Готово' : 'Копіювати'}</button>
+      </div>
+      <button className="btn btn-ghost mt-2 w-full" onClick={share}>Поділитися…</button>
     </div>
   );
 }

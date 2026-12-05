@@ -43,12 +43,13 @@ import { loadInteriorConfig } from '../net/interior';
 import { currentPlanConfig } from '../game/layout';
 import { buildDoors } from './doors';
 import { PianoKeys } from './pianokeys';
+import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
 import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -134,6 +135,7 @@ export class Engine {
   askBike: (m: { on: number } | { x: number; z: number; yaw: number }) => void = () => undefined;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
+    addEventListener('pagehide', () => this.rememberSpot(0, true));
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -194,6 +196,7 @@ export class Engine {
     this.cat = new Stray(this.scene, this.pack, 'cat-ginger', CAT_HOLE_POS, CAT_ROAM);
 
     this.bikes = new Bikes(this.scene, this.pack); this.clickables.push(...this.bikes.list.map((b) => b.pick));
+    this.clickables.push(...this.stage.street.traffic.picks);
 
     // Initialize room system
     this.roomManager = new RoomManager(this.scene, this.pack);
@@ -234,7 +237,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.death || this.staff || this.locked) return;
+    if (this.death || this.staff || this.locked || this.ride) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
@@ -247,6 +250,7 @@ export class Engine {
         : this.nav.isFree(point.x, point.z);
       if (this.currentFloor !== 'ground' && (o.userData.station || o.userData.seat || o.userData.mover || o.userData.slot || o.userData.door)) return false;
       if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
+      if (o.userData.bus !== undefined) return out && this.stage.street.traffic.boardable(o.userData.bus);
       if (o.userData.bike !== undefined) return out && !this.bikes.list[o.userData.bike].by;
       if (o.userData.seat) return o.userData.seat.stage <= open && (out ? o.userData.seat.z > OUT_Z : o.userData.seat.z < OUT_Z);
       return !o.userData.station || STATIONS.find((s) => s.id === o.userData.station)!.stage <= open;
@@ -258,6 +262,7 @@ export class Engine {
     if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
     else if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
+    else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
     else if (d.bike !== undefined) menu('Велосипед', [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
     else if (d.seat) { const s = d.seat as Seat; if (!this.crowd.occupied(s)) menu('Вільне місце', [['sit', 'Сісти']], () => this.sitDown(s)); }
@@ -293,6 +298,29 @@ export class Engine {
     this.interior.setFloor(floor);
     this.player.setFloor(floor); this.player.place(STAIR_LANDING, this.player.yaw);
     this.marker.visible = false; this.stage.snap = true; this.stage.shadowDirty = true;
+  }
+  // ---- the bus ----
+  /** On the bus: where it started, and for how long. Nobody controls anything until it ends. */
+  private ride: { from: number; t: number } | null = null;
+  private static readonly TOUR = 7.5;
+  private boardBus(stop: number): void {
+    const traffic = this.stage.street.traffic;
+    this.go({ x: STOPS[stop].doors.x, z: STOPS[stop].doors.z }, () => {
+      if (!traffic.boardable(stop)) return this.cb.onHint('Автобус уже поїхав. Зачекайте наступний');
+      this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null);
+      traffic.board(stop); this.ride = { from: stop, t: 0 }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
+      this.cb.onEvent({ type: 'bus', on: true });
+    });
+  }
+  /** The ride is over (or skipped): step out of the bus waiting at the other stop. */
+  endRide(): void {
+    const r = this.ride;
+    if (!r) return;
+    const to = 1 - r.from, st = STOPS[to];
+    this.ride = null; this.stage.street.traffic.arrive(to);
+    this.player.place({ x: st.doors.x, z: st.doors.z }, st.dir > 0 ? Math.PI : 0); this.player.holder.visible = true; this.player.stop();
+    this.stage.shot = 'follow'; this.stage.snap = true; this.prevPos.copy(this.player.pos);
+    this.cb.onEvent({ type: 'bus', on: false });
   }
   // ---- bicycles ----
   private get riding(): Bike | undefined { return this.bikes?.of('me'); }
@@ -430,7 +458,14 @@ export class Engine {
     if (id === 'wash') { const free = STATIONS.filter((s) => s.id.startsWith('sink')); st = (st.id.startsWith('sink') ? st : free.find((s) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - s.spot.x, r.sim.pos.z - s.spot.z) < 0.6))) ?? free[0]; }
     // Two people play at one table: the second stands across from the first.
     const b = st.box, far = { x: 2 * b[0] - st.spot.x, z: 2 * b[2] - st.spot.z, yaw: st.spot.yaw + Math.PI }, taken = (id === 'pool' || id === 'hockey') && [...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - st.spot.x, r.sim.pos.z - st.spot.z) < 0.6), spot = taken ? far : st.spot;
+    if (id === 'sit') { const seat = this.seatAt(st); if (seat) this.sitDown(seat); else this.cb.onHint('Усі місця зайняті'); return; }
     this.go(id === 'dance' ? DANCE : spot, () => { this.player.yaw = spot.yaw; this.doStation(id, spot); }, id === 'work');
+  }
+  /** The nearest free seat to a table or bench (within reach of it), if there is one. */
+  private seatAt(st: Station): Seat | undefined {
+    const free = (q: Seat) => !this.crowd.occupied(q) && ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - q.x, r.sim.pos.z - q.z) < 0.4);
+    const out = [...SEATS, ...OUTSEATS, ...BENCH], c = st.box, d = (q: Seat) => Math.hypot(q.x - c[0], q.z - c[2]);
+    return out.filter((q) => q.stage <= this.stage.room.stage && Math.abs(q.z - c[2]) < 2.2 && d(q) < 2.2 && free(q)).sort((a, b) => d(a) - d(b))[0];
   }
   /** A hand on the invisible wall. */
   private bump(yaw: number): void {
@@ -503,13 +538,7 @@ export class Engine {
   }
   private doStation(id: string, spot?: { x: number; z: number; yaw: number }): void {
     if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
-    else if (id === 'sit') {
-      // For bench (old behavior)
-      const benchSeat = BENCH.find((b) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - b.x, r.sim.pos.z - b.z) < 0.4));
-      if (benchSeat) { 
-        this.player.sit(benchSeat); 
-        this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); 
-      }
+    else if (id === 'sit') { /* handled in use(): the player walks to a real seat */
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
@@ -618,7 +647,29 @@ export class Engine {
   /** The scene is over: the player is free again. */
   unlock(): void { this.locked = false; this.keeperTalks = false; }
   /** Returning guests start at the bar, not on the street. */
-  startInside(): void { if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75); }
+  startInside(): void {
+    if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff();
+    const last = this.lastSpot();
+    if (last && this.nav.isFree(last.x, last.z)) { this.spawnAt(last, last.yaw); this.wasOut = this.outside; } else { this.spawnAt(START_IN, -2.4); this.wasOut = false; }
+    this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75);
+  }
+  /** Where this player stood when they last left: kept in the browser, used only if that spot is still free to stand on. */
+  private lastSpot(): { x: number; z: number; yaw: number } | null {
+    try {
+      const v = JSON.parse(localStorage.getItem('bb-last-spot') ?? 'null');
+      if (v && [v.x, v.z, v.yaw].every(Number.isFinite) && Math.abs(v.x) < 60 && v.z > -HALF_D - 8 && v.z < 26 && v.f === 'ground') return { x: v.x, z: v.z, yaw: v.yaw };
+    } catch { /* no saved spot */ }
+    return null;
+  }
+  private saveIn = 0;
+  /** Remembers where the player stands, so the next visit starts there. Not while dead, riding or on the stairs' other floors. */
+  private rememberSpot(dt: number, force = false): void {
+    if ((this.saveIn -= dt) > 0 && !force) return;
+    this.saveIn = 2;
+    if (this.death || this.currentFloor !== 'ground' || this.stage?.mode !== 'play') return;
+    const p = this.player, at = p.seat ?? p.pos;
+    try { localStorage.setItem('bb-last-spot', JSON.stringify({ x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, yaw: Math.round(p.yaw * 100) / 100, f: 'ground' })); } catch { /* private mode */ }
+  }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; this.pianoKeys.clear(); }
   /** A key of the piano went down or up, or the key to play next changed: the real piano shows it too. */
@@ -634,6 +685,7 @@ export class Engine {
   /** Distance walked, cars on the road, and the last seven seconds after an organ fails. */
   private vitals(dt: number): void {
     const p = this.player.pos;
+    this.rememberSpot(dt);
     if (Number.isFinite(this.lastPos.x)) { const d = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.y); if (d < 1.5) track.walk(d); }
     this.lastPos.set(p.x, p.z);
     if (p.z > 8.3 && p.z < 14.7) { const h = this.stage.street.traffic.hit(p); if (h) return this.die('car', h.dir, h.v); }
@@ -726,7 +778,7 @@ export class Engine {
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
     const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
-    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
+    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
   }
   /** Others announce where they are going; their figure walks there by itself. */
   remote(s: PlayerState): void { syncRemote(this.remotes, s, { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }); }
@@ -776,7 +828,8 @@ export class Engine {
     this.last = t;
     this.slow += (dt - this.slow) * 0.02;
     if (this.slow > 0.024 && t - this.tuned > 4000 && this.renderer.getPixelRatio() > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.25)); }
-    if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
+    if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > Engine.TOUR) this.endRide(); }
+    else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
     this.snow.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
     this.neonSign?.update(dt); // Update neon sign animation
@@ -802,7 +855,7 @@ export class Engine {
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     avoid(everyone, dt, this.player, this.walkingKeys, this.stage.room.stage); this.smoke.update(dt, everyone);
-    { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
+    if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;
