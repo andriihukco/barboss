@@ -42,6 +42,7 @@ import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 import { loadInteriorConfig } from '../net/interior';
 import { currentPlanConfig } from '../game/layout';
 import { buildDoors } from './doors';
+import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
 import { THEME } from '../game/theme';
@@ -81,6 +82,7 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, Remote>();
   private clickables: THREE.Object3D[] = [];
+  private pianoKeys = new PianoKeys();
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
   private floorPickers = new Map<InteriorFloor, THREE.Mesh>();
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
@@ -187,7 +189,7 @@ export class Engine {
     this.clickables.push(...this.floorPickers.values(), ...this.interior.clickables, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
     this.player = new Sim(this.pack, appearance, 'me');
     this.spawnAt(START_OUT, 0.3);
-    this.scene.add(this.player.holder);
+    this.scene.add(this.player.holder, this.pianoKeys.group); this.player.keyboard = this.pianoKeys;
     this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
     this.crowd.gate = () => this.stage.street.traffic.gate;
     
@@ -404,7 +406,7 @@ export class Engine {
   }
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
     const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
-    this.hints.update(dt, free && !this.riding ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
+    this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
     const f = this.hints.focus, text = this.armed ? 'Торкнись, куди кинути сніжку' : free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
@@ -538,7 +540,7 @@ export class Engine {
     if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
     else if (id === 'sit') { /* handled in use(): the player walks to a real seat */
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
-    else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.cb.onEvent({ type: 'piano' }); }
+    else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
     else this.cb.onEvent({ type: id } as GameEvent);
@@ -669,7 +671,10 @@ export class Engine {
     try { localStorage.setItem('bb-last-spot', JSON.stringify({ x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, yaw: Math.round(p.yaw * 100) / 100, f: 'ground' })); } catch { /* private mode */ }
   }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
-  stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; }
+  stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; this.pianoKeys.clear(); }
+  /** A key of the piano went down or up, or the key to play next changed: the real piano shows it too. */
+  pianoKey(midi: number, on: boolean): void { this.pianoKeys.press(midi, on); }
+  pianoLight(midi: number | null): void { this.pianoKeys.light(midi); }
   /** The piano screen is open: look over the player's shoulder at the keys. */
   pianoView(on: boolean): void { if (on) this.stage.shot = 'piano'; else if (this.stage.shot === 'piano') this.stage.shot = 'follow'; }
   private pushHud(): void {
@@ -844,7 +849,7 @@ export class Engine {
     this.bikes.update([this.player, ...[...this.remotes.values()].map((r) => r.sim)]);
     this.crowd.keepers[0].speak(this.keeperTalks && !this.crowd.playerWorks);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
+    this.pianoKeys.update(dt); this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
     this.stage.room.tickAds(dt);

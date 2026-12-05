@@ -11,7 +11,7 @@ export const Active: Story = { parameters: { pseudo: { active: true } } };
 /** The first note of a song is lit and the screen waits for it. */
 /** Free play: only the board across the top is drawn, over the scene. */
 export const Playing: Story = { args: { initial: { song: 'ode', mode: 'free', playing: true } } };
-export const Learning: Story = { args: { initial: { song: 'ode', mode: 'learn' } } };
+export const Listening: Story = { args: { initial: { song: 'ode', mode: 'free', playing: true } } };
 /** The browser cannot make sound. */
 export const Error: Story = { args: { error: 'Звук недоступний у цьому браузері' } };
 // no Loading: the sound is made in the browser from waves, there is nothing to wait for

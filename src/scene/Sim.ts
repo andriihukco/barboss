@@ -9,6 +9,7 @@ import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
 import { glassMesh } from './glass';
+import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
 import { blob, nameTag, voiceBubble } from './textures';
@@ -40,6 +41,8 @@ export class Sim {
   person!: Person;
   animator!: Animator;
   seat: Seat | null = null;
+  /** While this is set and active, both hands rest on its keys. */
+  keyboard: PianoKeys | null = null;
   floor: InteriorFloor = 'ground';
   yaw = 0;
   /** Metres per second this person wants to go, and goes right now. */
@@ -195,6 +198,7 @@ export class Sim {
     if (this.bike) this.cycle(dt);
     this.grip += ((this.gripLeft > 0 ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 12)); this.gripLeft -= dt;
     if (this.grip > 0.02) reach(this.person, this.side, this.hand, this.grip);
+    if (this.keyboard?.active && this.seat) for (const s of ['Left', 'Right'] as const) reach(this.person, s, this.keyboard.hand[s], 1);
     this.person.mesh.material = this.floor === 'ground' && this.pos.z > 5.1 ? personOutside : personMaterial;
     if (this.pet && this.holder.parent) {
       if (!this.pet.group.parent) { this.holder.parent.add(this.pet.group); this.pet.place(this.pos, this.yaw); }
