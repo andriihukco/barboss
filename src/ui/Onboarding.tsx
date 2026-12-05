@@ -1,16 +1,5 @@
-import { useEffect, useState } from 'react';
-import { NICK_MAX, nickProblem } from '../game/names';
-import { randomNick } from '../game/nickname';
-import { has, randomOwned } from '../game/wear';
-import { Dice, Nick } from './Nick';
-import { Grabber, useSheet } from './Sheet';
-import { OUTFITS, type Appearance, type Gender } from '../models/look';
 import { RULES } from '../game/content';
 import type { Goal } from '../scene/Engine';
-import { Companion } from './Companion';
-import { Pick } from './Editor';
-import { ProfileFields } from './ProfileFields';
-import type { ProfileDetails } from '../models/profile';
 
 const ABOUT: [string, string][] = [
   ['Твій герой', 'Створи персонажа: вишиванка, зачіска, окуляри й улюбленець. Ім’я бачать усі гості.'],
@@ -62,52 +51,6 @@ export function Rules({ onAccept }: { onAccept: () => void }) {
         <p className="mt-2 text-center text-xs font-bold text-wood/60">За порушення профіль можуть заблокувати</p>
       </section>
     </div>
-  );
-}
-
-const Venus = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="9" r="5" /><path d="M12 14v7M9 18h6" /></svg>;
-const Mars = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10" cy="14" r="5" /><path d="M14 10l6-6M15 4h5v5" /></svg>;
-const Pen = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /></svg>;
-const Check = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.500 4.500L19 7" /></svg>;
-
-/** First look in the bar: a bottom sheet on a phone, a card on the side of a computer. The hero stays visible above it. */
-export function QuickLook({ look, owned, details, onDetailsChange, onChange, onMore, onDone }: { look: Appearance; owned: string[]; details: ProfileDetails; onDetailsChange: (details: ProfileDetails) => void; onChange: (a: Appearance) => void; onMore: () => void; onDone: () => void }) {
-  const [tab, setTab] = useState<'outfit' | 'pet' | 'profile'>('outfit'), [spin, setSpin] = useState(0), problem = nickProblem(look.name), ok = !problem;
-  const roll = (g: Gender) => { setSpin((n) => n + 1); onChange({ ...randomOwned(owned, look.name, g), pet: look.pet }); };
-  // A new player starts with a ready name; the dice gives another one.
-  useEffect(() => { if (!look.name) onChange({ ...look, name: randomNick() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const sheet = useSheet([34, 60, 90], 1);
-  const outfits = OUTFITS[look.gender].filter(([id]) => has(owned, `outfit:${id}`));
-  return (
-    <section role="dialog" aria-label="Мій герой" style={innerWidth < 768 ? sheet.style : undefined} className="panel absolute inset-x-0 bottom-0 z-10 flex flex-col !rounded-b-none !rounded-t-3xl pt-1 md:!h-auto md:max-h-[88dvh] md:inset-x-auto md:bottom-auto md:right-8 md:top-1/2 md:max-h-[88dvh] md:w-[380px] md:-translate-y-1/2 md:!rounded-3xl md:pt-4">
-      <Grabber handle={sheet.handle} />
-      <header className="flex items-center justify-between gap-2 px-4 pb-2 md:px-5"><h2 className="text-xl font-black">Мій герой</h2></header>
-      <div className="scroll-y grid min-h-0 gap-3 px-4 pb-3 md:px-5">
-        <div>
-          <Nick value={look.name} onChange={(name) => onChange({ ...look, name })} onEnter={ok ? onDone : undefined} dice={() => onChange({ ...look, name: randomNick() })} />
-          <p className={`mt-1 flex items-center gap-1 text-xs font-bold ${ok ? 'text-leaf' : 'text-wood/60'}`} aria-live="polite">{ok ? <><Check /> Гарне ім’я · {look.name.length}/{NICK_MAX}</> : <span className="sr-only">Ім’я не підходить</span>}</p>
-        </div>
-        <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2" role="group" aria-label="Герой">
-          {([['female', Venus, 'Жінка'], ['male', Mars, 'Чоловік']] as const).map(([g, Icon, t]) => <button key={g} className="chip inline-flex items-center justify-center gap-1.5 !min-h-11" aria-pressed={look.gender === g} onClick={() => look.gender !== g && roll(g)}><Icon />{t}</button>)}
-          <button className="btn btn-ghost !min-h-11 !w-12 !px-0 text-cherry" aria-label="Інший вигляд" title="Інший вигляд" onClick={() => roll(look.gender)}><span key={spin} className="inline-block motion-safe:animate-[spin_0.45s_ease-out]"><Dice /></span></button>
-          <button className="btn btn-ghost !min-h-11 !w-12 !px-0" aria-label="Змінити деталі" title="Змінити деталі" onClick={onMore}><Pen /></button>
-        </div>
-        <div role="tablist" aria-label="Що змінити" className="grid grid-cols-3 gap-1 rounded-xl bg-cream-2 p-1">
-          {([['outfit', 'Одяг'], ['pet', 'Улюбленець'], ['profile', 'Профіль']] as const).map(([id, t]) => <button key={id} role="tab" aria-selected={tab === id} className={`min-h-10 rounded-lg text-sm font-extrabold ${tab === id ? 'bg-white shadow' : 'text-wood/70'}`} onClick={() => setTab(id)}>{t}</button>)}
-        </div>
-        {tab === 'outfit'
-          ? <div className="grid grid-cols-3 gap-2">{outfits.map(([id, label]) => <Pick key={id} look={look} field="outfit" id={id} label={label} owned={owned} onChange={onChange} />)}</div>
-          : tab === 'pet' ? <Companion look={look} owned={owned} onChange={onChange} />
-            : <section>
-              <h3 className="mb-1 text-base font-black">Трохи більше про тебе</h3>
-              <p className="mb-3 text-xs font-semibold text-wood/65">Необов’язково. Опис і захоплення бачать гості твоєї зали; посилання — лише якщо дозволиш.</p>
-              <ProfileFields details={details} onChange={onDetailsChange} />
-            </section>}
-      </div>
-      <footer className="border-t border-[var(--edge)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
-        <button className="btn btn-primary w-full !min-h-14 text-lg" disabled={!ok} onClick={onDone}>Грати</button>
-      </footer>
-    </section>
   );
 }
 

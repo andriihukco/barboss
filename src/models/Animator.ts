@@ -73,7 +73,7 @@ export class Animator {
       else continue;
       this.p.bones[name].quaternion.slerp(q, k);
     }
-    const hips = this.p.bones.Hips.position, h = clip.hips, y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? seatY - 0.46 : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0);
+    const hips = this.p.bones.Hips.position, h = clip.hips, y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? (seatY - 0.46) / this.p.fit : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0);
     hips.y += (y - hips.y) * k;
   }
 }
