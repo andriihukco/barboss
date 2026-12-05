@@ -70,6 +70,12 @@ export class Traffic {
     return c;
   }
   /** A moving vehicle that is running somebody over, if any. The car stops for a few seconds afterwards. */
+  /** Cars close to a point, for the sound of the street: an id, the distance, which side they are on, and whether it is a bus. */
+  near(p: THREE.Vector3, within: number): { id: number; d: number; side: number; big: boolean }[] {
+    const out: { id: number; d: number; side: number; big: boolean }[] = [];
+    this.cars.forEach((c, id) => { if (!c.m.visible) return; const dx = c.m.position.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz); if (d < within) out.push({ id, d, side: Math.max(-1, Math.min(1, dx / 12)), big: !!this.busOf(c) }); });
+    return out;
+  }
   hit(p: THREE.Vector3): { dir: 1 | -1; v: number } | null {
     for (const c of this.cars) {
       const bus = this.busOf(c);
