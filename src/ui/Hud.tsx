@@ -14,11 +14,11 @@ const Track = ({ v, label }: { v: number; label: string }) => <span className="h
 
 interface HudProps {
   first: boolean; onView: () => void;
-  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
 /** One job per corner: the profile card opens the phone, three buttons on the right, camera at the bottom left, the pocket at the bottom right. */
-export function Hud({ first, onView, hud, profile, look, music, calm, canTime, mic, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
+export function Hud({ first, onView, hud, profile, look, music, calm, canTime, mic, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
   const [phone, setPhone] = useState(false);
   const v = mood(hud.needs), alarm = Math.min(hud.body.lungs, hud.body.liver, ...NEEDS.map(([k]) => hud.needs[k])) <= 30;
   const pocket = ([['cigs-step', profile.cigarettes, 'Цигарки', null], ['snack', profile.snack, 'Грінки', 'snack'], ['coffee', profile.coffee, 'Кава', 'coffee']] as const).filter(([, n]) => n > 0);
@@ -33,7 +33,7 @@ export function Hud({ first, onView, hud, profile, look, music, calm, canTime, m
           <span className="grid w-16 gap-1.5 text-left leading-none"><b>{profile.wallet} ₴</b><Track v={v} label="Настрій" /></span>
         </button>
       </div>}
-      {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} onClose={() => setPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAction={onAction} onTime={canTime ? onTime : undefined} />}
+      {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} onClose={() => setPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAccount={onAccount} onAction={onAction} onTime={canTime ? onTime : undefined} />}
       {!calm && <div className="hud hud-tr">
         {nav('smile', 'Емоції (Q)', onGestures)}
         {nav('bag', 'Інвентар (I)', onBag)}

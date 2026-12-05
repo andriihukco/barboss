@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -26,7 +26,7 @@ export interface Options { adminPassword?: string; /** The code on the staff-roo
   salt?: string;
   /** Looks up the country and city of visitors (their address goes to a lookup service). */
   geo?: boolean;
-  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Lets the cash machine give play money. */ testMoney?: boolean }
+  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean }
 export interface App {
   halls: Halls;
   /** @returns false when the address is not part of the game server. */
@@ -35,7 +35,7 @@ export interface App {
   close: () => void;
 }
 
-export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, salt = 'barboss', geo = false }: Options = {}): App {
+export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false }: Options = {}): App {
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
@@ -127,6 +127,50 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const dv = describe(String(req.headers['user-agent'] ?? '')), known = Number((await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ipHash(req)])).rows[0].n) > 0;
       notify(`Новий відвідувач: ${html(dv.label)} · ${dv.kind}\n${known ? 'Ця адреса (IP) вже бувала' : 'Нова адреса (IP)'}`);
       return { testMoney };
+    }
+    if (path === '/api/email/state') {
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      return { email: (await db.query('select email from public.users where id = $1', [me.uid])).rows[0]?.email ?? null };
+    }
+    if (path === '/api/email/start') {
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'mail', 6, 3600);
+      const email = String((JSON.parse((await body(req, 500)).toString() || '{}') as { email?: unknown }).email ?? '').trim().toLowerCase();
+      if (email.length > 120 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/.test(email)) throw new Refuse(400, 'bad_email');
+      // One code per address per minute, so nobody can use the form to flood a mailbox.
+      if (limits && (await db.query(`select 1 from public.email_codes where email = $1 and sent_at > now() - interval '1 minute'`, [email])).rows.length) throw new Refuse(429, 'too_fast');
+      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      await db.query(`insert into public.email_codes (email, code, user_id, expires_at) values ($1, $2, $3, now() + interval '10 minutes')
+        on conflict (email) do update set code = $2, user_id = $3, expires_at = now() + interval '10 minutes', tries = 0, sent_at = now()`, [email, hash(`${salt}:${email}:${code}`), me.uid]);
+      if (sendMail) await sendMail(email, code).catch(() => { throw new Refuse(502, 'mail_failed'); });
+      else console.log(`[mail] code for ${email}: ${code}`);
+      return { ok: true };
+    }
+    if (path === '/api/email/verify') {
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'mailcheck', 30, 3600);
+      const given = JSON.parse((await body(req, 500)).toString() || '{}') as { email?: unknown; code?: unknown; replace?: unknown };
+      const email = String(given.email ?? '').trim().toLowerCase(), code = String(given.code ?? '').replace(/\s/g, '');
+      const row = (await db.query('select code, user_id, expires_at > now() as live, tries from public.email_codes where email = $1', [email])).rows[0];
+      if (!row || !row.live || Number(row.tries) >= 5 || row.user_id !== me.uid) throw new Refuse(400, 'bad_code');
+      const same = timingSafeEqual(Buffer.from(row.code as Uint8Array), hash(`${salt}:${email}:${code}`));
+      if (!same) { await db.query('update public.email_codes set tries = tries + 1 where email = $1', [email]); throw new Refuse(400, 'bad_code'); }
+      const owner = (await db.query('select id from public.users where lower(email) = $1', [email])).rows[0]?.id as string | undefined;
+      if (owner && owner !== me.uid) {
+        // The address already holds a saved hero. Taking it over replaces the one on this device, so the player must say so.
+        if (given.replace !== true) return { conflict: true };
+        await db.query('delete from public.email_codes where email = $1', [email]);
+        const token = cookie(req, 'bb');
+        if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
+        await start(req, res, owner);
+        return { ok: true, switched: true };
+      }
+      await db.query('update public.users set email = $2, email_at = now() where id = $1', [me.uid, email]);
+      await db.query('delete from public.email_codes where email = $1', [email]);
+      return { ok: true, switched: false };
     }
     if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return iceServers(); }
     if (path === '/api/admin/login') {

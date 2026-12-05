@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createApp } from './app';
+import { resendMailer } from './mail';
 import { openDb } from './db';
 import { createBot } from './bot';
 import { ROBOTS, SITEMAP, withAnalytics, withCard } from './seo';
@@ -17,7 +18,7 @@ async function start() {
   if (process.env.RAILWAY_ENVIRONMENT_ID && !process.env.DATABASE_URL) throw new Error('Add a Postgres database to the project and set DATABASE_URL');
   const db = await openDb();
   let notify: (t: string, b?: [string, string][]) => void = () => undefined;
-  const app = createApp(db, { geo: process.env.APP_ENV !== 'staging' && process.env.GEO !== 'off', salt: process.env.IP_SALT ?? process.env.TELEGRAM_BOT_TOKEN ?? process.env.ADMIN_PIN, notify: (t, b) => notify(t, b), adminPassword: process.env.ADMIN_PASSWORD, adminPin: process.env.ADMIN_PIN, testMoney: process.env.APP_ENV === 'staging' });
+  const app = createApp(db, { sendMail: resendMailer(), geo: process.env.APP_ENV !== 'staging' && process.env.GEO !== 'off', salt: process.env.IP_SALT ?? process.env.TELEGRAM_BOT_TOKEN ?? process.env.ADMIN_PIN, notify: (t, b) => notify(t, b), adminPassword: process.env.ADMIN_PASSWORD, adminPin: process.env.ADMIN_PIN, testMoney: process.env.APP_ENV === 'staging' });
   const bot = process.env.TELEGRAM_BOT_TOKEN && process.env.APP_ENV !== 'staging' ? createBot(db, { token: process.env.TELEGRAM_BOT_TOKEN, chat: process.env.TELEGRAM_CHAT_ID, online: () => app.halls.list().reduce((a, h) => a + h.people, 0) }) : null;
   if (bot) notify = bot.notify;
   // Staging only: a shared login keeps strangers and search engines out (set STAGING_AUTH to user:password).
@@ -54,7 +55,7 @@ async function start() {
   if (part && from > to) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return void res.end(); }
   res.writeHead(part ? 206 : 200, {
     ...(part ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}), ...(f.gzip ? {} : { 'accept-ranges': 'bytes' }),
-    'content-type': TYPES[ext], 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : /^\/(poster\.webp|og\.png|favicon\.svg)$/.test(path) ? 'public, max-age=86400' : 'no-cache',
+    'content-type': TYPES[ext], 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : /^\/(poster\.webp|og\.png|favicon\.svg|apple-touch-icon\.png|logo-barboss\.webp|logo-bb\.webp)$/.test(path) ? 'public, max-age=86400' : 'no-cache',
     'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin', ...(f.gzip ? { 'content-encoding': 'gzip' } : {}),
   });
   res.end(part ? f.data.subarray(from, to + 1) : f.data);
