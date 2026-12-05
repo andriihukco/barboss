@@ -3,11 +3,12 @@ import { DEBUG } from '../env';
 import { STATUS, STEPS, type Bid, type BidStatus, type Slot } from '../game/auction';
 import { FURNITURE_SLOTS, type CustomFloor, type FloorTexture, type InteriorConfig, type Wallpaper } from '../game/interior-style';
 import { AD_SLOTS } from '../game/layout';
+import { PlanEditor } from './PlanEditor';
 import { api, type Overview, type User, type Visit } from './api';
 
 const date = (iso: string) => new Date(iso).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const place = (n: number) => AD_SLOTS.find((s) => s.id === n)?.name ?? `Місце ${n}`;
-const TABS = { bids: 'Ставки', slots: 'Рекламні місця', users: 'Користувачі', visits: 'Візити', halls: 'Зали', interior: 'Інтер’єр' } as const;
+const TABS = { bids: 'Ставки', slots: 'Рекламні місця', users: 'Користувачі', visits: 'Візити', halls: 'Зали', interior: 'Інтер’єр', plan: 'План зали' } as const;
 type Tab = keyof typeof TABS;
 
 export default function Admin() {
@@ -43,13 +44,14 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       <header className="mb-4 flex flex-wrap items-center gap-3"><h1 className="mr-auto text-2xl font-black">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>{embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost" onClick={onOut}>Вийти</button></>}</header>
       {error && <p role="alert" className="mb-4 rounded-xl bg-cherry p-3 font-bold text-white">{error}</p>}
       {o && <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3">{([['Користувачів', o.users], ['За добу', o.today], ['Зараз у грі', online], ['Чекають перевірки', wait], ['Дохід, грн', o.income]] as const).map(([k, v]) => <div key={k}><dt className="text-sm font-bold text-wood/75">{k}</dt><dd className="text-2xl font-black tabular-nums">{v.toLocaleString('uk-UA')}</dd></div>)}</dl>}
-      <nav className="mb-4 flex flex-wrap gap-2">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}</button>)}</nav>
+      <nav className="mb-4 flex flex-wrap gap-2">{(Object.keys(TABS) as Tab[]).filter((t) => !embedded || t !== 'plan').map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}</button>)}</nav>
       {tab === 'bids' && <Bids bids={bids} onSet={(id, s, note) => act(api.setBid(id, s, note))} />}
       {tab === 'slots' && o && <Table head={['Місце', 'Напис, коли реклами немає', 'Підпис', 'Найменша ставка', 'Наступна ставка', '']}>{o.slots.map((s) => <SlotRow key={s.slot} slot={s} onSave={(x) => act(api.setSlot(x))} />)}</Table>}
       {tab === 'users' && <Users onError={setError} />}
       {tab === 'visits' && <Visits onError={setError} />}
       {tab === 'halls' && (o?.halls.length ? <Table head={['Зала', 'Людей']}>{o.halls.map((h) => <tr key={h.hall}><td>№{h.hall}</td><td>{h.people} із 24</td></tr>)}</Table> : <p className="font-bold">Зараз у залах нікого немає.</p>)}
       {tab === 'interior' && <InteriorEditor onError={setError} />}
+      {tab === 'plan' && !embedded && <PlanEditor onError={setError} />}
     </main>
   );
 }

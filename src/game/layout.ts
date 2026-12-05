@@ -192,6 +192,8 @@ function walls(x0: number): Rect[] {
   out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, LOUNGE.x0, LOOP.wallZ), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
   return out;
 }
+/** The walls of the hall and the rooms behind it, as thin boxes, for the plan editor. */
+export const wallRects = (): Rect[] => walls(leftEdge(MAX_STAGE));
 /** The far end of the walkable street: the back of the park. */
 const PARK_END_Z = 24.4;
 export function createNav(stage = 0): NavGrid {
