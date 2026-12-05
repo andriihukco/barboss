@@ -43,7 +43,8 @@ import { DebugTools } from './ui/DebugTools';
 import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
-import { ding, doorbell, muffle, setMusic } from './ui/sound';
+import { THEME } from './game/theme';
+import { ding, doorbell, muffle, setDeaf, setMusic } from './ui/sound';
 import { Jukebox } from './ui/Jukebox';
 import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
@@ -240,7 +241,7 @@ export default function App() {
   /** The speaker button: everything that is heard. Off silences other players' voices and the music; on brings back what it paused. */
   const toggleSound = () => {
     const next = !ear;
-    setEar(next); voice.current?.setEar(next);
+    setEar(next); voice.current?.setEar(next); setDeaf(!next);
     if (!next && (music || jukebox.playing)) { musicPaused.current = true; toggleMusic(); }
     else if (next && musicPaused.current) { musicPaused.current = false; toggleMusic(); }
     say(next ? 'Звук увімкнено' : 'Звук вимкнено: ви не чуєте інших і музику');
@@ -252,7 +253,7 @@ export default function App() {
   keyRef.current = (code) => { if (!playing || open || rival || office || inGame || welcome) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.repeat && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest?.('input,textarea,select')) keyRef.current(e.code); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   useEffect(() => { if (line?.you === 'asking') { ding(); say('Ваша черга на караоке! Натисніть «Почати» за 10 секунд'); setOpen((o) => o ?? ({ type: 'karaoke' } as Open)); } }, [line?.you]); // eslint-disable-line react-hooks/exhaustive-deps
-  const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music); setMusicOn(!music); };
+  const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music, THEME.christmas); setMusicOn(!music); };
   const order = (n: number) => { setOrdering(n); setOrderError(''); void store.orderSong(n).then((p) => { setProfile(p); ding(); if (jukebox.muted) jukebox.toggle(); }, (e: Error) => setOrderError(e.message)).finally(() => setOrdering(null)); };
   const move = (m: LineMove, song?: string) => { setLineError(''); setLineBusy(true); hall.current?.line(m, song); setTimeout(() => setLineBusy(false), 400); };
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);

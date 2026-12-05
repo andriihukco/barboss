@@ -1,4 +1,5 @@
 /** Quiet plucked-string loop and small effects, synthesised so there is nothing to license. */
+import { CAROLS, carolLength, carolTimes, type Carol } from '../game/carols';
 let ctx: AudioContext | null = null;
 let timer = 0;
 let out: BiquadFilterNode | null = null;
@@ -79,9 +80,10 @@ export function deathScore(kind: 'car' | 'health'): () => void {
   noise(2.2, 7, 0.07, 300, 4200, 'bandpass');
   return () => { master.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(() => master.disconnect(), 1200); };
 }
-export function setMusic(on: boolean): void {
-  clearInterval(timer);
+export function setMusic(on: boolean, xmas = false): void {
+  clearInterval(timer); setCarols(false);
   if (!on) return;
+  if (xmas) return setCarols(true);
   ctx ??= new AudioContext();
   void ctx.resume();
   let bar = 0;
@@ -101,3 +103,111 @@ export function ding(): void { if (ctx) { pluck(1046, ctx.currentTime, 0.1, 0.5)
 export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9); } }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06); }
+
+/** A bell: a sine with a bright, inharmonic overtone that rings out and fades. */
+function bell(f: number, when: number, gain: number, len = 1.8): void {
+  const c = ctx!, g = c.createGain();
+  g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, when + len);
+  for (const [k, a] of [[1, 1], [2.76, 0.35], [5.4, 0.12]] as const) { const o = c.createOscillator(), h = c.createGain(); o.type = 'sine'; o.frequency.value = f * k; h.gain.value = a; o.connect(h).connect(g); o.start(when); o.stop(when + len + 0.05); }
+  g.connect(bus());
+}
+/** Plays a Christmas song in bells from the second `ago` on, again and again, until the returned function is called. */
+export function playCarol(carol: Carol, ago: number): () => void {
+  ctx ??= new AudioContext(); void ctx.resume();
+  const run = carolLength(carol) + 1.2, times = carolTimes(carol), began = ctx.currentTime - ago;
+  let done = 0, stopped = false;
+  const tick = () => {
+    if (stopped || !ctx) return;
+    const now = ctx.currentTime - began, horizon = now + 0.7;
+    for (;;) {
+      const lap = Math.floor(done / times.length), e = times[done % times.length], at = lap * run + e.at;
+      if (at > horizon) break;
+      if (at >= now - 0.05 && !quiet) {
+        const f = 440 * 2 ** ((e.note[0] - 69) / 12), t = began + at;
+        bell(f, Math.max(t, ctx.currentTime), 0.09, Math.min(2.4, 0.6 + e.note[1] * carol.beat * 1.6));
+        if (e.note[2]) bell(f / 2, Math.max(t, ctx.currentTime), 0.12, 1.4);
+      }
+      done++;
+    }
+  };
+  // Start from the right place in the song: skip the laps and notes that are already over.
+  const lapsDone = Math.floor(ago / run), within = ago - lapsDone * run, first = times.findIndex((t) => t.at >= within - 0.05);
+  done = lapsDone * times.length + (first < 0 ? times.length : first);
+  const timer = window.setInterval(tick, 200); tick();
+  return () => { stopped = true; clearInterval(timer); };
+}
+
+/** One level of the bar's background music: carols while it is Christmas, otherwise the plucked loop. */
+let carolStop: (() => void) | null = null;
+export function setCarols(on: boolean): void {
+  carolStop?.(); carolStop = null; if (!on) return;
+  ctx ??= new AudioContext(); void ctx.resume();
+  let i = Math.floor(Math.random() * CAROLS.length);
+  const next = () => {
+    carolStop?.();
+    const c = CAROLS[i++ % CAROLS.length], stop = playCarol(c, 0), again = window.setTimeout(next, (carolLength(c) * 2 + 1.5) * 1000);
+    carolStop = () => { stop(); clearTimeout(again); };
+  };
+  next();
+}
+
+/**
+ * Street sounds, all made here from noise and tones: the hum of the road, a car going by, a cat, and at Christmas sleigh bells and a cold wind.
+ * They have their own filter: outside they are clear, inside they come through the wall.
+ */
+let air: { hum: GainNode; wind: GainNode; wall: BiquadFilterNode; master: GainNode } | null = null;
+const noiseBuffer = (c: AudioContext, sec: number): AudioBuffer => { const b = c.createBuffer(1, Math.ceil(c.sampleRate * sec), c.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = (last + (Math.random() * 2 - 1) * 0.08) / 1.04; d[i] = last * 3.2; } return b; };
+function street(): NonNullable<typeof air> {
+  if (air) return air;
+  ctx ??= new AudioContext(); void ctx.resume();
+  const c = ctx, master = c.createGain(), wall = c.createBiquadFilter(), hum = c.createGain(), wind = c.createGain();
+  master.gain.value = 0; wall.type = 'lowpass'; wall.frequency.value = 400; wall.connect(master); master.connect(c.destination);
+  const loop = (f: number, type: BiquadFilterType, out: GainNode) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(); s.buffer = noiseBuffer(c, 3); s.loop = true; fl.type = type; fl.frequency.value = f; s.connect(fl).connect(out); s.start(); };
+  loop(260, 'lowpass', hum); loop(900, 'bandpass', wind); hum.connect(wall); wind.connect(wall); hum.gain.value = 0; wind.gain.value = 0;
+  return (air = { hum, wind, wall, master });
+}
+/** Called a few times a second. `out` is how far outdoors the listener is (0 inside, 1 on the street), `traffic` how busy the road is near them (0 to 1). */
+/** The player's own sound switch: off silences the street too. */
+let deaf = false;
+export function setDeaf(on: boolean): void { deaf = on; if (air && ctx) air.master.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
+export function streetBed(on: boolean, out: number, traffic: number, snow: boolean): void {
+  on &&= !deaf;
+  if (!on && !air) return;
+  const a = street(), t = ctx!.currentTime;
+  if (ctx!.state === 'suspended') void ctx!.resume();
+  a.master.gain.setTargetAtTime(on ? 0.5 : 0, t, 0.6); a.wall.frequency.setTargetAtTime(out > 0.5 ? 16000 : 380, t, 0.4);
+  a.hum.gain.setTargetAtTime((0.05 + traffic * 0.22) * (out > 0.5 ? 1 : 0.35), t, 0.5); a.wind.gain.setTargetAtTime(snow ? (out > 0.5 ? 0.05 : 0.01) : 0, t, 1.2);
+}
+/** A car going past: a rush of tyres and a falling engine note. `pan` is -1 left to 1 right. */
+export function carPass(pan: number, big = false): void {
+  if (!air || deaf) return;
+  const c = ctx!, t = c.currentTime, len = big ? 3.4 : 2.4, p = c.createStereoPanner(), g = c.createGain(), s = c.createBufferSource(), f = c.createBiquadFilter(), o = c.createOscillator(), og = c.createGain();
+  p.pan.value = Math.max(-1, Math.min(1, pan));
+  s.buffer = noiseBuffer(c, len); f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(1500, t + len * 0.45); f.frequency.exponentialRampToValueAtTime(420, t + len);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + len * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(big ? 78 : 112, t); o.frequency.exponentialRampToValueAtTime(big ? 52 : 80, t + len);
+  og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.1, t + len * 0.42); og.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.connect(f).connect(g).connect(p); o.connect(og).connect(p); p.connect(air.wall); s.start(t); o.start(t); o.stop(t + len);
+}
+/** A cat's meow: a voice that rises and falls through two vowel-like filters. */
+export function meow(pan = 0): void {
+  if (!air || deaf) return;
+  const c = ctx!, t = c.currentTime, len = 0.75, p = c.createStereoPanner(), g = c.createGain(), o = c.createOscillator(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter();
+  p.pan.value = pan; o.type = 'sawtooth';
+  o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(820, t + len * 0.35); o.frequency.linearRampToValueAtTime(430, t + len);
+  f1.type = 'bandpass'; f1.Q.value = 4; f1.frequency.setValueAtTime(700, t); f1.frequency.linearRampToValueAtTime(1500, t + len * 0.4); f1.frequency.linearRampToValueAtTime(900, t + len);
+  f2.type = 'bandpass'; f2.Q.value = 6; f2.frequency.value = 2600;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  const m = c.createGain(); m.gain.value = 1; o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(p).connect(air.wall); o.start(t); o.stop(t + len + 0.05);
+}
+/** Sleigh bells: a quick shake of small bright bells. */
+export function sleighBells(pan = 0): void {
+  if (!air || deaf) return;
+  const c = ctx!, t = c.currentTime, p = c.createStereoPanner(); p.pan.value = pan; p.connect(air.wall);
+  for (let i = 0; i < 9; i++) {
+    const at = t + i * (0.07 + Math.random() * 0.05), f = 2400 + Math.random() * 1800, o = c.createOscillator(), h = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = f; h.type = 'sine'; h.frequency.value = f * 2.4;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.03, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+    o.connect(g); h.connect(g); g.connect(p); o.start(at); h.start(at); o.stop(at + 0.4); h.stop(at + 0.4);
+  }
+}

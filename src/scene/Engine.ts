@@ -21,7 +21,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { deathScore, hear, placeSpeakers } from '../ui/sound';
+import { carPass, deathScore, hear, meow, placeSpeakers, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -586,6 +586,17 @@ export class Engine {
   /** Distance to every player; a wall between two people counts as a few metres. */
   distances(): Map<string, number> { return new Map([...this.remotes].map(([id, r]) => [id, r.sim.pos.distanceTo(this.player.pos) + (r.sim.pos.z > OUT_Z !== this.outside ? 4 : 0)])); }
   private av = new Map<string, Av>();
+  /** The sounds of the street: the road, cars going by, the cat, and sleigh bells at Christmas. */
+  private heardCar = new Map<number, number>(); private meowIn = 8; private bellsIn = 10;
+  private streetSound(dt: number): void {
+    if (this.stage?.mode !== 'play') return streetBed(false, 0, 0, false);
+    const out = this.outside, cars = this.stage.street.traffic.near(this.player.pos, out ? 26 : 14), now = performance.now() / 1000;
+    streetBed(true, out ? 1 : 0, Math.min(1, cars.reduce((s, c) => s + Math.max(0, 1 - c.d / 26), 0)), THEME.christmas);
+    for (const c of cars) if (c.d < (out ? 9 : 6) && now - (this.heardCar.get(c.id) ?? -99) > 8) { this.heardCar.set(c.id, now); carPass(c.side, c.big); }
+    if (!out) return;
+    if ((this.meowIn -= dt) < 0) { this.meowIn = 18 + Math.random() * 25; if (this.cat.out && this.cat.pet.pos.distanceTo(this.player.pos) < 14) meow((this.cat.pet.pos.x - this.player.pos.x) / 14); }
+    if (THEME.christmas && (this.bellsIn -= dt) < 0) { this.bellsIn = 7 + Math.random() * 9; sleighBells(Math.random() * 2 - 1); }
+  }
   /** Another player's microphone and speakers, shown on their name tag. */
   setAv(id: string, mic: boolean, ear: boolean): void { this.av.set(id, { mic, ear }); }
   setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
@@ -897,7 +908,7 @@ export class Engine {
       scr.visible = true; card.visible = true;
     }
     if (!this.covered) this.renderer.render(this.scene, this.camera);
-    this.watchAds(dt);
+    this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }
 

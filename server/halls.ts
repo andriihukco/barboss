@@ -88,7 +88,7 @@ export class Halls {
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
-    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; this.rooms.set(best, room);
+    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
