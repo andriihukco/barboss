@@ -62,6 +62,7 @@ export const CATALOG: CatalogItem[] = [
   { model: 'carpet', label: 'Килим', kind: 'wall', size: [2, 3.11] },
   { model: 'carpet-blue', label: 'Синій килим', kind: 'wall', size: [2, 3.11] },
   { model: 'framed-art', label: 'Картина на стіну', kind: 'wall', size: [0.9, 0.1], y: 1.75 },
+  { model: 'doghouse', label: 'Будка', kind: 'decor', size: [1.04, 1.22] },
 ];
 export const CATALOG_BY_MODEL = new Map(CATALOG.map((c) => [c.model, c]));
 /** Models that may replace one another: same kind. */

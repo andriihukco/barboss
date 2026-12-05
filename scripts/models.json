@@ -551,6 +551,9 @@
   },
   "weighing-scale": {
    "id": "weighing-scale"
+  },
+  "doghouse": {
+   "id": "doghouse"
   }
  }
 }
