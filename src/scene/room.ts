@@ -132,6 +132,7 @@ export class Room {
       });
     }
   }
+  setAdsVisible(visible: boolean): void { for (const [i, mesh] of this.adMeshes.entries()) if (i !== 4) mesh.visible = visible; }
   /** Turns the pictures of ads that have more than one: a quick flip every few seconds. */
   tickAds(dt: number): void {
     for (const [slot, st] of this.rotation) {

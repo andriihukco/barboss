@@ -1,0 +1,48 @@
+import { SOCIAL_PLATFORMS } from '../models/profile';
+import type { PublicProfile } from '../net/store';
+import { Modal } from './Modals';
+import { Shot } from './Shot';
+
+export function PlayerCard({ profile, loading = false, error = '', onClose }: { profile: PublicProfile | null; loading?: boolean; error?: string; onClose: () => void }) {
+  return (
+    <Modal title="Профіль гравця" onClose={onClose}>
+      {loading ? (
+        <div className="grid gap-3" role="status" aria-label="Завантаження профілю">
+          <span className="mx-auto size-28 animate-pulse rounded-full bg-wood/10" />
+          <span className="mx-auto h-6 w-40 animate-pulse rounded bg-wood/10" />
+          <span className="h-20 animate-pulse rounded-2xl bg-wood/10" />
+          <span className="h-10 animate-pulse rounded-xl bg-wood/10" />
+        </div>
+      ) : error ? (
+        <div className="grid min-h-48 place-content-center gap-3 text-center">
+          <p className="text-lg font-black">Профіль недоступний</p>
+          <p role="alert" className="text-sm text-wood/70">{error}</p>
+        </div>
+      ) : profile ? (
+        <>
+          <header className="grid justify-items-center gap-2 text-center">
+            <Shot of={{ look: profile.appearance, frame: 'face' }} className="size-32 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/20 p-2" />
+            <h3 className="text-2xl font-black">{profile.nick}</h3>
+            {profile.aura > 0 && <span className="rounded-full bg-gold/20 px-3 py-1 text-sm font-extrabold text-wood">✦ {profile.aura} аури</span>}
+          </header>
+          <div className="mt-5 grid gap-4">
+            {profile.bio && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Про мене</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{profile.bio}</p></section>}
+            {!!profile.hobbies.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Захоплення</h3><div className="mt-2 flex flex-wrap gap-2">{profile.hobbies.map((id) => <span key={id} className="rounded-full border border-cherry/15 bg-cherry/5 px-3 py-1.5 text-sm font-bold">{HOBBY_LABEL[id] ?? id}</span>)}</div></section>}
+            {!!profile.socials.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Мої мережі</h3><div className="mt-2 grid gap-2">{profile.socials.map((link) => {
+              const label = SOCIAL_PLATFORMS.find(([id]) => id === link.platform)?.[1] ?? 'Посилання';
+              return <a key={link.platform} className="btn btn-ghost justify-between" href={link.url} target="_blank" rel="noopener noreferrer nofollow"><span>{label}</span><span aria-hidden>↗</span></a>;
+            })}</div></section>}
+            {!profile.bio && !profile.hobbies.length && !profile.socials.length && <p className="rounded-2xl bg-cream-2 p-4 text-center text-sm font-semibold text-wood/70">Цей гравець ще не додав деталей профілю.</p>}
+          </div>
+        </>
+      ) : (
+        <p role="status" className="py-12 text-center font-bold">Профіль не знайдено.</p>
+      )}
+    </Modal>
+  );
+}
+
+const HOBBY_LABEL: Record<string, string> = {
+  music: 'Музика', karaoke: 'Караоке', cocktails: 'Коктейлі', games: 'Ігри', dance: 'Танці', books: 'Книжки',
+  animals: 'Тварини', travel: 'Подорожі', cycling: 'Велосипеди', art: 'Мистецтво', sports: 'Спорт', movies: 'Кіно',
+};

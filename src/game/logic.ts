@@ -73,6 +73,15 @@ export class NavGrid {
     const gx = Math.floor((x - this.x0) / C), gz = Math.floor((z - this.z0) / C);
     return gx >= 0 && gz >= 0 && gx < this.nx && gz < this.nz && !this.blocked[gx + gz * this.nx];
   }
+  isLineFree(a: Point, b: Point): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1));
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n, z = a.z + ((b.z - a.z) * i) / n;
+      const gx = Math.floor((x - this.x0) / C), gz = Math.floor((z - this.z0) / C);
+      if (gx < 0 || gz < 0 || gx >= this.nx || gz >= this.nz || this.blocked[gx + gz * this.nx]) return false;
+    }
+    return true;
+  }
   /** The direction in which the world ends at this point, or null. `m` is the distance kept from the end. */
   edge(x: number, z: number, m = 0.3): number | null { return x > this.x1 - m ? Math.PI / 2 : x < this.x0 + m ? -Math.PI / 2 : z > this.z1 - m ? 0 : null; }
   private nearest(p: Point): number {
@@ -125,12 +134,7 @@ export class NavGrid {
     return [];
   }
   private clear(a: Point, b: Point): boolean {
-    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1);
-    for (let i = 0; i <= n; i++) {
-      const gx = Math.floor((a.x + ((b.x - a.x) * i) / n - this.x0) / C), gz = Math.floor((a.z + ((b.z - a.z) * i) / n - this.z0) / C);
-      if (this.blocked[gx + gz * this.nx]) return false;
-    }
-    return true;
+    return this.isLineFree(a, b);
   }
   private simplify(p: Point[]): Point[] {
     const out: Point[] = [p[0]];

@@ -57,12 +57,23 @@ export class Street {
     b.box('#1c5238', 4.4, 0.72, 0.08, PHARMACY_X, 3.48, FRONT + 0.02); cross(PHARMACY_X - 1.6, 3.48, FRONT + 0.08, 0.2, 0.06); cross(PHARMACY_X - 2.8, 3.48, FRONT + 0.4, 0, 0.08);
     // The pharmacy is a real shop behind its window: floor, walls, shelves, a counter and lamps. The door stays shut, nobody goes in.
     {
-      const X0 = RIGHT + 0.25, X1 = X0 + 6.02, wx0 = PHARMACY_X - 1.2, wx1 = PHARMACY_X + 2.2, wc = (wx0 + wx1) / 2, ww = wx1 - wx0, wood = '#6b4a30', zf = HALF_D + 0.1;
+      const X0 = RIGHT + 0.25, X1 = X0 + 6.02, wx0 = PHARMACY_X - 1.2, wx1 = PHARMACY_X + 2.2, wc = (wx0 + wx1) / 2, ww = wx1 - wx0, trim = '#39734f', zf = HALF_D + 0.1;
       const seg = (c: string, a: number, e: number, y0: number, y1: number) => b.box(c, e - a, y1 - y0, T, (a + e) / 2, (y0 + y1) / 2, zf);
-      seg(GREEN, X0, wx0, 0, WALL_H); seg(GREEN, wx1, X1, 0, WALL_H); seg(GREEN, wx0, wx1, 0, 0.95); seg(GREEN, wx0, wx1, 2.85, WALL_H);
-      b.box(STONE, ww + 0.2, 0.08, 0.36, wc, 0.93, zf + 0.04); b.box(wood, ww, 0.06, 0.1, wc, 0.98, zf); b.box(wood, ww, 0.06, 0.1, wc, 2.82, zf);
-      for (let i = 0; i <= 2; i++) b.box(wood, 0.06, 1.9, 0.1, wx0 + (ww * i) / 2, 1.9, zf);
-      for (let i = 0, n = Math.round(ww / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(ww / n, 0.03, 1.05).rotateX(0.5).translate(wx0 + ((i + 0.5) * ww) / n, 3.02, FRONT + 0.45), i % 2 ? '#f0e6d2' : '#a03448');
+      const doorX = X0 + 0.92, doorW = 1.05, doorL = doorX - doorW / 2, doorR = doorX + doorW / 2;
+      const facade = '#d7e5d7';
+      seg(facade, X0, doorL, 0, WALL_H); seg(facade, doorR, wx0, 0, WALL_H); seg(facade, doorL, doorR, 2.4, WALL_H);
+      seg(facade, wx0, wx1, 0, 0.95); seg(facade, wx0, wx1, 2.85, WALL_H); seg(facade, wx1, X1, 0, WALL_H);
+      b.box(STONE, ww + 0.2, 0.08, 0.36, wc, 0.93, zf + 0.04); b.box(trim, ww, 0.06, 0.1, wc, 0.98, zf); b.box(trim, ww, 0.06, 0.1, wc, 2.82, zf);
+      for (let i = 0; i <= 2; i++) b.box(trim, 0.06, 1.9, 0.1, wx0 + (ww * i) / 2, 1.9, zf);
+      // The closed entrance is decorative; the street navigation wall keeps people outside.
+      for (const x of [doorL, doorR]) b.box(STONE, 0.12, 2.5, 0.18, x, 1.25, zf + 0.1);
+      b.box(STONE, doorW + 0.12, 0.12, 0.18, doorX, 2.42, zf + 0.1);
+      b.box('#286947', doorW - 0.08, 2.27, 0.08, doorX, 1.14, zf + 0.17);
+      b.box('#194b34', 0.58, 0.68, 0.04, doorX, 1.7, zf + 0.23);
+      b.box('#d4eddd', 0.5, 0.6, 0.02, doorX, 1.7, zf + 0.26);
+      b.box('#d8b25a', 0.06, 0.22, 0.06, doorX + 0.31, 1.02, zf + 0.24);
+      b.box(STONE, 1.35, 0.08, 0.48, doorX, 0.04, zf + 0.28);
+      for (let i = 0, n = Math.round(ww / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(ww / n, 0.03, 1.05).rotateX(0.5).translate(wx0 + ((i + 0.5) * ww) / n, 3.02, FRONT + 0.45), i % 2 ? '#ecf5e9' : '#49a66b');
       // The rooms behind the glass.
       const rz0 = 0.9, rd = HALF_D - rz0, rc = (HALF_D + rz0) / 2;
       b.box('#d9c9a5', X1 - X0, 0.1, rd, (X0 + X1) / 2, 0.02, rc); b.box('#f3ead6', X1 - X0, WALL_H, 0.1, (X0 + X1) / 2, WALL_H / 2, rz0);
@@ -71,7 +82,18 @@ export class Street {
       b.box('#d7efe0', X1 - X0 - 0.3, 0.5, 0.04, (X0 + X1) / 2, 2.55, rz0 + 0.07, true);
       b.box('#2f9a5a', 0.12, 0.5, 0.04, wc + 0.6, 2.55, rz0 + 0.1, true); b.box('#2f9a5a', 0.5, 0.12, 0.04, wc + 0.6, 2.55, rz0 + 0.1, true);
       b.model('pharmacy-counter', wc - 0.2, 0, 2.3, 0);
-      for (const [k, x, z, yaw] of [['medicine-cabinet', 7.85, 3.0, Math.PI / 2], ['shelf-unit', 7.85, 4.0, Math.PI / 2], ['medicine-cabinet', X1 - 0.35, 3.0, -Math.PI / 2], ['shelf-unit', X1 - 0.35, 4.0, -Math.PI / 2]] as const) b.model(k, x, 0, z, yaw);
+      for (const [k, x, z] of [['medicine-cabinet', 9.45, 2.9], ['shelf-unit', 9.45, 4.0], ['medicine-cabinet', 11.75, 2.9], ['shelf-unit', 11.75, 4.0]] as const) b.model(k, x, 0, z);
+      // Boxed medicines stand behind the glass, clearly visible from the street.
+      for (const x of [9.45, 11.75]) {
+        for (const y of [1.25, 2.0]) {
+          b.box('#dce8d8', 0.94, 0.045, 0.38, x, y - 0.1, 4.45);
+          for (let i = 0; i < 4; i++) {
+            const px = x - 0.34 + i * 0.22, color = ['#f5f0dc', '#e7f2ef', '#f4e3d3', '#e4ebd6'][i];
+            b.box(color, 0.17, 0.27, 0.15, px, y + 0.06, 4.35);
+            b.box(i % 2 ? '#42a66a' : '#4a91b8', 0.14, 0.045, 0.015, px, y + 0.12, 4.27);
+          }
+        }
+      }
       b.model('weighing-scale', 8.6, 0, 4.5, 0.6);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(ww, 1.9), glass); pane.position.set(wc, 1.9, zf + 0.03); this.root.add(pane);
       // The floors above, like the bar's house.
@@ -133,8 +155,7 @@ export class Street {
     for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
     for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5, x * 2);
     for (const x of [-17, -4.4, 8, 19]) n.model('street-lamp', x, 0, 8.1);
-    // Cafés across the road.
-    for (const [k, x] of [['cafe-shopfront-blue', -15], ['cafe-shopfront-red', -8.5], ['cafe-shopfront', 1.5]] as const) n.model(k, x, 0, 17.7, Math.PI);
+    // Keep the street open across from the bar; the cafe seating remains.
     n.model('info-pillar', -3.6, 0, 15.6);
     for (const x of [-11.8, 13.2]) { n.model('cafe-parasol', x, 0, 15.9); n.model('bistro-table', x + 0.7, 0, 15.9); for (const d of [-1, 1]) n.model('bistro-chair', x + 0.7, 0, 15.9 + d * 0.65, d > 0 ? Math.PI : 0); }
     n.build(this.root, false);

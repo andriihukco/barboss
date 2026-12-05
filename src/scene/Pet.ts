@@ -69,8 +69,8 @@ export class Pet {
   get pos() { return this.group.position; }
 
   /** Puts the pet beside its owner, for example after a jump. */
-  place(owner: Spot, yaw: number): void {
-    this.group.position.set(owner.x + Math.sin(yaw + 1.25) * 0.7, 0, owner.z + Math.cos(yaw + 1.25) * 0.7);
+  place(owner: Spot & { y?: number }, yaw: number): void {
+    this.group.position.set(owner.x + Math.sin(yaw + 1.25) * 0.7, owner.y ?? 0, owner.z + Math.cos(yaw + 1.25) * 0.7);
     this.group.rotation.y = yaw; this.trail.reset(owner); this.speed = 0;
   }
   cuddle(): void { this.joy = 4; }
@@ -78,7 +78,7 @@ export class Pet {
   eat(): void { this.eating = EAT_TIME; this.mood = happier(this.mood); }
   get isEating(): boolean { return this.eating > 0; }
 
-  update(dt: number, owner: Spot, yaw: number, pace: number): void {
+  update(dt: number, owner: Spot & { y?: number }, yaw: number, pace: number): void {
     const p = this.group.position;
     if (!this.trail.push(owner)) this.place(owner, yaw);
     const gap = this.trail.length(p) - GAP, want = gap > 0.12 ? Math.min(pace * 1.35, gap * 4 + 0.6) : 0;
@@ -87,7 +87,7 @@ export class Pet {
     if (moving) {
       const to = this.trail.advance(p, Math.min(gap, this.speed * dt)), dx = to.x - p.x, dz = to.z - p.z;
       if (Math.hypot(dx, dz) > 0.002) this.group.rotation.y += wrap(Math.atan2(dx, dz) - this.group.rotation.y) * (1 - Math.exp(-dt * 10));
-      p.set(to.x, 0, to.z); this.rest = 0;
+      p.set(to.x, owner.y ?? 0, to.z); this.rest = 0;
     } else if ((this.rest += dt) > 0.6) this.group.rotation.y += wrap(Math.atan2(owner.x - p.x, owner.z - p.z) + (this.cat ? 0.7 : 0.25) - this.group.rotation.y) * (1 - Math.exp(-dt * 3));
     this.appetite.tick(dt); this.mood = fade(this.mood, dt);
     if (moving) this.eating = 0; // it follows its owner, the meal is over
@@ -96,7 +96,7 @@ export class Pet {
     this.dip += ((this.eating > 0 ? 1 : 0) - this.dip) * (1 - Math.exp(-dt * 8));
     this.sat += ((!moving && this.rest > 1.2 && !this.joy && !this.eating ? 1 : 0) - this.sat) * (1 - Math.exp(-dt * 6));
     this.pose(dt, moving);
-    this.mesh.material = p.z > 5.1 ? personOutside : personMaterial;
+    this.mesh.material = p.y < 0.1 && p.z > 5.1 ? personOutside : personMaterial;
   }
   private pose(dt: number, moving: boolean): void {
     this.t += dt * (moving ? Math.max(1, this.speed) : 1);

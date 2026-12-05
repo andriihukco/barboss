@@ -7,6 +7,7 @@ import { createApp, type App } from '../server/app';
 import { createBot } from '../server/bot';
 import { openDb, type Db } from '../server/db';
 import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
+import { FURNITURE_SLOTS } from '../src/game/interior-style';
 
 /** The real server on a real Postgres, spoken to exactly as a browser does. */
 let app: App, db: Db, server: Server, base = '';
@@ -27,6 +28,11 @@ class Browser {
     const r = await fetch(`http://${base}/api/${path}`, { method: 'POST', headers: { cookie: this.cookie }, body: Buffer.isBuffer(data) ? new Uint8Array(data) : JSON.stringify(data) }), set = r.headers.get('set-cookie');
     if (set) this.cookie = set.split(';')[0];
     const j = await r.json() as Any;
+    if (!r.ok) throw new Error(j.error);
+    return j;
+  }
+  async get(path: string): Promise<Any> {
+    const r = await fetch(`http://${base}/api/${path}`, { headers: { cookie: this.cookie } }), j = await r.json() as Any;
     if (!r.ok) throw new Error(j.error);
     return j;
   }
@@ -53,6 +59,56 @@ test('money only moves by the rules', async () => {
   for (const fn of ['settle_ads', 'must_be_admin', 'constructor', 'me']) await assert.rejects(b.rpc(fn), /not_found/);
   for (const fn of ['admin_overview', 'admin_bids', 'admin_users']) await assert.rejects(b.rpc(fn), /not_admin/);
   await assert.rejects(new Browser().rpc('my_profile'), /no_auth/);
+});
+
+test('admins save interior styles and active halls receive them', async () => {
+  const player = await Browser.open(), game = await player.enter('Interior test');
+  const admin = new Browser();
+  await admin.post('admin/pin', { pin: 'AB12' });
+  const current = await admin.rpc('admin_interior_get'), slot = FURNITURE_SLOTS.find((item) => item.options.some((model) => model !== item.model))!;
+  const replacement = slot.options.find((model) => model !== slot.model)!;
+  const config = {
+    ...current,
+    floors: { ...current.floors, upper: { ...current.floors.upper, wall: '#bc9876', wallpaper: 'diamond' } },
+    furniture: { ...current.furniture, [slot.id]: replacement },
+  };
+  const saved = await admin.rpc('admin_interior_set', { config });
+  assert.equal(saved.floors.upper.wall, '#bc9876');
+  assert.equal(saved.furniture[slot.id], replacement);
+  assert.deepEqual((await game.wait((message) => message.t === 'interior')).config, saved);
+  assert.deepEqual(await new Browser().get('interior'), saved);
+  await assert.rejects(player.rpc('admin_interior_get'), /not_admin/);
+  await assert.rejects(admin.rpc('admin_interior_set', { config: { version: 1 } }), /bad_interior_settings/);
+});
+
+test('profile details validate on save and same-hall cards respect social sharing', async () => {
+  const viewer = await Browser.open(), subject = await Browser.open();
+  await viewer.rpc('set_nick', { nick: 'ProfileViewer' });
+  await subject.rpc('set_nick', { nick: 'ProfileSubject' });
+  const V = await viewer.enter('ProfileViewer'), S = await subject.enter('ProfileSubject');
+  assert.equal(V.hall.hall, S.hall.hall);
+  await assert.rejects(new Browser().post('profile/card', { target: S.hall.me }), /no_auth/);
+  const details = {
+    bio: 'Люблю караоке та довгі прогулянки.',
+    hobbies: ['music', 'karaoke'],
+    socials: [{ platform: 'instagram', url: 'https://instagram.com/profile_subject' }],
+    share_socials: false,
+  };
+  const saved = await subject.rpc('save_profile_details', details);
+  assert.deepEqual([saved.bio, saved.hobbies, saved.share_socials], [details.bio, details.hobbies, false]);
+  await assert.rejects(subject.rpc('save_profile_details', { ...details, bio: 'x'.repeat(181) }), /bad_profile_bio/);
+  await assert.rejects(subject.rpc('save_profile_details', { ...details, hobbies: ['unknown'] }), /bad_profile_hobbies/);
+  await assert.rejects(subject.rpc('save_profile_details', { ...details, hobbies: [null] }), /bad_profile_hobbies/);
+  await assert.rejects(subject.rpc('save_profile_details', { ...details, socials: [{ platform: 'instagram', url: 'https://user:pass@example.com' }] }), /bad_profile_socials/);
+  await assert.rejects(subject.rpc('save_profile_details', { ...details, socials: [{ url: 'https://example.com' }] }), /bad_profile_socials/);
+
+  const privateCard = await viewer.post('profile/card', { target: S.hall.me });
+  assert.deepEqual([privateCard.nick, privateCard.bio, privateCard.hobbies, privateCard.socials], ['ProfileSubject', details.bio, details.hobbies, []]);
+  await subject.rpc('save_profile_details', { ...details, share_socials: true });
+  const sharedCard = await viewer.post('profile/card', { target: S.hall.me });
+  assert.deepEqual(sharedCard.socials, details.socials);
+  await assert.rejects(viewer.post('profile/card', { target: subject.cookie }), /profile_unavailable/);
+  V.ws.close(); S.ws.close();
 });
 
 test('pet food: the server sets the price and the stock, and one portion is spent at a time', async () => {

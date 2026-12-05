@@ -7,7 +7,8 @@ import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { Voice } from './net/voice';
-import { store, testMoney, type Profile } from './net/store';
+import { store, testMoney, type Profile, type PublicProfile } from './net/store';
+import { EMPTY_PROFILE_DETAILS, isSafeSocialUrl, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
 import { SmokeBar } from './ui/Health';
@@ -48,6 +49,7 @@ import type { RoomType } from './game/rooms';
 import { Atm } from './ui/Atm';
 import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
+import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
 type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | null;
@@ -60,6 +62,7 @@ export default function App() {
   const mount = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [details, setDetails] = useState<ProfileDetails>(EMPTY_PROFILE_DETAILS);
   const [look, setLook] = useState<Appearance>(DEFAULT_APPEARANCE);
   const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<'title' | 'quick' | 'edit' | 'play'>('title');
@@ -82,6 +85,8 @@ export default function App() {
   const [watching, setWatching] = useState<Sung | null>(null);
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __watch: unknown }).__watch = setWatching; }, []);
   const [toast, setToast] = useState('');
+  const [playerCard, setPlayerCard] = useState<{ profile: PublicProfile | null; loading: boolean; error: string } | null>(null);
+  const cardRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   const [music, setMusicOn] = useState(false);
   const [hint, setHint] = useState(''), [first, setFirst] = useState(() => readView());
@@ -91,6 +96,17 @@ export default function App() {
   lookRef.current = look;
 
   const say = useCallback((t: string) => setToast(t), []);
+  const showPlayerCard = useCallback(async (target: string) => {
+    const request = ++cardRequest.current;
+    setPlayerCard({ profile: null, loading: true, error: '' });
+    try {
+      const card = await store.playerCard(target);
+      if (request === cardRequest.current) setPlayerCard({ profile: card, loading: false, error: '' });
+    } catch (e) {
+      if (request === cardRequest.current) setPlayerCard({ profile: null, loading: false, error: (e as Error).message });
+    }
+  }, []);
+  const closePlayerCard = () => { cardRequest.current++; setPlayerCard(null); };
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t); }, [toast]);
 
   /** Runs a store action once at a time, updates the wallet and reports problems. */
@@ -118,6 +134,7 @@ export default function App() {
   const learn = (list: Goal[]) => { setLearned(list); saveGuide(list); };
   onEvent.current = (e) => {
     if (e.type === 'door') return doorbell();
+    if (e.type === 'profile') return void showPlayerCard(e.simId);
     if (e.type === 'room-entered') return setCurrentRoom(e.roomType);
     if (e.type === 'did') {
       if (learned.includes(e.what)) return;
@@ -160,9 +177,10 @@ export default function App() {
       const a = p?.appearance ?? DEFAULT_APPEARANCE;
       if (dead) return;
       if (p) void claimInvite();
-      setProfile(p ?? { wallet: 0, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, appearance: null, nick: null, aura: 0, owned: [] });
+      setProfile(p ?? { ...EMPTY_PROFILE_DETAILS, wallet: 0, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, appearance: null, nick: null, aura: 0, owned: [] });
+      setDetails(p ?? EMPTY_PROFILE_DETAILS);
       setLook({ ...a, name: p?.nick ?? '' });
-      await en.init(a);
+      try { await en.init(a); } catch (e) { if (!dead) say((e as Error).message); return; }
       if (dead) return;
       const forced = DEBUG ? new URLSearchParams(location.search).get('screen') : null;
       if (forced === 'quick') { setScreen('quick'); en.setMode('edit'); }
@@ -216,7 +234,14 @@ export default function App() {
 
   const change = (a: Appearance) => { if (JSON.stringify({ ...a, name: '' }) !== JSON.stringify({ ...look, name: '' })) engine.current?.setAppearance(a); setLook(a); };
   const done = async () => {
+    const socials = details.socials.filter((link) => link.url.trim());
+    if (socials.some((link) => !isSafeSocialUrl(link.url))) return say('Додай безпечні HTTPS-посилання або прибери незавершене посилання.');
+    const normalizedSocials = socials.map((link) => ({ ...link, url: new URL(link.url).href }));
+    if (normalizedSocials.some((link) => !isSafeSocialUrl(link.url))) return say('Посилання задовге. Скороти його й спробуй ще раз.');
+    const savedDetails = { ...details, socials: normalizedSocials };
     if (look.name !== profile?.nick && !(await run(() => store.setNick(look.name)))) return;
+    setDetails(savedDetails);
+    if (!(await run(() => store.saveProfileDetails(savedDetails)))) return;
     const a = look;
     setLook(a); engine.current?.setAppearance(a);
     if (!profile?.appearance) learn([]);
@@ -242,8 +267,8 @@ export default function App() {
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
       {ready && screen === 'title' && <Title onStart={() => go('quick')} />}
-      {ready && screen === 'quick' && <QuickLook look={look} owned={profile?.owned ?? []} onChange={change} onMore={() => { setEditFrom('quick'); go('edit'); }} onDone={() => void done()} />}
-      {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); engine.current?.setAppearance(a); } go(editFrom); }} />}
+      {ready && screen === 'quick' && <QuickLook look={look} owned={profile?.owned ?? []} details={details} onDetailsChange={setDetails} onChange={change} onMore={() => { setEditFrom('quick'); go('edit'); }} onDone={() => void done()} />}
+      {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && hud && profile && (
@@ -308,6 +333,7 @@ export default function App() {
       {saving && <Account onClose={() => setSaving(false)} say={say} />}
       {inviting && <Invite nick={look.name} onClose={() => setInviting(false)} say={say} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
+      {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
       {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} />}
     </main>

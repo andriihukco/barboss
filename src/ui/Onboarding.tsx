@@ -9,7 +9,8 @@ import { RULES } from '../game/content';
 import type { Goal } from '../scene/Engine';
 import { Companion } from './Companion';
 import { Pick } from './Editor';
-import { Modal } from './Modals';
+import { ProfileFields } from './ProfileFields';
+import type { ProfileDetails } from '../models/profile';
 
 const ABOUT: [string, string][] = [
   ['Твій герой', 'Створи персонажа: вишиванка, зачіска, окуляри й улюбленець. Ім’я бачать усі гості.'],
@@ -19,27 +20,21 @@ const ABOUT: [string, string][] = [
 ];
 
 export function Title({ onStart }: { onStart: () => void }) {
-  const [about, setAbout] = useState(false);
-  return (<>
-    <section className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#171310]/90 via-[#171310]/50 to-transparent px-6 pb-8 pt-28 text-cream md:px-14 md:pb-14">
-      <h1 className="-ml-3 md:-ml-6"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-[min(30rem,86vw)] drop-shadow-[0_0_24px_rgba(28,140,255,.35)]" /></h1>
-      <p className="mt-1 max-w-md text-base font-bold opacity-90 md:text-lg">Вечір із друзями: коктейлі, караоке та ігри.</p>
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button className="btn btn-primary !min-h-13 !px-7 text-lg" onClick={onStart}>Увійти в бар</button>
-        <button className="btn btn-ghost !min-h-13" onClick={() => setAbout(true)}>Про гру</button>
+  return (
+    <aside className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#171310]/95 via-[#171310]/82 to-[#171310]/30 px-6 pb-8 pt-24 text-cream md:px-12 md:pb-10 lg:inset-y-0 lg:left-auto lg:right-0 lg:flex lg:w-[min(400px,34vw)] lg:flex-col lg:justify-center lg:border-l lg:border-white/15 lg:bg-[#171310]/90 lg:px-8 lg:py-10 lg:backdrop-blur-xl">
+      <div className="mb-5 text-xs font-extrabold uppercase tracking-[0.22em] text-[#e2a93b]">Соціальний бар · 2030s</div>
+      <h1 className="-ml-3 md:-ml-6 lg:ml-0"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-[min(30rem,86vw)] drop-shadow-[0_0_24px_rgba(28,140,255,.35)] lg:w-full" /></h1>
+      <p className="mt-2 max-w-md text-base font-bold opacity-90 md:text-lg">Український онлайн-бар для живих зустрічей, музики та вечорів із друзями.</p>
+      <div className="mt-6 grid gap-3">
+        {ABOUT.map(([title, detail], i) => <div key={title} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#e2a93b]/15 text-sm font-black text-[#f1c86b]">0{i + 1}</span>
+          <div><h2 className="font-extrabold">{title}</h2><p className="mt-0.5 text-sm leading-snug text-cream/75">{detail}</p></div>
+        </div>)}
       </div>
-    </section>
-    {about && (
-        <Modal title="Про BarBoss" onClose={() => setAbout(false)}>
-          <p className="text-sm">BarBoss — український бар онлайн. Заходь сам або поклич друзів: вони з’являться за сусіднім столиком.</p>
-          <ul className="mt-3 grid gap-2">
-            {ABOUT.map(([t, d]) => <li key={t} className="rounded-xl border border-black/15 bg-white/50 px-3 py-2"><b>{t}</b><div className="text-sm opacity-80">{d}</div></li>)}
-          </ul>
-          <p className="mt-3 text-xs opacity-70">Тільки для повнолітніх (18+). Ми не збираємо особистих даних: лише ім’я героя, яке ти обираєш сам.</p>
-          <button className="btn btn-primary mt-3 w-full" onClick={() => { setAbout(false); onStart(); }}>Зайти в бар</button>
-        </Modal>
-    )}
-  </>);
+      <p className="mt-5 text-xs leading-relaxed text-cream/60">18+ · Гроші в грі вигадані. Ім’я героя обираєш ти; особисті дані не потрібні.</p>
+      <button className="btn btn-primary mt-6 !min-h-14 !px-7 text-lg lg:mt-8" onClick={onStart}>Створити героя й зайти</button>
+    </aside>
+  );
 }
 
 const RULES_KEY = 'try-vyshni-rules';
@@ -76,8 +71,8 @@ const Pen = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" strok
 const Check = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.500 4.500L19 7" /></svg>;
 
 /** First look in the bar: a bottom sheet on a phone, a card on the side of a computer. The hero stays visible above it. */
-export function QuickLook({ look, owned, onChange, onMore, onDone }: { look: Appearance; owned: string[]; onChange: (a: Appearance) => void; onMore: () => void; onDone: () => void }) {
-  const [tab, setTab] = useState<'outfit' | 'pet'>('outfit'), [spin, setSpin] = useState(0), problem = nickProblem(look.name), ok = !problem;
+export function QuickLook({ look, owned, details, onDetailsChange, onChange, onMore, onDone }: { look: Appearance; owned: string[]; details: ProfileDetails; onDetailsChange: (details: ProfileDetails) => void; onChange: (a: Appearance) => void; onMore: () => void; onDone: () => void }) {
+  const [tab, setTab] = useState<'outfit' | 'pet' | 'profile'>('outfit'), [spin, setSpin] = useState(0), problem = nickProblem(look.name), ok = !problem;
   const roll = (g: Gender) => { setSpin((n) => n + 1); onChange({ ...randomOwned(owned, look.name, g), pet: look.pet }); };
   // A new player starts with a ready name; the dice gives another one.
   useEffect(() => { if (!look.name) onChange({ ...look, name: randomNick() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,12 +92,17 @@ export function QuickLook({ look, owned, onChange, onMore, onDone }: { look: App
           <button className="btn btn-ghost !min-h-11 !w-12 !px-0 text-cherry" aria-label="Інший вигляд" title="Інший вигляд" onClick={() => roll(look.gender)}><span key={spin} className="inline-block motion-safe:animate-[spin_0.45s_ease-out]"><Dice /></span></button>
           <button className="btn btn-ghost !min-h-11 !w-12 !px-0" aria-label="Змінити деталі" title="Змінити деталі" onClick={onMore}><Pen /></button>
         </div>
-        <div role="tablist" aria-label="Що змінити" className="grid grid-cols-2 gap-1 rounded-xl bg-cream-2 p-1">
-          {([['outfit', 'Одяг'], ['pet', 'Улюбленець']] as const).map(([id, t]) => <button key={id} role="tab" aria-selected={tab === id} className={`min-h-10 rounded-lg text-sm font-extrabold ${tab === id ? 'bg-white shadow' : 'text-wood/70'}`} onClick={() => setTab(id)}>{t}</button>)}
+        <div role="tablist" aria-label="Що змінити" className="grid grid-cols-3 gap-1 rounded-xl bg-cream-2 p-1">
+          {([['outfit', 'Одяг'], ['pet', 'Улюбленець'], ['profile', 'Профіль']] as const).map(([id, t]) => <button key={id} role="tab" aria-selected={tab === id} className={`min-h-10 rounded-lg text-sm font-extrabold ${tab === id ? 'bg-white shadow' : 'text-wood/70'}`} onClick={() => setTab(id)}>{t}</button>)}
         </div>
         {tab === 'outfit'
           ? <div className="grid grid-cols-3 gap-2">{outfits.map(([id, label]) => <Pick key={id} look={look} field="outfit" id={id} label={label} owned={owned} onChange={onChange} />)}</div>
-          : <Companion look={look} owned={owned} onChange={onChange} />}
+          : tab === 'pet' ? <Companion look={look} owned={owned} onChange={onChange} />
+            : <section>
+              <h3 className="mb-1 text-base font-black">Трохи більше про тебе</h3>
+              <p className="mb-3 text-xs font-semibold text-wood/65">Необов’язково. Опис і захоплення бачать гості твоєї зали; посилання — лише якщо дозволиш.</p>
+              <ProfileFields details={details} onChange={onDetailsChange} />
+            </section>}
       </div>
       <footer className="border-t border-[var(--edge)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
         <button className="btn btn-primary w-full !min-h-14 text-lg" disabled={!ok} onClick={onDone}>Грати</button>
