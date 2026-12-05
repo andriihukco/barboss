@@ -211,3 +211,7 @@ export function sleighBells(pan = 0): void {
     o.connect(g); h.connect(g); g.connect(p); o.start(at); h.start(at); o.stop(at + 0.4); h.stop(at + 0.4);
   }
 }
+
+/** The browser keeps every sound silent until the person taps or presses a key once; then the street and the carols may start. */
+addEventListener('pointerdown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });
+addEventListener('keydown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });

@@ -11,8 +11,12 @@ function lookup(id: number): Promise<Found | null> {
   return p;
 }
 
+/** The bar's music is on for everybody; only a player's own choice turns it off, and the browser remembers it. */
+function readOff(): boolean { try { return localStorage.getItem('bb-music-off') === '1'; } catch { return false; } }
+const saveOff = (off: boolean) => { try { localStorage.setItem('bb-music-off', off ? '1' : '0'); } catch { /* private mode */ } };
+
 export interface Heard { track: NowPlaying; found: Found | null }
-let audio: HTMLAudioElement | null = null, tapped = false, now: Heard | null = null, playing = false, ticket = 0, failed = false, muted = true;
+let audio: HTMLAudioElement | null = null, tapped = false, now: Heard | null = null, playing = false, ticket = 0, failed = false, muted = readOff();
 let carolOff: (() => void) | null = null;
 const listeners = new Set<() => void>(), emit = () => listeners.forEach((f) => f());
 
@@ -36,7 +40,11 @@ async function start(a: HTMLAudioElement, url: string, ago: number): Promise<boo
     await a.play();
     if (!tapped) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* plays without the wall filter */ } }
     return true;
-  } catch { return false; }
+  } catch (e) {
+    // The browser holds the sound back until the first tap or key: ask again then, and do not treat it as a failure.
+    if ((e as Error).name === 'NotAllowedError') { const go = () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); if (now && !muted && a.paused) void a.play().then(() => { if (!tapped) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* no wall filter */ } } }).catch(() => undefined); }; addEventListener('pointerdown', go); addEventListener('keydown', go); return true; }
+    return false;
+  }
 }
 
 /** The music machine is the hall's: the server says what plays and how far in it is, and every browser follows. */
@@ -71,7 +79,7 @@ export const jukebox = {
   },
   /** The player's own switch: silence this browser, or hear the machine again. */
   toggle(): void {
-    muted = !muted;
+    muted = !muted; saveOff(muted);
     if (now?.track.carol) { carolOff?.(); carolOff = null; playing = false; if (!muted) jukebox.carol(now.track); else emit(); return; }
     if (muted) audio?.pause();
     else if (audio && now) { const a = audio; void (async () => { await a.play().catch(() => undefined); if (!tapped && !a.paused) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* without the filter */ } } })(); }
