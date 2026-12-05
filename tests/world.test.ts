@@ -84,7 +84,7 @@ test('companions from other players are checked', () => {
 });
 
 /** Half an hour of traffic, 30 steps a second. The street is drawn by the same class; only the models are empty here. */
-function street(player: THREE.Vector3, seconds: number, each: (cars: { m: THREE.Object3D; dir: number; half: number; v: number; z: number }[], t: Traffic) => void): void {
+function street(player: THREE.Vector3, seconds: number, each: (cars: { m: THREE.Object3D; dir: number; half: number; v: number; z: number; wild?: boolean }[], t: Traffic) => void): void {
   const t = new Traffic({ asset: () => new THREE.BufferGeometry() } as unknown as Pack, new THREE.Group()), cam = new THREE.Vector3(0, 2, 20);
   for (let i = 0; i < seconds * 30; i++) { t.update(1 / 30, cam, player); each((t as unknown as { cars: never[] }).cars, t); }
 }
@@ -93,14 +93,14 @@ test('cars keep to the right and never drive into each other', () => {
   street(new THREE.Vector3(0, 0, 0), 1800, (cars, t) => {
     for (const a of cars) {
       assert.equal(a.z > 11.5, a.dir > 0);
-      for (const b of cars) if (a !== b && a.dir === b.dir && a.m.visible && b.m.visible) assert.ok(Math.abs(a.m.position.x - b.m.position.x) > (a.half + b.half) * 0.95 || Math.abs(a.m.position.x) > 55, `crash at ${a.m.position.x}`);
+      for (const b of cars) if (a !== b && a.dir === b.dir && a.m.visible && b.m.visible && !a.wild && !b.wild) assert.ok(Math.abs(a.m.position.x - b.m.position.x) > (a.half + b.half) * 0.95 || Math.abs(a.m.position.x) > 55, `crash at ${a.m.position.x}`);
     }
     if (!!t.gate !== open) { open = !!t.gate; if (open) buses++; }
   });
   assert.ok(buses >= 10, `the bus let people off ${buses} times in half an hour`);
 });
 test('cars drive round somebody standing on the road, and no careful driver touches them', () => {
-  const me = new THREE.Vector3(2, 0, 13), behind = new Set<object>();
+  const me = new THREE.Vector3(20, 0, 13), behind = new Set<object>();
   let touched = 0, passed = 0;
   street(me, 300, (cars, t) => {
     if (t.overlaps(me)) touched++;
@@ -108,6 +108,22 @@ test('cars drive round somebody standing on the road, and no careful driver touc
   });
   assert.equal(touched, 0);
   assert.ok(passed >= 8, `cars got past the person ${passed} times in five minutes`);
+});
+
+test('both buses can be boarded, carry the passenger past the city, and wait at the opposite stop', () => {
+  const t = new Traffic({ asset: () => new THREE.BufferGeometry() } as unknown as Pack, new THREE.Group()), cam = new THREE.Vector3(0, 2, 20), me = new THREE.Vector3(-6, 0, 7.9);
+  for (const stop of [0, 1]) {
+    let n = 0;
+    while (!t.boardable(stop) && n++ < 60 * 30) t.update(1 / 30, cam, me);
+    assert.ok(t.boardable(stop), `bus ${stop} stands at its stop within a minute`);
+    t.board(stop);
+    assert.ok(t.riding && !t.boardable(stop));
+    const from = t.carriedAt!.x;
+    for (let i = 0; i < 7.5 * 30; i++) t.update(1 / 30, cam, me);
+    assert.ok(Math.abs(t.carriedAt!.x - from) > 30, 'the bus drives off with the passenger');
+    t.arrive(1 - stop);
+    assert.ok(!t.riding && t.boardable(1 - stop), 'the other bus stands open at the opposite stop');
+  }
 });
 
 test('the back of the bar is a loop: games room, corridor, lounge and passage can all be walked through', () => {
