@@ -9,6 +9,8 @@ export const Default: Story = {};
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
 /** The first note of a song is lit and the screen waits for it. */
+/** Free play: only the board across the top is drawn, over the scene. */
+export const Playing: Story = { args: { initial: { song: 'ode', mode: 'free', playing: true } } };
 export const Learning: Story = { args: { initial: { song: 'ode', mode: 'learn' } } };
 /** The browser cannot make sound. */
 export const Error: Story = { args: { error: 'Звук недоступний у цьому браузері' } };

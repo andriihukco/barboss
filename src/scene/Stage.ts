@@ -10,7 +10,7 @@ import { Room } from './room';
 import { Street } from './street';
 
 export type Mode = 'title' | 'edit' | 'play';
-export type Shot = 'follow' | 'sing';
+export type Shot = 'follow' | 'sing' | 'piano';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const WALL = HALF_D + 0.1;
@@ -178,6 +178,8 @@ export class Stage {
       const t = new THREE.Vector3(p.x, p.y + (seated ? 1.25 : 1.5), p.z);
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
       if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 4.4 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.25 : 0; }
+      // At the piano: from behind and a little above the player's shoulder, so the keys, the hands and the music stand are in view.
+      else if (this.shot === 'piano') { az = yaw + Math.PI + 0.28; el = 0.34; want = narrow ? 3.1 : 2.5; t.x += Math.sin(yaw) * 0.55; t.z += Math.cos(yaw) * 0.55; t.y = 1.0; this.az = az; this.el = el; }
       else if (this.shot === 'sing') { this.introNow += (this.introZoom - this.introNow) * damp(2.2, dt); const z = this.introNow; az = SING.yaw + 0.35 * (1 - z) + 0.12 * z + Math.sin(this.time * 0.25) * 0.35 * (1 - z); el = 0.06 + 0.03 * z; want = 4.4 - 2.5 * z; t.y = 1.6 - 0.1 * z; }
       else {
         // Settle behind a walking player unless they are steering the view themselves.
@@ -190,7 +192,7 @@ export class Stage {
       const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.reach(this.target, dir, want, p.y);
       this.dist = r < this.dist || snap ? lerp(this.dist, r, snap || damp(30, dt)) : lerp(this.dist, r, damp(4, dt));
       const to = this.target.clone().addScaledVector(dir, Math.min(this.dist, r));
-      if (this.mode === 'edit' || this.shot === 'sing') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);
+      if (this.mode === 'edit' || this.shot === 'sing' || this.shot === 'piano') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);
       this.camera.lookAt(this.target);
     }
     this.snap = false;

@@ -47,3 +47,13 @@ export function noteOn(midi: number, velocity = 0.8, when = 0): () => void {
   return off;
 }
 export function silence(): void { for (const off of [...voices]) off(); }
+
+const heard = new Map<string, () => void>();
+/** Somebody else plays: the farther away they are, the softer it is, and from across the hall it is gone. */
+export function remoteNote(who: string, midi: number, velocity: number, on: boolean, distance: number): void {
+  const key = `${who}:${midi}`;
+  if (!on) { heard.get(key)?.(); heard.delete(key); return; }
+  const level = velocity / (1 + (distance / 3) ** 2);
+  if (distance > 16 || level < 0.03) return;
+  try { heard.get(key)?.(); heard.set(key, noteOn(midi, Math.min(1, level))); } catch { /* no sound in this browser */ }
+}
