@@ -222,10 +222,10 @@ export default function App() {
   const keyRef = useRef<(code: string) => void>(() => undefined);
   keyRef.current = (code) => { if (!playing || open || rival || office || inGame) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.repeat && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest?.('input,textarea,select')) keyRef.current(e.code); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
-  useEffect(() => { if (line?.you === 'asking') { ding(); say('Ваша черга на караоке! Відкрийте караоке й погодьтесь'); } }, [line?.you]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (line?.you === 'asking') { ding(); say('Ваша черга на караоке! Натисніть «Почати» за 10 секунд'); setOpen((o) => o ?? ({ type: 'karaoke' } as Open)); } }, [line?.you]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music); setMusicOn(!music); };
   const order = (n: number) => { setOrdering(n); setOrderError(''); void store.orderSong(n).then((p) => { setProfile(p); ding(); if (jukebox.muted) jukebox.toggle(); }, (e: Error) => setOrderError(e.message)).finally(() => setOrdering(null)); };
-  const move = (m: LineMove) => { setLineError(''); setLineBusy(true); hall.current?.line(m); setTimeout(() => setLineBusy(false), 400); };
+  const move = (m: LineMove, song?: string) => { setLineError(''); setLineBusy(true); hall.current?.line(m, song); setTimeout(() => setLineBusy(false), 400); };
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);
   useEffect(() => () => jukebox.dispose(), []);
   // The title screen is the bar on a busy night.

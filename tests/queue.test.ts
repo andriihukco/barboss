@@ -57,6 +57,15 @@ test('the karaoke line: the first takes the microphone, the others wait, and the
   assert.equal(l.singer!.id, 'b');
 });
 
+test('every place holds one song, and the one asked has ten seconds to start', () => {
+  const l = new SingLine(); assert.equal(ASK_SECONDS, 10);
+  l.join('a', 'A', 0, 'S1 — X'); l.join('b', 'B', 0, 'S2 — Y');
+  assert.equal(l.view(0, 'x').singer!.song, 'S1 — X'); assert.equal(l.view(0, 'x').line[0].song, 'S2 — Y');
+  l.leave('a', 5 * S);
+  assert.equal(l.view(5 * S, 'b').asking!.left, ASK_SECONDS); assert.equal(l.view(5 * S, 'b').asking!.song, 'S2 — Y');
+  assert.ok(l.confirm('b', 8 * S)); assert.equal(l.singer!.song, 'S2 — Y');
+});
+
 test('somebody who does not answer loses their place; leaving hands the microphone on', () => {
   const l = new SingLine(); l.join('a', 'A', 0); l.join('b', 'B', 0); l.join('c', 'C', 0);
   l.leave('a', 10 * S);

@@ -9,7 +9,7 @@ const meta = {
   title: 'Караоке/Меню диска',
   component: SingAlong,
   decorators: [(Story) => <div className="dvd" style={{ position: 'relative', height: '100dvh' }}><Story /></div>],
-  args: { stage: () => null, onWin: () => undefined, onHear: () => undefined, onShare: () => undefined, onRhythm: () => undefined, onClose: () => undefined, voice: { on: false, toggle: () => undefined } },
+  args: { line: { t: 'q', singer: { id: 'me', nick: 'Ви', left: 170, song: '' }, asking: null, line: [{ id: 'b', nick: 'Тарас', song: 'Shape of You — Ed Sheeran' }], you: 'singing', place: 0 }, lineBusy: false, lineError: '', onLine: () => undefined, onDone: () => undefined, onLeave: () => undefined, stage: () => null, onWin: () => undefined, onHear: () => undefined, onShare: () => undefined, onRhythm: () => undefined, onClose: () => undefined, voice: { on: false, toggle: () => undefined } },
   beforeEach: answer(() => Promise.reject(new TypeError('offline'))),
 } satisfies Meta<typeof SingAlong>;
 export default meta;

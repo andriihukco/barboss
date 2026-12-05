@@ -157,7 +157,7 @@ export class Halls {
       const room = this.rooms.get(m.hall), at = Date.now();
       if (!room) return;
       const was = room.sing.singer?.id;
-      if (p.do === 'join') room.sing.join(m.id, m.card.nick ?? 'Гість', at);
+      if (p.do === 'join') room.sing.join(m.id, m.card.nick ?? 'Гість', at, String(p.song ?? '').slice(0, 120));
       else if (p.do === 'confirm') room.sing.confirm(m.id, at);
       else if (p.do === 'leave' || p.do === 'done' || p.do === 'decline') room.sing.leave(m.id, at);
       else return;
