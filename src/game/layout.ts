@@ -1,4 +1,5 @@
 import { NavGrid, type Point, type Rect } from './logic';
+import { CATALOG_BY_MODEL, DOOR_MATERIALS, EMPTY_PLAN, SEATS_OF, TABLE_MODELS, sameKind, type DoorMaterial, type PlanConfig } from './plan-types';
 
 /** The hall runs along x. Its right end (x = 7) is fixed; new sections open to the left, 7 m at a time. The street is at z > 5. */
 export const RIGHT = 7, HALF_D = 5, BAY = 7, MAX_STAGE = 3, DOOR_X = 4.3, WALL_H = 3.6;
@@ -17,21 +18,29 @@ export function stageFor(people: number, now = 0): number {
 export interface Seat extends Point { yaw: number; h: number; kind: 'bar' | 'table'; stage: number }
 export interface Prop { model: string; x: number; z: number; yaw: number; y?: number; stage: number; tint?: Record<string, string> }
 export const SEATS: Seat[] = [], PROPS: Prop[] = [], TABLES: (Point & { stage: number; spot?: Point & { yaw: number } })[] = [];
-const solid: (Rect & { stage: number })[] = [];
+/** Walls, trees and the like: never edited. Furniture takes its floor from `propSolid`, which is rebuilt whenever the plan changes. */
+const fixedSolid: (Rect & { stage: number })[] = [], propSolid: (Rect & { stage: number })[] = [];
 const PI = Math.PI;
 /** Height of the bar top. */
 const COUNTER = 1.06;
 /** Ground size of each model: width, depth. */
 export const SIZE: Record<string, [number, number]> = { 'bar-counter': [3.08, 0.76], 'back-shelf': [1.68, 0.44], 'lobby-sofa': [1.72, 0.84], 'lobby-sofa-3': [2.42, 0.84], 'lobby-table': [1, 0.55], 'manor-fireplace': [2.1, 0.8], 'office-aquarium': [1.01, 0.42], 'torchiere-lamp': [0.37, 0.37], 'coat-stand': [0.4, 0.4], 'gumball-machine': [0.44, 0.42], 'hifi-stack': [0.52, 0.48], 'mood-lamp': [0.16, 0.16], 'flower-stand': [1.44, 0.71], 'bus-shelter': [4.66, 1.4], 'air-hockey-table': [1.22, 2.38], 'grand-piano': [1.5, 2], popcorn: [0.6, 0.52], 'fridge-cooler': [1.6, 0.87], 'retro-chair': [0.88, 0.9], 'bistro-table': [0.6, 0.6], 'bistro-chair': [0.34, 0.34], 'bar-stool': [0.34, 0.34], armchair: [0.8, 0.84], 'upright-cabinet': [0.68, 0.88], 'pinball-machine': [0.78, 1.4], 'claw-crane': [0.95, 1], 'pool-table': [2.25, 1.3], 'foosball-table': [1.47, 1.35], 'music-box': [0.86, 0.66], 'parlour-plant': [0.5, 0.5], 'floor-planter': [0.5, 0.5], 'pa-speaker': [0.5, 0.5], 'vending-machine': [0.9, 0.84], 'street-bench': [1.8, 0.54], 'ash-urn': [0.3, 0.3], 'planter-box': [1.67, 0.64] };
 
-function put(stage: number, model: string, x: number, z: number, yaw = 0, seats: [x: number, z: number, h: number][] = [], tint?: Record<string, string>): void {
-  PROPS.push({ model, x, z, yaw, stage, tint });
-  const s = SIZE[model], c = Math.cos(yaw), n = Math.sin(yaw);
-  if (s) solid.push({ x, z, w: Math.abs(s[0] * c) + Math.abs(s[1] * n), d: Math.abs(s[0] * n) + Math.abs(s[1] * c), stage });
-  for (const [a, b, h] of seats) SEATS.push({ x: x + a * c + b * n, z: z - a * n + b * c, yaw, h, kind: h > 0.6 ? 'bar' : 'table', stage });
+export type Group = 'hall' | 'games' | 'lounge' | 'street';
+/** A piece of the built-in layout. Its id is made of its model and place, so it stays the same when the code above it changes. */
+export interface BaseItem { id: string; group: Group; model: string; x: number; z: number; yaw: number; y?: number; stage: number; tint?: Record<string, string>; table: boolean; /** Guests may sit on it. */ sit: boolean; locked: boolean }
+export const BASE: BaseItem[] = [];
+let group: Group = 'hall';
+/** Things that other rules hang on (the bar, the loudspeakers) cannot be moved. */
+const LOCKED = new Set(['bar-counter', 'back-shelf', 'pa-speaker']);
+function addBase(stage: number, model: string, x: number, z: number, yaw: number, y: number | undefined, tint: Record<string, string> | undefined, table: boolean, sit = false): void {
+  const stem = `${model}@${x.toFixed(2)},${z.toFixed(2)}`;
+  const n = BASE.filter((b) => b.id === stem || b.id.startsWith(`${stem}#`)).length;
+  BASE.push({ id: n ? `${stem}#${n}` : stem, group, model, x, z, yaw, y, stage, tint, table, sit, locked: group === 'street' || y !== undefined || LOCKED.has(model) });
 }
+function put(stage: number, model: string, x: number, z: number, yaw = 0, seats: unknown[] = [], tint?: Record<string, string>): void { addBase(stage, model, x, z, yaw, undefined, tint, false, seats.length > 0); }
 const chair = (st: number, x: number, z: number, yaw: number) => put(st, 'bistro-chair', x, z, yaw, [[0, 0.02, 0.46]]);
-function table(st: number, x: number, z: number): void { put(st, 'bistro-table', x, z); TABLES.push({ x, z, stage: st }); }
+function table(st: number, x: number, z: number): void { put(st, 'bistro-table', x, z); BASE.at(-1)!.table = true; }
 function roundTable(st: number, x: number, z: number, chairs: number, turn = 0): void {
   table(st, x, z);
   for (let i = 0; i < chairs; i++) { const a = turn + (i / chairs) * PI * 2; chair(st, x + Math.sin(a) * 0.72, z + Math.cos(a) * 0.72, a + PI); }
@@ -39,7 +48,7 @@ function roundTable(st: number, x: number, z: number, chairs: number, turn = 0):
 const COGNAC = { cloth: '#a8623a', band: '#7d4527', back: '#975633', accent: '#e0b25a' }, GREEN = { cloth: '#3f7a66', band: '#2c5a4b', back: '#376b59', accent: '#e0b25a' };
 const armchair = (st: number, x: number, z: number, yaw: number) => put(st, 'armchair', x, z, yaw, [[0, 0.06, 0.52]]);
 const sofa = (st: number, x: number, z: number, yaw: number, tint = COGNAC) => put(st, 'lobby-sofa', x, z, yaw, [[-0.4, 0.06, 0.52], [0.4, 0.06, 0.52]], tint);
-function lowTable(st: number, x: number, z: number, yaw: number, spot: Point & { yaw: number }): void { put(st, 'lobby-table', x, z, yaw); TABLES.push({ x, z, stage: st, spot }); }
+function lowTable(st: number, x: number, z: number, yaw: number, _spot: Point & { yaw: number }): void { put(st, 'lobby-table', x, z, yaw); BASE.at(-1)!.table = true; }
 /** Sofa under the window, a low table and two armchairs on a carpet, with room to walk between all of them (at least 0.6 m: less than that closes the path). */
 function nook(st: number, x: number, tint = COGNAC): void {
   put(st, 'carpet', x, 3.1, PI / 2);
@@ -65,7 +74,7 @@ put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
 /** Loudspeakers all round the hall, along the windows one between every two sofas: what is playing on the music machine comes out of every one of them. */
 export const SPEAKERS: (Point & { y: number })[] = [[6.5, -0.9, -PI / 2], [-6.65, -3.2, PI / 2], [-0.05, 4.7, PI], [-3.35, 4.7, PI], [-6.7, 4.7, PI]].map(([x, z, yaw]) => { put(0, 'pa-speaker', x, z, yaw); return { x, z, y: 1.1 }; });
 /** Things that stand on something or hang on a wall take no floor. */
-const on = (stage: number, model: string, x: number, y: number, z: number, yaw = 0) => void PROPS.push({ model, x, y, z, yaw, stage });
+const on = (stage: number, model: string, x: number, y: number, z: number, yaw = 0) => addBase(stage, model, x, z, yaw, y, undefined, false);
 on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI);
 // ---- sections that open when it gets crowded ----
 for (let s = 1; s <= MAX_STAGE; s++) {
@@ -79,12 +88,13 @@ for (let s = 1; s <= MAX_STAGE; s++) {
   if (s === 3) { put(s, 'grand-piano', c - 1.6, -0.1, PI / 2); put(s, 'popcorn', c + 2.9, -4.6); roundTable(s, c + 1.5, 0, 3); for (const d of [-0.95, 0]) put(s, 'retro-chair', c + 0.1, d, -PI / 2, [[0, 0.08, 0.44]]); }
 }
 // ---- street ----
+group = 'street';
 export const PHARMACY_X = 10.26, ATM_X = 7.3;
-solid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
+fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 // The far pavement, across the road: trees, the info pillar and the cafe tables stand in the way.
-for (const x of [-14, -1, 13]) solid.push({ x, z: 15.5, w: 0.5, d: 0.5, stage: 0 });
-for (const x of [-11.1, 13.9]) solid.push({ x, z: 15.9, w: 0.6, d: 1.9, stage: 0 });
-solid.push({ x: -3.6, z: 15.6, w: 1.2, d: 1.2, stage: 0 });
+for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5, w: 0.5, d: 0.5, stage: 0 });
+for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9, w: 0.6, d: 1.9, stage: 0 });
+fixedSolid.push({ x: -3.6, z: 15.6, w: 1.2, d: 1.2, stage: 0 });
 put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', -11, 7.35); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
@@ -102,12 +112,12 @@ put(0, 'ash-urn', 6.4, 19.5); put(0, 'ash-urn', 11.1, 19.5); put(0, 'planter-box
 /** Trees and lamps of the park are built in the street scene; nobody walks through them. */
 export const PARK_TREES: [number, number][] = [[5.6, 17.2], [11.9, 17.2], [5.6, 23.4], [11.9, 23.4]];
 export const PARK_LAMPS: [number, number][] = [[5.2, 15.3], [12.3, 15.3]];
-for (const [x, z] of PARK_TREES) solid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
-for (const [x, z] of PARK_LAMPS) solid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
+for (const [x, z] of PARK_TREES) fixedSolid.push({ x, z, w: 0.5, d: 0.5, stage: 0 });
+for (const [x, z] of PARK_LAMPS) fixedSolid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
 
 /** Only players sit here, so guests keep to the hall. */
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
-for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) solid.push({ x, z, w, d, stage: 0 });
+for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5, 0.5, 0.5], [-1, 15.5, 0.5, 0.5], [13, 15.5, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9, 1.0, 1.7], [13.9, 15.9, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
@@ -134,9 +144,9 @@ export const BACKROOMS: Backroom[] = [{ id: 'games', x0: -13.2, x1: -1.9, z: -12
 export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
 /** In front of the staff door, at the dark end of the passage. */
 export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
-solid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
+fixedSolid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
 /** The games room: billiards and air hockey in the middle, machines along the far wall, sofas by the door. */
-const hall = PROPS.length;
+group = 'games';
 for (const x of [-5.4, -8.6]) put(0, 'pool-table', x, -8.5);
 put(0, 'air-hockey-table', -11.6, -8.5);
 for (const x of [-9.6, -10.6]) put(0, 'pinball-machine', x, -11.8);
@@ -144,7 +154,7 @@ for (const x of [-6.9, -7.8]) put(0, 'upright-cabinet', x, -12.08);
 put(0, 'claw-crane', -5.5, -12.02); put(0, 'gumball-machine', -4.5, -12.3); put(0, 'popcorn', -12.75, -12.25);
 for (const x of [-6.2, -8.6]) sofa(0, x, -5.72, PI, GREEN);
 sofa(0, -11.6, -5.72, PI); roundTable(0, -3, -11, 2, PI / 2);
-export const GAMES_PROPS = PROPS.splice(hall);
+export const GAMES_PROPS: Prop[] = [];
 /** The rear of the building: a service corridor behind all the rooms and a lounge at its east end. With the games room and the passage they close a loop, so the whole back of the bar can be walked round. */
 export const BACK_Z = -15;
 export const LOOP = {
@@ -157,11 +167,12 @@ export const LOOP = {
   loungeBack: [9.0, 10.1] as [number, number],
   passageSide: [-8.4, -7.3] as [number, number],
 };
-const LOUNGE = LOOP.lounge, loungeFirst = PROPS.length;
+const LOUNGE = LOOP.lounge;
+group = 'lounge';
 for (const x of [8.3, 10.9]) put(0, 'lobby-sofa', x, -11.9, 0);
 put(0, 'lobby-sofa-3', 11.55, -8.4, -PI / 2); put(0, 'lobby-table', 10.0, -8.4, PI / 2); put(0, 'armchair', 8.6, -9.2, PI / 2); put(0, 'armchair', 8.6, -7.4, PI / 2);
 put(0, 'parlour-plant', 7.1, -5.95); put(0, 'parlour-plant', 12.1, -5.95); put(0, 'torchiere-lamp', 7.1, -11.9); put(0, 'carpet', 9.6, -8.4, PI / 2);
-export const LOUNGE_PROPS = PROPS.splice(loungeFirst);
+export const LOUNGE_PROPS: Prop[] = [];
 /** The bar hall seen as walls for walking: thin boxes, doorways left open. */
 function walls(x0: number): Rect[] {
   const W = 0.12, hz = (a: number, b: number, z: number, d = W): Rect => ({ x: (a + b) / 2, z, w: b - a, d }), vz = (z0: number, z1: number, x: number): Rect => ({ x, z: (z0 + z1) / 2, w: W, d: z1 - z0 });
@@ -181,6 +192,8 @@ function walls(x0: number): Rect[] {
   out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, LOUNGE.x0, LOOP.wallZ), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
   return out;
 }
+/** The walls of the hall and the rooms behind it, as thin boxes, for the plan editor. */
+export const wallRects = (): Rect[] => walls(leftEdge(MAX_STAGE));
 /** The far end of the walkable street: the back of the park. */
 const PARK_END_Z = 24.4;
 export function createNav(stage = 0): NavGrid {
@@ -188,7 +201,7 @@ export function createNav(stage = 0): NavGrid {
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 + 4.4) / 2, z: 21, w: 4.4 - x0, d: 6.8 },
-    ...solid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
+    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
 }
@@ -228,8 +241,134 @@ export const STATIONS: Station[] = [
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },
   { id: 'bench', title: 'Лавка', outside: true, stage: 0, spot: { x: -2.6, z: 6.4, yaw: 0 }, box: [-2.6, 0.45, 5.75, 1.8, 0.9, 0.6], actions: [['sit', 'Сісти']] },
   { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.6, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },
-  ...TABLES.map((t, i): Station => ({ id: `table${i}`, title: 'Столик', stage: t.stage, spot: t.spot ?? { x: t.x, z: t.z - 0.75, yaw: 0 }, box: [t.x, 0.4, t.z, 0.65, 0.8, 0.65], actions: [['sit', 'Сісти'], ['ttt', 'Хрестики-нулики'], ['four', 'Чотири в ряд'], ['dice', 'Кості']] })),
 ];
+
+// ---- the plan the admin edits ----
+export interface PlanItem extends BaseItem { /** True for the built-in ones, false for those the admin added. */ base: boolean }
+export interface Zone { group: Exclude<Group, 'street'>; x0: number; x1: number; z0: number; z1: number }
+const PAD = 0.25;
+/** Where furniture may stand: the hall, the games room and the lounge. The kitchen, the passage and the street are fixed. */
+export const ZONES: Zone[] = [
+  { group: 'hall', x0: leftEdge(MAX_STAGE) + PAD, x1: RIGHT - PAD, z0: -HALF_D + PAD, z1: HALF_D - PAD },
+  { group: 'games', x0: BACKROOMS[0].x0 + PAD, x1: BACKROOMS[0].x1 - PAD, z0: BACKROOMS[0].z + PAD, z1: -5.55 },
+  { group: 'lounge', x0: LOOP.lounge.x0 + 0.3, x1: LOOP.lounge.x1 - PAD, z0: LOOP.lounge.z0 + PAD, z1: LOOP.lounge.z1 - PAD },
+];
+export const zoneOf = (x: number, z: number): Zone | null => ZONES.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) ?? null;
+/** The hall section a place belongs to: a section is open only when it is crowded. */
+export const stageAt = (x: number): number => { for (let s = 0; s < MAX_STAGE; s++) if (x >= leftEdge(s)) return s; return MAX_STAGE; };
+
+/** A doorway that may hold a door: the wall it is in runs along `axis`, at `at` on the other axis, from `from` to `to`. */
+export interface Doorway { id: string; label: string; axis: 'x' | 'z'; at: number; from: number; to: number; h: number }
+const DOOR_LABELS: Record<string, string> = { games: 'Хол → ігрова кімната', scullery: 'Хол → підсобка за баром', passage: 'Хол → темний коридор' };
+export const DOORWAYS: Doorway[] = [
+  ...BACKROOMS.map((r): Doorway => ({ id: r.id, label: DOOR_LABELS[r.id] ?? r.id, axis: 'x', at: -HALF_D, from: r.door[0], to: r.door[1], h: r.h })),
+  { id: 'gamesBack', label: 'Ігрова → службовий коридор', axis: 'x', at: LOOP.wallZ, from: LOOP.gamesBack[0], to: LOOP.gamesBack[1], h: 2.3 },
+  { id: 'loungeBack', label: 'Службовий коридор → лаунж', axis: 'x', at: LOOP.wallZ, from: LOOP.loungeBack[0], to: LOOP.loungeBack[1], h: 2.3 },
+  { id: 'passageSide', label: 'Темний коридор → лаунж', axis: 'z', at: LOOP.lounge.x0, from: LOOP.passageSide[0], to: LOOP.passageSide[1], h: 2.3 },
+];
+
+let currentPlan: PlanConfig = EMPTY_PLAN;
+export const currentPlanConfig = (): PlanConfig => currentPlan;
+const baseById = new Map(BASE.map((b) => [b.id, b]));
+
+/** Every piece of furniture with the edits applied. */
+export function planItems(cfg: PlanConfig = currentPlan): PlanItem[] {
+  const gone = new Set(cfg.removed), out: PlanItem[] = [];
+  for (const b of BASE) {
+    if (gone.has(b.id)) continue;
+    const m = cfg.moved[b.id], sw = cfg.swapped[b.id], x = m?.x ?? b.x;
+    out.push({ ...b, model: sw ?? b.model, x, z: m?.z ?? b.z, yaw: m?.yaw ?? b.yaw, stage: b.group === 'hall' && m ? stageAt(x) : b.stage, table: sw ? TABLE_MODELS.has(sw) : b.table, sit: sw ? b.sit && !!SEATS_OF[sw] : b.sit, base: true });
+  }
+  for (const a of cfg.added) {
+    const zone = zoneOf(a.x, a.z), where: Group = zone?.group ?? 'hall';
+    out.push({ id: a.id, group: where, model: a.model, x: a.x, z: a.z, yaw: a.yaw, y: CATALOG_BY_MODEL.get(a.model)?.y, stage: where === 'hall' ? stageAt(a.x) : 0, table: TABLE_MODELS.has(a.model), sit: true, locked: false, base: false });
+  }
+  return out;
+}
+
+/** Stations that belong to a machine: when the machine moves, the place where people stand and the click box move with it. */
+const MACHINES = new Set(['pool-table', 'air-hockey-table', 'pinball-machine', 'upright-cabinet', 'music-box']);
+interface Anchor { station: Station; id: string; at: Point & { yaw: number }; spot: Station['spot']; box: Station['box']; stage: number }
+const ANCHORS: Anchor[] = [];
+for (const st of STATIONS) {
+  if (st.outside || /^(table|sink|bar)/.test(st.id) || ['karaoke', 'staff', 'plan'].includes(st.id)) continue;
+  let best: BaseItem | undefined, gap = 0.3;
+  for (const b of BASE) { const d = Math.hypot(b.x - st.box[0], b.z - st.box[2]); if (!b.locked && MACHINES.has(b.model) && d < gap) { best = b; gap = d; } }
+  if (best) ANCHORS.push({ station: st, id: best.id, at: { x: best.x, z: best.z, yaw: best.yaw }, spot: st.spot, box: st.box, stage: st.stage });
+}
+
+function rebuild(items: PlanItem[]): void {
+  for (const list of [PROPS, SEATS, TABLES, propSolid, GAMES_PROPS, LOUNGE_PROPS] as unknown[][]) list.length = 0;
+  for (let i = STATIONS.length - 1; i >= 0; i--) if (/^table\d+$/.test(STATIONS[i].id)) STATIONS.splice(i, 1);
+  for (const it of items) {
+    const prop: Prop = { model: it.model, x: it.x, z: it.z, yaw: it.yaw, stage: it.stage, ...(it.tint ? { tint: it.tint } : {}), ...(it.y !== undefined ? { y: it.y } : {}) };
+    (it.group === 'games' ? GAMES_PROPS : it.group === 'lounge' ? LOUNGE_PROPS : PROPS).push(prop);
+    if (it.y !== undefined) continue;
+    const dims = SIZE[it.model] ?? (it.model.startsWith('carpet') ? undefined : CATALOG_BY_MODEL.get(it.model)?.size), c = Math.cos(it.yaw), n = Math.sin(it.yaw);
+    if (dims) propSolid.push({ x: it.x, z: it.z, w: Math.abs(dims[0] * c) + Math.abs(dims[1] * n), d: Math.abs(dims[0] * n) + Math.abs(dims[1] * c), stage: it.stage });
+    if (it.sit) for (const [a, b, h] of SEATS_OF[it.model] ?? []) SEATS.push({ x: it.x + a * c + b * n, z: it.z - a * n + b * c, yaw: it.yaw, h, kind: h > 0.6 ? 'bar' : 'table', stage: it.stage });
+    if (it.table) TABLES.push(it.model === 'lobby-table' ? { x: it.x, z: it.z, stage: it.stage, spot: { x: it.x + 0.95 * c, z: it.z - 0.95 * n, yaw: it.yaw - PI / 2 } } : { x: it.x, z: it.z, stage: it.stage });
+  }
+  TABLES.forEach((t, i) => STATIONS.push({ id: `table${i}`, title: 'Столик', stage: t.stage, spot: t.spot ?? { x: t.x, z: t.z - 0.75, yaw: 0 }, box: [t.x, 0.4, t.z, 0.65, 0.8, 0.65], actions: [['sit', 'Сісти'], ['ttt', 'Хрестики-нулики'], ['four', 'Чотири в ряд'], ['dice', 'Кості']] }));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const a of ANCHORS) {
+    const it = byId.get(a.id);
+    if (!it) { a.station.stage = 99; continue; }
+    const dy = it.yaw - a.at.yaw, c = Math.cos(dy), n = Math.sin(dy), rot = (dx: number, dz: number): [number, number] => [dx * c + dz * n, -dx * n + dz * c];
+    const [sx, sz] = rot(a.spot.x - a.at.x, a.spot.z - a.at.z), [bx, bz] = rot(a.box[0] - a.at.x, a.box[2] - a.at.z), w = a.box[3], d = a.box[5];
+    a.station.spot = { x: it.x + sx, z: it.z + sz, yaw: a.spot.yaw + dy };
+    a.station.box = [it.x + bx, a.box[1], it.z + bz, Math.abs(w * c) + Math.abs(d * n), a.box[4], Math.abs(w * n) + Math.abs(d * c)];
+    a.station.stage = it.group === 'hall' ? it.stage : a.stage;
+  }
+}
+
+/** Makes the layout the one in `cfg`: seats, tables, stations and floor space all follow. Call before the scene is built. */
+export function applyPlan(cfg: PlanConfig): void { currentPlan = cfg; rebuild(planItems(cfg)); }
+applyPlan(EMPTY_PLAN);
+
+export interface PlanCheck { problems: string[]; blocked: Point[]; outside: string[] }
+/** Looks at the plan now applied: is everything inside the rooms, and can a guest still walk to every seat and machine? */
+export function checkPlan(): PlanCheck {
+  const outside = planItems().filter((i) => !i.locked && i.group !== 'street' && !zoneOf(i.x, i.z)).map((i) => i.id), blocked: Point[] = [], seen = new Set<string>();
+  for (let stage = 0; stage <= MAX_STAGE; stage++) {
+    const nav = createNav(stage), open = <T extends { stage: number }>(a: T[]) => a.filter((x) => x.stage <= stage);
+    for (const p of [...open(SEATS), ...open(STATIONS).map((s) => s.spot), KEEPER, SMOKE, SING, START_IN, ...(stage ? [keeperAt(stage)] : [])]) {
+      const key = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+      if (seen.has(key)) continue;
+      const end = nav.path(STREET_ENDS[0], p).at(-1);
+      if (!end || Math.hypot(end.x - p.x, end.z - p.z) >= 1.15) { seen.add(key); blocked.push({ x: p.x, z: p.z }); }
+    }
+  }
+  const problems: string[] = [];
+  if (outside.length) problems.push(`${outside.length} предм. стоять поза кімнатами`);
+  if (blocked.length) problems.push(`До ${blocked.length} місць чи автоматів не можна дійти: звільніть прохід`);
+  return { problems, blocked, outside };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v: unknown, lim = 40): number => { if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > lim) throw new Error('bad_plan'); return Math.round(v * 1000) / 1000; };
+const pose = (v: unknown): { x: number; z: number; yaw: number } => {
+  if (!isRecord(v)) throw new Error('bad_plan');
+  return { x: num(v.x), z: num(v.z), yaw: num(((num(v.yaw, 100) + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI, 4) };
+};
+/** Checks a plan that came from the network or the database. Throws 'bad_plan'. */
+export function sanitizePlan(value: unknown): PlanConfig {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.removed) || !isRecord(value.moved) || !isRecord(value.swapped) || !Array.isArray(value.added) || !isRecord(value.doors)) throw new Error('bad_plan');
+  const editable = (id: unknown): BaseItem => { const b = typeof id === 'string' ? baseById.get(id) : undefined; if (!b || b.locked) throw new Error('bad_plan'); return b; };
+  if (value.removed.length > 400 || Object.keys(value.moved).length > 400 || value.added.length > 200) throw new Error('bad_plan');
+  const removed = [...new Set(value.removed.map((id) => editable(id).id))], moved: PlanConfig['moved'] = {}, swapped: PlanConfig['swapped'] = {}, doors: PlanConfig['doors'] = {};
+  for (const [id, p] of Object.entries(value.moved)) { editable(id); moved[id] = pose(p); }
+  for (const [id, model] of Object.entries(value.swapped)) { const b = editable(id); if (typeof model !== 'string' || !CATALOG_BY_MODEL.has(model) || !sameKind(b.model, model)) throw new Error('bad_plan'); if (model !== b.model) swapped[id] = model; }
+  const ids = new Set<string>(), added = value.added.map((a): PlanConfig['added'][number] => {
+    if (!isRecord(a) || typeof a.id !== 'string' || !/^n[0-9a-z]{1,8}$/.test(a.id) || ids.has(a.id) || typeof a.model !== 'string' || !CATALOG_BY_MODEL.has(a.model)) throw new Error('bad_plan');
+    ids.add(a.id); return { id: a.id, model: a.model, ...pose(a) };
+  });
+  for (const [id, m] of Object.entries(value.doors)) {
+    if (!DOORWAYS.some((d) => d.id === id) || !DOOR_MATERIALS.includes(m as DoorMaterial)) throw new Error('bad_plan');
+    if (m !== 'open') doors[id] = m as DoorMaterial;
+  }
+  return { version: 1, removed, moved, swapped, added, doors };
+}
 
 /** Ad places: x, y, z, yaw, width, height. Place 5 is the karaoke screen between songs; place 6 hangs on the sliding wall. */
 export const AD_SLOTS: { id: number; name: string; at: [number, number, number, number, number, number] }[] = [
