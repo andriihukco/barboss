@@ -60,7 +60,7 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
         {step === 3 && <>
           <Title hint="Один з шести. Це видно в посвідченні.">Який у тебе характер?</Title>
           <div className="grid gap-2" role="radiogroup" aria-label="Характер">
-            {TRAITS.map(([id, t, d]) => <button key={id} role="radio" aria-checked={passport.trait === id} className="pick !flex !items-center !justify-between gap-3 !px-4 !py-3 text-left" aria-pressed={passport.trait === id} onClick={() => patch({ trait: id })}><span><b className="block text-base">{t}</b><span className="text-xs font-semibold text-wood/70">{d}</span></span></button>)}
+            {TRAITS.map(([id, t, d]) => <button key={id} role="radio" aria-checked={passport.trait === id} className="pick !items-start !px-4 !py-3 !text-left !text-xs" aria-pressed={passport.trait === id} onClick={() => patch({ trait: id })}><span className="block w-full text-left"><b className="block text-base">{t}</b><span className="text-xs font-semibold text-wood/70">{d}</span></span></button>)}
           </div>
         </>}
         {step === 4 && <>
