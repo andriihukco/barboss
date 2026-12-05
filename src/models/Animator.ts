@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Pack } from './pack';
 import type { Person } from './Person';
 
-export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw'] as const;
+export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone'] as const;
 export type Pose = (typeof POSES)[number];
 type Rot = [x: number, y: number, z: number];
 const e = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = Math.sin;
@@ -34,6 +34,7 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
   else if (pose === 'clap') { arms(o, 0.95, 0.62 + s(t * 13) * 0.12, 1.95); o.Head = [0.05, 0, 0]; }
   else if (pose === 'laugh') { const k = s(t * 15) * 0.05; arms(o, 0.45, 0.25, 1.75); o.Head = [-0.3 + k, 0, s(t * 7) * 0.04]; o.Spine = [-0.1 + k, 0, 0]; }
   else if (pose === 'shrug') { const k = Math.min(1, t % 4 * 3); arms(o, 0.15 * k, 0.75, 1.3); o.Head = [0, 0, 0.14 * k]; }
+  else if (pose === 'phone') { o.RightArm = [-0.95, 0.1, 0.55]; o.RightForeArm = [0, 1.9, 0]; o.LeftArm = [-0.95, -0.1, -0.55]; o.LeftForeArm = [0, -1.9, 0]; o.Head = [0.5 + s(t * 0.8) * 0.03, s(t * 0.4) * 0.05, 0]; o.Spine = [0.08, 0, 0]; }
   else if (pose === 'think') { o.RightArm = [-0.95, 0, 1.0]; o.RightForeArm = [0, 2.2, 0]; o.Head = [0.12, 0.22 + s(t * 0.8) * 0.06, 0.08]; }
   else if (pose === 'facepalm') { o.RightArm = [-1.15, 0, 1.0]; o.RightForeArm = [0, 2.35, 0]; o.Head = [0.4, 0, 0.05]; o.Spine = [0.1, 0, 0]; }
   else if (pose === 'sad') { o.Head = [0.5 + s(t * 0.9) * 0.03, 0, 0]; o.Spine = [0.14, 0, 0]; o.RightArm = [0.05, 0, 1.3]; o.LeftArm = [0.05, 0, -1.3]; }

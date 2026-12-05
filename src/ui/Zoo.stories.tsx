@@ -3,7 +3,7 @@ import { DEFAULT_APPEARANCE } from '../models/look';
 import { EMPTY_PROFILE_DETAILS } from '../models/profile';
 import { Zoo } from './Zoo';
 
-const profile = { ...EMPTY_PROFILE_DETAILS, wallet: 240, cigarettes: 0, snack: 0, coffee: 0, pet_food: 2, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
+const profile = { ...EMPTY_PROFILE_DETAILS, wallet: 240, cigarettes: 0, snack: 0, coffee: 0, pet_food: 2, bag: {}, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
 const meta = { title: 'Вулиця/Зоомагазин', component: Zoo, args: { profile, onBuy: () => Promise.resolve(), onClose: () => undefined } } satisfies Meta<typeof Zoo>;
 export default meta;
 type Story = StoryObj<typeof meta>;

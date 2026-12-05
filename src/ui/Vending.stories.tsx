@@ -4,7 +4,7 @@ import { EMPTY_PROFILE_DETAILS } from '../models/profile';
 import type { Profile } from '../net/store';
 import { Vending } from './Vending';
 
-const profile: Profile = { ...EMPTY_PROFILE_DETAILS, wallet: 480, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
+const profile: Profile = { ...EMPTY_PROFILE_DETAILS, wallet: 480, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, bag: {}, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
 const meta = { title: 'Гроші/Автомат', component: Vending, args: { profile, busy: false, onBuy: () => Promise.resolve(true), onClose: () => undefined } } satisfies Meta<typeof Vending>;
 export default meta;
 type Story = StoryObj<typeof meta>;

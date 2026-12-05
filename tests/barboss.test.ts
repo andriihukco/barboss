@@ -146,6 +146,21 @@ test('pet food: the server sets the price and the stock, and one portion is spen
   assert.equal((await b.rpc('buy_item', { item: 'snack' })).pet_food, 0, 'other goods leave the pet food alone');
 });
 
+test('drinks, snacks and medicine are kept in the bag and used one at a time', async () => {
+  const b = await Browser.open(), drink = SHOP.find((x) => x.id === 'red-bull')!, pill = MEDICINE[0];
+  await assert.rejects(b.rpc('use_bag', { item: drink.id }), /no_stock/, 'nothing to use before buying');
+  const one = await b.rpc('buy_item', { item: drink.id });
+  assert.deepEqual([one.wallet, one.bag[drink.id]], [500 - drink.price, 1], 'the purchase goes into the bag, not into the needs');
+  const sly = await b.rpc('buy_item', { item: pill.id, qty: 50 }); assert.equal(sly.bag[pill.id], 1);
+  assert.equal((await b.rpc('buy_item', { item: drink.id })).bag[drink.id], 2);
+  assert.equal((await b.rpc('use_bag', { item: drink.id })).bag[drink.id], 1);
+  const last = await b.rpc('use_bag', { item: drink.id });
+  assert.equal(drink.id in last.bag, false, 'an empty slot leaves the bag'); assert.equal(last.bag[pill.id], 1);
+  await assert.rejects(b.rpc('use_bag', { item: drink.id }), /no_stock/);
+  await assert.rejects(b.rpc('use_bag', { item: 'try-vyshni' }), /no_stock/, 'only what is in the bag can be used');
+  assert.equal((await b.rpc('buy_item', { item: 'cigs-nich' })).bag['cigs-nich'], undefined, 'pocket stocks stay in their own columns');
+});
+
 test('the bar earns, pays its staff and runs out of clean glasses', async () => {
   const a = await Browser.open(), state = () => a.rpc('house_state'), set = (sql: string) => db.query(`update house set ${sql}`), rich = () => db.query('update profiles set wallet = 5000, last_reward = \'{}\'');
   await set('till = 3000, dirty = 6, sold = 0, wages = 0'); await rich();

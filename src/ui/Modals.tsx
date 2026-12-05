@@ -40,22 +40,29 @@ export function Modal({ title, onClose, children, side, screen, max, bare }: { t
   );
 }
 
-const Row = ({ id, name, note, price, disabled, onBuy }: { id: string; name: string; note: string; price: number; disabled: boolean; onBuy: () => void }) => (
+const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string; name: string; note: string; price: number; disabled: boolean; have?: number; onBuy: () => void }) => (
   <div className="flex items-center gap-3 border-b border-wood/10 py-2 last:border-0">
     <Shot of={{ goods: id }} className="size-18 shrink-0" />
-    <div className="min-w-0 flex-1"><b>{name}</b><div className="text-[13px] text-wood/75">{note}</div></div>
+    <div className="min-w-0 flex-1"><b>{name}</b><div className="text-[13px] text-wood/75">{note}</div>{have > 0 && <div className="text-[13px] font-bold">В інвентарі: {have}</div>}</div>
     <button className="btn btn-primary shrink-0" disabled={disabled} onClick={onBuy}>{price} ₴</button>
   </div>
 );
 
-export const DrinkMenu = ({ profile, busy, title, onBuy, onClose }: { profile: Profile; busy: boolean; title: string; onBuy: (c: Cocktail) => void; onClose: () => void }) => (
-  <Modal title={title} onClose={onClose}>{COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price} disabled={busy || profile.wallet < c.price} onBuy={() => onBuy(c)} />)}</Modal>
-);
+/** The cocktail list. With `guests`, a switch pays one for everybody sitting nearby: a round, the way friends do it. */
+export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Cocktail) => void; onRound?: (c: Cocktail, n: number) => void; onClose: () => void }) {
+  const [round, setRound] = useState(false), n = round ? guests + 1 : 1;
+  return (
+    <Modal title={title} onClose={onClose}>
+      {guests > 0 && onRound && <button className="chip mb-2" aria-pressed={round} onClick={() => setRound((r) => !r)}>Раунд для всіх поруч: {guests + 1} {guests + 1 < 5 ? 'напої' : 'напоїв'}</button>}
+      {COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price * n} disabled={busy || profile.wallet < c.price * n} onBuy={() => (round && onRound ? onRound(c, n) : onBuy(c))} />)}
+    </Modal>
+  );
+}
 
 export const Pharmacy = ({ profile, health, busy, onBuy, onClose }: { profile: Profile; health: number; busy: boolean; onBuy: (m: Medicine) => void; onClose: () => void }) => (
   <Modal title="Аптека" onClose={onClose}>
-    {MEDICINE.map((m) => <Row key={m.id} id={m.id} name={m.name} note={m.note} price={m.price} disabled={busy || profile.wallet < m.price} onBuy={() => onBuy(m)} />)}
-    <p className="mt-3 text-center font-bold">Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
+    {MEDICINE.map((m) => <Row key={m.id} id={m.id} name={m.name} note={m.note} price={m.price} disabled={busy || profile.wallet < m.price} have={profile.bag[m.id] ?? 0} onBuy={() => onBuy(m)} />)}
+    <p className="mt-3 text-center font-bold">Ліки лежать в інвентарі: приймайте, коли треба.<br />Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
   </Modal>
 );
 

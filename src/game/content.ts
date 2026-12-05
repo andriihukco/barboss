@@ -24,7 +24,7 @@ export const COCKTAILS: Cocktail[] = [
   { id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
 ];
 
-/** Goods with a `stock` go into the pocket; the others are eaten or drunk on the spot. */
+/** Goods with a `stock` go into the pocket; the others go into the bag (see game/bag.ts). Both are used from the inventory. */
 export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock?: 'cigarettes' | 'snack' | 'coffee'; gives?: Partial<Needs> }
 export const SHOP: ShopItem[] = [
   { id: 'cigs-step', name: 'Цигарки «Степові»', note: 'Пачка, 20 шт.', price: 120, qty: 20, stock: 'cigarettes' },
@@ -43,7 +43,6 @@ export const SHOP: ShopItem[] = [
   { id: 'chocolate', name: 'Шоколадка', note: 'Енергія +18, настрій +12', price: 40, qty: 1, gives: { energy: 18, fun: 12 } },
 ];
 
-/** Sold at the pharmacy next door and taken on the spot. */
 /** Free water from the bar tap. */
 export interface WaterEffect { id: string; name: string; note: string; gives: Partial<Needs> }
 export const WATER_EFFECT: WaterEffect = { id: 'water', name: 'Вода з крана', note: 'Безплатно. Спрага -30', gives: { thirst: -30 } };

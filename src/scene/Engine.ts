@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Av } from './textures';
 import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
@@ -584,9 +585,21 @@ export class Engine {
   // ---- voices ----
   /** Distance to every player; a wall between two people counts as a few metres. */
   distances(): Map<string, number> { return new Map([...this.remotes].map(([id, r]) => [id, r.sim.pos.distanceTo(this.player.pos) + (r.sim.pos.z > OUT_Z !== this.outside ? 4 : 0)])); }
+  private av = new Map<string, Av>();
+  /** Another player's microphone and speakers, shown on their name tag. */
+  setAv(id: string, mic: boolean, ear: boolean): void { this.av.set(id, { mic, ear }); }
   setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
   shake(): void { this.player.act('mix', 2.5); }
   serve(o: Order): void { this.crowd.serve(o); this.did('serve'); }
+  /** How many guests sit or stand close enough to join a round. */
+  nearbyGuests(): number { return this.guestsNear().length; }
+  private guestsNear(): Sim[] { return [...this.crowd.sims.values()].filter((x) => !this.crowd.isKeeper(x.id) && x.holder.visible && !x.moving && x.pos.distanceTo(this.player.pos) < 9).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 5); }
+  /** A round: everyone close by gets a glass, the bar cheers, and the host feels the company. */
+  round(c: Cocktail): void {
+    for (const s of this.guestsNear()) s.hold(c);
+    this.crowd.cheer(); this.drink(c);
+    this.needs = addNeeds(this.needs, { social: 40, fun: 15 }); this.did('talk');
+  }
   treat(simId: string, c: Cocktail): void {
     const s = this.crowd.sims.get(simId);
     if (!s) return;
@@ -671,6 +684,8 @@ export class Engine {
     try { localStorage.setItem('bb-last-spot', JSON.stringify({ x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, yaw: Math.round(p.yaw * 100) / 100, f: 'ground' })); } catch { /* private mode */ }
   }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
+  /** The hero takes the phone out and looks at it while it is open, and puts it away after. Never interrupts sitting, working or walking. */
+  phone(on: boolean): void { const a = this.player.animator; if (on) { if (a.pose === 'idle' && !this.player.moving) this.player.act('phone', 99999); } else if (a.pose === 'phone') this.player.stop(); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; this.pianoKeys.clear(); }
   /** A key of the piano went down or up, or the key to play next changed: the real piano shows it too. */
   pianoKey(midi: number, on: boolean): void { this.pianoKeys.press(midi, on); }
@@ -783,7 +798,7 @@ export class Engine {
   /** Others announce where they are going; their figure walks there by itself. */
   remote(s: PlayerState): void { syncRemote(this.remotes, s, { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }); }
   relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
-  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } }
+  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } this.av.delete(id); }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
 
   /** The hall from above, as it is right now. People on the street are not on the plan. */
@@ -883,7 +898,7 @@ export class Engine {
     }
     if (!this.covered) this.renderer.render(this.scene, this.camera);
     this.watchAds(dt);
-    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id)); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
+    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }
 
   private point(t: number): void {
