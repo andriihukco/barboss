@@ -521,7 +521,7 @@ export class Engine {
   }
   /** Changes speed and direction smoothly instead of at once. */
   private glide(dt: number, x: number, z: number): void {
-    const v = this.vel, k = 1 - Math.exp(-dt * (x || z ? 9 : 14));
+    const v = this.vel, k = 1 - Math.exp(-dt * (x || z ? 18 : 22));
     v.x += (x - v.x) * k; v.z += (z - v.z) * k;
     const p = this.player, n = Math.hypot(v.x, v.z) || 1;
     p.speed = p.pace = n; p.step(this.nav, v.x / n, v.z / n, n * dt);
@@ -861,8 +861,14 @@ export class Engine {
   private tick(t: number): void {
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
     this.last = t;
-    this.slow += (dt - this.slow) * 0.02;
-    if (this.slow > 0.024 && t - this.tuned > 4000 && this.renderer.getPixelRatio() > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.25)); }
+    // A hidden tab or a throttled window must not count as a slow machine; resolution comes back when frames are fast again.
+    const seen = document.visibilityState === 'visible';
+    if (seen) this.slow += (dt - this.slow) * 0.02;
+    if (seen && t - this.tuned > 4000) {
+      const pr = this.renderer.getPixelRatio(), top = Math.min(devicePixelRatio, 1.25);
+      if (this.slow > 0.024 && pr > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, pr - 0.25)); }
+      else if (this.slow < 0.0185 && pr < top) { this.tuned = t; this.renderer.setPixelRatio(Math.min(top, pr + 0.25)); }
+    }
     if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > Engine.TOUR) this.endRide(); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
