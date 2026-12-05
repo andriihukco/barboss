@@ -57,8 +57,8 @@ test('a nickname belongs to one player', async () => {
 test('clothes must be bought, and the browser cannot pretend', async () => {
   const a = await player('modnytsia'), b = await player('hliadach'), look = { gender: 'female', outfit: 'power-suit-f', extra: 'crown', name: 'Admin', aura: 999 };
   const B = await b.enter({}), A = await a.enter(look), seen = await B.wait((m) => m.t === 'in' && m.id === A.me);
-  assert.deepEqual([seen.a.outfit, seen.a.extra, seen.a.name, seen.a.aura], ['vyshyvanka-f', '', 'modnytsia', 0]);
-  assert.equal((await a.rpc('save_appearance', { look })).appearance.outfit, 'vyshyvanka-f');
+  assert.deepEqual([seen.a.outfit, seen.a.extra, seen.a.name, seen.a.aura], ['suburban-mom', '', 'modnytsia', 0]);
+  assert.equal((await a.rpc('save_appearance', { look })).appearance.outfit, 'suburban-mom');
   const p = await a.rpc('buy_wear', { item: 'outfit:power-suit-f', price: 1 });
   assert.equal(p.wallet, 50); assert.deepEqual(p.owned, ['outfit:power-suit-f']);
   assert.equal((await a.rpc('buy_wear', { item: 'outfit:power-suit-f' })).wallet, 50);

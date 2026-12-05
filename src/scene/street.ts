@@ -3,7 +3,7 @@ import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH,
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
-import { Snowfall, lightString, snowman, wreath } from './christmas';
+import { Snowfall, drifts, lightString, snowman, wreath } from './christmas';
 import { Door } from './door';
 import type { Sim } from './Sim';
 import { neonSign, sign } from './textures';
@@ -31,7 +31,12 @@ export class Street {
     b.box(pick('#5f8f4c', '#f6f9fb'), PARK_PATCH.w, 0.04, PARK_PATCH.d, PARK_PATCH.x, 0.02, PARK_PATCH.z);
     b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_PATCH.d, PARK_PATCH.x, 0.025, PARK_PATCH.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_PATCH.w, 0.05, 1.1, PARK_PATCH.x, 0.025, 19.5);
     b.box('#1c1a18', 0.55, 0.06, 0.4, CAT_HOLE_POS.x, 0.03, CAT_HOLE_POS.z);
-    if (X) { snowman(b, 6.4, 24.1); snowman(b, 11.1, 24.1); }
+    if (X) {
+      snowman(b, 6.4, 24.1); snowman(b, 11.1, 24.1);
+      // Drifts: along both kerbs and the foot of the bar's wall far from the door, plus big ones in the park's corners and at the street's ends.
+      drifts(b, [8.3, 14.9], -58, 58, [[4.7, 24.0], [12.9, 24.0], [4.4, 17.0], [13.2, 17.0]]);
+      drifts(b, [5.45], -58, -30, []); drifts(b, [5.45], 14, 58, []);
+    }
     // The bar's front: stone base, windows, red door.
     const wins = Array.from({ length: MAX_STAGE + 1 }, (_, s) => windowsOf(s)).flat().sort((p, q) => p[0] - q[0]), T = 0.2, z = HALF_D + 0.1;
     const span = (a: number, e: number, y0: number, y1: number, c = GREEN, d = T) => b.box(c, e - a, y1 - y0, d, (a + e) / 2, (y0 + y1) / 2, z);

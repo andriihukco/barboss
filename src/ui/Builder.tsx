@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { WEAR, freeFirst, has, randomOwned } from '../game/wear';
-import { BEARDS, CLOTHES, EXTRAS, GLASSES, HAIR, HAIR_COLORS, HATS, LAYERED, OUTFITS, SKIN, type Appearance, type Gender } from '../models/look';
+import { THEME } from '../game/theme';
+import { BEARDS, CLOTHES, EXTRAS, GLASSES, HAIR, HAIR_COLORS, HATS, LAYERED, NEW_YEAR, OUTERS, OUTFITS, SKIN, type Appearance, type Gender } from '../models/look';
 import { Companion } from './Companion';
 import { Dice } from './Nick';
 import { Shot } from './Shot';
 
-type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor';
-export type Choice = 'outfit' | 'hair' | 'hat' | 'glasses' | 'beard' | 'extra';
+type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor' | 'outerColor';
+export type Choice = 'outfit' | 'outer' | 'hair' | 'hat' | 'glasses' | 'beard' | 'extra';
 type Options = readonly (readonly [string, string])[];
 const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці', 'Улюбленець'] as const;
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
@@ -19,7 +20,7 @@ export function Pick({ look, field, id, label, owned, onChange, locked = false }
   const fresh = field === 'outfit' ? { topColor: '', layerColor: '', bottomColor: '', shoeColor: '' } : {}, on = look[field] === id, paid = !has(owned, `${field}:${id}`);
   return (
     <button className="pick" aria-pressed={on} disabled={locked && paid} title={locked && paid ? 'Купити можна в грі' : undefined} onClick={() => onChange({ ...look, [field]: id, ...fresh })}>
-      <Shot of={{ look: { ...look, [field]: id, ...(on ? {} : fresh), ...(field === 'hair' ? { hat: '' } : {}) }, frame: field === 'outfit' ? 'outfit' : 'head' }} className={field === 'outfit' ? 'h-32 w-full' : 'h-20 w-full'} />
+      <Shot of={{ look: { ...look, [field]: id, ...(on ? {} : fresh), ...(field === 'hair' ? { hat: '' } : {}) }, frame: field === 'outfit' || field === 'outer' ? 'outfit' : 'head' }} className={field === 'outfit' || field === 'outer' ? 'h-32 w-full' : 'h-20 w-full'} />
       <span>{label}</span>
       {paid && <b className="price inline-flex items-center justify-center gap-1">{locked && <Lock />}{WEAR[`${field}:${id}`].price} ₴{WEAR[`${field}:${id}`].aura ? ` ★${WEAR[`${field}:${id}`].aura}` : ''}</b>}
     </button>
@@ -56,7 +57,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra }: { lo
     );
   };
   const choices = (title: string, key: Choice, list: Options) => (
-    <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className="grid grid-cols-3 gap-2">{freeFirst(key, list, owned).map(([id, label]) => <Pick key={id} look={look} field={key} id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div></div>
+    <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className="grid grid-cols-3 gap-2">{freeFirst(key, list.filter(([id]) => !NEW_YEAR.has(`${key}:${id}`) || THEME.christmas || owned.includes(`${key}:${id}`) || look[key] === id), owned).map(([id, label]) => <Pick key={id} look={look} field={key} id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div></div>
   );
   const tabs = extra ? [...TABS, extra.label] : [...TABS];
   return (
@@ -66,7 +67,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra }: { lo
       <div className="space-y-4 pr-1">
         {tab === 'Людина' && colours('Шкіра', 'skin', SKIN)}
         {tab === 'Волосся' && <>{choices('Зачіска', 'hair', HAIR)}{colours('Колір', 'hairColor', HAIR_COLORS)}{choices('Борода й вуса', 'beard', BEARDS)}</>}
-        {tab === 'Одяг' && <>{choices('Вбрання', 'outfit', OUTFITS[look.gender])}{colours('Верх', 'topColor', CLOTHES)}{LAYERED.has(look.outfit) && colours('Верхній шар', 'layerColor', CLOTHES)}{colours('Низ', 'bottomColor', CLOTHES)}{colours('Взуття', 'shoeColor', CLOTHES)}</>}
+        {tab === 'Одяг' && <>{choices('Вбрання', 'outfit', OUTFITS[look.gender])}{colours('Верх', 'topColor', CLOTHES)}{LAYERED.has(look.outfit) && colours('Верхній шар', 'layerColor', CLOTHES)}{colours('Низ', 'bottomColor', CLOTHES)}{colours('Взуття', 'shoeColor', CLOTHES)}{choices('Верхній одяг: куртка, плащ, пуховик', 'outer', OUTERS)}{look.outer && colours('Колір верхнього одягу', 'outerColor', CLOTHES)}</>}
         {tab === 'Дрібниці' && <>{choices('Головний убір', 'hat', HATS)}{choices('Окуляри', 'glasses', GLASSES)}{choices('Прикраси', 'extra', EXTRAS)}</>}
         {tab === 'Улюбленець' && <Companion look={look} owned={owned} onChange={onChange} />}
         {extra && tab === extra.label && extra.node}

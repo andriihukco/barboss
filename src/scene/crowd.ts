@@ -9,7 +9,7 @@ import { Sim } from './Sim';
 
 export interface Order { simId: string; name: string; drink: Cocktail }
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
-const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'vyshyvanka', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
+const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'trucker', outer: '', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
 const KEEPERS = [keeper('Панас', {}), keeper('Мирон', { beard: 'metalhead', hairColor: '#5a3a22' }), keeper('Ганна', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '' }), keeper('Іван', { beard: '', hairColor: '#b8b2a8' })];
 /** Machines the computer guests play; one the admin deleted is hidden (stage 99). */
 const machines = () => STATIONS.filter((s) => s.stage < 99 && ['catch', 'snake', 'pinball'].includes(s.actions[0][0]));
