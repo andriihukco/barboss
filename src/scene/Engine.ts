@@ -40,6 +40,8 @@ import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 import { loadInteriorConfig } from '../net/interior';
+import { currentPlanConfig } from '../game/layout';
+import { buildDoors } from './doors';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
@@ -139,7 +141,7 @@ export class Engine {
     openStudio(this.pack);
     this.stage = new Stage(this.scene, this.pack);
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root);
-    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.interior.setFloor(this.currentFloor);
+    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.scene.add(buildDoors(currentPlanConfig().doors)); this.interior.setFloor(this.currentFloor);
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
     

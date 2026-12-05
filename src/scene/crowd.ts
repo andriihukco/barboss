@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COCKTAILS, NPC_NAMES, type Cocktail } from '../game/content';
-import { DANCE, KEEPER, leftEdge, MAX_STAGE, SEATS, SMOKE, STATIONS, STREET_ENDS, keeperAt, type Seat } from '../game/layout';
+import { DANCE, KEEPER, leftEdge, MAX_STAGE, SEATS, SMOKE, STATIONS, STREET_ENDS, keeperAt, type Seat, type Station } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
 import { randomAppearance, seededRandom, type Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
@@ -11,7 +11,8 @@ export interface Order { simId: string; name: string; drink: Cocktail }
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'vyshyvanka', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
 const KEEPERS = [keeper('Панас', {}), keeper('Мирон', { beard: 'metalhead', hairColor: '#5a3a22' }), keeper('Ганна', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '' }), keeper('Іван', { beard: '', hairColor: '#b8b2a8' })];
-const MACHINES = STATIONS.filter((s) => ['catch', 'snake', 'pinball'].includes(s.actions[0][0]));
+/** Machines the computer guests play; one the admin deleted is hidden (stage 99). */
+const machines = () => STATIONS.filter((s) => s.stage < 99 && ['catch', 'snake', 'pinball'].includes(s.actions[0][0]));
 
 /** Computer guests: they come in, order, drink, chat, play, dance, smoke and leave. Real players replace them. */
 export class Crowd {
@@ -79,11 +80,11 @@ export class Crowd {
     sim.act('drink', 16 + Math.random() * 10, () => this.next(sim));
   }
   private next(sim: Sim): void {
-    const r = Math.random(), m = pick(MACHINES);
+    const r = Math.random(), m = pick(machines()) as Station | undefined;
     if (r < 0.25) this.order(sim);
     else if (r < 0.42) sim.act('talk', 6, () => this.order(sim));
     else if (r < 0.58) this.dance(sim);
-    else if (r < 0.72 && ![...this.sims.values()].some((s) => Math.hypot(s.pos.x - m.spot.x, s.pos.z - m.spot.z) < 0.6)) sim.walk(this.nav, m.spot, () => { sim.yaw = m.spot.yaw; sim.act('play', 20, () => this.leave(sim)); });
+    else if (m && r < 0.72 && ![...this.sims.values()].some((s) => Math.hypot(s.pos.x - m.spot.x, s.pos.z - m.spot.z) < 0.6)) sim.walk(this.nav, m.spot, () => { sim.yaw = m.spot.yaw; sim.act('play', 20, () => this.leave(sim)); });
     else if (r < 0.85) sim.walk(this.nav, { x: SMOKE.x + Math.random() * 1.6 - 0.8, z: SMOKE.z + Math.random() * 0.6 }, () => { sim.yaw = 0.5; sim.hold('cig'); sim.act('smoke', 14, () => this.leave(sim)); });
     else this.leave(sim);
   }

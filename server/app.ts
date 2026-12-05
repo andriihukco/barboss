@@ -10,6 +10,7 @@ import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
+import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
@@ -17,7 +18,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -41,6 +42,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
   halls.start();
+  // The hall as the admin left it, so a restart does not bring the old furniture back.
+  void db.query('select config from public.plan_settings where one').then(({ rows }) => { if (rows[0]) applyPlan(sanitizePlan(rows[0].config)); }).catch((e: Error) => console.error('plan', e.message));
   // A paid song that never got to play (its hall emptied): the money comes back once.
   halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
@@ -115,6 +118,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       const { rows } = await db.query('select config from public.interior_settings where one');
       if (!rows.length) throw new Error('interior settings are missing');
+      return rows[0].config;
+    }
+    if (path === '/api/plan') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const { rows } = await db.query('select config from public.plan_settings where one');
+      if (!rows.length) throw new Error('plan settings are missing');
       return rows[0].config;
     }
     if (path === '/api/profile/card') {
@@ -239,13 +248,21 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (!names) throw new Refuse(404, 'not_found');
     const me = await who(req, admin);
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
-    const given = JSON.parse((await body(req, 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    const given = JSON.parse((await body(req, fn === 'admin_plan_set' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (fn === 'admin_interior_set') {
       try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
     }
+    // A plan is tried on the live layout first: if a guest could no longer walk to a seat or a machine, it is refused and the old one comes back.
+    let undo: (() => void) | null = null;
+    if (fn === 'admin_plan_set') {
+      const before = currentPlanConfig();
+      try { args.config = sanitizePlan(args.config); } catch { throw new Refuse(400, 'bad_plan'); }
+      applyPlan(args.config as ReturnType<typeof sanitizePlan>); undo = () => applyPlan(before);
+      if (checkPlan().problems.length) { undo(); throw new Refuse(400, 'blocked_plan'); }
+    }
     if (!admin) await prepare(db, halls, me, fn, args);
     let out: unknown;
-    try { out = await db.call<unknown>(me, fn, args); } catch (e) { if (fn === 'order_song') halls.release(me.uid!); throw e; }
+    try { out = await db.call<unknown>(me, fn, args); } catch (e) { undo?.(); if (fn === 'order_song') halls.release(me.uid!); throw e; }
     if (fn === 'order_song') {
       const { song } = out as { song: number }, h = HITS[Number(args.hit) - 1];
       // The buyer left the hall while paying: nothing is lost, the money goes back.
@@ -256,6 +273,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
+    if (fn === 'admin_plan_set') halls.broadcast({ t: 'plan' });
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
     if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');
