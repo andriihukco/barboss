@@ -126,8 +126,10 @@ for (const [x, z] of PARK_TREES) fixedSolid.push({ x, z, w: 0.5, d: 0.5, stage: 
 for (const [x, z] of PARK_LAMPS) fixedSolid.push({ x, z, w: 0.35, d: 0.35, stage: 0 });
 
 /** Only players sit here, so guests keep to the hall. */
+/** Trees on the bar's side of the road. The bus shelter spans x -13.3 to -8.7 and a crown reaches 2.5 m, so none stands closer than that. */
+export const TREES_NEAR = [-22, -18.6, 13.6, 21];
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
-for (const [x, z, w, d] of [[-15.5, 7.75, 0.5, 0.5], [13.6, 7.75, 0.5, 0.5], [-14, 15.5 + FAR, 0.5, 0.5], [-1, 15.5 + FAR, 0.5, 0.5], [13, 15.5 + FAR, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6 + FAR, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9 + FAR, 1.0, 1.7], [13.9, 15.9 + FAR, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
+for (const [x, z, w, d] of [...TREES_NEAR.map((x) => [x, 7.75, 0.5, 0.5] as [number, number, number, number]), [-14, 15.5 + FAR, 0.5, 0.5], [-1, 15.5 + FAR, 0.5, 0.5], [13, 15.5 + FAR, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6 + FAR, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9 + FAR, 1.0, 1.7], [13.9, 15.9 + FAR, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
@@ -210,7 +212,14 @@ function walls(x0: number): Rect[] {
 export const wallRects = (): Rect[] => walls(leftEdge(MAX_STAGE));
 /** The far end of the walkable street: the back of the park. */
 const PARK_END_Z = 24.4 + FAR;
+/** A grid costs about 13 ms to build and is never changed afterwards, and `avoid` asks for one every frame per person: build once per stage, and again only when the plan or the theme changes. */
+const navs = new Map<string, NavGrid>();
 export function createNav(stage = 0): NavGrid {
+  const key = `${stage}${THEME.christmas}`; let nav = navs.get(key);
+  if (!nav) navs.set(key, nav = buildNav(stage));
+  return nav;
+}
+function buildNav(stage: number): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
@@ -312,6 +321,7 @@ for (const st of STATIONS) {
 }
 
 function rebuild(items: PlanItem[]): void {
+  navs.clear();
   for (const list of [PROPS, SEATS, TABLES, propSolid, GAMES_PROPS, LOUNGE_PROPS] as unknown[][]) list.length = 0;
   for (let i = STATIONS.length - 1; i >= 0; i--) if (/^(table|piano)\d+$/.test(STATIONS[i].id)) STATIONS.splice(i, 1);
   for (const it of items) {
