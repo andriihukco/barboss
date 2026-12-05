@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
+import { BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, PHARMACY_X, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -55,6 +55,14 @@ test('the park, its benches and the cat can be reached on foot', () => {
   const nav = createNav(0), corners = [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ x: CAT_HOLE_POS.x + a * CAT_ROAM.x, z: CAT_HOLE_POS.z + b * CAT_ROAM.z })));
   for (const to of [CAT_HOLE_POS, ...corners]) { const end = nav.path(START_OUT, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 0.3, JSON.stringify(to)); }
   for (const to of PARK_BENCHES) { const end = nav.path(START_OUT, to).at(-1); assert.ok(end && Math.hypot(end.x - to.x, end.z - to.z) < 1.2, JSON.stringify(to)); }
+});
+
+test('the pharmacy can be used from outside but its closed door cannot be entered', () => {
+  const nav = createNav(0), pharmacy = STATIONS.find((s) => s.id === 'pharmacy')!;
+  const end = nav.path(START_OUT, pharmacy.spot).at(-1);
+  assert.ok(end && Math.hypot(end.x - pharmacy.spot.x, end.z - pharmacy.spot.z) < 0.35, 'the pharmacy service is reachable');
+  assert.equal(nav.isFree(PHARMACY_X - 2.1, HALF_D + 0.1), false, 'the door threshold stays blocked');
+  assert.equal(nav.isFree(PHARMACY_X - 2.1, HALF_D - 0.5), false, 'the interior stays inaccessible');
 });
 
 test('every game can be walked to, and a second player fits across the table', () => {

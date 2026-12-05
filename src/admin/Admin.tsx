@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { DEBUG } from '../env';
 import { STATUS, STEPS, type Bid, type BidStatus, type Slot } from '../game/auction';
+import { FURNITURE_SLOTS, type CustomFloor, type FloorTexture, type InteriorConfig, type Wallpaper } from '../game/interior-style';
 import { AD_SLOTS } from '../game/layout';
 import { api, type Overview, type User, type Visit } from './api';
 
 const date = (iso: string) => new Date(iso).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const place = (n: number) => AD_SLOTS.find((s) => s.id === n)?.name ?? `Місце ${n}`;
-const TABS = { bids: 'Ставки', slots: 'Рекламні місця', users: 'Користувачі', visits: 'Візити', halls: 'Зали' } as const;
+const TABS = { bids: 'Ставки', slots: 'Рекламні місця', users: 'Користувачі', visits: 'Візити', halls: 'Зали', interior: 'Інтер’єр' } as const;
 type Tab = keyof typeof TABS;
 
 export default function Admin() {
@@ -48,10 +49,79 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       {tab === 'users' && <Users onError={setError} />}
       {tab === 'visits' && <Visits onError={setError} />}
       {tab === 'halls' && (o?.halls.length ? <Table head={['Зала', 'Людей']}>{o.halls.map((h) => <tr key={h.hall}><td>№{h.hall}</td><td>{h.people} із 24</td></tr>)}</Table> : <p className="font-bold">Зараз у залах нікого немає.</p>)}
+      {tab === 'interior' && <InteriorEditor onError={setError} />}
     </main>
   );
 }
 const Table = ({ head, children }: { head: string[]; children: ReactNode }) => <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+
+const FLOOR_NAMES: Record<CustomFloor, string> = { upper: 'Верхній поверх', basement: 'Підвал' };
+const WALLPAPER_NAMES: Record<Wallpaper, string> = { plain: 'Однотонні', stripe: 'Вертикальні смуги', diamond: 'Ромби', panel: 'Панелі' };
+const FLOOR_TEXTURE_NAMES: Record<FloorTexture, string> = { flagstone: 'Кам’яна плитка', oak: 'Дерев’яні дошки', checker: 'Шахова плитка' };
+
+function InteriorEditor({ onError }: { onError: (message: string) => void }) {
+  const [draft, setDraft] = useState<InteriorConfig | null>(null), [saved, setSaved] = useState<InteriorConfig | null>(null);
+  const [floor, setFloor] = useState<CustomFloor>('upper'), [saving, setSaving] = useState(false), [notice, setNotice] = useState('');
+  useEffect(() => {
+    let active = true;
+    void api.interior().then((config) => { if (active) { setDraft(config); setSaved(config); } }).catch((e: Error) => { if (active) onError(e.message); });
+    return () => { active = false; };
+  }, [onError]);
+  if (!draft || !saved) return <p className="font-bold">Завантажую налаштування інтер’єру…</p>;
+
+  const style = draft.floors[floor], dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const updateStyle = (patch: Partial<typeof style>) => setDraft({ ...draft, floors: { ...draft.floors, [floor]: { ...style, ...patch } } });
+  const updateFurniture = (id: string, model: string, original: string) => {
+    const furniture = { ...draft.furniture };
+    if (model === original) delete furniture[id]; else furniture[id] = model;
+    setDraft({ ...draft, furniture });
+  };
+  const save = () => {
+    setSaving(true); setNotice('');
+    void api.setInterior(draft).then((config) => {
+      setDraft(config); setSaved(config); setNotice('Зміни збережено й застосовано в активних залах.');
+    }).catch((e: Error) => onError(e.message)).finally(() => setSaving(false));
+  };
+  const slots = FURNITURE_SLOTS.filter((slot) => slot.floor === floor);
+
+  return (
+    <section className="grid gap-4">
+      <p className="text-sm font-bold text-wood/70">Зміни застосовуються до всіх залів і зберігаються для наступних запусків. Меблі — з вбудованого low-poly набору PolyMolly, варіанти підібрані за розміром і призначенням.</p>
+      <div className="flex flex-wrap gap-2">{(['upper', 'basement'] as const).map((id) => <button key={id} className="chip" aria-pressed={floor === id} onClick={() => setFloor(id)}>{FLOOR_NAMES[id]}</button>)}</div>
+      <fieldset className="grid gap-3 rounded-xl border border-wood/20 p-3 md:grid-cols-2">
+        <legend className="px-1 font-black">Оздоблення — {FLOOR_NAMES[floor]}</legend>
+        {([['Колір стін', 'wall'], ['Колір оздоблення', 'trim'], ['Колір стелі', 'ceiling']] as const).map(([label, key]) => (
+          <label key={key} className="flex items-center justify-between gap-3 text-sm font-bold">{label}<input aria-label={label} type="color" className="h-10 w-14 cursor-pointer rounded" value={style[key]} onChange={(e) => updateStyle({ [key]: e.target.value })} /></label>
+        ))}
+        <label className="grid gap-1 text-sm font-bold">Шпалери
+          <select className="field" value={style.wallpaper} onChange={(e) => updateStyle({ wallpaper: e.target.value as Wallpaper })}>{(Object.keys(WALLPAPER_NAMES) as Wallpaper[]).map((id) => <option key={id} value={id}>{WALLPAPER_NAMES[id]}</option>)}</select>
+        </label>
+        <label className="grid gap-1 text-sm font-bold">Підлога
+          <select className="field" value={style.floorTexture} onChange={(e) => updateStyle({ floorTexture: e.target.value as FloorTexture })}>{(Object.keys(FLOOR_TEXTURE_NAMES) as FloorTexture[]).map((id) => <option key={id} value={id}>{FLOOR_TEXTURE_NAMES[id]}</option>)}</select>
+        </label>
+      </fieldset>
+      <div className="grid gap-3">
+        <h2 className="font-black">Меблі та декор — {FLOOR_NAMES[floor]}</h2>
+        {Array.from(new Set(slots.map((slot) => slot.room))).map((room) => {
+          const roomSlots = slots.filter((slot) => slot.room === room);
+          return <fieldset key={room} className="grid gap-2 rounded-xl border border-wood/20 p-3">
+            <legend className="px-1 font-extrabold">{roomSlots[0].roomLabel}</legend>
+            {roomSlots.map((slot) => (
+              <label key={slot.id} className="grid gap-1 text-sm font-bold md:grid-cols-[1fr_1.2fr] md:items-center">
+                {slot.label}
+                <select className="field" aria-label={`${roomSlots[0].roomLabel}: ${slot.label}`} value={draft.furniture[slot.id] ?? slot.model} onChange={(e) => updateFurniture(slot.id, e.target.value, slot.model)}>
+                  {slot.options.map((id) => <option key={id} value={id}>{id === slot.model ? `${slot.label} (за замовчуванням)` : (FURNITURE_SLOTS.find((item) => item.model === id)?.label ?? id)}</option>)}
+                </select>
+              </label>
+            ))}
+          </fieldset>;
+        })}
+      </div>
+      {notice && <p role="status" className="font-bold text-emerald-800">{notice}</p>}
+      <button className="btn btn-primary w-fit" disabled={!dirty || saving} onClick={save}>{saving ? 'Зберігаю…' : 'Зберегти й застосувати'}</button>
+    </section>
+  );
+}
 
 function Bids({ bids, onSet }: { bids: Bid[]; onSet: (id: string, s: BidStatus, note: string) => void }) {
   const [only, setOnly] = useState<BidStatus | ''>(''), [note, setNote] = useState<Record<string, string>>({}), list = bids.filter((b) => !only || b.status === only);

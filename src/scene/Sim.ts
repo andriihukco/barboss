@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Cocktail } from '../game/content';
+import { FLOOR_HEIGHT, type InteriorFloor } from '../game/interior';
 import type { Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
 import { Animator, type Pose } from '../models/Animator';
@@ -22,14 +23,14 @@ const SADDLE = 0.75, GRIP = [0.25, 0.92, 0.29], CRANK = [0.11, 0.4, -0.04, 0.08]
 /** Faster than this, people run. */
 const RUNS = 2.7;
 /** Nobody turns on the spot: corners of a way are cut a little. */
-function round(from: Point, path: Point[]): Point[] {
+function round(from: Point, path: Point[], nav: NavGrid): Point[] {
   const out: Point[] = [];
   path.forEach((p, i) => {
     const a = i ? path[i - 1] : from, b = path[i + 1];
     if (!b) return void out.push(p);
     for (const o of [a, b]) { const d = Math.hypot(o.x - p.x, o.z - p.z), k = Math.min(0.22, d / 3) / (d || 1); out.push({ x: p.x + (o.x - p.x) * k, z: p.z + (o.z - p.z) * k }); }
   });
-  return out;
+  return out.every((p, i) => nav.isLineFree(i ? out[i - 1] : from, p)) ? out : path;
 }
 
 /** One person in the bar: body, movement and current activity. */
@@ -39,6 +40,7 @@ export class Sim {
   person!: Person;
   animator!: Animator;
   seat: Seat | null = null;
+  floor: InteriorFloor = 'ground';
   yaw = 0;
   /** Metres per second this person wants to go, and goes right now. */
   speed = 1.5; pace = 0;
@@ -80,14 +82,15 @@ export class Sim {
     this.holder.add(this.person.group);
     if ((this.pet?.kind ?? '') !== a.pet) { this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id) : null; }
   }
-  place(p: Point, yaw = this.yaw): void { this.pos.set(p.x, 0, p.z); this.yaw = yaw; this.holder.rotation.y = yaw; }
+  place(p: Point, yaw = this.yaw): void { this.pos.set(p.x, FLOOR_HEIGHT[this.floor], p.z); this.yaw = yaw; this.holder.rotation.y = yaw; }
+  setFloor(floor: InteriorFloor): void { this.floor = floor; this.pos.y = FLOOR_HEIGHT[floor]; }
 
   walk(nav: NavGrid, to: Point, then?: () => void): void {
     this.stop();
     this.path = nav.path(this.pos, to);
     // The first point is the cell you already stand in.
     if (this.path.length > 1) this.path.shift();
-    this.path = round(this.pos, this.path);
+    this.path = round(this.pos, this.path, nav);
     this.arrive = then ?? null;
     if (!this.path.length) { this.arrive = null; then?.(); }
   }
@@ -106,7 +109,9 @@ export class Sim {
     if (this.held) { this.animator.pose = 'idle'; return; }
     const x = this.pos.x + dx * dist, z = this.pos.z + dz * dist, free = nav.isFree(this.pos.x, this.pos.z);
     if (!free) { const n = nav.path(this.pos, this.pos)[0]; if (n) { this.pos.x += (n.x - this.pos.x) * 0.2; this.pos.z += (n.z - this.pos.z) * 0.2; } }
-    else if (nav.isFree(x, z)) { this.pos.x = x; this.pos.z = z; } else if (nav.isFree(x, this.pos.z)) this.pos.x = x; else if (nav.isFree(this.pos.x, z)) this.pos.z = z;
+    else if (nav.isLineFree(this.pos, { x, z })) { this.pos.x = x; this.pos.z = z; }
+    else if (nav.isLineFree(this.pos, { x, z: this.pos.z })) this.pos.x = x;
+    else if (nav.isLineFree(this.pos, { x: this.pos.x, z })) this.pos.z = z;
     this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
   }
   stop(): void {
@@ -171,7 +176,7 @@ export class Sim {
       while (step > 0 && this.path.length) {
         const t = this.path[0], dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz);
         if (d > 0.02) this.yaw = Math.atan2(dx, dz);
-        if (d <= step) { this.pos.set(t.x, 0, t.z); this.path.shift(); step -= d; } else { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; step = 0; }
+        if (d <= step) { this.pos.set(t.x, FLOOR_HEIGHT[this.floor], t.z); this.path.shift(); step -= d; } else { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; step = 0; }
       }
       this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
       if (!this.path.length) { this.animator.pose = 'idle'; const f = this.arrive; this.arrive = null; f?.(); }
@@ -187,7 +192,7 @@ export class Sim {
     if (this.bike) this.cycle(dt);
     this.grip += ((this.gripLeft > 0 ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 12)); this.gripLeft -= dt;
     if (this.grip > 0.02) reach(this.person, this.side, this.hand, this.grip);
-    this.person.mesh.material = this.pos.z > 5.1 ? personOutside : personMaterial;
+    this.person.mesh.material = this.floor === 'ground' && this.pos.z > 5.1 ? personOutside : personMaterial;
     if (this.pet && this.holder.parent) {
       if (!this.pet.group.parent) { this.holder.parent.add(this.pet.group); this.pet.place(this.pos, this.yaw); }
       this.pet.group.visible = this.holder.visible; this.pet.update(dt, this.pos, this.yaw, Math.max(1.4, this.pace));

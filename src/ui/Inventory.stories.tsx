@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DEFAULT_APPEARANCE } from '../models/look';
+import { EMPTY_PROFILE_DETAILS } from '../models/profile';
 import { Inventory } from './Inventory';
 
-const profile = { wallet: 640, cigarettes: 2, snack: 1, coffee: 0, pet_food: 3, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: ['hat'] };
+const profile = { ...EMPTY_PROFILE_DETAILS, wallet: 640, cigarettes: 2, snack: 1, coffee: 0, pet_food: 3, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: ['hat'] };
 const meta = { title: 'Гравець/Інвентар', component: Inventory, args: { profile, busy: false, onUse: () => undefined, onSmoke: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Inventory>;
 export default meta;
 type Story = StoryObj<typeof meta>;

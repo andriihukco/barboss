@@ -9,14 +9,15 @@ import { HITS } from '../src/game/hits';
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
+import { sanitizeInteriorConfig } from '../src/game/interior-style';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
+  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -110,6 +111,32 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
 
   async function answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> {
     if (path === '/api/health') { await db.query('select 1'); return { ok: true, people: halls.list().reduce((a, h) => a + h.people, 0) }; }
+    if (path === '/api/interior') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const { rows } = await db.query('select config from public.interior_settings where one');
+      if (!rows.length) throw new Error('interior settings are missing');
+      return rows[0].config;
+    }
+    if (path === '/api/profile/card') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      const input = JSON.parse((await body(req, 1024)).toString() || '{}') as { target?: unknown };
+      if (typeof input.target !== 'string') throw new Refuse(400, 'bad_profile_target');
+      const uid = halls.beside(me.uid, input.target);
+      if (!uid) throw new Refuse(404, 'profile_unavailable');
+      const { rows } = await db.query('select nick, aura, owned, is_admin, appearance, bio, hobbies, socials, share_socials from public.profiles where user_id = $1 and not blocked', [uid]);
+      if (!rows.length) throw new Refuse(404, 'profile_unavailable');
+      const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
+      return {
+        nick: String(profile.nick ?? appearance.name),
+        aura: Number(profile.aura),
+        appearance,
+        bio: String(profile.bio ?? ''),
+        hobbies: profile.hobbies ?? [],
+        socials: profile.share_socials ? profile.socials ?? [] : [],
+      };
+    }
     const pic = /^\/api\/ads\/([0-9a-f-]{36})\.jpg$/.exec(path);
     if (pic && req.method === 'GET') {
       const { rows } = await db.query('select data from public.ad_images where id = $1', [pic[1]]);
@@ -213,6 +240,9 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const me = await who(req, admin);
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
     const given = JSON.parse((await body(req, 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    if (fn === 'admin_interior_set') {
+      try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
+    }
     if (!admin) await prepare(db, halls, me, fn, args);
     let out: unknown;
     try { out = await db.call<unknown>(me, fn, args); } catch (e) { if (fn === 'order_song') halls.release(me.uid!); throw e; }
@@ -225,6 +255,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
+    if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
     if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');

@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { BAR_NAME } from '../game/content';
 import type { Ad } from '../game/content';
 import { AD_MAX_FRAMES, AD_ROTATE_S } from '../game/auction';
 import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
-import { adPicture, adTexture, planks, sign } from './textures';
+import { adPicture, adTexture, neonSign, planks } from './textures';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
 
@@ -88,7 +87,7 @@ export class Room {
       (s.id === 6 ? this.wall : this.root).add(m);
     }
     this.screen = this.adMeshes[4] as typeof this.screen;
-    const name = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.56), new THREE.MeshBasicMaterial({ map: sign(BAR_NAME, '#f2c96f'), transparent: true }));
+    const name = neonSign('name', 2.8);
     name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
     // The plan of the hall in its frame, next to the door.
     const [px, py, pz, pw, ph] = BOARD, frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, ph + 0.1, 0.04), new THREE.MeshLambertMaterial({ color: OAK }));
@@ -133,6 +132,7 @@ export class Room {
       });
     }
   }
+  setAdsVisible(visible: boolean): void { for (const [i, mesh] of this.adMeshes.entries()) if (i !== 4) mesh.visible = visible; }
   /** Turns the pictures of ads that have more than one: a quick flip every few seconds. */
   tickAds(dt: number): void {
     for (const [slot, st] of this.rotation) {
