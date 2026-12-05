@@ -28,4 +28,4 @@ First time on a computer: `npx @railway/cli login`, then `npx @railway/cli link`
 
 ## Not used
 
-Vercel and Cloudflare Workers cannot run this server (no long-lived WebSockets, no shared memory). Cloudflare may sit in front of Railway as DNS/CDN only.
+Supabase (only Postgres is used, through `DATABASE_URL`), Vercel and Cloudflare Workers. See [docs/STACK.md](docs/STACK.md).

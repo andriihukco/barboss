@@ -1,0 +1,50 @@
+# Architecture
+
+```
+Browser (React HUD + Three.js)  <--HTTP /api/* + WebSocket-->  Node server  <--pg-->  Postgres
+```
+
+## Layers and what they may import
+
+| Folder | Role | May import |
+|---|---|---|
+| `src/game/` | Rules and data, no rendering. Prices, rewards, needs, board games, physics | `src/game`, `src/models` (types) |
+| `src/models/` | People: `Person` (one merged skinned mesh), `Animator`, `reach` (arm IK), `look` (appearance schema) | `three`, `src/game` |
+| `src/scene/` | Three.js world: `Engine` (loop, input), `Stage` (camera, light), `Sim` (one person), `Crowd` (computer guests), rooms, street | `src/game`, `src/models` |
+| `src/net/` | Client networking and stores | `src/game` |
+| `src/ui/` | React HUD, menus, mini-games. Each component has stories | everything above |
+| `src/App.tsx` | Wires scene, net and UI | all |
+| `server/` | `app.ts` (API), `halls.ts` (who hears whom, in memory), `matches.ts` (board games), `bot.ts`, `db.ts`, `migrations/` | `src/game`, `src/models` (shared rules) |
+
+Rule of thumb: dependencies point **down** this table. `src/game` never imports `three`, React or the DOM, so the server and the tests can use it.
+
+## Trust boundary
+
+The browser is never trusted. It sends intentions (`buy 'kvas'`, `shot {dx, dy, power}`), and the server answers:
+
+- Money, stock, clothes, nicknames, aura and game results are decided in **SQL functions** (`server/migrations/`) and `server/halls.ts`.
+- `src/game` holds the same numbers for display and prediction; the SQL is the authority.
+- Migrations run at server start. Never edit an applied one; add the next number (the last is `021`).
+
+## Realtime
+
+- One WebSocket per player. The server keeps halls in memory (so **one replica only**) and relays movement, chat, game moves and voice signalling inside a hall.
+- Pool and hockey share deterministic code between client and server, so only inputs travel.
+
+## Testing
+
+| What | Where | How |
+|---|---|---|
+| Rules, server, load | `tests/*.test.ts`, `src/**/*.test.ts` | `npm run test:ci` (one file at a time) |
+| Types and lint | | `npm run lint` |
+| UI states | `src/ui/*.stories.tsx` | `npm run storybook`, `npm run check:stories` |
+
+## Conventions
+
+- New or changed `src/ui/` component needs a story with Default, Hover, Active, Loading and Error (or `// no Loading: <reason>`). Legacy components are in `.storybook/legacy.json`.
+- Colours, spacing, glass and layers come from `src/ui/tokens.ts`.
+- Branches: `feat/*`, `fix/*`, `art/*`, `docs/*` from `staging`, PR back with green CI; `main` only by PR from `staging`.
+
+## Known debt
+
+See [ROADMAP.md](../ROADMAP.md). The main architectural item still open is splitting `src/scene/Engine.ts` (800+ lines) and moving scene-bound stations out of `src/game/`.
