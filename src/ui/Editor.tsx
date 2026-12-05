@@ -3,14 +3,16 @@ import { nickProblem } from '../game/names';
 import type { Profile } from '../net/store';
 import { randomNick } from '../game/nickname';
 import { Nick } from './Nick';
-import type { Appearance } from '../models/look';
+import { petNameOk, type Appearance } from '../models/look';
+import { useState } from 'react';
 import { Builder } from './Builder';
+import { Companion } from './Companion';
 import { Grabber, useSheet } from './Sheet';
 import { ProfileFields } from './ProfileFields';
 import type { ProfileDetails } from '../models/profile';
 
 export function Editor({ look, profile, details, onDetailsChange, busy, onBuy, onChange, onDone, onBack, doneLabel = 'Готово' }: { look: Appearance; profile: Profile; details: ProfileDetails; onDetailsChange: (details: ProfileDetails) => void; busy: boolean; onBuy: (item: string) => void; onChange: (a: Appearance) => void; onDone: () => void; onBack: () => void; doneLabel?: string }) {
-  const { owned } = profile, item = unpaid(look, owned), cost = item ? WEAR[item] : null, sheet = useSheet([46, 70, 92], 1);
+  const { owned } = profile, item = unpaid(look, owned), cost = item ? WEAR[item] : null, sheet = useSheet([46, 70, 92], 1), [part, setPart] = useState<'hero' | 'pet'>('hero');
   return (
     <section style={innerWidth < 768 ? sheet.style : undefined} className="panel absolute z-10 flex flex-col gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1 inset-x-0 bottom-0 !rounded-b-none !rounded-t-3xl md:inset-x-auto md:right-5 md:top-5 md:bottom-5 md:!h-auto md:w-[410px] md:!rounded-3xl md:p-4">
       <Grabber handle={sheet.handle} />
@@ -20,11 +22,16 @@ export function Editor({ look, profile, details, onDetailsChange, busy, onBuy, o
       </header>
       <Nick value={look.name} onChange={(name) => onChange({ ...look, name })} dice={() => onChange({ ...look, name: randomNick() })} />
       <div className="scroll-y flex min-h-0 flex-1 flex-col gap-3">
-        <Builder look={look} owned={owned} onChange={onChange} extra={{ label: 'Профіль', node: <ProfileFields details={details} onChange={onDetailsChange} /> }} />
+        <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="Що змінити">
+          {([['hero', 'Герой'], ['pet', 'Друг']] as const).map(([id, t]) => <button key={id} role="tab" aria-selected={part === id} aria-pressed={part === id} className="chip !min-h-11 justify-center" onClick={() => setPart(id)}>{t}</button>)}
+        </div>
+        {part === 'hero'
+          ? <Builder look={look} owned={owned} onChange={onChange} extra={{ label: 'Профіль', node: <ProfileFields details={details} onChange={onDetailsChange} /> }} />
+          : <div className="grid gap-3 pr-1"><Companion look={look} owned={owned} onChange={onChange} /></div>}
       </div>
       <p className="flex justify-between text-sm font-extrabold"><span>{profile.wallet} ₴</span><span>Аура: {profile.aura}</span></p>
       {item && cost ? <button className="btn btn-primary" disabled={busy || profile.wallet < cost.price || profile.aura < (cost.aura ?? 0)} onClick={() => onBuy(item)}>{profile.aura < (cost.aura ?? 0) ? `Потрібна аура ${cost.aura}` : profile.wallet < cost.price ? `Не вистачає ${cost.price - profile.wallet} ₴` : `Купити за ${cost.price} ₴`}</button>
-        : <button className="btn btn-primary" disabled={busy || !!nickProblem(look.name)} onClick={onDone}>{doneLabel}</button>}
+        : <button className="btn btn-primary" disabled={busy || !!nickProblem(look.name) || !petNameOk(look)} onClick={onDone}>{doneLabel}</button>}
     </section>
   );
 }

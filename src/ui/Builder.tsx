@@ -2,14 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { WEAR, freeFirst, has, randomOwned } from '../game/wear';
 import { THEME } from '../game/theme';
 import { BEARDS, CLOTHES, EXTRAS, GLASSES, HAIR, HAIR_COLORS, HATS, LAYERED, NEW_YEAR, OUTERS, OUTFITS, SKIN, type Appearance, type Gender } from '../models/look';
-import { Companion } from './Companion';
 import { Dice } from './Nick';
 import { Shot } from './Shot';
 
 type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor' | 'outerColor';
 export type Choice = 'outfit' | 'outer' | 'hair' | 'hat' | 'glasses' | 'beard' | 'extra';
 type Options = readonly (readonly [string, string])[];
-const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці', 'Улюбленець'] as const;
+const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці'] as const;
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
 
 export const Group = ({ title, children }: { title: string; children: ReactNode }) => <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className="flex flex-wrap gap-2">{children}</div></div>;
@@ -29,7 +28,7 @@ export function Pick({ look, field, id, label, owned, onChange, locked = false }
 
 /** Gender, a new random look, and (when asked) the way to every detail. */
 export function LookBar({ look, owned, onChange, onDetail, detail }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; onDetail?: () => void; detail?: boolean }) {
-  const [spin, setSpin] = useState(0), roll = (g: Gender) => { setSpin((n) => n + 1); onChange({ ...randomOwned(owned, look.name, g), pet: look.pet }); };
+  const [spin, setSpin] = useState(0), roll = (g: Gender) => { setSpin((n) => n + 1); onChange({ ...randomOwned(owned, look.name, g), pet: look.pet, petName: look.petName, petHat: look.petHat, petScarf: look.petScarf, petCoat: look.petCoat }); };
   return (
     <div className="grid grid-cols-[1fr_1fr_auto] gap-2" role="group" aria-label="Герой">
       {GENDERS.map(([g, t]) => <button key={g} className="chip !min-h-11" aria-pressed={look.gender === g} onClick={() => look.gender !== g && roll(g)}>{t}</button>)}
@@ -69,7 +68,6 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra }: { lo
         {tab === 'Волосся' && <>{choices('Зачіска', 'hair', HAIR)}{colours('Колір', 'hairColor', HAIR_COLORS)}{choices('Борода й вуса', 'beard', BEARDS)}</>}
         {tab === 'Одяг' && <>{choices('Вбрання', 'outfit', OUTFITS[look.gender])}{colours('Верх', 'topColor', CLOTHES)}{LAYERED.has(look.outfit) && colours('Верхній шар', 'layerColor', CLOTHES)}{colours('Низ', 'bottomColor', CLOTHES)}{colours('Взуття', 'shoeColor', CLOTHES)}{choices('Верхній одяг: куртка, плащ, пуховик', 'outer', OUTERS)}{look.outer && colours('Колір верхнього одягу', 'outerColor', CLOTHES)}</>}
         {tab === 'Дрібниці' && <>{choices('Головний убір', 'hat', HATS)}{choices('Окуляри', 'glasses', GLASSES)}{choices('Прикраси', 'extra', EXTRAS)}</>}
-        {tab === 'Улюбленець' && <Companion look={look} owned={owned} onChange={onChange} />}
         {extra && tab === extra.label && extra.node}
       </div>
     </>

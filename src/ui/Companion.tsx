@@ -1,6 +1,6 @@
 import { THEME } from '../game/theme';
 import { WEAR, has } from '../game/wear';
-import { NEW_YEAR, type Appearance } from '../models/look';
+import { NEW_YEAR, PET_NAME, type Appearance } from '../models/look';
 import { PETS, PET_COATS, PET_HATS, PET_SCARVES } from '../models/pets';
 import { Shot } from './Shot';
 
@@ -20,6 +20,7 @@ export function Companion({ look, owned = [], onChange, strip = false, lockPaid 
           </button>
         ))}
       </div>
+      {!strip && look.pet && <PetName look={look} onChange={onChange} />}
       {!strip && look.pet && SECTIONS.map(([title, field, list]) => (
         <div key={field}>
           <h3 className="mb-1.5 text-sm font-extrabold">{title}</h3>
@@ -38,5 +39,16 @@ export function Companion({ look, owned = [], onChange, strip = false, lockPaid 
         </div>
       ))}
     </>
+  );
+}
+
+/** The pet's name: shown above it in the bar, on its owner's passport and on the player card. */
+export function PetName({ look, onChange }: { look: Appearance; onChange: (a: Appearance) => void }) {
+  const name = look.petName ?? '', bad = !!name.trim() && !PET_NAME.test(name.trim());
+  return (
+    <label className="grid gap-1 text-sm font-extrabold">Як звати друга?
+      <input className="field" value={name} maxLength={16} autoComplete="off" placeholder="Наприклад, Рекс" aria-invalid={bad} onChange={(e) => onChange({ ...look, petName: e.target.value })} />
+      <span className={`text-xs font-semibold ${bad ? 'text-cherry' : 'text-wood/60'}`}>{bad ? 'Лише літери, пробіл, дефіс. До 16 знаків.' : 'До 16 літер. Це ім’я бачать усі гості.'}</span>
+    </label>
   );
 }
