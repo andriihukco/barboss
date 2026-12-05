@@ -8,13 +8,15 @@ export type Mode = 'free' | 'listen' | 'learn';
 /** Computer keys, as on a synthesiser: the letter row is the white keys, the row above it the black ones. Each is a number of half-tones above the lowest C shown. */
 const KEYS: Record<string, number> = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
 const KEY_OF = Object.fromEntries(Object.entries(KEYS).map(([k, v]) => [v, k.toUpperCase()]));
+const IDLE = 90;
 const stars = (n: number) => (n < 25 ? 1 : n < 40 ? 2 : 3);
 const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
 
 /** A piano: play the keys with a finger, the mouse or the computer keyboard, listen to a song with the keys lighting up, or learn it note by note. */
-export function Piano({ onClose, onNote, onView, onLight, initial, error: failed = '' }: {
+export function Piano({ onClose, onNote, onView, onLight, onSong, initial, error: failed = '' }: {
   onClose: () => void; /** Tells the hall that a key went down or up, so the others hear it too. */ onNote?: (midi: number, velocity: number, on: boolean) => void;
   /** True while the player plays: the camera goes behind the pianist. False while the songs are chosen. */ onView?: (playing: boolean) => void;
+  /** A song played for pay starts (its id) or ends (null): the server watches the notes and pays. */ onSong?: (id: string | null) => void;
   /** The key to play next, so the real piano can light it as well. */ onLight?: (midi: number | null) => void;
   initial?: { song: string; mode: Mode; playing?: boolean }; error?: string;
 }) {
@@ -29,6 +31,8 @@ export function Piano({ onClose, onNote, onView, onLight, initial, error: failed
   const [mode, setMode] = useState<Mode>(initial?.mode ?? 'free'), [songId, setSongId] = useState(initial?.song ?? SONGS[0].id), [step, setStep] = useState(0), [slow, setSlow] = useState(false);
   const tempo = slow ? 0.65 : 1, [error, setError] = useState(failed), [done, setDone] = useState(false);
   const tell = useRef(onNote); tell.current = onNote;
+  const told = useRef(onSong); told.current = onSong;
+  const [paid, setPaid] = useState<{ pay: number } | null>(null), [idle, setIdle] = useState(0), seen = useRef(Date.now()), close = useRef(onClose); close.current = onClose;
   const song = SONGS.find((s) => s.id === songId) ?? SONGS[0], offs = useRef(new Map<number, () => void>()), timers = useRef<number[]>([]);
   const top = low + 12 * octaves, whites = useMemo(() => Array.from({ length: top - low + 1 }, (_, i) => low + i).filter((m) => !isBlack(m)), [low, top]);
 
@@ -42,8 +46,20 @@ export function Piano({ onClose, onNote, onView, onLight, initial, error: failed
     offs.current.get(midi)?.(); offs.current.delete(midi);
     setDown((d) => { const n = new Set(d); n.delete(midi); return n; });
   }, []);
-  const stop = useCallback(() => { for (const t of timers.current) clearTimeout(t); timers.current = []; setLit(null); setMode('free'); setStep(0); setDone(false); }, []);
-  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); silence(); }, []);
+  const stop = useCallback(() => { for (const t of timers.current) clearTimeout(t); timers.current = []; setLit(null); setMode('free'); setStep(0); setDone(false); setPaid(null); told.current?.(null); }, []);
+  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); silence(); told.current?.(null); }, []);
+  // The server says what a finished song earned.
+  useEffect(() => {
+    const f = (e: Event) => setPaid({ pay: (e as CustomEvent<{ pay: number }>).detail.pay });
+    addEventListener('bb-piano-pay', f); return () => removeEventListener('bb-piano-pay', f);
+  }, []);
+  // Whoever walks away from the piano is sent back to the bar: nothing is touched for 90 seconds, a reminder shows during the last 20.
+  useEffect(() => {
+    const touch = () => { seen.current = Date.now(); };
+    for (const n of ['pointerdown', 'pointermove', 'keydown']) addEventListener(n, touch);
+    const t = setInterval(() => { const quiet = (Date.now() - seen.current) / 1000; setIdle(quiet); if (quiet >= IDLE) { silence(); close.current(); } }, 1000);
+    return () => { for (const n of ['pointerdown', 'pointermove', 'keydown']) removeEventListener(n, touch); clearInterval(t); };
+  }, []);
 
   // A key the player hits while learning: the right one moves on, a wrong one shakes the board a little.
   const hit = useCallback((midi: number) => {
@@ -58,13 +74,13 @@ export function Piano({ onClose, onNote, onView, onLight, initial, error: failed
     stop(); setPhase('play'); setMode('listen'); setSongId(s.id);
     const beat = 60000 / (s.bpm * tempo); let at = 400;
     s.notes.forEach((x, i) => {
-      timers.current.push(window.setTimeout(() => { setLit(x.midi); press(x.midi, 0.7); setStep(i + 1); }, at));
+      timers.current.push(window.setTimeout(() => { seen.current = Date.now(); setLit(x.midi); press(x.midi, 0.7); setStep(i + 1); }, at));
       timers.current.push(window.setTimeout(() => { release(x.midi); }, at + x.beats * beat * 0.92));
       at += x.beats * beat;
     });
     timers.current.push(window.setTimeout(() => { setLit(null); setMode('free'); setStep(0); }, at + 300));
   }, [stop, tempo, press, release]);
-  const learn = (s: Song) => { stop(); setPhase('play'); setSongId(s.id); setMode('learn'); setLit(s.notes[0].midi); setStep(0); setDone(false); };
+  const learn = (s: Song) => { stop(); setPhase('play'); setSongId(s.id); setMode('learn'); setLit(s.notes[0].midi); setStep(0); setDone(false); told.current?.(s.id); };
 
   useEffect(() => {
     if (initial?.mode === 'learn') learn(SONGS.find((s) => s.id === initial.song) ?? SONGS[0]);
@@ -118,11 +134,11 @@ export function Piano({ onClose, onNote, onView, onLight, initial, error: failed
           <div className="flex items-center gap-2">
             <button className="chip" onClick={back} aria-label="До списку пісень">‹</button>
             <div className="min-w-0 flex-1" role="status">
-              <b className="block truncate text-sm leading-tight">{done ? 'Браво! ★' : mode === 'free' ? 'Вільна гра' : song.title}</b>
+              <b className="block truncate text-sm leading-tight">{idle >= IDLE - 20 ? `Ви ще тут? ${Math.max(0, Math.ceil(IDLE - idle))}` : done ? (paid?.pay ? `Браво! +${paid.pay} ₴` : paid ? 'Без нагороди' : 'Рахуємо…') : mode === 'free' ? 'Вільна гра' : mode === 'learn' ? `${song.title} · ₴` : song.title}</b>
               {mode !== 'free' && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-wood/15" aria-hidden><div className="h-full transition-[width]" style={{ width: `${(step / total) * 100}%`, background: color.gold }} /></div>}
             </div>
             {mode !== 'free' && <button className="chip" aria-pressed={slow} onClick={() => setSlow(!slow)} aria-label="Повільніше">🐢</button>}
-            {(mode !== 'free' || done) && <button className="chip" onClick={() => (done || mode === 'learn' ? learn(song) : stop())} aria-label={done ? 'Ще раз' : 'Зупинити'}>{done ? '↻' : '■'}</button>}
+            {(mode !== 'free' || done) && <button className="chip" onClick={() => (done ? learn(song) : stop())} aria-label={done ? 'Ще раз' : 'Зупинити'}>{done ? '↻' : '■'}</button>}
             <button className="chip" onClick={() => { stop(); onClose(); }} aria-label="Вийти">✕</button>
           </div>
           {error && <p role="alert" className="rounded-xl bg-cherry p-1.5 text-sm font-bold text-white">{error}</p>}
@@ -144,7 +160,7 @@ export function Piano({ onClose, onNote, onView, onLight, initial, error: failed
         {SONGS.map((s) => (
           <li key={s.id} className="grid gap-2 rounded-2xl border border-wood/15 p-3">
             <div className="flex items-baseline justify-between gap-2"><b className="min-w-0 truncate text-base">{s.title.replace(/ \(.*\)$/, '')}</b><span style={{ color: color.gold }} aria-label={`Складність ${stars(s.notes.length)} з 3`}>{'★'.repeat(stars(s.notes.length))}<span className="text-wood/20">{'★'.repeat(3 - stars(s.notes.length))}</span></span></div>
-            <button className="btn btn-primary" onClick={() => listen(s)}>▶ Слухати</button>
+            <div className="grid grid-cols-2 gap-2"><button className="btn btn-ghost" onClick={() => listen(s)}>▶ Слухати</button><button className="btn btn-primary" onClick={() => learn(s)}>🎹 Грати ₴</button></div>
           </li>
         ))}
       </ul>

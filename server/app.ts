@@ -42,6 +42,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
+  halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.

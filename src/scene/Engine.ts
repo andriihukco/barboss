@@ -237,7 +237,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.death || this.staff || this.locked || this.ride) return;
+    if (this.death || this.staff || this.locked || this.ride || this.pianoKeys.active) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
@@ -393,6 +393,7 @@ export class Engine {
   }
   /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
   act(): void {
+    if (this.pianoKeys.active) return;
     if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (Math.hypot(this.player.pos.x - STAIR_LANDING.x, this.player.pos.z - STAIR_LANDING.z) <= 2.2) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
@@ -487,7 +488,7 @@ export class Engine {
   }
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
-    if (this.staff || this.locked) return;
+    if (this.staff || this.locked || this.pianoKeys.active) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
@@ -597,7 +598,7 @@ export class Engine {
   }
   /** Walks to whatever helps with this need. */
   wish(n: Need): void {
-    if (this.singing) return;
+    if (this.singing || this.pianoKeys.active) return;
     const at = (id: string, act: string) => this.use(STATIONS.find((s) => s.id === id)!, act);
     if (n === 'thirst') at('bar0', 'order'); else if (n === 'energy') at('bench', 'sit'); else if (n === 'fun') at('music', 'dance'); else if (n === 'health') at('pharmacy', 'medicine');
     else {
