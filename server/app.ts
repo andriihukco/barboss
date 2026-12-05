@@ -12,6 +12,8 @@ import { card, iceServers, prepare } from './social';
 import { nickProblem } from '../src/game/names';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
+import { DEFAULT_GROWTH, PLAN_COUNT, composePlan, sanitizeGrowth, type Growth } from '../src/game/growth';
+import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
@@ -19,7 +21,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -45,7 +47,19 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
-  void db.query('select config from public.plan_settings where one').then(({ rows }) => { if (rows[0]) applyPlan(sanitizePlan(rows[0].config)); }).catch((e: Error) => console.error('plan', e.message));
+  // The plan is put together from the plan library: each room shows the plan chosen for it, and a room opens when enough players have registered.
+  let effective: PlanConfig = EMPTY_PLAN;
+  const refreshPlan = async (announce: boolean): Promise<void> => {
+    const [lib, grow, count] = await Promise.all([db.query('select slot, config from public.plan_library order by slot'), db.query('select enabled, rooms from public.growth_settings where one'), db.query('select count(*)::int n from public.profiles where not blocked')]);
+    const plans: PlanConfig[] = Array.from({ length: PLAN_COUNT }, () => EMPTY_PLAN);
+    for (const r of lib.rows) { try { plans[Number(r.slot)] = sanitizePlan(r.config); } catch { /* a broken plan stays empty */ } }
+    let growth: Growth; try { growth = sanitizeGrowth(grow.rows[0]); } catch { growth = DEFAULT_GROWTH; }
+    const next = composePlan(plans, growth, Number(count.rows[0]?.n ?? 0));
+    if (JSON.stringify(next) === JSON.stringify(effective)) return;
+    effective = next; applyPlan(next);
+    if (announce) halls.broadcast({ t: 'plan' });
+  };
+  void refreshPlan(false).catch((e: Error) => console.error('plan', e.message));
   // A paid song that never got to play (its hall emptied): the money comes back once.
   halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
@@ -79,11 +93,19 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (pin_hash) return unseal(g, pin_hash);
     return !!adminPin && timingSafeEqual(hash(g), hash(adminPin.toUpperCase()));
   };
+  /** A player whose profile has the admin role gets into the panel from their own session, without the shared password. */
+  const roleAdmin = async (req: IncomingMessage): Promise<Who | null> => {
+    const token = cookie(req, 'bb');
+    if (!token) return null;
+    const { rows } = await db.query('select 1 from public.sessions s join public.profiles p on p.user_id = s.user_id where s.token = $1 and s.expires_at > now() and p.is_admin and not p.blocked', [hash(token)]);
+    return rows.length ? { admin: true } : null;
+  };
   const who = async (req: IncomingMessage, admin = false): Promise<Who | null> => {
     const token = cookie(req, admin ? 'bb_admin' : 'bb');
-    if (!token) return null;
+    if (!token) return admin ? roleAdmin(req) : null;
     const { rows } = await db.query('select user_id from public.sessions where token = $1 and expires_at > now()', [hash(token)]);
-    return !rows.length || !rows[0].user_id !== admin ? null : admin ? { admin: true } : { uid: String(rows[0].user_id) };
+    if (!rows.length || !rows[0].user_id !== admin) return admin ? roleAdmin(req) : null;
+    return admin ? { admin: true } : { uid: String(rows[0].user_id) };
   };
   const start = async (req: IncomingMessage, res: ServerResponse, user: string | null): Promise<void> => {
     const token = randomBytes(32).toString('base64url'), days = user ? 365 : 1;
@@ -154,9 +176,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     }
     if (path === '/api/plan') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
-      const { rows } = await db.query('select config from public.plan_settings where one');
-      if (!rows.length) throw new Error('plan settings are missing');
-      return rows[0].config;
+      return effective;
     }
     if (path === '/api/profile/card') {
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
@@ -298,9 +318,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (!names) throw new Refuse(404, 'not_found');
     const me = await who(req, admin);
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
-    const given = JSON.parse((await body(req, fn === 'admin_plan_set' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (fn === 'admin_interior_set') {
       try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
+    }
+    if (fn === 'admin_growth_set') {
+      try { const g = sanitizeGrowth({ enabled: args.enabled === true || args.enabled === 'true', rooms: args.rooms }); args.enabled = g.enabled; args.rooms = g.rooms; } catch { throw new Refuse(400, 'bad_growth'); }
     }
     // A plan is tried on the live layout first: if a guest could no longer walk to a seat or a machine, it is refused and the old one comes back.
     let undo: (() => void) | null = null;
@@ -309,6 +332,15 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       try { args.config = sanitizePlan(args.config); } catch { throw new Refuse(400, 'bad_plan'); }
       applyPlan(args.config as ReturnType<typeof sanitizePlan>); undo = () => applyPlan(before);
       if (checkPlan().problems.length) { undo(); throw new Refuse(400, 'blocked_plan'); }
+    }
+    if (fn === 'admin_plan_save') {
+      // The library plan is tried alone on the live layout, like a single plan: nobody may be locked out of a seat or a machine.
+      const before = currentPlanConfig(), slot = Number(args.slot);
+      if (!Number.isInteger(slot) || slot < 0 || slot >= PLAN_COUNT) throw new Refuse(400, 'bad_plan');
+      try { args.config = sanitizePlan(args.config); } catch { throw new Refuse(400, 'bad_plan'); }
+      applyPlan(args.config as PlanConfig);
+      const problems = checkPlan().problems; applyPlan(before);
+      if (problems.length) throw new Refuse(400, 'blocked_plan');
     }
     if (!admin) await prepare(db, halls, me, fn, args);
     let out: unknown;
@@ -323,7 +355,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
-    if (fn === 'admin_plan_set') halls.broadcast({ t: 'plan' });
+    if (fn === 'admin_plan_set') { effective = EMPTY_PLAN; await refreshPlan(false); halls.broadcast({ t: 'plan' }); }
+    if (fn === 'admin_plan_save' || fn === 'admin_growth_set') await refreshPlan(true);
     if (fn === 'admin_theme_set') { halls.winter = args.christmas === true || args.christmas === 'true'; halls.broadcast({ t: 'theme' }); }
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
@@ -358,6 +391,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     for (const [k, l] of tries) if (l[l.length - 1] < Date.now() - DAY * 1000) tries.delete(k);
   }, 30000);
   beat.unref();
+  const grow = setInterval(() => void refreshPlan(true).catch((e: Error) => console.error('plan', e.message)), 60000);
+  grow.unref();
 
   return {
     halls,
@@ -382,6 +417,6 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       wss.handleUpgrade(req, socket, head, (ws) => { alive.add(ws); ws.on('pong', () => alive.add(ws)); ws.on('error', () => ws.terminate()); void connect(ws, req).catch((e: Error) => { console.error('ws', e.message); ws.close(1011); }); });
       return true;
     },
-    close() { clearInterval(beat); halls.stop(); matches.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BASE, DOORWAYS, applyPlan, checkPlan, currentPlanConfig, planItems, sanitizePlan, zoneOf, type PlanCheck } from '../game/layout';
 import { CATALOG, CATALOG_BY_MODEL, DOOR_MATERIALS, DOOR_NAMES, EMPTY_PLAN, KIND_NAMES, sameKind, type DoorMaterial, type Kind, type PlanConfig, type PlanPose } from '../game/plan-types';
 import { Pack } from '../models/pack';
-import { api } from './api';
+import { randomPlan } from '../game/randomize';
 import { PlanView, thumbnails, type Mode } from './planview';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -26,7 +26,8 @@ function without(cfg: PlanConfig, id: string): PlanConfig {
   return { ...cfg, moved, swapped, removed: [...cfg.removed, id] };
 }
 
-export function PlanEditor({ onError }: { onError: (message: string) => void }) {
+/** Edits one plan of the library. `onSave` stores it and gives back what the server kept. `random` starts from a random interior. */
+export function PlanEditor({ onError, initial, title, onSave, random = false }: { onError: (message: string) => void; initial: PlanConfig; title: string; onSave: (config: PlanConfig) => Promise<PlanConfig>; random?: boolean }) {
   const [pack, setPack] = useState<Pack | null>(null), [saved, setSaved] = useState<PlanConfig | null>(null), [draft, setDraft] = useState<PlanConfig>(EMPTY_PLAN);
   const [past, setPast] = useState<PlanConfig[]>([]), [future, setFuture] = useState<PlanConfig[]>([]);
   const [selected, setSelected] = useState<string | null>(null), [armed, setArmed] = useState<string | null>(null), [mode, setMode] = useState<Mode>('plan');
@@ -35,13 +36,13 @@ export function PlanEditor({ onError }: { onError: (message: string) => void }) 
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([Pack.load(), api.plan()]).then(([p, plan]) => {
+    void Pack.load().then((p) => {
       if (!alive) return;
-      const config = sanitizePlan(plan);
-      setPack(p); setSaved(config); setDraft(config); setThumbs(thumbnails(p, CATALOG.map((c) => c.model)));
+      const config = sanitizePlan(initial);
+      setPack(p); setSaved(config); setDraft(random ? randomPlan() : config); setThumbs(thumbnails(p, CATALOG.map((c) => c.model)));
     }).catch((e: Error) => { if (alive) onError(e.message === 'models' ? 'Не вдалося завантажити моделі (models.pack)' : e.message); });
     return () => { alive = false; };
-  }, [onError]);
+  }, [onError, initial, random]);
 
   const items = useMemo(() => planItems(draft), [draft]);
   const item = items.find((i) => i.id === selected) ?? null;
@@ -109,7 +110,7 @@ export function PlanEditor({ onError }: { onError: (message: string) => void }) 
   const baseModel = (id: string) => BASE.find((b) => b.id === id)?.model;
   const save = () => {
     setSaving(true); setNotice('');
-    void api.setPlan(draft).then((config) => { const c = sanitizePlan(config); setSaved(c); setDraft(c); setPast([]); setFuture([]); setNotice('Збережено. Гості в залі оновлять сторінку за кілька секунд.'); })
+    void onSave(draft).then((config) => { const c = sanitizePlan(config); setSaved(c); setDraft(c); setPast([]); setFuture([]); setNotice('Збережено. Якщо цей план зараз показується в залі, гості оновлять сторінку за кілька секунд.'); })
       .catch((e: Error) => onError(e.message)).finally(() => setSaving(false));
   };
   const restorable = draft.removed;
@@ -119,6 +120,7 @@ export function PlanEditor({ onError }: { onError: (message: string) => void }) 
 
   return (
     <section className="grid gap-3">
+      <h2 className="text-xl font-black">{title}</h2>
       <p className="text-sm font-bold text-wood/70">Тягніть меблі мишею, обирайте з бібліотеки зліва й клікайте на плані, щоб поставити. R — повернути, Delete — прибрати, Ctrl+Z — скасувати, Alt — без прив’язки до сітки. Гості завжди повинні мати прохід до місць і автоматів: інакше план не збережеться.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button className="chip" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}>План зверху</button>
@@ -128,6 +130,7 @@ export function PlanEditor({ onError }: { onError: (message: string) => void }) 
         <span className="ml-auto flex gap-2">
           <button className="btn btn-ghost" disabled={!past.length} onClick={undo}>Скасувати</button>
           <button className="btn btn-ghost" disabled={!future.length} onClick={redo}>Повернути</button>
+          <button className="btn btn-ghost" onClick={() => { if (!dirty && same(draft, EMPTY_PLAN) || confirm('Замінити цей план випадковим інтер’єром? (Можна скасувати, збережеться лише після «Зберегти».)')) commit(randomPlan()); }}>🎲 Випадковий інтер’єр</button>
           <button className="btn btn-ghost" disabled={same(draft, EMPTY_PLAN)} onClick={() => { if (confirm('Скинути весь план до початкового вигляду? (Збережеться лише після «Зберегти».)')) commit(EMPTY_PLAN); }}>Скинути до оригіналу</button>
         </span>
       </div>
