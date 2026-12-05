@@ -9,7 +9,7 @@ export interface Db {
   close: () => Promise<void>;
 }
 const DIR = 'server/migrations';
-const MIGRATION_ALIASES: Record<string, string> = { '018_email.sql': '015_email.sql' };
+const MIGRATION_ALIASES: Record<string, string> = { '018_email.sql': '015_email.sql', '023_onboarding.sql': '022_onboarding.sql' };
 
 /** Railway gives DATABASE_URL. Without it a small built-in Postgres runs in `dir`, or in memory. */
 export async function openDb(url = process.env.DATABASE_URL, dir?: string): Promise<Db> {
