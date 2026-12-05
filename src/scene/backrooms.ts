@@ -4,6 +4,7 @@ import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, XMAS_TREES, t
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
+import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { gamesRoom } from './gamesroom';
 import { staffDoor } from './office';
@@ -109,7 +110,7 @@ export class Backrooms {
     for (const [a, e] of [[l.x0, d0], [d1, l.x1]]) b.box('#6a4a66', e - a, l.h, 0.1, (a + e) / 2, l.h / 2, l.z0 - 0.05 + 0.0);
     for (const x of [8.4, 9.6, 10.8]) b.box('#ffd9a0', 0.7, 0.04, 0.7, x, l.h - 0.03, -8.4, true);
     for (const z of [-11.8, -9.6, -7.2]) b.box('#c9a05a', 0.03, 0.03, 1.2, l.x1 - 0.12, 1.5, z, true);
-    for (const p of LOUNGE_PROPS) b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint);
+    for (const p of LOUNGE_PROPS) { b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint); if (p.model === 'grand-piano') pianoBench(b, p); }
     b.build(this.root, false);
   }
 }

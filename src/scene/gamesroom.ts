@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GAMES_PROPS, HALF_D, LOOP, type Backroom } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { shell } from './backrooms';
+import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { sign } from './textures';
 
@@ -21,6 +22,7 @@ export function gamesRoom(pack: Pack, r: Backroom, root: THREE.Group): void {
   }
   for (const p of GAMES_PROPS) {
     b.model(p.model, p.x, 0, p.z, p.yaw, p.tint);
+    if (p.model === 'grand-piano') pianoBench(b, p);
     if (p.model !== 'pool-table' && p.model !== 'air-hockey-table') continue;
     const [lw, ld] = p.model === 'pool-table' ? [1.5, 0.34] : [0.34, 1.5];
     b.box('#1f6b4c', lw, 0.12, ld, p.x, 2.16, p.z); b.box('#fff1c9', lw - 0.08, 0.02, ld - 0.08, p.x, 2.09, p.z, true);
