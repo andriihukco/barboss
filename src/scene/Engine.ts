@@ -253,7 +253,7 @@ export class Engine {
     if (!hit) return;
     const d = hit.object.userData, menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if (d.wall) return;
-    if (this.armed && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
+    if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
     else if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
     else if (d.bike !== undefined) menu('Велосипед', [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
@@ -390,7 +390,7 @@ export class Engine {
   view(first: boolean): void { this.stage?.setFirst(first); }
   /** Winter, street only: bend down, scoop snow, and hold the ball until it is thrown. */
   private scoop(): void {
-    if (this.armed || this.riding) return;
+    if (!THEME.christmas || this.armed || this.riding) return;
     this.player.stop(); this.armed = true;
     this.player.act('scoop', 1.1, () => { if (this.armed) this.player.hold('snow'); });
   }
