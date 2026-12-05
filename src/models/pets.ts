@@ -4,6 +4,11 @@ export const PETS = [
   ['dog-corgi', 'Коргі'], ['dog-shiba', 'Шиба'], ['dog-beagle', 'Бігль'], ['dog-lab', 'Лабрадор'], ['dog-dalmatian', 'Далматин'],
   ['cat-ginger', 'Рудий кіт'], ['cat-tuxedo', 'Чорно-білий кіт'], ['cat-grey', 'Сірий кіт'], ['cat-siamese', 'Сіамський кіт'], ['cat-calico', 'Триколірна кішка'],
 ] as const;
+/** What a companion wears: a hat, a scarf and a jumper, each bought on its own. */
+export interface PetWear { hat: string; scarf: string; coat: string }
+export const PET_HATS: readonly (readonly [string, string])[] = [['', 'Без капелюха'], ['cap', 'Кепка'], ['santa', 'Ковпак']];
+export const PET_SCARVES: readonly (readonly [string, string])[] = [['', 'Без шарфа'], ['red', 'Червоний шарф'], ['blue', 'Синій шарф'], ['stripe', 'Новорічний шарф']];
+export const PET_COATS: readonly (readonly [string, string])[] = [['', 'Без одягу'], ['sweater', 'Светр'], ['hoodie', 'Худі'], ['xmas', 'Новорічний светр']];
 export const isPet = (id: unknown): id is string => typeof id === 'string' && PETS.some(([p]) => p === id);
 export const petName = (id: string): string => PETS.find(([p]) => p === id)?.[1] ?? '';
 

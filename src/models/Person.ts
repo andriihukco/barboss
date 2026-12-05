@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Appearance } from './look';
 import { extra } from './extras';
+import { outerMesh } from './outer';
 import type { Pack, Piece } from './pack';
 
 export const personMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -54,7 +55,8 @@ export class Person {
     if (hair) parts.push([hair, false]);
     if (h.glasses[look.glasses]) parts.push([h.glasses[look.glasses], false]);
     if (h.beards[look.beard]) parts.push([h.beards[look.beard], false]);
-    const verts = parts.reduce((s, [p]) => s + p.c[1], 0), tris = parts.reduce((s, [p]) => s + p.i[1], 0);
+    const coat = outerMesh(look, (n) => h.bones.indexOf(n));
+    const verts = parts.reduce((s, [p]) => s + p.c[1], 0) + (coat ? coat.col.length / 3 : 0), tris = parts.reduce((s, [p]) => s + p.i[1], 0) + (coat ? coat.idx.length : 0);
     const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), ji = new Uint8Array(verts * 4), wi = new Uint8Array(verts * 4), idx = new Uint16Array(tris);
     let v0 = 0, t0 = 0;
     for (const [p, own] of parts) {
@@ -67,6 +69,10 @@ export class Person {
       }
       for (let i = 0; i < I.length; i++) idx[t0 + i] = I[i] + v0;
       v0 += C.length; t0 += I.length;
+    }
+    if (coat) {
+      pos.set(coat.pos, v0 * 3); nor.set(coat.nor, v0 * 3); col.set(coat.col, v0 * 3); ji.set(coat.ji, v0 * 4); wi.set(coat.wi, v0 * 4);
+      for (let i = 0; i < coat.idx.length; i++) idx[t0 + i] = coat.idx[i] + v0;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));

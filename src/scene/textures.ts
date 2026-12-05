@@ -51,10 +51,18 @@ const SLOGANS: [string, string][] = [
   ['Нові друзі щовечора', 'M5 5h14l-7 8zM12 13v6M8 20h8'],
 ];
 /** Lettering on the glass of the front door. */
-export const doorSign = () => canvas(704, 1024, (c) => {
+export const doorSign = () => {
+  const logo = new Image(), t = canvas(704, 1024, (c) => paintDoor(c, null));
+  // The bar's own lettering arrives a moment later; the door is painted again with it.
+  logo.onload = () => { const el = t.image as HTMLCanvasElement, c = el.getContext('2d')!; c.clearRect(0, 0, el.width, el.height); paintDoor(c, logo); t.needsUpdate = true; };
+  logo.src = '/logo-barboss.webp';
+  return t;
+};
+const paintDoor = (c: CanvasRenderingContext2D, logo: HTMLImageElement | null) => {
   const line = (t: string, y: number, size: number, color: string) => { do c.font = `900 ${size}px Nunito, sans-serif`; while (c.measureText(t).width > 620 && (size -= 2) > 20); c.fillStyle = color; c.fillText(t, 352, y); };
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  line('24/7', 140, 210, '#ffd98a'); line(BAR_NAME, 312, 120, '#fff7ea');
+  line('24/7', 140, 210, '#ffd98a');
+  if (logo) c.drawImage(logo, 352 - 240, 318 - 84.5, 480, 169); else line(BAR_NAME, 312, 120, '#fff7ea');
   c.fillStyle = '#ffd98a'; c.fillRect(60, 404, 584, 5);
   // One size for all slogans: the longest decides.
   let size = 50; do c.font = `900 ${size}px Nunito, sans-serif`; while (SLOGANS.some(([t]) => c.measureText(t).width > 490) && (size -= 2) > 22);
@@ -66,7 +74,7 @@ export const doorSign = () => canvas(704, 1024, (c) => {
   });
   c.fillStyle = '#b3123d'; c.beginPath(); c.arc(352, 936, 44, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff7ea'; c.lineWidth = 5; c.stroke();
   c.fillStyle = '#fff7ea'; c.font = '900 40px Nunito, sans-serif'; c.textAlign = 'center'; c.fillText('18+', 352, 938);
-});
+};
 
 function fitText(c: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, size: number): number {
   do c.font = `900 ${size}px Nunito, sans-serif`; while (Math.max(...text.split(' ').map((w) => c.measureText(w).width)) > max && (size -= 4) > 16);

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
 import { Appetite, CAT_COOLDOWN, EAT_TIME, PET_COOLDOWN, fade, happier } from '../game/feeding';
-import { GAP, Trail, type Spot } from '../models/pets';
+import { GAP, Trail, type PetWear, type Spot } from '../models/pets';
+import { petWearPieces } from '../models/petwear';
 import { blob } from './textures';
 
 const PARTS = ['body', 'head', 'tail', 'leg0', 'leg1', 'leg2', 'leg3'] as const;
@@ -32,7 +33,7 @@ export class Pet {
   private eating = 0;
   private dip = 0;
 
-  constructor(pack: Pack, readonly kind: string, ownerId: string) {
+  constructor(pack: Pack, readonly kind: string, ownerId: string, readonly wear: PetWear = { hat: '', scarf: '', coat: '' }) {
     this.cat = kind.startsWith('cat'); this.appetite = new Appetite(ownerId === 'stray' ? CAT_COOLDOWN : PET_COOLDOWN);
     const a = pack.head.assets, pos: number[] = [], nor: number[] = [], col: number[] = [], joint: number[] = [], weight: number[] = [], idx: number[] = [], box = (p: string) => a[`${kind}:${p}`];
     const front = box('leg2'), head = box('head'), tail = box('tail'), top = front.min[1] + front.size[1] - 0.03;
@@ -51,6 +52,15 @@ export class Pet {
       for (const i of g.index!.array) idx.push(i + base);
       g.dispose();
     });
+    // Clothes are drawn to measure and skinned to the body or the head, so they move with the pet.
+    const tint = new THREE.Color();
+    for (const { geo, colour, bone } of petWearPieces({ body: front && box('body'), head }, wear)) {
+      const base = pos.length / 3, n = geo.getAttribute('position').count, nrm = geo.getAttribute('normal');
+      pos.push(...geo.getAttribute('position').array); nor.push(...nrm.array); tint.set(colour);
+      for (let i = 0; i < n; i++) { col.push(tint.r, tint.g, tint.b); joint.push(bone, 0, 0, 0); weight.push(1, 0, 0, 0); }
+      for (const i of geo.index ? geo.index.array : [...Array(n).keys()]) idx.push(i + base);
+      geo.dispose();
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joint, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4)); g.setIndex(idx);

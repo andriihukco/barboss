@@ -2,7 +2,7 @@ import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
 import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
-import { sanitizeAppearance } from '../src/models/look';
+import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 
@@ -19,6 +19,8 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   if (fn === 'buy_wear') {
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');
+    // The winter-event things are sold only while the Christmas theme is on.
+    if (NEW_YEAR.has(item) && !(await db.query('select 1 from public.site_settings where one and christmas')).rows.length) throw refuse('no_item');
     args.price = WEAR[item].price; args.need = WEAR[item].aura ?? 0;
   }
   if (fn === 'order_song') {
