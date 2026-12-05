@@ -6,7 +6,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 export function KaraokeQueue({ line, busy, error, onMove }: { line: LineState | null; busy: boolean; error: string; onMove: (move: 'join' | 'leave' | 'confirm' | 'decline' | 'done') => void }) {
   const you = line?.you ?? 'none';
   return (
-    <section className="mb-2 rounded-xl bg-cream-2 p-2" aria-label="Черга на караоке">
+    <section className="panel mb-2 p-3 text-wood" aria-label="Черга на караоке">
       <h3 className="mb-1 text-sm font-black">Черга на караоке</h3>
       <p className="mb-1 text-[13px] font-bold text-wood/75">Кожен співає до {TURN_SECONDS / 60} хвилин. Потім мікрофон отримує наступний, і має {ASK_SECONDS} секунд, щоб погодитись.</p>
       <div className="mb-1 flex items-center gap-2 rounded-lg bg-wood p-2 text-cream" role="group" aria-label="Зараз співає">

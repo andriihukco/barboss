@@ -22,7 +22,7 @@ export function Account({ onClose, say }: { onClose: () => void; say: (t: string
     setSaved(email.trim().toLowerCase()); say('Героя збережено');
   });
   return (
-    <Modal title="Зберегти героя" onClose={onClose}>
+    <Modal screen title="Зберегти героя" onClose={onClose}>
       {saved === undefined && !err && <p className="text-sm text-wood/70">Завантажую…</p>}
       {saved && <>
         <p className="text-sm text-wood/80" role="status">Героя збережено на пошту <b>{saved}</b>. Щоб зайти з іншого пристрою, натисни тут «Зберегти героя» і введи цю саму адресу.</p>
@@ -38,7 +38,7 @@ export function Account({ onClose, say }: { onClose: () => void; say: (t: string
       {saved === null && step === 'code' && (
         <form onSubmit={(e) => { e.preventDefault(); void check(false); }}>
           <p className="text-sm text-wood/80">Код надіслано на <b>{email}</b>. Він діє 10 хвилин.</p>
-          <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" aria-label="Код з листа" className="mt-3 w-full rounded-xl border border-wood/20 bg-cream-2 px-3 py-2 text-center text-2xl tracking-[0.4em] outline-none" />
+          <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" aria-label="Код з листа" className="field mt-3 w-full px-3 py-3 text-center text-3xl tracking-[0.4em] outline-none" />
           <button className="btn btn-primary mt-3 w-full" disabled={busy || code.replace(/\s/g, '').length !== 6}>{busy ? 'Перевіряю…' : 'Підтвердити'}</button>
           <button type="button" className="btn btn-ghost mt-2 w-full" disabled={busy} onClick={() => send()}>Надіслати ще раз</button>
         </form>

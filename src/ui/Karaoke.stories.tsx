@@ -15,3 +15,5 @@ export const Loading: Story = { args: { lineBusy: true } };
 export const Error: Story = { args: { lineError: 'Немає зв’язку із залою. Спробуйте ще раз' } };
 /** Your turn: the singing screens open. */
 export const YourTurn: Story = { args: { line: line('singing') } };
+/** Nobody sings and nobody waits: the song menu is open at once, and picking a song takes the microphone. */
+export const EmptyQueue: Story = { args: { line: { t: 'q', singer: null, asking: null, line: [], you: 'none', place: 0 } } };
