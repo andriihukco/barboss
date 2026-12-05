@@ -6,8 +6,10 @@ import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
 import { Playlist, SingLine, type Song } from './songs';
 
-/** Who is in which hall, and who hears whom. Kept in memory: one server process runs the whole bar. */
+/** A hall never holds more than this. */
 export const HALL_SIZE = 24;
+/** Players are spread so that every hall stays near this many: a new hall opens only when all others have reached it. */
+export const HALL_TARGET = 10;
 /** What the database knows about a player and others may see. */
 export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
@@ -20,11 +22,14 @@ const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' 
 interface Room { play: Playlist; sing: SingLine }
 type Place = { x: number; z: number; yaw: number; tx: number; tz: number; floor: InteriorFloor };
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
+/** Centimetres are all anybody can see, and every digit less is a digit less to send to everyone in the hall. */
+const cm = (v: number) => Math.round(v * 100) / 100;
 const floor = (v: unknown): InteriorFloor => v === 'upper' || v === 'basement' ? v : 'ground';
 
 /** The street is the same in every hall, however large its room is. */
 const street = createNav(0);
 
+/** Who is in which hall, and who hears whom. Kept in memory: one server process runs the whole bar. */
 export class Halls {
   private bikes = new Map<number, BikeState[]>();
   private halls = new Map<number, Map<string, Member>>();
@@ -36,8 +41,8 @@ export class Halls {
   refund: (uid: string, song: number) => void = () => undefined;
   /** Pays for a song played on the piano; answers with the amount (0 when it was paid a moment ago). */
   pianoPay: (uid: string, kind: string) => Promise<number> = () => Promise.resolve(0);
-  /** Messages delivered so far; the load test reads it. */
-  sent = 0;
+  /** Messages delivered and received so far, and what the once-a-second tick has cost; the load test reads them. */
+  sent = 0; received = 0; ticks = 0; tickMs = 0; tickMax = 0;
   /** The Christmas theme is on: only then do snowballs fly. Set by the app from the database. */
   winter = false;
 
@@ -50,12 +55,14 @@ export class Halls {
   }
   /** Time passes in every hall; whoever's turn is over loses the microphone. */
   tick(at = Date.now()): void {
+    const began = performance.now();
     for (const [h, room] of this.rooms) {
       const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
       if (moved) this.mute(h, singer, room);
       if (moved) this.line(h, at);
       if (played) this.music(h, at);
     }
+    const took = performance.now() - began; this.ticks++; this.tickMs += took; this.tickMax = Math.max(this.tickMax, took);
   }
   /** The singer's song stops for everybody when the turn is no longer theirs. */
   private mute(h: number, was: string | undefined, room: Room): void {
@@ -84,10 +91,10 @@ export class Halls {
   /** Somebody's payment failed. */
   release(uid: string): void { this.pending.set(uid, Math.max(0, (this.pending.get(uid) ?? 1) - 1)); }
 
-  /** The fullest hall with a free place; a new one opens when all are full. */
+  /** The emptiest hall that is still below the target; a new one (lowest free number) opens when every hall has reached it. */
   join(m: Member): void {
-    let best = 0, most = -1;
-    for (const [h, list] of this.halls) if (list.size < HALL_SIZE && (list.size > most || (list.size === most && h < best))) { best = h; most = list.size; }
+    let best = 0, fewest = HALL_TARGET;
+    for (const [h, list] of this.halls) if (list.size < fewest || (list.size === fewest && best && h < best)) { best = h; fewest = list.size; }
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
@@ -141,12 +148,13 @@ export class Halls {
   receive(m: Member, raw: string, now = Date.now()): void {
     m.budget = Math.min(12, m.budget + ((now - m.at) / 1000) * 5); m.at = now;
     // A piano note is small and comes in bursts: it costs a quarter of an ordinary message.
+    this.received++;
     if (raw.length > 7000 || m.budget < 1) return;
     m.budget -= raw.startsWith('{"t":"n"') ? 0.25 : 1;
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
-      m.last = { x: num(p.x, 60), z: num(p.z, 30), tx: num(p.tx, 60), tz: num(p.tz, 30), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
+      m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'av') {
       // Whether this player has the microphone and the speakers on: everybody in the hall sees it on the name tag.

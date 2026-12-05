@@ -16,7 +16,7 @@ Measured by posing the real rig in Node for all 28 outfits a player can wear.
 | Others do not see your drink | Remote players only ever get a cigarette (`Engine.ts`, `remote()`) | The held item is not in the network message |
 | Faces never move | No morph targets and no facial bones | There is nothing to tone down: the 9 "emotions" are body gestures |
 | Hands cannot grip | No finger bones | Needs new geometry, not an IK setting |
-| Players cannot choose a room | The server puts everyone in the fullest hall (`halls.ts:20`) | No room identity, owner, or access rule |
+| Players cannot choose a room | The server puts each newcomer in the emptiest hall below 10 people and opens a new hall when all have 10 (`halls.ts`, `HALL_TARGET`) | No room identity, owner, or access rule |
 | Side rooms are unfinished | `RoomManager` draws plain boxes; the portals are behind a draft switch | Separate idea that shares the word "room" |
 | Health does not follow the player | Lungs and liver are in `localStorage` (`body.ts`) | Never moved to the database |
 
@@ -41,7 +41,7 @@ Already sound: wallet, stock, purchases, look, nickname and rating are saved in 
 
 Design, to be detailed with `/plan-feature` before any code:
 
-- **Rooms** are a table: `id`, `name`, `kind` (master, public, private), `owner`, `token_hash`, `created_at`. The master room always exists and keeps today's behaviour: 24 people per hall, with new halls opening as needed.
+- **Rooms** are a table: `id`, `name`, `kind` (master, public, private), `owner`, `token_hash`, `created_at`. The master room always exists and keeps today's behaviour: about 10 people per hall (`HALL_TARGET`, never more than 24), with new halls opening as needed: 100 players are about 10 halls, 1 000 about 100.
 - **Moving** happens on the open WebSocket with a `go` message. The client already clears and refills the scene each time it receives a `hall` message, so travelling needs no reload and no new session.
 - **Library** shows public rooms with name and live player count, pushed to people who have it open.
 - **Private rooms** use a 256-bit random token, stored only as a hash, replaceable by the owner. Joining is rate-limited.
