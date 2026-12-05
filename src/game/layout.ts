@@ -86,7 +86,7 @@ for (let s = 1; s <= MAX_STAGE; s++) {
   if (s < 3) put(s, 'fridge-cooler', c + 2.75, -4.5);
   if (s === 1) { put(s, 'pool-table', c + 0.9, 0.1); roundTable(s, c - 2.1, 0, 3); }
   if (s === 2) { put(s, 'foosball-table', c + 2, 0); put(s, 'air-hockey-table', c - 1, 0, PI / 2); }
-  if (s === 3) { put(s, 'grand-piano', c - 1.6, -0.1, PI / 2); put(s, 'popcorn', c + 2.9, -4.6); roundTable(s, c + 1.5, 0, 3); for (const d of [-0.95, 0]) put(s, 'retro-chair', c + 0.1, d, -PI / 2, [[0, 0.08, 0.44]]); }
+  if (s === 3) { put(s, 'grand-piano', c - 1.6, -0.1, PI / 2); put(s, 'popcorn', c + 2.9, -4.6); roundTable(s, c + 1.5, 0, 3); for (const d of [-2.4, 2.2]) put(s, 'retro-chair', c + 0.55, d, -PI / 2, [[0, 0.08, 0.44]]); }
 }
 // ---- street ----
 group = 'street';
