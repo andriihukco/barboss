@@ -270,3 +270,26 @@ test('ads: bundles of up to five places, frames, details, house rules', async ()
   assert.equal(shown.details, 'Докладний опис'); assert.deepEqual(shown.frames.map((f: Any) => f.title), ['Кадр 2']);
   assert.equal((await admin.rpc('admin_bids')).find((b: Any) => b.id === first.id).frames.length, 1);
 });
+
+test('an e-mail saves the hero and brings it back on another device', async () => {
+  const lines: string[] = [], log = console.log; console.log = (...a: unknown[]) => { lines.push(a.join(' ')); };
+  const codeFor = (email: string) => { const m = lines.filter((l) => l.includes(email)).at(-1)?.match(/: (\d{6})$/); assert.ok(m, 'a code was written'); return m[1]; };
+  try {
+    const a = await Browser.open(); await a.rpc('buy_item', { item: 'cigs-step' });
+    await assert.rejects(a.post('email/start', { email: 'nope' }), /bad_email/);
+    await assert.rejects(new Browser().post('email/start', { email: 'a@b.co' }), /no_auth/);
+    await a.post('email/start', { email: 'Hero@Example.com' });
+    await assert.rejects(a.post('email/verify', { email: 'hero@example.com', code: '000000' }), /bad_code/);
+    await a.post('email/verify', { email: 'hero@example.com', code: codeFor('hero@example.com') });
+    assert.equal((await a.post('email/state')).email, 'hero@example.com');
+    // A second device with a fresh hero: the address is taken, so it must ask before replacing.
+    const b = await Browser.open(); await b.post('email/start', { email: 'hero@example.com' });
+    const code = codeFor('hero@example.com');
+    assert.deepEqual(await b.post('email/verify', { email: 'hero@example.com', code }), { conflict: true });
+    assert.equal((await b.post('email/verify', { email: 'hero@example.com', code, replace: true })).switched, true);
+    assert.equal((await b.rpc('my_profile')).wallet, (await a.rpc('my_profile')).wallet);
+    // A code is not good for another person's session.
+    const c = await Browser.open(), d = await Browser.open(); await c.post('email/start', { email: 'x@example.com' });
+    await assert.rejects(d.post('email/verify', { email: 'x@example.com', code: codeFor('x@example.com') }), /bad_code/);
+  } finally { console.log = log; }
+});
