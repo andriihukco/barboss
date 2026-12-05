@@ -81,6 +81,26 @@ test('admins save interior styles and active halls receive them', async () => {
   await assert.rejects(admin.rpc('admin_interior_set', { config: { version: 1 } }), /bad_interior_settings/);
 });
 
+test('admins save a hall plan, a plan that shuts guests out is refused, and halls are told', async () => {
+  const player = await Browser.open(), game = await player.enter('Plan test');
+  const admin = new Browser();
+  await admin.post('admin/pin', { pin: 'AB12' });
+  const empty = { version: 1, removed: [], moved: {}, swapped: {}, added: [], doors: {} };
+  assert.deepEqual(await admin.rpc('admin_plan_get'), empty);
+  const plan = { ...empty, added: [{ id: 'nabc123', model: 'grand-piano', x: 1.3, z: 2.1, yaw: 0 }], doors: { games: 'glass', scullery: 'open' } };
+  const saved = await admin.rpc('admin_plan_set', { config: plan });
+  assert.equal(saved.added[0].model, 'grand-piano');
+  assert.deepEqual(saved.doors, { games: 'glass' });
+  await game.wait((message) => message.t === 'plan');
+  assert.deepEqual(await new Browser().get('plan'), saved);
+  await assert.rejects(player.rpc('admin_plan_get'), /not_admin/);
+  await assert.rejects(admin.rpc('admin_plan_set', { config: { ...empty, doors: { nowhere: 'wood' } } }), /bad_plan/);
+  const wall = Array.from({ length: 9 }, (_, i) => ({ id: `nw${i}`, model: 'grand-piano', x: 4.3 + (i - 4) * 1.4, z: 3.9, yaw: 0 }));
+  await assert.rejects(admin.rpc('admin_plan_set', { config: { ...empty, added: wall } }), /blocked_plan/);
+  assert.deepEqual(await new Browser().get('plan'), saved, 'the refused plan changed nothing');
+  await admin.rpc('admin_plan_set', { config: empty });
+});
+
 test('profile details validate on save and same-hall cards respect social sharing', async () => {
   const viewer = await Browser.open(), subject = await Browser.open();
   await viewer.rpc('set_nick', { nick: 'ProfileViewer' });
