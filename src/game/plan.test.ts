@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test, { afterEach } from 'node:test';
+import { BASE, GAMES_PROPS, SEATS, STATIONS, TABLES, applyPlan, checkPlan, planItems, sanitizePlan, zoneOf } from './layout';
+import { EMPTY_PLAN, type PlanConfig } from './plan-types';
+
+afterEach(() => applyPlan(EMPTY_PLAN));
+const plan = (patch: Partial<PlanConfig>): PlanConfig => ({ ...EMPTY_PLAN, ...patch });
+const pool = BASE.find((b) => b.model === 'pool-table' && b.group === 'games')!;
+
+test('the built-in layout is a valid plan', () => {
+  assert.deepEqual(checkPlan().problems, []);
+  assert.equal(sanitizePlan(EMPTY_PLAN).added.length, 0);
+});
+test('a machine takes its station along when it is moved and turned', () => {
+  const before = STATIONS.find((s) => s.id === 'pool1')!, from = { ...before.spot };
+  applyPlan(plan({ moved: { [pool.id]: { x: pool.x + 1, z: pool.z + 0.5, yaw: Math.PI / 2 } } }));
+  const after = STATIONS.find((s) => s.id === 'pool1')!;
+  assert.ok(Math.abs(after.box[0] - (pool.x + 1)) < 1e-6 && Math.abs(after.box[2] - (pool.z + 0.5)) < 1e-6);
+  assert.ok(Math.hypot(after.spot.x - (pool.x + 1), after.spot.z - (pool.z + 0.5)) - Math.hypot(from.x - pool.x, from.z - pool.z) < 1e-6, 'the player still stands as far from the table');
+  assert.ok(after.box[3] < after.box[5], 'a table turned a quarter has its long side along z');
+  assert.deepEqual(checkPlan().problems, []);
+});
+test('a deleted machine cannot be played', () => {
+  applyPlan(plan({ removed: [pool.id] }));
+  assert.equal(STATIONS.find((s) => s.id === 'pool1')!.stage, 99);
+  assert.ok(!GAMES_PROPS.some((p) => p.x === pool.x && p.z === pool.z));
+});
+test('added chairs and tables become seats and stations', () => {
+  const seats = SEATS.length, tables = TABLES.length;
+  applyPlan(plan({ added: [{ id: 'n1', model: 'bistro-chair', x: 2, z: 2, yaw: 0 }, { id: 'n2', model: 'bistro-table', x: 3, z: 3.6, yaw: 0 }] }));
+  assert.equal(SEATS.length, seats + 1);
+  assert.equal(TABLES.length, tables + 1);
+  assert.ok(STATIONS.some((s) => s.id === `table${tables}`));
+});
+test('a wall of pianos that shuts the guests out is caught', () => {
+  applyPlan(plan({ added: Array.from({ length: 9 }, (_, i) => ({ id: `n${i}`, model: 'grand-piano', x: 4.3 + (i - 4) * 1.4, z: 3.9, yaw: 0 })) }));
+  assert.ok(checkPlan().problems.length > 0);
+});
+test('furniture outside the rooms is caught', () => {
+  assert.equal(zoneOf(0, 0)?.group, 'hall');
+  assert.equal(zoneOf(0, 20), null);
+  applyPlan(plan({ added: [{ id: 'n1', model: 'armchair', x: 0, z: 20, yaw: 0 }] }));
+  assert.equal(checkPlan().outside.length, 1);
+});
+test('a bad plan is refused', () => {
+  const bar = BASE.find((b) => b.model === 'bar-counter')!;
+  for (const bad of [null, { ...EMPTY_PLAN, removed: [bar.id] }, { ...EMPTY_PLAN, removed: ['nope'] }, { ...EMPTY_PLAN, added: [{ id: 'n1', model: 'secret', x: 0, z: 0, yaw: 0 }] },
+    { ...EMPTY_PLAN, added: [{ id: 'n1', model: 'armchair', x: 999, z: 0, yaw: 0 }] }, { ...EMPTY_PLAN, swapped: { [pool.id]: 'armchair' } }, { ...EMPTY_PLAN, doors: { nowhere: 'wood' } }, { ...EMPTY_PLAN, doors: { games: 'gold' } }]) {
+    assert.throws(() => sanitizePlan(bad), /bad_plan/);
+  }
+  assert.deepEqual(sanitizePlan({ ...EMPTY_PLAN, doors: { games: 'glass', scullery: 'open' } }).doors, { games: 'glass' });
+  assert.ok(planItems().every((i) => i.id));
+});
