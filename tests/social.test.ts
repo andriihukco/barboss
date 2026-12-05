@@ -111,3 +111,20 @@ test('voice introductions reach one person only', async () => {
   await assert.rejects((async () => { const r = await fetch(`http://${base}/api/voice`, { method: 'POST' }); if (!r.ok) throw new Error(String(r.status)); })(), /401/);
   for (const x of [A, B, C]) x.ws.close();
 });
+
+test('the server remembers where a player stood when they left, and gives it back', async () => {
+  const a = await player(), look = { name: 'Тарас' };
+  const e = await a.enter(look);
+  e.ws.send(JSON.stringify({ t: 's', x: 3.5, z: 7.25, tx: 3.5, tz: 7.25, yaw: 1.5, pose: 'idle', h: 0, floor: 'ground' }));
+  await new Promise((r) => setTimeout(r, 100));
+  e.ws.close();
+  let spot: Any = null;
+  for (let i = 0; i < 100 && !spot; i++) { await new Promise((r) => setTimeout(r, 20)); spot = (await a.rpc('my_profile')).last_spot; }
+  assert.deepEqual(spot, { x: 3.5, z: 7.25, yaw: 1.5 });
+  // Upstairs is not remembered: the next visit starts in the street, not in a room that may be closed.
+  const b = await a.enter(look);
+  b.ws.send(JSON.stringify({ t: 's', x: 1, z: 1, tx: 1, tz: 1, yaw: 0, pose: 'idle', h: 0, floor: 'upper' }));
+  await new Promise((r) => setTimeout(r, 100));
+  b.ws.close(); await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual((await a.rpc('my_profile')).last_spot, { x: 3.5, z: 7.25, yaw: 1.5 });
+});
