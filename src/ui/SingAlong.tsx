@@ -6,11 +6,12 @@ import { pauseMusic } from './sound';
 import { KaraokeQueue } from './KaraokeQueue';
 import { SongRibbon } from './SongRibbon';
 import { LEAD, RIBBON_AFTER, drawCard } from './intro';
+import { REWARDS } from '../game/content';
 import type { LineState } from '../game/queue';
 import './dvd.css';
 
 interface Pick { title: string; artist: string; apple?: number; chart?: number; found?: Preview; region?: Region }
-type Phase = 'pick' | 'loading' | 'sing';
+type Phase = 'pick' | 'loading' | 'sing' | 'outro';
 type Tab = 'ua' | 'world' | 'top' | 'rhythm';
 interface Item { key: string | number; title: string; sub: string; go: () => void; art?: string }
 
@@ -18,7 +19,8 @@ interface Item { key: string | number; title: string; sub: string; go: () => voi
  *  The menu is a full-screen DVD disc menu: arrows choose, Enter plays. */
 const TABS: [Tab, string][] = [['ua', '🇺🇦 Хіти України'], ['world', '🌍 Світові хіти'], ['top', '📈 Топ зараз'], ['rhythm', '🥁 Ритм']];
 const speed = (s: Song) => (s.beat < 0.37 ? 'швидка' : s.beat < 0.42 ? 'середня' : 'повільна');
-const round1 = (n: number) => Math.round(n * 10) / 10;
+/** The last seconds of the preview fade out, and the outro screen stays this long before the karaoke closes. */
+const FADE = 1.5, OUTRO = 4.5;
 
 /** The song a player locked in while the microphone was not theirs yet. It lives outside the component so it survives closing the menu: the menu opens again when the turn comes. */
 type Want = { kind: 'song'; pick: Pick } | { kind: 'rhythm'; song: Song };
@@ -38,15 +40,15 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   const [phase, setPhase] = useState<Phase>('pick'), [tab, setTab] = useState<Tab>('ua'), [sel, setSel] = useState(0), [notice, setNotice] = useState(''), [chart, setChart] = useState<Charted[] | null>(null);
   const [query, setQuery] = useState(''), [found, setFound] = useState<Preview[]>([]), [busy, setBusy] = useState(false);
   const [now, setNow] = useState<{ pick: Preview; lyrics: Lyrics | null } | null>(null);
-  const [mic, setMic] = useState<'wait' | 'on' | 'off'>('wait');
+  const [, setMic] = useState<'wait' | 'on' | 'off'>('wait'), [leaving, setLeaving] = useState(false);
   const [pct, setPct] = useState<number | null>(null), [offset, setOffset] = useState(0), [prevYou, setPrevYou] = useState<LineState['you']>('none'), [ribbon, setRibbon] = useState<{ name: string; title: string; artist: string; count: number } | null>(null);
   const ref = useRef<HTMLCanvasElement>(null), audioRef = useRef<HTMLAudioElement | null>(null), barRef = useRef<HTMLDivElement>(null), micRef = useRef<HTMLDivElement>(null), listRef = useRef<HTMLDivElement>(null);
   const you = lineState?.you ?? 'none', canSing = you === 'singing', micFree = !!lineState && !lineState.singer && !lineState.asking && !lineState.line.length;
   const myLine = lineState && you === 'line' ? lineState.line[lineState.place - 1] : null;
   const mySong = you === 'singing' ? lineState!.singer?.song : you === 'asking' ? lineState!.asking?.song : myLine?.song;
-  const api = useRef({ stage, onWin, onHear, onShare, voice, onDone, intro, name }), shift = useRef(0), going = useRef(false);
-  api.current = { stage, onWin, onHear, onShare, voice, onDone, intro, name }; shift.current = offset;
-  useEffect(() => { onPhase?.(phase === 'sing'); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const api = useRef({ stage, onWin, onHear, onShare, voice, onDone, intro, name, onClose }), shift = useRef(0), going = useRef(false);
+  api.current = { stage, onWin, onHear, onShare, voice, onDone, intro, name, onClose }; shift.current = offset;
+  useEffect(() => { onPhase?.(phase === 'sing' || phase === 'outro'); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nudging the lyrics moves them on everybody's screen too.
   useEffect(() => { if (going.current && now) api.current.onShare({ title: now.pick.title, artist: now.pick.artist, url: now.pick.url, off: offset, sec: now.pick.seconds }); }, [offset, now]);
 
@@ -59,6 +61,12 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   useEffect(() => { if (canSing && WANT) { const w = WANT; WANT = null; setNotice(''); if (w.kind === 'song') void choose(w.pick); else onRhythm(w.song); } }, [canSing]); // eslint-disable-line react-hooks/exhaustive-deps
   // A wish is only worth keeping while the player holds a place: stepping out of the line (or being passed over) drops it.
   useEffect(() => { if (prevYou !== 'none' && you === 'none' && !canSing) { WANT = null; setNotice(''); } setPrevYou(you); }, [you]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The outro runs by itself: it fades, then the karaoke closes.
+  useEffect(() => {
+    if (phase !== 'outro') return;
+    const a = setTimeout(() => setLeaving(true), (OUTRO - 0.9) * 1000), b = setTimeout(() => api.current.onClose(), OUTRO * 1000);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [phase]);
   useEffect(() => { if (you === 'none') WANT = null; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (query.trim().length < 2 || !searchable) { setFound([]); return; }
@@ -141,13 +149,16 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     const lines = lyrics?.lines ?? [];
     const finish = () => {
       stopped = true; const score = an ? Math.round((voiced / Math.max(1, active)) * 100) : 0;
-      setPct(an ? score : 0); if (an && score >= 40) api.current.onWin(); setPhase('pick'); api.current.onDone();
+      setPct(an ? score : 0); if (an && score >= 40) api.current.onWin(); setLeaving(false); setPhase('outro'); api.current.onDone();
     };
     audio.addEventListener('ended', finish);
     let lastPitch = 0;
     const loop = (ms: number) => {
       if (stopped) return;
       // The lyric clock is the audio's own clock: it stops when the sound stops (buffering, pause), so the words never run ahead of the song.
+      // The last seconds fade out, the sound and the picture on the big screen together.
+      const rest = (audio.duration || 30) - audio.currentTime, fade = began && Number.isFinite(rest) ? Math.max(0, Math.min(1, rest / FADE)) : 1;
+      audio.volume = fade;
       const t = audio.currentTime + shift.current, age = (performance.now() - t0) / 1000, left = Math.max(0, LEAD - age);
       if (age < LEAD + RIBBON_AFTER) {
         const n = Math.ceil(left); if (n !== shownCount) { shownCount = n; setRibbon((r) => r && { ...r, count: n }); }
@@ -183,6 +194,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
         if (lines.length) { row(i - 1, 120, 28, 'rgba(255,255,255,0.35)'); row(i, 190, 46, '#ffffff', sweep); row(i + 1, 262, 32, 'rgba(255,255,255,0.7)'); row(i + 2, 316, 26, 'rgba(255,255,255,0.35)'); if (i < 0) { c.font = '900 46px Nunito, sans-serif'; c.fillStyle = '#ffd66b'; c.fillText('♪ ♪ ♪', 384, 190); } }
         else { c.font = '800 30px Nunito, sans-serif'; c.fillStyle = '#fff'; c.fillText('Тексту немає: співайте, як чуєте!', 384, 200); }
         c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(32, 396, 704, 8); c.fillStyle = '#5aa0ff'; c.fillRect(32, 396, 704 * Math.min(1, audio.currentTime / Math.max(1, audio.duration || 30)), 8);
+        if (fade < 1) { c.fillStyle = `rgba(5, 12, 36, ${1 - fade})`; c.fillRect(0, 0, 768, 432); }
         paint?.();
       }
       raf = requestAnimationFrame(loop);
@@ -197,9 +209,22 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
 
   if (phase === 'loading') return <div className="dvd-stage" role="status"><div className="dvd-disc animate-spin" style={{ width: 90, height: 90 }} /><p className="mt-4 text-xl font-black">Шукаю пісню і слова…</p></div>;
 
+  // The song is over: the sound has faded, a thank-you screen stays a few seconds, then it fades too and the karaoke closes.
+  if (phase === 'outro') {
+    const won = (pct ?? 0) >= 40;
+    return (
+      <section className={`dvd-outro ${leaving ? 'leaving' : ''}`} role="status" aria-live="polite">
+        <p className="o-tag">🎤 {name}</p>
+        <h2 className="o-title">{won ? 'Браво!' : 'Дякуємо!'}</h2>
+        <p className="o-song">{now?.pick.title} · {now?.pick.artist}</p>
+        <p className="o-score">{pct ?? 0}%<small>часу ви співали</small></p>
+        <p className="o-reward">{won ? `+${REWARDS.karaoke} ₴ і оплески залу` : 'Заспівайте ще: потрібно хоча б 40%'}</p>
+      </section>
+    );
+  }
+
   // Singing: the words are on the big screen behind the stage, so the menu shrinks to one small bar with the way out.
   if (phase === 'sing' && now) {
-    const hasWords = !!now.lyrics?.lines.length;
     return (
       <>
         <canvas ref={ref} width={768} height={432} style={{ display: 'none' }} />
@@ -208,16 +233,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
           <p className="dvd-now"><span aria-hidden>🎤</span><b className="truncate">{now.pick.title}</b><span className="truncate opacity-70">· {now.pick.artist}</span></p>
           <div className="dvd-bar"><i ref={barRef} /></div>
           <div className="dvd-bar mic mt-1" style={{ height: 6 }} aria-label="Рівень мікрофона"><i ref={micRef} /></div>
-          <p className="dvd-fine">
-            {hasWords ? 'Слова на екрані над сценою.' : 'Слів цієї пісні знайти не вдалося: співайте, як чуєте!'}
-            {mic === 'off' && ' Мікрофон недоступний: бали не рахуються.'} Краще в навушниках.
-          </p>
           <div className="dvd-actions">
-            {hasWords && <>
-              <button className="dvd-btn" aria-label="Слова раніше на пів секунди" onClick={() => setOffset((o) => Math.max(-30, round1(o - 0.5)))}>−0,5 с</button>
-              <button className="dvd-btn" aria-label="Слова пізніше на пів секунди" onClick={() => setOffset((o) => Math.max(-30, round1(o + 0.5)))}>+0,5 с</button>
-            </>}
-            <button className="dvd-btn" aria-pressed={voice.on} onClick={voice.toggle}>{voice.on ? 'Вас чують' : 'Дати чути'}</button>
             <button className="dvd-btn dvd-go flex-1" onClick={onLeave}>✕ Покинути караоке</button>
           </div>
         </section>
