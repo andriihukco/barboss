@@ -179,7 +179,7 @@ export class Stage {
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
       if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 4.4 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.25 : 0; }
       // At the piano: from behind and a little above the player's shoulder, so the keys, the hands and the music stand are in view.
-      else if (this.shot === 'piano') { az = yaw + Math.PI + 0.28; el = 0.34; want = narrow ? 3.1 : 2.5; t.x += Math.sin(yaw) * 0.55; t.z += Math.cos(yaw) * 0.55; t.y = 1.0; this.az = az; this.el = el; }
+      else if (this.shot === 'piano') { az = yaw + Math.PI + 0.5; el = 0.72; want = narrow ? 2.9 : 2.3; t.x += Math.sin(yaw) * 0.6; t.z += Math.cos(yaw) * 0.6; t.y = p.y + 0.8; oy = -h * (narrow ? 0.2 : 0.12); this.az = az; this.el = el; }
       // On the bus: from high above the street, so the whole round of the city goes by.
       else if (this.shot === 'bus') { az = 0.35; el = 1.18; want = narrow ? 34 : 28; t.y = 0; this.az = az; this.el = el; }
       else if (this.shot === 'sing') { this.introNow += (this.introZoom - this.introNow) * damp(2.2, dt); const z = this.introNow; az = SING.yaw + 0.35 * (1 - z) + 0.12 * z + Math.sin(this.time * 0.25) * 0.35 * (1 - z); el = 0.06 + 0.03 * z; want = 4.4 - 2.5 * z; t.y = 1.6 - 0.1 * z; }
