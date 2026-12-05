@@ -47,4 +47,4 @@ The browser is never trusted. It sends intentions (`buy 'kvas'`, `shot {dx, dy, 
 
 ## Known debt
 
-See [ROADMAP.md](../ROADMAP.md). The main architectural item still open is splitting `src/scene/Engine.ts` (800+ lines).
+See [ROADMAP.md](../ROADMAP.md). The main architectural item still open is finishing the split of `src/scene/Engine.ts` (about 750 lines; input, avoidance, ad watching and remote players are already separate files; death, pets, bikes and the click menu still share too much state to move cleanly).
