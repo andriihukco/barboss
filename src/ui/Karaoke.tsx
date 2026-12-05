@@ -79,8 +79,8 @@ export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice, line, l
         <button className="dvd-btn" onClick={onClose}>✕ Закрити</button>
       </header>
       {!playing && <div className="dvd-queue"><KaraokeQueue line={line} busy={lineBusy} error={lineError} onMove={onLine} /></div>}
-      {!turn ? <p className="dvd-stage text-center text-lg font-bold">Співати можна, коли підійде ваша черга.</p> : <>
-        {!song && result === null && <SingAlong onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onRhythm={setSong} onClose={onClose} />}
+      <>
+        {!song && result === null && <SingAlong canSing={turn} micFree={!!line && !line.singer && !line.asking && !line.line.length} onNeedTurn={() => { if (line?.you === 'none') onLine('join'); }} onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onRhythm={setSong} onClose={onClose} />}
         {song && result === null && (
           <div className="dvd-stage">
             <canvas ref={ref} width={768} height={432} className="dvd-canvas" />
@@ -96,7 +96,7 @@ export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice, line, l
             <button className="dvd-btn dvd-go" onClick={() => { setResult(null); setSong(null); }}>Інша пісня</button>
           </div>
         )}
-      </>}
+      </>
     </section>
   );
 }

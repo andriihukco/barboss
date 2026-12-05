@@ -1,51 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HITS } from '../game/hits';
+import { HITS, WORLD } from '../game/hits';
 import { SONGS, type Song } from '../game/songs';
-import { findLyrics, pitch, previewById, searchSongs, type Lyrics, type Preview, type Region } from './lyrics';
+import { chartNow, findLyrics, pitch, previewById, searchSongs, type Charted, type Lyrics, type Preview, type Region } from './lyrics';
 import { pauseMusic } from './sound';
 import './dvd.css';
 
-interface Pick { title: string; artist: string; apple?: number; found?: Preview }
+interface Pick { title: string; artist: string; apple?: number; chart?: number; found?: Preview; region?: Region }
 type Phase = 'pick' | 'loading' | 'sing';
-type Tab = Region | 'rhythm';
+type Tab = 'ua' | 'world' | 'top' | 'rhythm';
 interface Item { key: string | number; title: string; sub: string; go: () => void; art?: string }
 
 /** Sing along to any song: its real 30-second preview plays, the real lyrics run on the screen, and the microphone says how much you sing.
  *  The menu is a full-screen DVD disc menu: arrows choose, Enter plays. */
-const SUGGEST = ['Queen', 'Adele', 'Coldplay', 'Imagine Dragons', 'The Weeknd', 'Dua Lipa', 'Ed Sheeran', 'ABBA'];
-const TABS: [Tab, string][] = [['ua', '🇺🇦 Україна'], ['world', '🌍 Світ'], ['rhythm', '🥁 Ритм']];
+const TABS: [Tab, string][] = [['ua', '🇺🇦 Хіти України'], ['world', '🌍 Світові хіти'], ['top', '📈 Топ зараз'], ['rhythm', '🥁 Ритм']];
 const speed = (s: Song) => (s.beat < 0.37 ? 'швидка' : s.beat < 0.42 ? 'середня' : 'повільна');
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onClose, onPhase }: {
+export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onClose, onPhase, canSing = true, micFree = false, onNeedTurn }: {
   onPhase?: (singing: boolean) => void;
+  /** False while the microphone is not yours: the menu still works, and picking a song takes a place in the line first. */
+  canSing?: boolean; micFree?: boolean; onNeedTurn?: () => void;
   stage: (c: HTMLCanvasElement | null) => (() => void) | null; onWin: () => void; onHear: (level: number) => void; onRhythm: (s: Song) => void; onClose: () => void;
   voice: { on: boolean; toggle: () => void }; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number } | null) => void;
 }) {
-  const [phase, setPhase] = useState<Phase>('pick'), [tab, setTab] = useState<Tab>('ua'), [sel, setSel] = useState(0);
+  const [phase, setPhase] = useState<Phase>('pick'), [tab, setTab] = useState<Tab>('ua'), [sel, setSel] = useState(0), [notice, setNotice] = useState(''), [chart, setChart] = useState<Charted[] | null>(null);
   const [query, setQuery] = useState(''), [found, setFound] = useState<Preview[]>([]), [busy, setBusy] = useState(false);
   const [now, setNow] = useState<{ pick: Preview; lyrics: Lyrics | null } | null>(null);
   const [mic, setMic] = useState<'wait' | 'on' | 'off'>('wait');
   const [pct, setPct] = useState<number | null>(null), [offset, setOffset] = useState(0), [line, setLine] = useState({ i: -1, live: false }), [syncOpen, setSyncOpen] = useState(false);
-  const ref = useRef<HTMLCanvasElement>(null), audioRef = useRef<HTMLAudioElement | null>(null), barRef = useRef<HTMLDivElement>(null), micRef = useRef<HTMLDivElement>(null), listRef = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null), audioRef = useRef<HTMLAudioElement | null>(null), barRef = useRef<HTMLDivElement>(null), micRef = useRef<HTMLDivElement>(null), listRef = useRef<HTMLDivElement>(null), lyrRef = useRef<HTMLDivElement>(null), pending = useRef<(() => void) | null>(null), can = useRef(canSing);
+  can.current = canSing;
   const api = useRef({ stage, onWin, onHear, onShare, voice }), shift = useRef(0), going = useRef(false);
   api.current = { stage, onWin, onHear, onShare, voice }; shift.current = offset;
   useEffect(() => { onPhase?.(phase === 'sing'); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nudging the lyrics moves them on everybody's screen too.
   useEffect(() => { if (going.current && now) api.current.onShare({ title: now.pick.title, artist: now.pick.artist, url: now.pick.url, off: offset, sec: now.pick.seconds }); }, [offset, now]);
 
-  const hits = useMemo(() => HITS.filter((h) => h.apple), []);
-  const region: Region = tab === 'world' ? 'world' : 'ua';
+  const region: Region = tab === 'ua' ? 'ua' : 'world';
+  const searchable = tab === 'ua' || tab === 'world';
+  // The live chart is fetched once, the first time its tab opens.
+  useEffect(() => { if (tab === 'top' && chart === null) void chartNow().then(setChart); }, [tab, chart]);
+  // The microphone became yours: the song picked while waiting starts now.
+  useEffect(() => { if (canSing && pending.current) { const go = pending.current; pending.current = null; setNotice(''); go(); } }, [canSing]);
   useEffect(() => {
-    if (query.trim().length < 2 || tab === 'rhythm') { setFound([]); return; }
+    if (query.trim().length < 2 || !searchable) { setFound([]); return; }
     const t = setTimeout(() => { setBusy(true); void searchSongs(query, region).then((r) => { setFound(r); setBusy(false); }); }, 400);
     return () => clearTimeout(t);
-  }, [query, region, tab]);
+  }, [query, region, tab, searchable]);
 
   const choose = async (p: Pick) => {
     setPhase('loading'); setPct(null); setSyncOpen(false);
-    const pre = p.found ?? (p.apple ? await previewById(p.apple) : (await searchSongs(`${p.title} ${p.artist}`, 'ua'))[0] ?? (await searchSongs(`${p.title} ${p.artist}`, 'world'))[0] ?? null);
-    if (!pre) { setPhase('pick'); setBusy(false); return; }
+    const q = `${p.title} ${p.artist}`, order: Region[] = p.region === 'world' ? ['world', 'ua'] : ['ua', 'world'];
+    const pre = p.found ?? (p.chart ? await previewById(p.chart, 'us') : p.apple ? await previewById(p.apple) : null) ?? (await searchSongs(q, order[0]))[0] ?? (await searchSongs(q, order[1]))[0] ?? null;
+    if (!pre) { setPhase('pick'); setBusy(false); setNotice('Не вдалося знайти фрагмент цієї пісні. Оберіть іншу.'); return; }
+    setNotice('');
     const lyrics = await findLyrics(pre.title, pre.artist, pre.seconds);
     // Where the 30 seconds sit in the song is not known: guess a place near the first chorus; the singer syncs it by tapping the line they hear.
     setOffset(lyrics ? Math.round(Math.max(0, (lyrics.duration || pre.seconds) * 0.3)) : 0);
@@ -54,13 +62,20 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   };
 
   // What the menu shows: search results, the Ukrainian hits, the world's artists to search, or the rhythm songs.
-  const searching = query.trim().length >= 2 && tab !== 'rhythm';
+  const searching = query.trim().length >= 2 && searchable;
+  // Anything that starts a song goes through this: with the microphone not yet yours it takes a place in the line and starts when the turn comes.
+  const turnFirst = (go: () => void) => () => {
+    if (can.current) { go(); return; }
+    pending.current = go; setNotice('Беру мікрофон… Пісня почнеться, щойно підійде ваша черга.'); onNeedTurn?.();
+  };
   const items: Item[] = useMemo(() => {
-    if (tab === 'rhythm') return SONGS.map((s) => ({ key: s.id, title: s.title, sub: `Ритм · ${speed(s)}`, go: () => onRhythm(s) }));
-    if (searching) return found.map((p, i) => ({ key: i, title: p.title, sub: p.artist, art: p.art, go: () => void choose({ title: p.title, artist: p.artist, found: p }) }));
-    if (tab === 'ua') return hits.map((h) => ({ key: h.n, title: h.title, sub: `${h.artist} · ${h.year}`, go: () => void choose({ title: h.title, artist: h.artist, apple: h.apple }) }));
-    return SUGGEST.map((n) => ({ key: n, title: n, sub: 'Знайти пісні виконавця', go: () => setQuery(n) }));
-  }, [tab, searching, found, hits]); // eslint-disable-line react-hooks/exhaustive-deps
+    const song = (title: string, artist: string, extra: Partial<Pick>) => turnFirst(() => void choose({ title, artist, region, ...extra }));
+    if (tab === 'rhythm') return SONGS.map((s) => ({ key: s.id, title: s.title, sub: `Ритм · ${speed(s)}`, go: turnFirst(() => onRhythm(s)) }));
+    if (searching) return found.map((p, i) => ({ key: i, title: p.title, sub: p.artist, art: p.art, go: song(p.title, p.artist, { found: p }) }));
+    if (tab === 'top') return (chart ?? []).map((c) => ({ key: c.id, title: c.title, sub: c.artist, art: c.art, go: song(c.title, c.artist, { chart: c.id }) }));
+    if (tab === 'ua') return HITS.map((h) => ({ key: h.n, title: h.title, sub: `${h.artist} · ${h.year}`, go: song(h.title, h.artist, { apple: h.apple || undefined }) }));
+    return WORLD.map((w) => ({ key: `${w.artist}-${w.title}`, title: w.title, sub: `${w.artist} · ${w.year}`, go: song(w.title, w.artist, {}) }));
+  }, [tab, searching, found, chart, region]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSel(0); }, [tab, query]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [sel, items]);
 
@@ -111,6 +126,11 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
       let i = -1; for (let k = 0; k < lines.length; k++) if (lines[k].t <= t) i = k; else break;
       const live = i >= 0 && (lines[i + 1]?.t ?? Infinity) - lines[i].t < 9 && t - lines[i].t < 9;
       if (i !== shown.i || live !== shown.live) { shown = { i, live }; setLine({ i, live }); }
+      // The words fill with colour as they are sung: from the line's own time to the next line's, never slower than the text takes to say.
+      if (lyrRef.current) {
+        const row = lines[i], span = row ? Math.min((lines[i + 1]?.t ?? row.t + 4) - row.t - 0.15, Math.max(1.2, row.text.length * 0.075)) : 1;
+        lyrRef.current.style.setProperty('--p', String(row && live ? Math.max(0, Math.min(1, (t - row.t) / Math.max(0.5, span))) : 0));
+      }
       if (barRef.current) barRef.current.style.width = `${Math.min(100, (audio.currentTime / Math.max(1, audio.duration || 30)) * 100)}%`;
       if (an && ms - lastPitch > 50) {
         lastPitch = ms; an.getFloatTimeDomainData(buf);
@@ -158,8 +178,9 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
         <canvas ref={ref} width={768} height={432} className="hidden" />
         <div className="dvd-stage">
           <p className="mb-2 text-center text-lg font-black text-gold">{now.pick.title} <span className="opacity-70">· {now.pick.artist}</span></p>
+          {line.i < 0 && lines.length > 0 && <p className="dvd-intro" aria-hidden>♪ ♪ ♪ Готуйтесь</p>}
           {lines.length ? (
-            <div className="dvd-lyrics" aria-live="off">
+            <div className="dvd-lyrics" aria-live="off" ref={lyrRef}>
               <div className="dvd-lyrics-col" style={{ transform: `translateY(calc(var(--lh) * ${-Math.max(0, line.i)}))` }}>
                 {lines.map((l, k) => { const d = k - line.i; return <div key={k} className="dvd-line" data-d={d === 0 ? '0' : Math.abs(d) === 1 ? '1' : '2'} data-live={d === 0 && line.live} data-far={Math.abs(d) > 2}>{l.text}</div>; })}
               </div>
@@ -193,9 +214,11 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
       </div>
       <div className="dvd-main">
         <div className="dvd-col">
-          {tab !== 'rhythm' && <input className="dvd-search mb-3" placeholder={region === 'ua' ? 'Пісня або виконавець' : 'Song or artist'} aria-label="Пошук пісні" value={query} onChange={(e) => setQuery(e.target.value)} />}
+          {searchable && <input className="dvd-search mb-3" placeholder={region === 'ua' ? 'Пісня або виконавець' : 'Song or artist'} aria-label="Пошук пісні" value={query} onChange={(e) => setQuery(e.target.value)} />}
           <div className="dvd-list" role="listbox" aria-label="Пісні" ref={listRef}>
-            {busy && <p className="p-3 text-sm font-bold">Шукаю…</p>}
+            {notice && <p className="dvd-notice" role="status">{notice}</p>}
+            {(busy || (tab === 'top' && chart === null)) && <p className="p-3 text-sm font-bold">Шукаю…</p>}
+            {tab === 'top' && chart?.length === 0 && <p className="p-3 text-sm font-bold">Чарт зараз недоступний. Спробуйте хіти на сусідніх вкладках.</p>}
             {searching && !busy && !found.length && <p className="p-3 text-sm font-bold">Нічого не знайдено</p>}
             {items.map((it, k) => (
               <button key={it.key} role="option" aria-selected={k === sel} className="dvd-item" onClick={() => (k === sel ? it.go() : setSel(k))} onDoubleClick={it.go}>
@@ -210,7 +233,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
             {pct !== null && <p className="mb-2 font-black text-leaf">{pct >= 40 ? `Чудово! Ви співали ${pct}% часу.` : `Ви співали ${pct}% часу. Потрібно хоча б 40%.`}</p>}
             <p className="truncate text-2xl font-black">{cur?.title ?? 'Оберіть пісню'}</p>
             <p className="truncate text-base opacity-75">{cur?.sub}</p>
-            <button className="dvd-btn dvd-go mt-3" disabled={!cur} onClick={() => cur?.go()}>▶ Грати</button>
+            <button className="dvd-btn dvd-go mt-3" disabled={!cur} onClick={() => cur?.go()}>{canSing ? '▶ Грати' : micFree ? '▶ Співати' : '▶ Стати в чергу і співати'}</button>
           </div>
         </div>
       </div>

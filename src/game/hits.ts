@@ -107,3 +107,21 @@ const RAW: [number, string, string, number][] = [
 export const HITS: Hit[] = RAW.map(([year, title, artist, apple], i) => ({ n: i + 1, year, title, artist, apple }));
 /** Full song on the web, found by the player on their own. */
 export const searchLink = (h: Hit) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${h.artist} ${h.title}`)}`;
+
+/** Songs the whole world sings in karaoke, newest last within each decade. Only title and artist: a 30-second preview and the words are looked up when somebody picks one. */
+export interface Pop { title: string; artist: string; year: number }
+const WORLD_RAW: [number, string, string][] = [
+  [1975, 'Bohemian Rhapsody', 'Queen'], [1977, 'Dancing Queen', 'ABBA'], [1979, "Don't Stop Me Now", 'Queen'], [1982, 'Billie Jean', 'Michael Jackson'],
+  [1983, 'Sweet Dreams (Are Made of This)', 'Eurythmics'], [1984, 'Wake Me Up Before You Go-Go', 'Wham!'], [1985, 'Take On Me', 'a-ha'], [1986, "Livin' on a Prayer", 'Bon Jovi'],
+  [1987, 'Never Gonna Give You Up', 'Rick Astley'], [1991, 'Smells Like Teen Spirit', 'Nirvana'], [1992, 'I Will Always Love You', 'Whitney Houston'], [1994, 'All I Want for Christmas Is You', 'Mariah Carey'],
+  [1995, 'Wonderwall', 'Oasis'], [1996, 'Wannabe', 'Spice Girls'], [1997, 'My Heart Will Go On', 'Celine Dion'], [1998, '...Baby One More Time', 'Britney Spears'],
+  [1999, 'Livin\' la Vida Loca', 'Ricky Martin'], [2000, 'Bye Bye Bye', '*NSYNC'], [2001, 'Hey Baby', 'No Doubt'], [2003, 'Mr. Brightside', 'The Killers'],
+  [2005, 'Since U Been Gone', 'Kelly Clarkson'], [2006, 'Crazy', 'Gnarls Barkley'], [2007, 'Umbrella', 'Rihanna'], [2008, 'Viva la Vida', 'Coldplay'],
+  [2009, 'Poker Face', 'Lady Gaga'], [2010, 'Firework', 'Katy Perry'], [2011, 'Someone Like You', 'Adele'], [2011, 'Rolling in the Deep', 'Adele'],
+  [2012, 'Somebody That I Used to Know', 'Gotye'], [2013, 'Get Lucky', 'Daft Punk'], [2014, 'Shake It Off', 'Taylor Swift'], [2014, 'Happy', 'Pharrell Williams'],
+  [2015, 'Uptown Funk', 'Mark Ronson'], [2015, 'Hello', 'Adele'], [2016, "Can't Stop the Feeling!", 'Justin Timberlake'], [2017, 'Shape of You', 'Ed Sheeran'],
+  [2017, 'Despacito', 'Luis Fonsi'], [2018, 'Shallow', 'Lady Gaga'], [2019, 'Bad Guy', 'Billie Eilish'], [2019, 'Believer', 'Imagine Dragons'],
+  [2020, 'Blinding Lights', 'The Weeknd'], [2020, "Don't Start Now", 'Dua Lipa'], [2021, 'Levitating', 'Dua Lipa'], [2022, 'As It Was', 'Harry Styles'],
+  [2022, 'Anti-Hero', 'Taylor Swift'], [2023, 'Flowers', 'Miley Cyrus'], [2023, 'Espresso', 'Sabrina Carpenter'],
+];
+export const WORLD: Pop[] = WORLD_RAW.map(([year, title, artist]) => ({ year, title, artist }));

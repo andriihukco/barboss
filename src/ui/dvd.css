@@ -63,7 +63,6 @@
   color: rgba(250, 248, 245, 0.3); transition: color 0.25s, transform 0.35s, opacity 0.25s; transform: scale(0.78); }
 .dvd-line[data-d='1'] { color: rgba(250, 248, 245, 0.62); transform: scale(0.86); }
 .dvd-line[data-d='0'] { color: #f7a8b8; transform: scale(1); }
-.dvd-line[data-d='0'][data-live='true'] { color: var(--color-gold); text-shadow: 0 3px 0 #5a3a00; }
 .dvd-line[data-far='true'] { opacity: 0; }
 .dvd-bar { --c: 3px; height: 8px; background: rgba(250, 248, 245, 0.18); overflow: hidden; }
 .dvd-bar > i { display: block; height: 100%; width: 0; background: var(--color-cherry); }
@@ -84,3 +83,10 @@
   .dvd-foot { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .dvd-lyrics-col, .dvd-line { transition: none; } }
+
+/* Karaoke fill: the sung line is pink and turns gold from left to right as it is sung (--p runs 0 to 1). */
+.dvd-line[data-d='0'] { color: transparent; background: linear-gradient(90deg, var(--color-gold) calc(var(--p, 0) * 100%), #f7a8b8 calc(var(--p, 0) * 100%)); -webkit-background-clip: text; background-clip: text; text-shadow: none; }
+.dvd-intro { margin-bottom: 8px; color: var(--color-gold); font-weight: 900; letter-spacing: 0.2em; animation: dvd-blink 1s steps(2, jump-none) infinite; }
+@keyframes dvd-blink { 50% { opacity: 0.35; } }
+.dvd-notice { margin: 0 0 8px; padding: 10px 12px; background: #fdecef; box-shadow: inset 0 0 0 2px var(--color-cherry); color: var(--color-cherry-dark, #7d0b2a); font-weight: 800; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .dvd-intro { animation: none; } }
