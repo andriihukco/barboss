@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
-import { HOUSE_ADS, SHOP, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
+import { COCKTAILS, HOUSE_ADS, SHOP, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
 import { adStore } from './net/ads';
 import { enterHall, type DuelMessage, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
@@ -8,13 +8,15 @@ import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { Voice } from './net/voice';
 import { store, testMoney, type Profile, type PublicProfile } from './net/store';
-import { EMPTY_PROFILE_DETAILS, isSafeSocialUrl, type ProfileDetails } from './models/profile';
+import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
 import { SmokeBar } from './ui/Health';
 import { Hud } from './ui/Hud';
 import { Wheel } from './ui/Wheel';
-import { ALL_GOALS, Guide, QuickLook, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
+import { ALL_GOALS, Guide, Title, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
+import { Onboard } from './ui/Onboard';
+import { Welcome, type Beat } from './ui/Welcome';
 import { AdView, BidForm } from './ui/Ads';
 import { InfoBoard } from './ui/InfoBoard';
 import { Account } from './ui/Account';
@@ -64,6 +66,9 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [details, setDetails] = useState<ProfileDetails>(EMPTY_PROFILE_DETAILS);
   const [look, setLook] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [passport, setPassport] = useState<Passport>(EMPTY_PASSPORT);
+  /** The barman's welcome for a new guest: 'walk' while the hero goes in, then his lines. */
+  const [welcome, setWelcome] = useState<Beat | 'walk' | null>(null), [sipping, setSipping] = useState(false);
   const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<'title' | 'quick' | 'edit' | 'play'>('title');
   const [learned, setLearned] = useState<Goal[]>(ALL_GOALS);
@@ -179,13 +184,14 @@ export default function App() {
       if (p) void claimInvite();
       setProfile(p ?? { ...EMPTY_PROFILE_DETAILS, wallet: 0, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, appearance: null, nick: null, aura: 0, owned: [] });
       setDetails(p ?? EMPTY_PROFILE_DETAILS);
+      if (p) setPassport({ age: p.age, city: p.city, trait: p.trait });
       setLook({ ...a, name: p?.nick ?? '' });
       try { await en.init(a); } catch (e) { if (!dead) say((e as Error).message); return; }
       if (dead) return;
       const forced = DEBUG ? new URLSearchParams(location.search).get('screen') : null;
       if (forced === 'quick') { setScreen('quick'); en.setMode('edit'); }
       else if (forced === 'title') { setScreen('title'); en.setMode('title'); }
-      else if (p?.appearance && p.nick) { try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ } en.startInside(); setScreen('play'); const g = readGuide(); if (g.length) setLearned(g); }
+      else if (p?.appearance && p.nick) { try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ } en.startInside(); setScreen('play'); const g = readGuide(); if (g.length) setLearned(g); if (!p.welcomed && p.age) { setLearned(['enter']); setWelcome('walk'); en.welcomeAt(() => { en.barmanTalks(true); setWelcome('lore'); }); } }
       // They pressed the enter button on the poster: go straight to making a hero.
       if (!forced && !(p?.appearance && p.nick)) { let go = false; try { go = sessionStorage.getItem('bb-go') === '1'; sessionStorage.removeItem('bb-go'); } catch { /* ignore */ } if (go) { setScreen('quick'); en.setMode('edit'); } }
       setReady(true);
@@ -195,7 +201,7 @@ export default function App() {
     return () => { dead = true; en.dispose(); };
   }, [say]);
 
-  const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing ? nextGoal(learned) : null;
+  const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
   useEffect(() => {
@@ -220,7 +226,7 @@ export default function App() {
   };
   const gestures = () => engine.current?.gestures(innerWidth / 2, innerHeight / 2);
   const keyRef = useRef<(code: string) => void>(() => undefined);
-  keyRef.current = (code) => { if (!playing || open || rival || office || inGame) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
+  keyRef.current = (code) => { if (!playing || open || rival || office || inGame || welcome) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.repeat && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest?.('input,textarea,select')) keyRef.current(e.code); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   useEffect(() => { if (line?.you === 'asking') { ding(); say('Ваша черга на караоке! Натисніть «Почати» за 10 секунд'); setOpen((o) => o ?? ({ type: 'karaoke' } as Open)); } }, [line?.you]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music); setMusicOn(!music); };
@@ -232,6 +238,7 @@ export default function App() {
   useEffect(() => { if (ready) engine.current?.simulate(screen === 'title' ? 16 : null, screen === 'title' ? 0 : null); }, [ready, screen]);
   const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next); };
 
+  const finishWelcome = () => { engine.current?.unlock(); setWelcome(null); learn(['enter', 'drink']); void store.finishWelcome().then((p) => setProfile((old) => old && { ...old, welcomed: p.welcomed }), () => undefined); };
   const change = (a: Appearance) => { if (JSON.stringify({ ...a, name: '' }) !== JSON.stringify({ ...look, name: '' })) engine.current?.setAppearance(a); setLook(a); };
   const done = async () => {
     const socials = details.socials.filter((link) => link.url.trim());
@@ -242,11 +249,15 @@ export default function App() {
     if (look.name !== profile?.nick && !(await run(() => store.setNick(look.name)))) return;
     setDetails(savedDetails);
     if (!(await run(() => store.saveProfileDetails(savedDetails)))) return;
+    if (screen === 'quick' && !(await run(() => store.savePassport(passport)))) return;
     const a = look;
     setLook(a); engine.current?.setAppearance(a);
-    if (!profile?.appearance) learn([]);
+    const fresh = !profile?.appearance;
+    if (fresh) learn(['enter']);
     go('play');
     hall.current?.look(a); void run(() => store.saveAppearance(a));
+    // The hero walks in by himself; the barman is waiting.
+    if (fresh && passportReady(passport)) { setWelcome('walk'); engine.current?.walkIn(() => engine.current?.welcomeAt(() => { engine.current?.barmanTalks(true); setWelcome('lore'); })); }
   };
   // Glasses pile up while others drink, so the count is asked again now and then, and after every change of the wallet.
   useEffect(() => {
@@ -267,7 +278,8 @@ export default function App() {
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
       {ready && screen === 'title' && <Title onStart={() => go('quick')} />}
-      {ready && screen === 'quick' && <QuickLook look={look} owned={profile?.owned ?? []} details={details} onDetailsChange={setDetails} onChange={change} onMore={() => { setEditFrom('quick'); go('edit'); }} onDone={() => void done()} />}
+      {ready && screen === 'quick' && <Onboard look={look} owned={profile?.owned ?? []} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} onChange={change} onDetails={setDetails} onPassport={setPassport} onDone={() => void done()} />}
+      {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onSave={() => { finishWelcome(); setSaving(true); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}

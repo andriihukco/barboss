@@ -23,13 +23,18 @@ function palette(p: Piece, a: Appearance): THREE.Color[] {
   });
 }
 
+export const STANDING = { female: 1.64, male: 1.74 };
+
 /** One person: a single skinned mesh of about 3 000 triangles. */
 export class Person {
   readonly group = new THREE.Group();
   readonly bones: Record<string, THREE.Bone> = {};
   readonly mesh: THREE.SkinnedMesh;
   readonly hip: number;
+  /** Standing height in metres: the same for every outfit of a gender, so clothes never change how tall a person is. */
   readonly height: number;
+  /** How much the body was scaled to reach that height. */
+  readonly fit: number;
   /** Size of the head: what accessories and faces are measured in. */
   readonly len: number;
   private skeleton: THREE.Skeleton;
@@ -39,7 +44,9 @@ export class Person {
     list.forEach((b, i) => { b.position.fromArray(body.bones[i]); if (h.parents[i] >= 0) list[h.parents[i]].add(b); else this.group.add(b); });
     this.group.updateMatrixWorld(true);
     const H = h.bones.indexOf('Head'), at = list[H].getWorldPosition(new THREE.Vector3());
-    this.hip = body.bones[0][1]; this.height = at.y + body.len; this.len = body.len;
+    this.hip = body.bones[0][1]; this.len = body.len;
+    const raw = at.y + body.len; this.fit = (look.gender === 'female' ? STANDING.female : STANDING.male) / raw; this.height = raw * this.fit;
+    this.group.scale.setScalar(this.fit);
 
     const face = h.faces[look.gender === 'female' ? 'commuter-f' : 'commuter'];
     const parts: [Piece, boolean][] = [[body, true], [face, false]];
