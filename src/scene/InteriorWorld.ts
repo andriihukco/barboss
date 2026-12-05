@@ -170,7 +170,7 @@ export class InteriorWorld {
     const floorMap = floorTexture(floor, style.floorTexture), wallpaper = wallpaperTexture(style.wallpaper);
     this.generatedTextures.push(floorMap, wallpaper);
     floorSlab(group, floorMap);
-    const shell = new THREE.Mesh(new THREE.PlaneGeometry(21.3, 19.5).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: style.ceiling }));
+    const shell = new THREE.Mesh(new THREE.PlaneGeometry(21.3, 19.5).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: style.ceiling }));
     shell.position.set(0, HEIGHT, -4.75); group.add(shell);
     const wallMaterial = new THREE.MeshLambertMaterial({ color: style.wall, map: wallpaper });
     const addWall = (w: number, x: number, z: number) => {

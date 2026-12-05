@@ -7,7 +7,7 @@ One server, one database, one host.
 | Client | React 19 + Three.js, built with Vite 7, Tailwind 4 | `src/` |
 | Server | Node 22, plain `http` + `ws` WebSocket, bundled by esbuild | `server/` |
 | Database | PostgreSQL via `pg`; embedded PGlite when `DATABASE_URL` is empty | `server/db.ts`, `server/migrations/` |
-| Hosting | **Railway**, two environments: `production` (barboss.bar) and `staging` (stage.barboss.bar) | `railway.toml` |
+| Hosting | **Railway**, two environments: `production` (www.barboss.bar) and `staging` (barboss-staging.up.railway.app) | `railway.toml` |
 | UI workshop | Storybook 11, own Railway service on staging | `railway.storybook.toml` |
 | CI | GitHub Actions: typecheck, lint, tests, build, stories check | `.github/workflows/ci.yml` |
 
@@ -44,3 +44,8 @@ Optional integrations, all switched on by environment variables: Resend (e-mail)
 | `PORT` | set by Railway | HTTP port |
 
 `scripts/check-env.mjs` runs before every Railway deploy and stops it on a missing or dangerous setting. Never put real values in a tracked file; `.env*` is ignored except `.env.example`.
+
+## Domains (checked 2026-12-05)
+
+- Production: `www.barboss.bar` (and `barboss-production.up.railway.app`). The bare `barboss.bar` points at a non-Railway address and answers 404 on `/api/health`.
+- Staging: `barboss-staging.up.railway.app`. `stage.barboss.bar` is attached in Railway but has no DNS record yet.
