@@ -9,12 +9,13 @@ import { HITS } from '../src/game/hits';
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
+import { nickProblem } from '../src/game/names';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
+  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'] };
@@ -111,6 +112,15 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
 
   async function answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> {
     if (path === '/api/health') { await db.query('select 1'); return { ok: true, people: halls.list().reduce((a, h) => a + h.people, 0) }; }
+    // Asked while the player types a nickname. Rate-limited so the list of names cannot be read out one by one.
+    if (path === '/api/nick-free') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      limit(req, 'nick', 40, 60);
+      const nick = new URL(req.url ?? '/', 'http://x').searchParams.get('n') ?? '', problem = nickProblem(nick);
+      if (problem) return { free: false, why: problem };
+      const me = await who(req), { rows } = await db.query('select 1 from public.profiles where public.nick_key(nick) = public.nick_key($1) and user_id is distinct from $2::uuid', [nick, me?.uid ?? null]);
+      return { free: !rows.length, why: rows.length ? 'nick_taken' : null };
+    }
     if (path === '/api/interior') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       const { rows } = await db.query('select config from public.interior_settings where one');

@@ -98,6 +98,9 @@ export class Engine {
   private body = readBody();
   private cig: Cigarette | null = null;
   private talking = new Set<string>();
+  /** The first-visit scene: no walking or clicking, and the barman talks. */
+  private locked = false;
+  private keeperTalks = false;
   private last = 0;
   private working = false;
   private singing = false;
@@ -221,7 +224,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.death || this.staff) return;
+    if (this.death || this.staff || this.locked) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
@@ -362,7 +365,7 @@ export class Engine {
     else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
   }
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
-    const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered;
+    const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
     this.hints.update(dt, free && !this.riding ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
     const f = this.hints.focus, text = free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
@@ -410,7 +413,7 @@ export class Engine {
   }
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
-    if (this.staff) return;
+    if (this.staff || this.locked) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
@@ -553,6 +556,27 @@ export class Engine {
     this.spawnAt(this.outside ? START_OUT : START_IN, this.player.yaw);
     this.player.yaw = this.outside ? 0.12 : Math.PI + 0.72;
   }
+  /** The new hero leaves the maker, turns to the red door and walks in by himself. */
+  walkIn(then: () => void): void {
+    this.setMode('play'); this.locked = true; this.cb.onMenu(null);
+    if (!this.outside) return then();
+    this.stage.look(Math.PI + 0.35);
+    this.go({ x: DOOR_X, z: 3.2 }, () => this.go(START_IN, then));
+  }
+  /** The welcome at the bar: sit down opposite the barman. The barman talks while `talks` is true. */
+  welcomeAt(then: () => void): void {
+    const seat = this.crowd.freeSeat('bar') ?? this.crowd.freeSeat();
+    this.locked = true;
+    if (seat) this.go(seat, () => { this.player.place(seat, seat.yaw); this.player.sit(seat); then(); }); else then();
+  }
+  barmanTalks(on: boolean): void { this.keeperTalks = on; }
+  /** The free first cocktail: the player is already at the bar. */
+  welcomeDrink(c: Cocktail): void {
+    this.did('drink');
+    this.player.hold(c); this.player.act('drink', 14, () => { this.needs = addNeeds(this.needs, { thirst: 45, fun: 12 }); });
+  }
+  /** The scene is over: the player is free again. */
+  unlock(): void { this.locked = false; this.keeperTalks = false; }
   /** Returning guests start at the bar, not on the street. */
   startInside(): void { if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75); }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
@@ -724,6 +748,7 @@ export class Engine {
     // Anything done on the spot, like waving or sitting down, is done on foot.
     if (this.riding && (this.player.seat || (this.player.busy && !this.player.moving))) this.getOff();
     this.bikes.update([this.player, ...[...this.remotes.values()].map((r) => r.sim)]);
+    this.crowd.keepers[0].speak(this.keeperTalks && !this.crowd.playerWorks);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }

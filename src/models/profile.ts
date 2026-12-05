@@ -31,7 +31,8 @@ export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number][0];
 export interface SocialLink { platform: SocialPlatform; url: string }
 export interface ProfileDetails { bio: string; hobbies: Hobby[]; socials: SocialLink[]; share_socials: boolean }
 
-export const EMPTY_PROFILE_DETAILS: ProfileDetails = { bio: '', hobbies: [], socials: [], share_socials: false };
+/** Also the starting value of a whole profile in stories and before the server answers. */
+export const EMPTY_PROFILE_DETAILS: ProfileDetails & Passport & { welcomed: boolean } = { bio: '', hobbies: [], socials: [], share_socials: false, age: null, city: '', trait: '', welcomed: true };
 
 export function isSafeSocialUrl(value: string): boolean {
   try {
@@ -63,4 +64,29 @@ export function normalizeProfileDetails(raw: unknown): ProfileDetails {
     } catch { return []; }
   }).slice(0, MAX_SOCIAL_LINKS) : [];
   return { bio, hobbies, socials, share_socials: value.share_socials === true };
+}
+
+/** What the ID card says about the player. Age is a number, never a birth date. */
+export const MIN_AGE = 18, MAX_AGE = 99;
+export const TRAITS = [
+  ['soul', 'Душа компанії', 'Знайомиться з усіма й не дає нудьгувати'],
+  ['observer', 'Тихий спостерігач', 'Слухає, помічає, говорить рідко, але влучно'],
+  ['joker', 'Жартівник', 'Завжди має історію або каламбур напоготові'],
+  ['dreamer', 'Мрійник', 'Витає в хмарах і складає плани на вечір'],
+  ['boss', 'Босс', 'Знає, чого хоче, і замовляє за всіх'],
+  ['rebel', 'Бунтар', 'Любить гучну музику й нестандартні рішення'],
+] as const;
+export const CITIES = ['Київ', 'Харків', 'Одеса', 'Дніпро', 'Львів', 'Запоріжжя', 'Кривий Ріг', 'Миколаїв', 'Вінниця', 'Полтава', 'Чернігів', 'Черкаси', 'Суми', 'Житомир', 'Хмельницький', 'Рівне', 'Івано-Франківськ', 'Тернопіль', 'Луцьк', 'Ужгород', 'Чернівці', 'Кропивницький', 'Херсон', 'Маріуполь'] as const;
+export type Trait = (typeof TRAITS)[number][0];
+export interface Passport { age: number | null; city: string; trait: Trait | '' }
+export const EMPTY_PASSPORT: Passport = { age: null, city: '', trait: '' };
+export const CITY_FORM = /^[A-Za-zЀ-ӿ][A-Za-zЀ-ӿ '’.-]{0,29}$/;
+export const passportReady = (p: Passport): boolean => p.age !== null && p.age >= MIN_AGE && p.age <= MAX_AGE && CITY_FORM.test(p.city.trim()) && !!p.trait;
+
+export function normalizePassport(raw: unknown): Passport {
+  const v = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {};
+  const age = Number.isInteger(v.age) && (v.age as number) >= MIN_AGE && (v.age as number) <= MAX_AGE ? v.age as number : null;
+  const city = typeof v.city === 'string' && (v.city === '' || CITY_FORM.test(v.city)) ? v.city : '';
+  const trait = TRAITS.find(([id]) => id === v.trait)?.[0] ?? '';
+  return { age, city, trait };
 }

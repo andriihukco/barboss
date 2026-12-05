@@ -38,3 +38,8 @@ export function randomOwned(owned: readonly string[], name: string, gender?: Gen
   const a = randomAppearance(Math.random, name, gender), mine = OUTFITS[a.gender].filter(([id]) => has(owned, `outfit:${id}`));
   return dress({ ...a, outfit: mine[Math.floor(Math.random() * mine.length)][0] }, owned);
 }
+/** Free and owned things first, the ones that cost money last (cheapest of those first). The order inside each group stays as designed. */
+export function freeFirst<T extends readonly [string, string]>(field: string, list: readonly T[], owned: readonly string[]): T[] {
+  const rank = ([id]: T) => (has(owned, `${field}:${id}`) ? 0 : 1 + (WEAR[`${field}:${id}`]?.price ?? 0) / 1e5);
+  return [...list].sort((a, b) => rank(a) - rank(b));
+}
