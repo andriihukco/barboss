@@ -197,13 +197,16 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (typeof input.target !== 'string') throw new Refuse(400, 'bad_profile_target');
       const uid = halls.beside(me.uid, input.target);
       if (!uid) throw new Refuse(404, 'profile_unavailable');
-      const { rows } = await db.query('select nick, aura, owned, is_admin, appearance, bio, hobbies, socials, share_socials from public.profiles where user_id = $1 and not blocked', [uid]);
+      const { rows } = await db.query('select nick, aura, owned, is_admin, appearance, bio, hobbies, socials, share_socials, city, trait from public.profiles where user_id = $1 and not blocked', [uid]);
       if (!rows.length) throw new Refuse(404, 'profile_unavailable');
       const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
       return {
         nick: String(profile.nick ?? appearance.name),
         aura: Number(profile.aura),
         appearance,
+        // Age stays private: strangers see the character and the city, not the number.
+        city: String(profile.city ?? ''),
+        trait: String(profile.trait ?? ''),
         bio: String(profile.bio ?? ''),
         hobbies: profile.hobbies ?? [],
         socials: profile.share_socials ? profile.socials ?? [] : [],
@@ -270,6 +273,48 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       await db.query('update public.users set email = $2, email_at = now() where id = $1', [me.uid, email]);
       await db.query('delete from public.email_codes where email = $1', [email]);
       return { ok: true, switched: false };
+    }
+    // Coming back to a saved hero from a device with no session: a code goes to the address, and typing it signs in.
+    // The answer is the same whether or not the address is known, so the form cannot be used to find out who plays.
+    if (path === '/api/email/signin') {
+      limit(req, 'signin', 8, 3600);
+      const email = String((JSON.parse((await body(req, 500)).toString() || '{}') as { email?: unknown }).email ?? '').trim().toLowerCase();
+      if (email.length > 120 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/.test(email)) throw new Refuse(400, 'bad_email');
+      const owner = (await db.query('select id from public.users where lower(email) = $1', [email])).rows[0]?.id as string | undefined;
+      if (owner) {
+        if (limits && (await db.query(`select 1 from public.email_codes where email = $1 and sent_at > now() - interval '1 minute'`, [email])).rows.length) throw new Refuse(429, 'too_fast');
+        const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+        await db.query(`insert into public.email_codes (email, code, user_id, expires_at) values ($1, $2, $3, now() + interval '10 minutes')
+          on conflict (email) do update set code = $2, user_id = $3, expires_at = now() + interval '10 minutes', tries = 0, sent_at = now()`, [email, hash(`${salt}:${email}:${code}`), owner]);
+        if (sendMail) await sendMail(email, code).catch(() => { throw new Refuse(502, 'mail_failed'); });
+        else console.log(`[mail] sign-in code for ${email}: ${code}`);
+      }
+      return { ok: true };
+    }
+    if (path === '/api/email/signin/verify') {
+      limit(req, 'signincheck', 30, 3600);
+      const given = JSON.parse((await body(req, 500)).toString() || '{}') as { email?: unknown; code?: unknown };
+      const email = String(given.email ?? '').trim().toLowerCase(), code = String(given.code ?? '').replace(/\s/g, '');
+      const row = (await db.query('select code, user_id, expires_at > now() as live, tries from public.email_codes where email = $1', [email])).rows[0];
+      const owner = (await db.query('select id from public.users where lower(email) = $1', [email])).rows[0]?.id as string | undefined;
+      // A code that was sent to link an address to a new hero has a different user_id and must not sign anybody in.
+      if (!row || !owner || row.user_id !== owner || !row.live || Number(row.tries) >= 5) throw new Refuse(400, 'bad_code');
+      if (!timingSafeEqual(Buffer.from(row.code as Uint8Array), hash(`${salt}:${email}:${code}`))) { await db.query('update public.email_codes set tries = tries + 1 where email = $1', [email]); throw new Refuse(400, 'bad_code'); }
+      await db.query('delete from public.email_codes where email = $1', [email]);
+      const token = cookie(req, 'bb');
+      if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
+      await start(req, res, owner);
+      return { ok: true };
+    }
+    // Leaving this device. A hero without an address would be lost for good, so that needs an explicit `force`.
+    if (path === '/api/logout') {
+      const me = await who(req);
+      const given = JSON.parse((await body(req, 200)).toString() || '{}') as { force?: unknown };
+      if (me?.uid && given.force !== true && !(await db.query('select email from public.users where id = $1', [me.uid])).rows[0]?.email) throw new Refuse(409, 'save_first');
+      const token = cookie(req, 'bb');
+      if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
+      res.setHeader('set-cookie', `bb=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+      return { ok: true };
     }
     if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return iceServers(); }
     if (path === '/api/admin/login') {

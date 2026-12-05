@@ -13,6 +13,8 @@ export interface Appearance {
   pet: string;
   /** Its hat, scarf and jumper; empty for none. */
   petHat: string; petScarf: string; petCoat: string;
+  /** What the owner calls the pet: letters only, checked again on the server. */
+  petName?: string;
   /** Rating shown next to the name; the server fills it in. */
   aura?: number;
   /** Set by the server for admins; shows a diamond by the name. */
@@ -58,6 +60,12 @@ export function randomAppearance(rnd: () => number = Math.random, name = '', onl
   return rnd() < 0.18 ? { ...look, outer: pick(OUTERS.slice(1, 4))[0] } : look;
 }
 
+/** A pet's name: 1 to 16 letters, spaces, hyphens or apostrophes. Anything else is dropped. */
+export const PET_NAME = /^[A-Za-zЀ-ӿ][A-Za-zЀ-ӿ '’-]{0,15}$/;
+/** True when the pet has no name yet, or a name that passes the rule. */
+export const petNameOk = (l: Pick<Appearance, 'petName'>): boolean => !l.petName?.trim() || PET_NAME.test(l.petName.trim());
+const petNameOf = (r: Record<string, unknown>): { petName?: string } => { const n = typeof r.petName === 'string' ? r.petName.trim() : ''; return r.pet && PET_NAME.test(n) ? { petName: n } : {}; };
+
 /** Looks also arrive from other players, so every field is checked. */
 export function sanitizeAppearance(raw: unknown): Appearance {
   const r = (typeof raw === 'object' && raw ? raw : {}) as Record<string, unknown>, d = DEFAULT_APPEARANCE;
@@ -67,7 +75,7 @@ export function sanitizeAppearance(raw: unknown): Appearance {
   return {
     name: String(r.name ?? '').slice(0, 25).trim() || d.name, gender, outfit: one('outfit', OUTFITS[gender], OUTFITS[gender][0][0]), hair: one('hair', HAIR, gender === 'male' ? HAIR[0][0] : d.hair),
     hat: one('hat', HATS, ''), glasses: one('glasses', GLASSES, ''), beard: one('beard', BEARDS, ''), extra: one('extra', EXTRAS, ''), outer: one('outer', OUTERS, ''), skin: hex('skin', d.skin), hairColor: hex('hairColor', d.hairColor),
-    topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), outerColor: hex('outerColor'), pet: isPet(r.pet) ? r.pet : '', petHat: one('petHat', PET_HATS, ''), petScarf: one('petScarf', PET_SCARVES, ''), petCoat: one('petCoat', PET_COATS, ''),
+    topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), outerColor: hex('outerColor'), pet: isPet(r.pet) ? r.pet : '', ...petNameOf(r), petHat: one('petHat', PET_HATS, ''), petScarf: one('petScarf', PET_SCARVES, ''), petCoat: one('petCoat', PET_COATS, ''),
     ...(r.admin === true ? { admin: true } : {}),
     ...(Number.isInteger(r.aura) && (r.aura as number) > 0 ? { aura: r.aura as number } : {}),
   };

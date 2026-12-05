@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { randomNick } from '../game/nickname';
 import { CITIES, CITY_FORM, HOBBIES, MAX_AGE, MAX_BIO_LENGTH, MAX_HOBBIES, MIN_AGE, TRAITS, passportReady, type Passport as Details, type ProfileDetails } from '../models/profile';
 import type { Appearance } from '../models/look';
+import { askMic, type MicProblem } from '../net/mic';
+import { MailLink } from './Account';
 import { Builder, LookBar, Suits } from './Builder';
 import { Nick } from './Nick';
 import { Passport } from './Passport';
 import { Grabber, useSheet } from './Sheet';
 import { useNickCheck } from './useNickCheck';
 
-export const STEPS = ['Нікнейм', 'Образ', 'Захоплення', 'Характер', 'Про тебе', 'Голос', 'Паспорт'] as const;
-export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export const STEPS = ['Нікнейм', 'Образ', 'Захоплення', 'Характер', 'Про тебе', 'Голос', 'Пошта', 'Паспорт'] as const;
+export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+const MIC_WORDS: Record<MicProblem, string> = { denied: 'Доступ не надано. Дозволь мікрофон у налаштуваннях сайту (значок біля адреси) і спробуй ще.', missing: 'Мікрофон не знайдено. Підключи його й спробуй ще.', busy: 'Мікрофон зайнятий іншою програмою. Закрий її й спробуй ще.', insecure: 'Цей браузер не дає мікрофон. Відкрий бар у Chrome, Safari або Firefox.' };
 const STARTERS = ['Люблю караоке', 'Тут заради компанії', 'Шукаю, з ким зіграти в кубики', 'Приходжу по настрій'];
 
 const Back = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>;
@@ -19,32 +22,29 @@ const Title = ({ children, hint }: { children: string; hint: string }) => <div><
  * The first visit, one question at a time: nickname, look, hobbies, character, a few facts, and the ID card.
  * A bottom sheet on a phone, a card at the side on a computer; the hero stays visible next to it.
  */
-export function Onboard({ look, owned, ownNick, details, passport, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onDone }: {
-  look: Appearance; owned: string[]; ownNick: string | null; details: ProfileDetails; passport: Details; busy?: boolean; step?: Step;
+export function Onboard({ look, owned, ownNick, details, passport, busy = false, step: first = 0, say = () => undefined, onChange, onDetails, onPassport, onStep, onDone }: {
+  look: Appearance; owned: string[]; ownNick: string | null; details: ProfileDetails; passport: Details; busy?: boolean; step?: Step; say?: (t: string) => void;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onDone: () => void;
 }) {
   const [step, setStep] = useState<Step>(first), [detail, setDetail] = useState(false), nick = useNickCheck(look.name, ownNick), sheet = useSheet([40, 66, 92], 1);
-  const [mic, setMic] = useState<'idle' | 'asking' | 'on' | 'denied'>('idle');
-  /** Asks the browser once, with the reason on screen. The stream is dropped at once: the game switches the mic on only when the player does. */
-  const allowMic = async () => {
-    setMic('asking');
-    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const t of s.getTracks()) t.stop(); try { localStorage.setItem('bb-mic', '1'); } catch { /* private mode */ } setMic('on'); } catch { try { localStorage.removeItem('bb-mic'); } catch { /* private mode */ } setMic('denied'); }
-  };
+  const [mic, setMic] = useState<'idle' | 'asking' | 'on' | MicProblem>('idle'), [mailed, setMailed] = useState(false);
+  /** Voice is part of the bar, so the player cannot go on until the browser has allowed the microphone. */
+  const allowMic = async () => { setMic('asking'); setMic((await askMic()) ?? 'on'); };
   const go = (s: Step) => { setStep(s); onStep?.(s); };
   // A new player starts with a ready name; the dice gives another one.
   useEffect(() => { if (!look.name) onChange({ ...look, name: randomNick() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const ok = [nick === 'free' || nick === 'offline', true, details.hobbies.length > 0, !!passport.trait, passportReady(passport), true, passportReady(passport) && nick !== 'taken'][step];
-  const next = () => (step === 6 ? onDone() : go((step + 1) as Step));
+  const ok = [nick === 'free' || nick === 'offline', true, details.hobbies.length > 0, !!passport.trait, passportReady(passport), mic !== 'asking', true, passportReady(passport) && nick !== 'taken'][step];
+  const next = () => (step === 7 ? onDone() : step === 5 && mic !== 'on' ? void allowMic() : go((step + 1) as Step));
   const patch = (p: Partial<Details>) => onPassport({ ...passport, ...p });
   const picked = new Set(details.hobbies), q = passport.city.trim().toLowerCase(), cities = CITIES.filter((c) => !q || c.toLowerCase().startsWith(q)).slice(0, 8);
-  const label = step === 6 ? 'Усе гаразд, заходжу' : step === 5 ? (mic === 'on' ? 'Далі' : 'Не зараз, далі') : step === 4 ? 'До голосу' : 'Далі';
+  const label = step === 7 ? 'Усе гаразд, заходжу' : step === 5 ? (mic === 'on' ? 'Далі' : mic === 'asking' ? 'Чекаємо на відповідь браузера…' : mic === 'idle' ? 'Дозволити мікрофон' : 'Спробувати ще') : step === 6 ? (mailed ? 'Далі' : 'Пізніше') : step === 4 ? 'До голосу' : 'Далі';
   return (
     <section role="dialog" aria-label={`Створення героя: ${STEPS[step]}`} style={innerWidth < 768 ? sheet.style : undefined} className="panel absolute inset-x-0 bottom-0 z-10 flex flex-col !rounded-b-none !rounded-t-3xl pt-1 md:!h-auto md:inset-x-auto md:bottom-auto md:right-8 md:top-1/2 md:max-h-[90dvh] md:w-[400px] md:-translate-y-1/2 md:!rounded-3xl md:pt-4">
       <Grabber handle={sheet.handle} />
       <header className="flex items-center gap-2 px-4 pb-2 md:px-5">
         {step > 0 ? <button className="hud-key shrink-0" aria-label="Назад" onClick={() => go((step - 1) as Step)}><Back /></button> : null}
         <div className="min-w-0 flex-1"><div className="text-xs font-extrabold uppercase tracking-wider text-wood/60">Крок {step + 1} з {STEPS.length}</div>
-          <div className="mt-1 grid grid-cols-7 gap-1" aria-hidden>{STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-cherry' : 'bg-cream-2'}`} />)}</div></div>
+          <div className="mt-1 grid grid-cols-8 gap-1" aria-hidden>{STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-cherry' : 'bg-cream-2'}`} />)}</div></div>
       </header>
       <div className="scroll-y grid min-h-0 content-start gap-3 px-4 pb-3 md:px-5">
         {step === 0 && <>
@@ -90,15 +90,19 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
           <div className="flex flex-wrap gap-1.5" aria-label="Підказки">{STARTERS.filter((s) => !details.bio.includes(s)).map((s) => <button key={s} type="button" className="chip !min-h-9 !px-3 text-sm" disabled={details.bio.length + s.length + 2 > MAX_BIO_LENGTH} onClick={() => onDetails({ ...details, bio: `${details.bio ? `${details.bio}. ` : ''}${s}` })}>+ {s}</button>)}</div>
         </>}
         {step === 5 && <>
-          <Title hint="Щоб ти міг розмовляти з людьми за столом і в залі.">Голосовий чат</Title>
+          <Title hint="Без голосу в бар не пускають: тут люди розмовляють.">Голосовий чат</Title>
           <div className="rounded-2xl border border-[var(--edge)] bg-white/60 p-3 text-sm font-semibold">
-            <p>Мікрофон потрібен лише для голосу в барі: тебе чують гості, що стоять поруч. Звук нікуди не записується і не зберігається. Після дозволу мікрофон вмикається, коли ти заходиш у бар.</p>
-            <p className="mt-1.5 text-wood/70">Вмикати й вимикати мікрофон можна в будь-який момент кнопкою вгорі екрана.</p>
+            <p>Мікрофон потрібен для голосу в барі: тебе чують гості, що стоять поруч. Звук нікуди не записується і не зберігається.</p>
+            <p className="mt-1.5 text-wood/70">Усередині бару мікрофон можна вимкнути й увімкнути будь-коли кнопкою вгорі екрана.</p>
           </div>
-          <button className="btn btn-primary w-full !min-h-12" disabled={mic === 'on' || mic === 'asking'} onClick={() => void allowMic()}>{mic === 'on' ? 'Мікрофон дозволено' : mic === 'asking' ? 'Чекаємо на відповідь браузера…' : 'Дозволити мікрофон'}</button>
-          {mic === 'denied' && <p role="alert" className="text-sm font-bold text-cherry">Доступ не надано. Нічого страшного: слухати інших можна й без мікрофона, а дозвіл можна змінити в налаштуваннях браузера.</p>}
+          {mic === 'on' && <p role="status" className="text-sm font-black text-[#2f7a3d]">Мікрофон дозволено</p>}
+          {mic !== 'on' && mic !== 'idle' && mic !== 'asking' && <p role="alert" className="text-sm font-bold text-cherry">{MIC_WORDS[mic]}</p>}
         </>}
         {step === 6 && <>
+          <Title hint="Це можна зробити й пізніше, у меню гри.">Зберегти героя</Title>
+          <MailLink say={say} onSaved={() => setMailed(true)} />
+        </>}
+        {step === 7 && <>
           <Title hint="Саме це покаже бармен на вході. Усе гаразд?">Твоє посвідчення</Title>
           <Passport look={look} passport={passport} details={details} loading={busy} />
           <div className="grid grid-cols-2 gap-2"><button className="btn btn-ghost !min-h-11" onClick={() => go(1)}>Змінити вигляд</button><button className="btn btn-ghost !min-h-11" onClick={() => go(4)}>Змінити дані</button></div>

@@ -1,5 +1,6 @@
 import { HOBBIES, TRAITS, type Passport as Details, type ProfileDetails } from '../models/profile';
 import type { Appearance } from '../models/look';
+import { PETS } from '../models/pets';
 import { Shot } from './Shot';
 
 /** A number that looks official but is only a fingerprint of the nickname. */
@@ -29,6 +30,12 @@ export function Passport({ look, passport, details, issued = new Date(), loading
           <Row label="Характер" value={trait?.[1] ?? '—'} />
         </dl>
       </div>
+      {look.pet && (
+        <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#b8892b]/40 bg-white/40 p-1.5">
+          <Shot of={{ pet: look.pet, wear: { hat: look.petHat, scarf: look.petScarf, coat: look.petCoat } }} className="size-12 shrink-0 rounded-lg bg-[#cfe3e1]" />
+          <Row label="Улюбленець" value={look.petName?.trim() || 'Без імені'} /><span className="ml-auto pr-1 text-right text-[11px] font-bold text-[#5a4630]">{PETS.find(([id]) => id === look.pet)?.[1]}</span>
+        </div>
+      )}
       {!!hobbies.length && <p className="mt-2.5 text-xs font-bold text-[#5a4630]"><span className="font-extrabold uppercase tracking-wider text-[#8a6418]">Захоплення · </span>{hobbies.join(', ')}</p>}
       <footer className="mt-3 flex items-end justify-between gap-2 border-t border-dashed border-[#b8892b]/50 pt-2 font-mono text-[11px] font-bold tracking-wider text-[#5a4630]">
         <span>№ {number}</span><span>Видано {dateText(issued)}</span>

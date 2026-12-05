@@ -1,8 +1,10 @@
-import { SOCIAL_PLATFORMS } from '../models/profile';
+import { SOCIAL_PLATFORMS, TRAITS } from '../models/profile';
+import { PETS } from '../models/pets';
 import type { PublicProfile } from '../net/store';
 import { Modal } from './Modals';
 import { Shot } from './Shot';
 
+const traitOf = (id: string) => TRAITS.find(([t]) => t === id)?.[1] ?? '';
 export function PlayerCard({ profile, loading = false, error = '', onClose }: { profile: PublicProfile | null; loading?: boolean; error?: string; onClose: () => void }) {
   return (
     <Modal title="Профіль гравця" onClose={onClose}>
@@ -23,9 +25,18 @@ export function PlayerCard({ profile, loading = false, error = '', onClose }: { 
           <header className="grid justify-items-center gap-2 text-center">
             <Shot of={{ look: profile.appearance, frame: 'face' }} className="size-32 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/20 p-2" />
             <h3 className="text-2xl font-black">{profile.nick}</h3>
-            {profile.aura > 0 && <span className="rounded-full bg-gold/20 px-3 py-1 text-sm font-extrabold text-wood">✦ {profile.aura} аури</span>}
+            <span className="rounded-full bg-gold/20 px-3 py-1 text-sm font-extrabold text-wood" aria-label={`Аура: ${profile.aura}`}>✦ {profile.aura} аури</span>
           </header>
           <div className="mt-5 grid gap-4">
+            {(traitOf(profile.trait) || profile.city) && <section aria-label="Паспорт"><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Паспорт</h3><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+              {traitOf(profile.trait) && <div className="rounded-xl bg-cream-2 p-2.5"><dt className="text-[10px] font-extrabold uppercase tracking-wider text-wood/55">Характер</dt><dd className="font-black">{traitOf(profile.trait)}</dd></div>}
+              {profile.city && <div className="rounded-xl bg-cream-2 p-2.5"><dt className="text-[10px] font-extrabold uppercase tracking-wider text-wood/55">Місто</dt><dd className="truncate font-black">{profile.city}</dd></div>}
+            </dl></section>}
+            {profile.appearance.pet && <section aria-label="Улюбленець"><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Улюбленець</h3>
+              <div className="mt-2 flex items-center gap-3 rounded-2xl bg-cream-2 p-2">
+                <Shot of={{ pet: profile.appearance.pet, wear: { hat: profile.appearance.petHat, scarf: profile.appearance.petScarf, coat: profile.appearance.petCoat } }} className="size-16 shrink-0 rounded-xl bg-white/50" />
+                <div className="min-w-0"><div className="truncate text-lg font-black">{profile.appearance.petName?.trim() || 'Без імені'}</div><div className="text-sm font-semibold text-wood/70">{PETS.find(([id]) => id === profile.appearance.pet)?.[1]}</div></div>
+              </div></section>}
             {profile.bio && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Про мене</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{profile.bio}</p></section>}
             {!!profile.hobbies.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Захоплення</h3><div className="mt-2 flex flex-wrap gap-2">{profile.hobbies.map((id) => <span key={id} className="rounded-full border border-cherry/15 bg-cherry/5 px-3 py-1.5 text-sm font-bold">{HOBBY_LABEL[id] ?? id}</span>)}</div></section>}
             {!!profile.socials.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Мої мережі</h3><div className="mt-2 grid gap-2">{profile.socials.map((link) => {

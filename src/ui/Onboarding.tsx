@@ -1,31 +1,6 @@
 import { RULES } from '../game/content';
 import type { Goal } from '../scene/Engine';
 
-const ABOUT: [string, string][] = [
-  ['Твій герой', 'Створи персонажа: одяг і куртка зверху, зачіска, окуляри й улюбленець. Ім’я бачать усі гості.'],
-  ['Живий бар', 'Наливай коктейлі, танцюй, сідай за столики й знайомся з іншими гравцями в реальному часі.'],
-  ['Караоке та ігри', 'Співай улюблені пісні зі словами на екрані, грай у кубики, армрестлінг та автомати.'],
-  ['Дбай про себе', 'Спрага, енергія, настрій і здоров’я. Тут усе як у житті, але гроші вигадані.'],
-];
-
-export function Title({ onStart }: { onStart: () => void }) {
-  return (
-    <aside className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#171310]/95 via-[#171310]/82 to-[#171310]/30 px-6 pb-8 pt-24 text-cream md:px-12 md:pb-10 lg:inset-y-0 lg:left-auto lg:right-0 lg:flex lg:w-[min(400px,34vw)] lg:flex-col lg:justify-center lg:border-l lg:border-white/15 lg:bg-[#171310]/90 lg:px-8 lg:py-10 lg:backdrop-blur-xl">
-      <div className="mb-5 text-xs font-extrabold uppercase tracking-[0.22em] text-[#e2a93b]">Соціальний бар · 2030s</div>
-      <h1 className="-ml-3 md:-ml-6 lg:ml-0"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-[min(30rem,86vw)] drop-shadow-[0_0_24px_rgba(28,140,255,.35)] lg:w-full" /></h1>
-      <p className="mt-2 max-w-md text-base font-bold opacity-90 md:text-lg">Український онлайн-бар для живих зустрічей, музики та вечорів із друзями.</p>
-      <div className="mt-6 grid gap-3">
-        {ABOUT.map(([title, detail], i) => <div key={title} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#e2a93b]/15 text-sm font-black text-[#f1c86b]">0{i + 1}</span>
-          <div><h2 className="font-extrabold">{title}</h2><p className="mt-0.5 text-sm leading-snug text-cream/75">{detail}</p></div>
-        </div>)}
-      </div>
-      <p className="mt-5 text-xs leading-relaxed text-cream/60">18+ · Гроші в грі вигадані. Ім’я героя обираєш ти; особисті дані не потрібні.</p>
-      <button className="btn btn-primary mt-6 !min-h-14 !px-7 text-lg lg:mt-8" onClick={onStart}>Створити героя й зайти</button>
-    </aside>
-  );
-}
-
 const RULES_KEY = 'try-vyshni-rules';
 export const readRules = () => { try { return localStorage.getItem(RULES_KEY) === '1'; } catch { return false; } };
 export const saveRules = () => { try { localStorage.setItem(RULES_KEY, '1'); } catch { /* private mode: asked again next time */ } };

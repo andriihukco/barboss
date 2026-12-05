@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import type { Appearance } from '../models/look';
+import { Shot } from './Shot';
+
+const ABOUT: [string, string][] = [
+  ['Твій герой', 'Одяг, зачіска й улюбленець. Ім’я бачать усі.'],
+  ['Живий бар', 'Коктейлі, танці й знайомства в реальному часі.'],
+  ['Караоке та ігри', 'Пісні зі словами, кубики й армрестлінг.'],
+  ['Дбай про себе', 'Спрага, енергія й настрій. Гроші вигадані.'],
+];
+
+/** The hero this device already has, shown as a badge. `saved` is true once an e-mail is linked. */
+export interface Badge { look: Appearance; nick: string; aura: number; saved: boolean }
+
+/**
+ * The first screen. One column that scrolls when the window is short, so nothing is cut off.
+ * Someone with a hero sees the badge first; someone new sees the way to make one. Both can come back by e-mail.
+ */
+export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onSave, onLogout }: {
+  badge: Badge | null; busy?: boolean; error?: string; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
+}) {
+  const [sure, setSure] = useState(false);
+  return (
+    <aside className="absolute inset-0 z-10 overflow-y-auto overscroll-contain bg-gradient-to-t from-[#171310]/95 via-[#171310]/70 to-[#171310]/20 text-cream lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[min(420px,36vw)] lg:border-l lg:border-white/15 lg:bg-[#171310]/90 lg:backdrop-blur-xl">
+      <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-end gap-4 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] lg:justify-center lg:px-8 lg:py-8">
+        <h1 className="mx-auto w-[min(17rem,70vw)] lg:w-[min(20rem,100%)]"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-full drop-shadow-[0_0_24px_rgba(28,140,255,.35)]" /></h1>
+        <p className="text-center text-sm font-bold opacity-90 md:text-base">Український онлайн-бар для живих зустрічей, музики та вечорів із друзями.</p>
+
+        {badge && (
+          <section aria-label="Твій герой" className="flex items-center gap-3 rounded-2xl border border-[#e2a93b]/40 bg-white/[0.07] p-3">
+            <Shot of={{ look: badge.look, frame: 'face' }} className="size-16 shrink-0 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/30 p-1" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-lg font-black">{badge.nick}</div>
+              <div className="text-xs font-bold text-[#f1c86b]">✦ {badge.aura} аури</div>
+              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Герой збережений на пошті</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережений: прив’язати пошту</button>}
+            </div>
+          </section>
+        )}
+
+        <div className="grid gap-2">
+          {badge
+            ? <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onEnter}>{busy ? 'Заходимо…' : `Увійти як ${badge.nick}`}</button>
+            : <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onCreate}>Створити героя й зайти</button>}
+          <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={onSignIn}>Увійти поштою</button>
+          {badge && !sure && <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={() => (badge.saved ? onNewGuest() : setSure(true))}>Новий гість</button>}
+          {badge && sure && (
+            <div role="alertdialog" aria-label="Новий гість" className="rounded-2xl border border-cherry/60 bg-cherry/10 p-3 text-sm">
+              <p className="font-bold">Героя {badge.nick} без пошти не можна буде повернути: гроші й одяг зникнуть.</p>
+              <div className="mt-2 grid grid-cols-2 gap-2"><button className="btn btn-ghost !min-h-11" onClick={() => setSure(false)}>Лишитися</button><button className="btn btn-primary !min-h-11" disabled={busy} onClick={onNewGuest}>Так, новий</button></div>
+            </div>
+          )}
+          {badge?.saved && <button className="text-center text-sm font-bold text-cream/70 underline underline-offset-2" disabled={busy} onClick={onLogout}>Вийти з акаунта</button>}
+        </div>
+        {error && <p role="alert" className="text-center text-sm font-bold text-[#ff8a8a]">{error}</p>}
+
+        <ul className="grid grid-cols-2 gap-2 max-[900px]:hidden [@media(max-height:760px)]:hidden" aria-label="Про бар">
+          {ABOUT.map(([title, detail]) => <li key={title} className="rounded-xl border border-white/10 bg-white/[0.05] p-2.5"><h2 className="text-sm font-extrabold">{title}</h2><p className="mt-0.5 text-xs leading-snug text-cream/70">{detail}</p></li>)}
+        </ul>
+        <p className="text-center text-xs leading-relaxed text-cream/55">18+ · Для входу потрібен мікрофон: голос чують лише гості поруч, його можна вимкнути в барі. Гроші в грі вигадані.</p>
+      </div>
+    </aside>
+  );
+}
