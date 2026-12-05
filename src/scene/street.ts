@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, PARK_TREES, PARK_WEST, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
@@ -23,27 +23,27 @@ export class Street {
     const b = new Builder(pack, streetMaterial), L = leftEdge(MAX_STAGE);
     // Ground. Under snow in winter: white pavements and park, a grey packed road.
     const X = THEME.christmas, pick = (plain: string, snow: string) => (X ? snow : plain);
-    b.box(pick('#a49c90', '#e9eef2'), 150, 0.2, 3.2, 0, -0.1, 6.7); b.box(pick('#c4bcae', '#f8fafc'), 150, 0.24, 0.2, 0, -0.1, 8.35); b.box(pick('#55565a', '#8b9099'), 150, 0.2, 6.2, 0, -0.2, 11.5);
-    b.box(pick('#c4bcae', '#f8fafc'), 150, 0.24, 0.2, 0, -0.1, 14.65); b.box(pick('#a49c90', '#e9eef2'), 150, 0.2, 10, 0, -0.1, 19.7); b.box(pick('#8d867b', '#dfe5ea'), 150, 0.2, 14, 0, -0.11, -2.1);
-    for (let x = -60; x < 60; x += 3) b.box(pick('#d8d2c2', '#c9ced6'), 1.4, 0.02, 0.12, x, -0.095, 11.5);
+    b.box(pick('#a49c90', '#e9eef2'), 150, 0.2, 3.2, 0, -0.1, 6.7); b.box(pick('#c4bcae', '#f8fafc'), 150, 0.24, 0.2, 0, -0.1, 8.35); b.box(pick('#55565a', '#8b9099'), 150, 0.2, 6.2 + FAR, 0, -0.2, ROAD.mid);
+    b.box(pick('#c4bcae', '#f8fafc'), 150, 0.24, 0.2, 0, -0.1, 14.65 + FAR); b.box(pick('#a49c90', '#e9eef2'), 150, 0.2, 10, 0, -0.1, 19.7 + FAR); b.box(pick('#8d867b', '#dfe5ea'), 150, 0.2, 14, 0, -0.11, -2.1);
+    for (let x = -60; x < 60; x += 3) b.box(pick('#d8d2c2', '#c9ced6'), 1.4, 0.02, 0.12, x, -0.095, ROAD.mid);
     for (let x = -32; x < 30; x += 1) b.box(pick('#958d81', '#d3dbe2'), 0.03, 0.01, 3, x, 0.003, 6.7);
     // The park across the road: a patch of grass (or snow), and the cat's hole in it.
     b.box(pick('#5f8f4c', '#f6f9fb'), PARK_PATCH.w, 0.04, PARK_PATCH.d, PARK_PATCH.x, 0.02, PARK_PATCH.z);
-    b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_PATCH.d, PARK_PATCH.x, 0.025, PARK_PATCH.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_PATCH.w, 0.05, 1.1, PARK_PATCH.x, 0.025, 19.5);
+    b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_PATCH.d, PARK_PATCH.x, 0.025, PARK_PATCH.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_PATCH.w, 0.05, 1.1, PARK_PATCH.x, 0.025, 19.5 + FAR);
     // The lawn runs on to the far bus stop; a path leads from the stop into the park.
     b.box(pick('#5f8f4c', '#f6f9fb'), PARK_WEST.w, 0.04, PARK_WEST.d, PARK_WEST.x, 0.02, PARK_WEST.z);
-    b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_WEST.d, 1.2, 0.025, PARK_WEST.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_WEST.w, 0.05, 1.1, PARK_WEST.x, 0.025, 19.5);
+    b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_WEST.d, 1.2, 0.025, PARK_WEST.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_WEST.w, 0.05, 1.1, PARK_WEST.x, 0.025, 19.5 + FAR);
     // Bus stop posts, one on each side of the road: the plate faces the street.
-    for (const [x, z, yaw] of [[-8.9, 8.0, 0], [3.6, 15.0, Math.PI]] as const) {
+    for (const [x, z, yaw] of [[-8.9, 8.0, 0], [3.6, 15.0 + FAR, Math.PI]] as const) {
       b.box('#3a3d42', 0.08, 2.6, 0.08, x, 1.3, z); b.box('#1d5fa8', 1.6, 0.36, 0.04, x, 2.55, z);
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Автобус', '#ffffff'), transparent: true }));
       plate.position.set(x, 2.55, z + (yaw ? -0.03 : 0.03)); plate.rotation.y = yaw; this.root.add(plate);
     }
     b.box('#1c1a18', 0.55, 0.06, 0.4, CAT_HOLE_POS.x, 0.03, CAT_HOLE_POS.z);
     if (X) {
-      snowman(b, 6.4, 24.1); snowman(b, 11.1, 24.1);
+      snowman(b, 6.4, 24.1 + FAR); snowman(b, 11.1, 24.1 + FAR);
       // Drifts: along both kerbs and the foot of the bar's wall far from the door, plus big ones in the park's corners and at the street's ends.
-      drifts(b, [8.0, 15.0], -58, 58, [[4.7, 24.0], [12.9, 24.0], [3.4, 17.0], [14.1, 17.0]]);
+      drifts(b, [8.0, 15.0 + FAR], -58, 58, [[4.7, 24.0 + FAR], [12.9, 24.0 + FAR], [3.4, 17.0 + FAR], [14.1, 17.0 + FAR]]);
       drifts(b, [5.45], -58, -30, []); drifts(b, [5.45], 14, 58, []);
     }
     // The bar's front: stone base, windows, red door.
@@ -174,16 +174,16 @@ export class Street {
     const n = new Builder(pack, streetMaterial), a = pack.head.assets, front = (k: string) => a[k].min[2] + a[k].size[2];
     const tints: Record<string, string>[] = [{}, { wall1: '#c9a227', wall2: '#bd9624' }, { wall1: '#b8a58a', wall2: '#ad9a80' }, { wall1: '#7f8f86', wall2: '#76867d' }];
     const row = (from: number, to: number, zf: number, yaw: number, skip = (_: number) => false) => { let i = 0; for (let x = from; x < to; x += 6.02) { if (skip(x + 3)) { i++; continue; } if (from > 0 && !i) { i++; continue; } const k = i % 3 === (from > 0 ? 0 : 1) ? 'shopfront-building' : 'apartment-building'; n.model(k, x + 3, 0, zf - Math.cos(yaw) * front(k) + (from > 0 && !i ? 1.5 : 0), yaw, tints[(i * 3 + (yaw ? 1 : 0)) % 4], true); i++; } };
-    row(RIGHT + 0.25, 43, FRONT, 0); row(L - 36.2, L - 0.5, FRONT, 0); row(-64, 43, 17.8, Math.PI, (cx) => cx > -6 && cx < 14); row(-6.3, 18, 24.8, Math.PI, (cx) => Math.abs(cx - ZOO.x) < 1);
+    row(RIGHT + 0.25, 43, FRONT, 0); row(L - 36.2, L - 0.5, FRONT, 0); row(-64, 43, 17.8 + FAR, Math.PI, (cx) => cx > -6 && cx < 14); row(-6.3, 18, 24.8 + FAR, Math.PI, (cx) => Math.abs(cx - ZOO.x) < 1);
     const leaves: Record<string, string> = X ? { leafA: '#f1f6fa', leafB: '#d8e3ec' } : {};
     for (const [x, z] of PARK_TREES) n.model('street-tree', x, 0, z, x * 3 + z, leaves);
     for (const [x, z] of PARK_LAMPS) n.model('street-lamp', x, 0, z);
-    for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
-    for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x, leaves); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5, x * 2, leaves);
+    for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18, 24]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
+    for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x, leaves); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5 + FAR, x * 2, leaves);
     for (const x of [-17, -4.4, 8, 19]) n.model('street-lamp', x, 0, 8.1);
     // Keep the street open across from the bar; the cafe seating remains.
-    n.model('info-pillar', -3.6, 0, 15.6);
-    for (const x of [-11.8, 13.2]) { n.model('cafe-parasol', x, 0, 15.9); n.model('bistro-table', x + 0.7, 0, 15.9); for (const d of [-1, 1]) n.model('bistro-chair', x + 0.7, 0, 15.9 + d * 0.65, d > 0 ? Math.PI : 0); }
+    n.model('info-pillar', -3.6, 0, 15.6 + FAR);
+    for (const x of [-11.8, 13.2]) { n.model('cafe-parasol', x, 0, 15.9 + FAR); n.model('bistro-table', x + 0.7, 0, 15.9 + FAR); for (const d of [-1, 1]) n.model('bistro-chair', x + 0.7, 0, 15.9 + FAR + d * 0.65, d > 0 ? Math.PI : 0); }
     n.build(this.root, false);
 
     const name = neonSign('name', 6.4); name.position.set(SIGN_X, WALL_H + 1.15, FRONT + 0.12); this.root.add(name);
