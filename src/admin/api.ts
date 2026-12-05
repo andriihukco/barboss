@@ -7,7 +7,7 @@ export interface User { id: string; name: string; wallet: number; blocked: boole
 export interface Visit { id: number; name: string; device: string; kind: string; place: string; first: boolean; created_at: string; players_on_ip: number }
 export interface Overview { users: number; today: number; income: number; halls: { hall: number; people: number }[]; slots: Slot[] }
 
-const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні' };
+const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему' };
 const say = (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Сервер не відповідає'); };
 const rpc = <T>(fn: string, args: object = {}): Promise<T> => call<T>(fn, args).catch(say);
 
@@ -22,6 +22,9 @@ export const api = {
   plan: () => rpc<PlanConfig>('admin_plan_get'), setPlan: (config: PlanConfig) => rpc<PlanConfig>('admin_plan_set', { config }),
   interior: () => rpc<InteriorConfig>('admin_interior_get'),
   setInterior: (config: InteriorConfig) => rpc<InteriorConfig>('admin_interior_set', { config }),
+  theme: () => fetch('/api/theme').then((r) => r.json() as Promise<{ christmas: boolean }>),
+  setTheme: (christmas: boolean) => rpc<{ christmas: boolean }>('admin_theme_set', { christmas }),
+  setCodes: (current: string, password: string, pin: string) => post('admin/codes', { current, password, pin }).catch(say),
   visits: () => rpc<Visit[]>('admin_visits'),
   bids: async () => (await rpc<Bid[]>('admin_bids')).map((b) => ({ ...b, image_url: picture(b.image) })),
   setBid: (id: string, status: BidStatus, note: string) => rpc('admin_set_bid', { id, status, note }), setSlot: (s: Slot) => rpc('admin_set_slot', { slot: s.slot, title: s.title, subtitle: s.subtitle, min_bid: s.min_bid }),

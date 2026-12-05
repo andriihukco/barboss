@@ -1,4 +1,5 @@
 import { NavGrid, type Point, type Rect } from './logic';
+import { THEME } from './theme';
 import { CATALOG_BY_MODEL, DOOR_MATERIALS, EMPTY_PLAN, SEATS_OF, TABLE_MODELS, sameKind, type DoorMaterial, type PlanConfig } from './plan-types';
 
 /** The hall runs along x. Its right end (x = 7) is fixed; new sections open to the left, 7 m at a time. The street is at z > 5. */
@@ -140,6 +141,10 @@ export const windowsOf = (stage: number): [number, number][] => (stage ? [[-3.5 
 /** Rooms behind the back wall, each with one doorway [from, to] in it: the scullery right behind the bar, and an unlit passage in the far corner. Listed from left to right, without overlaps. */
 export interface Backroom { id: string; x0: number; x1: number; z: number; door: [number, number]; h: number }
 export const BACKROOMS: Backroom[] = [{ id: 'games', x0: -13.2, x1: -1.9, z: -12.6, door: [-4.05, -2.75], h: 2.3 }, { id: 'scullery', x0: -1.6, x1: 3.2, z: -8.4, door: [-0.1, 1.1], h: 2.15 }, { id: 'passage', x0: 4.62, x1: 6.6, z: -9.4, door: [4.66, 5.9], h: 2.3 }];
+/** Christmas fir trees indoors (only built when the Christmas theme is on): by the karaoke screen, at the open end of each added bay, and in the games room. */
+export const XMAS_TREES: (Point & { stage: number })[] = [{ x: RIGHT - 0.7, z: 3.9, stage: 0 }, { x: -2.7, z: -11.8, stage: 0 }, ...[1, 2, 3].map((stage) => ({ x: leftEdge(stage) + 0.7, z: 4.2, stage }))];
+/** Snow-covered street: flowers are gone (stand and planters), the nav and the plan follow what is drawn. */
+const FLOWERS = new Set(['flower-stand', 'planter-box']);
 /** Where somebody stands to wash glasses. */
 export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
 /** In front of the staff door, at the dark end of the passage. */
@@ -201,7 +206,7 @@ export function createNav(stage = 0): NavGrid {
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 + 4.4) / 2, z: 21, w: 4.4 - x0, d: 6.8 },
-    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
+    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
 }
@@ -301,6 +306,7 @@ function rebuild(items: PlanItem[]): void {
   for (const list of [PROPS, SEATS, TABLES, propSolid, GAMES_PROPS, LOUNGE_PROPS] as unknown[][]) list.length = 0;
   for (let i = STATIONS.length - 1; i >= 0; i--) if (/^table\d+$/.test(STATIONS[i].id)) STATIONS.splice(i, 1);
   for (const it of items) {
+    if (THEME.christmas && it.z > HALF_D && FLOWERS.has(it.model)) continue;
     const prop: Prop = { model: it.model, x: it.x, z: it.z, yaw: it.yaw, stage: it.stage, ...(it.tint ? { tint: it.tint } : {}), ...(it.y !== undefined ? { y: it.y } : {}) };
     (it.group === 'games' ? GAMES_PROPS : it.group === 'lounge' ? LOUNGE_PROPS : PROPS).push(prop);
     if (it.y !== undefined) continue;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLOOR_HEIGHT, STAIR_LANDING, floorPlan, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, STAIR_LANDING, christmasTreesOn, floorPlan, type InteriorFloor } from '../game/interior';
+import { THEME } from '../game/theme';
+import { christmasTree, lightString } from './christmas';
 import type { FloorStyle, InteriorConfig } from '../game/interior-style';
 import type { Pack } from '../models/pack';
 import { Builder, glowMaterial, solidMaterial } from './build';
@@ -203,6 +205,13 @@ export class InteriorWorld {
       group.add(mesh);
     }
     for (const prop of plan.props) b.model(furniture[prop.id] ?? prop.model, prop.x, 0, prop.z, prop.yaw);
+    if (THEME.christmas) {
+      for (const t of christmasTreesOn(floor)) christmasTree(b, t.x, t.z, 2.1);
+      for (const wall of plan.walls) if (wall.length >= 1.5) {
+        const h = wall.length / 2, [ax, az, ex, ez] = wall.axis === 'x' ? [wall.x - h, wall.z, wall.x + h, wall.z] : [wall.x, wall.z - h, wall.x, wall.z + h];
+        lightString(b, [ax, HEIGHT - 0.3, az], [ex, HEIGHT - 0.3, ez], 3, 0.15);
+      }
+    }
 
     const roomSigns = floor === 'upper'
       ? [[3, 1, 'Бібліотека'], [5, 3, 'Зала відпочинку'], [1, 4, 'Гостьова'], [5, 0, 'Кабінет']]

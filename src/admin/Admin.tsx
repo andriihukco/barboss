@@ -8,7 +8,7 @@ import { api, type Overview, type User, type Visit } from './api';
 
 const date = (iso: string) => new Date(iso).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const place = (n: number) => AD_SLOTS.find((s) => s.id === n)?.name ?? `Місце ${n}`;
-const TABS = { bids: 'Ставки', slots: 'Рекламні місця', users: 'Користувачі', visits: 'Візити', halls: 'Зали', interior: 'Інтер’єр', plan: 'План зали' } as const;
+const TABS = { bids: 'Ставки', slots: 'Рекламні місця', users: 'Користувачі', visits: 'Візити', halls: 'Зали', interior: 'Інтер’єр', plan: 'План зали', season: 'Свято', access: 'Доступ' } as const;
 type Tab = keyof typeof TABS;
 
 export default function Admin() {
@@ -51,6 +51,8 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       {tab === 'visits' && <Visits onError={setError} />}
       {tab === 'halls' && (o?.halls.length ? <Table head={['Зала', 'Людей']}>{o.halls.map((h) => <tr key={h.hall}><td>№{h.hall}</td><td>{h.people} із 24</td></tr>)}</Table> : <p className="font-bold">Зараз у залах нікого немає.</p>)}
       {tab === 'interior' && <InteriorEditor onError={setError} />}
+      {tab === 'season' && <Season onError={setError} />}
+      {tab === 'access' && <Access onError={setError} />}
       {tab === 'plan' && !embedded && <PlanEditor onError={setError} />}
     </main>
   );
@@ -60,6 +62,42 @@ const Table = ({ head, children }: { head: string[]; children: ReactNode }) => <
 const FLOOR_NAMES: Record<CustomFloor, string> = { upper: 'Верхній поверх', basement: 'Підвал' };
 const WALLPAPER_NAMES: Record<Wallpaper, string> = { plain: 'Однотонні', stripe: 'Вертикальні смуги', diamond: 'Ромби', panel: 'Панелі' };
 const FLOOR_TEXTURE_NAMES: Record<FloorTexture, string> = { flagstone: 'Кам’яна плитка', oak: 'Дерев’яні дошки', checker: 'Шахова плитка' };
+
+function Season({ onError }: { onError: (message: string) => void }) {
+  const [on, setOn] = useState<boolean | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { void api.theme().then((t) => setOn(t.christmas)).catch(() => onError('Не вдалося прочитати тему')); }, [onError]);
+  if (on === null) return <p className="font-bold">Завантажую…</p>;
+  const flip = () => { setBusy(true); onError(''); api.setTheme(!on).then((t) => setOn(t.christmas)).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
+  return (
+    <section className="grid max-w-xl gap-3">
+      <h2 className="text-xl font-black">Різдвяна тема</h2>
+      <p className="font-bold text-wood/80">Надворі іде сніг, тротуари, парк і дерева під снігом, квітів немає. У залах ялинки й гірлянди. Гравці у залах бачать зміну за кілька секунд: сторінка перезавантажується сама.</p>
+      <label className="flex items-center gap-3 text-lg font-extrabold"><input type="checkbox" className="h-6 w-6" checked={on} disabled={busy} onChange={flip} />{on ? 'Різдво увімкнено' : 'Різдво вимкнено'}</label>
+    </section>
+  );
+}
+
+function Access({ onError }: { onError: (message: string) => void }) {
+  const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), [again, setAgain] = useState(''), [pin, setPin] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault(); onError(''); setNotice('');
+    if (password !== again) return onError('Нові паролі не збігаються');
+    setBusy(true);
+    api.setCodes(current, password, pin.toUpperCase()).then(() => { setNotice('Збережено. Новий пароль уже діє, інші сеанси адміна закрито.'); setCurrent(''); setPassword(''); setAgain(''); setPin(''); }).catch((x: Error) => onError(x.message)).finally(() => setBusy(false));
+  };
+  return (
+    <form className="grid max-w-sm gap-3" onSubmit={submit}>
+      <h2 className="text-xl font-black">Пароль і код дверей</h2>
+      <p className="font-bold text-wood/80">Залиште поле порожнім, якщо його міняти не треба. Потрібен чинний пароль.</p>
+      <label className="text-sm font-extrabold">Чинний пароль<input className="field mt-1 w-full text-base" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
+      <label className="text-sm font-extrabold">Новий пароль (від 10 символів)<input className="field mt-1 w-full text-base" type="password" autoComplete="new-password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      <label className="text-sm font-extrabold">Новий пароль ще раз<input className="field mt-1 w-full text-base" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+      <label className="text-sm font-extrabold">Новий код дверей (дві літери й дві цифри)<input className="field mt-1 w-full text-base uppercase" maxLength={4} pattern="[A-Za-z]{2}[0-9]{2}" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
+      {notice && <p role="status" className="font-bold text-wood">{notice}</p>}
+      <button className="btn btn-primary" disabled={busy || (!password && !pin)}>Зберегти</button>
+    </form>
+  );
+}
 
 function InteriorEditor({ onError }: { onError: (message: string) => void }) {
   const [draft, setDraft] = useState<InteriorConfig | null>(null), [saved, setSaved] = useState<InteriorConfig | null>(null);
