@@ -27,6 +27,29 @@ const MAKE: Record<string, () => THREE.Group> = {
     g.position.set(0, 1.08, 0.07);
     return g;
   },
+  'santa-hat': () => {
+    const g = new THREE.Group(), red = mat('#c8102e'), white = mat('#f6f3ea');
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.95, 12), red); cone.position.set(0, 1.42, -0.06); cone.rotation.x = -0.28;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), white); ball.position.set(0, 0.5, 0); cone.add(ball);
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 6, 18).rotateX(Math.PI / 2), white); brim.position.set(0, 0.98, 0.04); brim.rotation.x = -0.12;
+    g.add(cone, brim);
+    return g;
+  },
+  antlers: () => {
+    const g = new THREE.Group(), wood = mat('#6b4a2b');
+    for (const s of [-1, 1]) {
+      const a = new THREE.Group(), stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.62, 6), wood); stem.position.y = 0.31; a.add(stem);
+      for (const [y, l] of [[0.26, 0.3], [0.46, 0.24]] as const) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, l, 6), wood); t.position.set(s * 0.1, y + 0.08, 0.02); t.rotation.z = -s * 0.9; a.add(t); }
+      a.position.set(s * 0.3, 1.0, 0.05); a.rotation.z = -s * 0.35; g.add(a);
+    }
+    return g;
+  },
+  snowflake: () => {
+    const g = new THREE.Group(), m = mat('#d6efff', true);
+    for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.05), m); b.rotation.z = (i * Math.PI) / 3; g.add(b); }
+    g.position.set(0, 1.55, 0.05);
+    return g;
+  },
   halo: () => { const g = new THREE.Group(), r = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 28).rotateX(Math.PI / 2), mat('#ffe08a', true)); r.position.set(0, 1.5, 0.05); r.rotation.x = 0.12; g.add(r); return g; },
 };
 const made = new Map<string, THREE.Group>();
