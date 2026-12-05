@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, PARK_TREES, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
+import { THEME } from '../game/theme';
+import { Snowfall, lightString, snowman, wreath } from './christmas';
 import { Door } from './door';
 import type { Sim } from './Sim';
 import { neonSign, sign } from './textures';
@@ -15,18 +17,21 @@ export class Street {
   readonly root = new THREE.Group();
   private door: Door;
   readonly traffic: Traffic;
+  private snow: Snowfall | null = null;
 
   constructor(pack: Pack) {
     const b = new Builder(pack, streetMaterial), L = leftEdge(MAX_STAGE);
-    // Ground.
-    b.box('#a49c90', 150, 0.2, 3.2, 0, -0.1, 6.7); b.box('#c4bcae', 150, 0.24, 0.2, 0, -0.1, 8.35); b.box('#55565a', 150, 0.2, 6.2, 0, -0.2, 11.5);
-    b.box('#c4bcae', 150, 0.24, 0.2, 0, -0.1, 14.65); b.box('#a49c90', 150, 0.2, 10, 0, -0.1, 19.7); b.box('#8d867b', 150, 0.2, 14, 0, -0.11, -2.1);
-    for (let x = -60; x < 60; x += 3) b.box('#d8d2c2', 1.4, 0.02, 0.12, x, -0.095, 11.5);
-    for (let x = -32; x < 30; x += 1) b.box('#958d81', 0.03, 0.01, 3, x, 0.003, 6.7);
-    // The park across the road: a patch of grass, and the cat's hole in it.
-    b.box('#5f8f4c', PARK_PATCH.w, 0.04, PARK_PATCH.d, PARK_PATCH.x, 0.02, PARK_PATCH.z);
-    b.box('#cfc6b2', 1.3, 0.05, PARK_PATCH.d, PARK_PATCH.x, 0.025, PARK_PATCH.z); b.box('#cfc6b2', PARK_PATCH.w, 0.05, 1.1, PARK_PATCH.x, 0.025, 19.5);
+    // Ground. Under snow in winter: white pavements and park, a grey packed road.
+    const X = THEME.christmas, pick = (plain: string, snow: string) => (X ? snow : plain);
+    b.box(pick('#a49c90', '#e9eef2'), 150, 0.2, 3.2, 0, -0.1, 6.7); b.box(pick('#c4bcae', '#f8fafc'), 150, 0.24, 0.2, 0, -0.1, 8.35); b.box(pick('#55565a', '#8b9099'), 150, 0.2, 6.2, 0, -0.2, 11.5);
+    b.box(pick('#c4bcae', '#f8fafc'), 150, 0.24, 0.2, 0, -0.1, 14.65); b.box(pick('#a49c90', '#e9eef2'), 150, 0.2, 10, 0, -0.1, 19.7); b.box(pick('#8d867b', '#dfe5ea'), 150, 0.2, 14, 0, -0.11, -2.1);
+    for (let x = -60; x < 60; x += 3) b.box(pick('#d8d2c2', '#c9ced6'), 1.4, 0.02, 0.12, x, -0.095, 11.5);
+    for (let x = -32; x < 30; x += 1) b.box(pick('#958d81', '#d3dbe2'), 0.03, 0.01, 3, x, 0.003, 6.7);
+    // The park across the road: a patch of grass (or snow), and the cat's hole in it.
+    b.box(pick('#5f8f4c', '#f6f9fb'), PARK_PATCH.w, 0.04, PARK_PATCH.d, PARK_PATCH.x, 0.02, PARK_PATCH.z);
+    b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_PATCH.d, PARK_PATCH.x, 0.025, PARK_PATCH.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_PATCH.w, 0.05, 1.1, PARK_PATCH.x, 0.025, 19.5);
     b.box('#1c1a18', 0.55, 0.06, 0.4, CAT_HOLE_POS.x, 0.03, CAT_HOLE_POS.z);
+    if (X) { snowman(b, 6.4, 24.1); snowman(b, 11.1, 24.1); }
     // The bar's front: stone base, windows, red door.
     const wins = Array.from({ length: MAX_STAGE + 1 }, (_, s) => windowsOf(s)).flat().sort((p, q) => p[0] - q[0]), T = 0.2, z = HALF_D + 0.1;
     const span = (a: number, e: number, y0: number, y1: number, c = GREEN, d = T) => b.box(c, e - a, y1 - y0, d, (a + e) / 2, (y0 + y1) / 2, z);
@@ -41,10 +46,16 @@ export class Street {
       const g = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.9), glass); g.position.set(c, 1.9, z + 0.03); this.root.add(g);
       // Striped awning.
       for (let i = 0, n = Math.round(w / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(w / n, 0.03, 1.05).rotateX(0.5).translate(a + ((i + 0.5) * w) / n, 3.02, FRONT + 0.45), i % 2 ? '#f0e6d2' : '#a03448');
+      if (X) b.add(new THREE.BoxGeometry(w, 0.07, 1.0).rotateX(0.5).translate(c, 3.075, FRONT + 0.44), '#f8fafc');
     }
     b.box(GREEN, 0.14, 2.4, 0.3, DOOR_X - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, DOOR_X + 0.67, 1.2, z);
     // Upper floors of the bar's own house.
     const W = RIGHT + 0.2 - L, C = (L + RIGHT + 0.2) / 2;
+    if (X) {
+      b.box('#f8fafc', W + 0.3, 0.14, 10.6, C, WALL_H + 6.85, 0.1);
+      lightString(b, [L + 0.3, 3.45, FRONT + 0.2], [RIGHT, 3.45, FRONT + 0.2], 3.2, 0.18); lightString(b, [L + 0.3, WALL_H + 0.5, FRONT + 0.2], [RIGHT, WALL_H + 0.5, FRONT + 0.2], 2.4, 0.15);
+      wreath(b, DOOR_X, 2.9, z + 0.2);
+    }
     b.box('#244a40', W, 0.12, 0.3, C, WALL_H + 0.02, FRONT); b.box(BRICK, W, 6.4, 10.2, C, WALL_H + 3.32, 0.1); b.box(STONE, W + 0.3, 0.35, 10.6, C, WALL_H + 6.6, 0.1);
     for (let f = 0; f < 2; f++) for (let x = L + 1.4; x < RIGHT; x += 2.2) {
       if (!f && Math.abs(x - SIGN_X) < 3.9) continue; // the big sign hangs here
@@ -150,10 +161,11 @@ export class Street {
     const tints: Record<string, string>[] = [{}, { wall1: '#c9a227', wall2: '#bd9624' }, { wall1: '#b8a58a', wall2: '#ad9a80' }, { wall1: '#7f8f86', wall2: '#76867d' }];
     const row = (from: number, to: number, zf: number, yaw: number, skip = (_: number) => false) => { let i = 0; for (let x = from; x < to; x += 6.02) { if (skip(x + 3)) { i++; continue; } if (from > 0 && !i) { i++; continue; } const k = i % 3 === (from > 0 ? 0 : 1) ? 'shopfront-building' : 'apartment-building'; n.model(k, x + 3, 0, zf - Math.cos(yaw) * front(k) + (from > 0 && !i ? 1.5 : 0), yaw, tints[(i * 3 + (yaw ? 1 : 0)) % 4], true); i++; } };
     row(RIGHT + 0.25, 43, FRONT, 0); row(L - 36.2, L - 0.5, FRONT, 0); row(-64, 43, 17.8, Math.PI, (cx) => cx > 2 && cx < 14); row(-0.28, 18, 24.8, Math.PI, (cx) => Math.abs(cx - ZOO.x) < 1);
-    for (const [x, z] of PARK_TREES) n.model('street-tree', x, 0, z, x * 3 + z);
+    const leaves: Record<string, string> = X ? { leafA: '#f1f6fa', leafB: '#d8e3ec' } : {};
+    for (const [x, z] of PARK_TREES) n.model('street-tree', x, 0, z, x * 3 + z, leaves);
     for (const [x, z] of PARK_LAMPS) n.model('street-lamp', x, 0, z);
     for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
-    for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5, x * 2);
+    for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x, leaves); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5, x * 2, leaves);
     for (const x of [-17, -4.4, 8, 19]) n.model('street-lamp', x, 0, 8.1);
     // Keep the street open across from the bar; the cafe seating remains.
     n.model('info-pillar', -3.6, 0, 15.6);
@@ -171,11 +183,13 @@ export class Street {
     zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
     this.door = new Door(pack); this.root.add(this.door.root);
     this.traffic = new Traffic(pack, this.root);
+    if (X) { this.snow = new Snowfall(); this.root.add(this.snow.points); }
   }
 
   /** @returns true on the frame the door starts to open. */
   update(dt: number, people: Sim[], cam: THREE.Vector3): boolean {
     this.traffic.update(dt, cam, people[0].pos);
+    this.snow?.update(dt, cam);
     return this.door.update(dt, people);
   }
 }

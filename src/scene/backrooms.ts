@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, type Backroom } from '../game/layout';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, XMAS_TREES, type Backroom } from '../game/layout';
+import { THEME } from '../game/theme';
+import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { gamesRoom } from './gamesroom';
@@ -52,6 +54,12 @@ export class Backrooms {
     b.build(this.root, false);
 
     gamesRoom(pack, room('games'), this.root);
+    if (THEME.christmas) {
+      const g = room('games'), x = new Builder(pack, solidMaterial);
+      for (const t of XMAS_TREES) if (t.z < -HALF_D && t.stage === 0) christmasTree(x, t.x, t.z, 2.3);
+      lightString(x, [g.x0 + 0.3, 2.75, g.z + 0.15], [g.x1 - 0.3, 2.75, g.z + 0.15], 3.5, 0.2);
+      x.build(this.root, false);
+    }
 
     const d = new Builder(pack, darkMaterial);
     shell(d, passage, '#4c4146', '#37262a', '#3a302d', '#2a2628', LOW, LOOP.passageSide);

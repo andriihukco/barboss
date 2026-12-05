@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { Ad } from '../game/content';
 import { AD_MAX_FRAMES, AD_ROTATE_S } from '../game/auction';
-import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, leftEdge, windowsOf } from '../game/layout';
+import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
+import { THEME } from '../game/theme';
+import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
@@ -70,6 +72,10 @@ export class Room {
       strip(from, x1, 0, 1.1, WALNUT); strip(from, x1, 1.1, WALL_H, PAINT);
       // Curtains between windows.
       for (const [a, e] of windowsOf(s)) for (const [x, k] of [[a, 1], [e, -1]] as const) for (let i = 0; i < 4; i++) b.box(i % 2 ? '#7d3a26' : '#8f452d', 0.08, 1.95, 0.05 + (i % 2) * 0.03, x + k * (0.02 + i * 0.075), 1.88, HALF_D - 0.08);
+      if (THEME.christmas) {
+        for (const t of XMAS_TREES) if (t.stage === s && t.z > -HALF_D) christmasTree(b, t.x, t.z, s ? 2.2 : 2.6);
+        lightString(b, [x0 + 0.2, WALL_H - 0.35, -HALF_D + 0.15], [x1 - 0.2, WALL_H - 0.35, -HALF_D + 0.15], 3.5, 0.25); lightString(b, [x0 + 0.2, WALL_H - 0.35, HALF_D - 0.15], [x1 - 0.2, WALL_H - 0.35, HALF_D - 0.15], 3.5, 0.25);
+      }
       b.build(g);
       this.bays.push(g); this.root.add(g);
       // Windows of a section that is still closed: drawn curtains, seen from the street.
