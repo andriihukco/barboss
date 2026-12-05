@@ -69,7 +69,9 @@ export const REWARDS: Record<Reward, number> = { serve_perfect: 110, serve_ok: 4
 
 export const NPC_NAMES = { female: ['Соломія', 'Катря', 'Дарина', 'Леся', 'Мар’яна', 'Зоряна', 'Юля'], male: ['Тарас', 'Богдан', 'Остап', 'Назар', 'Андрій', 'Левко', 'Максим'] };
 
-export interface Ad { slot: number; title: string; subtitle: string; image_url?: string | null; link_url?: string | null; color?: string; ends_at?: string | null; next_bid?: number }
+/** One picture of an ad that rotates on the wall. Frame 1 is the ad itself; up to four more follow. */
+export interface AdFrame { title: string; subtitle: string; image?: string | null; image_url?: string | null }
+export interface Ad { slot: number; title: string; subtitle: string; image_url?: string | null; link_url?: string | null; color?: string; ends_at?: string | null; next_bid?: number; details?: string; frames?: AdFrame[] }
 export const HOUSE_ADS: Ad[] = [
   { slot: 1, title: 'Тут може бути ваша реклама', subtitle: 'Рекламне місце №1', color: '#b3123d' },
   { slot: 2, title: 'Жива музика щоп’ятниці', subtitle: 'BarBoss, 20:00', color: '#23456b' },
