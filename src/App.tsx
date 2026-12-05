@@ -199,7 +199,7 @@ export default function App() {
       const forced = DEBUG ? new URLSearchParams(location.search).get('screen') : null;
       if (forced === 'quick') { setScreen('quick'); en.setMode('edit'); }
       else if (forced === 'title') { setScreen('title'); en.setMode('title'); }
-      else if (p?.appearance && p.nick) { try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ } en.startInside(); setScreen('play'); const g = readGuide(); if (g.length) setLearned(g); if (!p.welcomed && p.age) { setLearned(['enter']); setWelcome('walk'); en.welcomeAt(() => { en.barmanTalks(true); setWelcome('lore'); }); } }
+      else if (p?.appearance && p.nick) { try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ } en.startInside(p.last_spot); setScreen('play'); const g = readGuide(); if (g.length) setLearned(g); if (!p.welcomed && p.age) { setLearned(['enter']); setWelcome('walk'); en.welcomeAt(() => { en.barmanTalks(true); setWelcome('lore'); }); } }
       // They pressed the enter button on the poster: go straight to making a hero.
       if (!forced && !(p?.appearance && p.nick)) { let go = false; try { go = sessionStorage.getItem('bb-go') === '1'; sessionStorage.removeItem('bb-go'); } catch { /* ignore */ } if (go) { setScreen('quick'); en.setMode('edit'); } }
       setReady(true);

@@ -125,6 +125,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const address = (req: IncomingMessage) => String(req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? req.socket.remoteAddress).split(',')[0].trim();
   const ipHash = (req: IncomingMessage) => createHash('sha256').update(`${salt}|${address(req)}`).digest('hex').slice(0, 32);
   /** Records a visit (at most one per player per half hour) and tells the owner who came, on what, and whether this address is new. */
+  /** Remembers where a player was standing when they left (on the street level only), for their next visit. */
+  async function keepSpot(m: Member): Promise<void> {
+    const at = m.last as { x: number; z: number; yaw: number; floor: string } | null;
+    if (!at || at.floor !== 'ground' || ![at.x, at.z, at.yaw].every(Number.isFinite)) return;
+    await db.query('update public.profiles set last_spot = $2 where user_id = $1', [m.uid, JSON.stringify({ x: at.x, z: at.z, yaw: at.yaw })]);
+  }
   async function visited(req: IncomingMessage, uid: string): Promise<void> {
     const ip = ipHash(req), d = describe(String(req.headers['user-agent'] ?? ''));
     const { rows: recent } = await db.query(`select 1 from public.visits where user_id = $1 and created_at > now() - interval '30 minutes'`, [uid]);
@@ -384,7 +390,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!text.startsWith('{"t":"g"')) return halls.receive(m, text);
       try { matches.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
     });
-    ws.on('close', () => { sockets.delete(m); matches.leave(m); halls.leave(m); });
+    ws.on('close', () => { sockets.delete(m); matches.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
   }
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }

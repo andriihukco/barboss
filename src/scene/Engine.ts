@@ -660,9 +660,10 @@ export class Engine {
   /** The scene is over: the player is free again. */
   unlock(): void { this.locked = false; this.keeperTalks = false; }
   /** Returning guests start at the bar, not on the street. */
-  startInside(): void {
+  /** `saved` is where the server says this player was last; without it the browser's own note is used. */
+  startInside(saved?: { x: number; z: number; yaw: number } | null): void {
     if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff();
-    const last = this.lastSpot();
+    const last = this.usable(saved) ?? this.lastSpot();
     if (last && this.nav.isFree(last.x, last.z)) { this.spawnAt(last, last.yaw); this.wasOut = this.outside; } else { this.spawnAt(START_IN, -2.4); this.wasOut = false; }
     this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75);
   }
@@ -670,9 +671,14 @@ export class Engine {
   private lastSpot(): { x: number; z: number; yaw: number } | null {
     try {
       const v = JSON.parse(localStorage.getItem('bb-last-spot') ?? 'null');
-      if (v && [v.x, v.z, v.yaw].every(Number.isFinite) && Math.abs(v.x) < 60 && v.z > -HALF_D - 8 && v.z < 26 + FAR && !(v.z > ROAD.z0 - 0.5 && v.z < ROAD.z1 + 0.5) && v.f === 'ground') return { x: v.x, z: v.z, yaw: v.yaw };
-    } catch { /* no saved spot */ }
-    return null;
+      return v?.f === 'ground' ? this.usable(v) : null;
+    } catch { return null; }
+  }
+  /** A remembered spot is used only if it is a real place to stand: inside the walkable street or hall, and not in the traffic. */
+  private usable(v: { x?: unknown; z?: unknown; yaw?: unknown } | null | undefined): { x: number; z: number; yaw: number } | null {
+    if (!v || typeof v.x !== 'number' || typeof v.z !== 'number' || typeof v.yaw !== 'number' || ![v.x, v.z, v.yaw].every(Number.isFinite)) return null;
+    if (Math.abs(v.x) >= 60 || v.z <= -HALF_D - 8 || v.z >= 26 + FAR || (v.z > ROAD.z0 - 0.5 && v.z < ROAD.z1 + 0.5)) return null;
+    return { x: v.x, z: v.z, yaw: v.yaw };
   }
   private saveIn = 0;
   /** Remembers where the player stands, so the next visit starts there. Not while dead, riding or on the stairs' other floors. */
