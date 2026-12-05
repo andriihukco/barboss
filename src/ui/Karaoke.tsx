@@ -78,22 +78,22 @@ export function Karaoke({ stage, onWin, onClose, onHear, onShare, voice, line, l
         <h2 className="dvd-logo mr-auto">КАРАОКЕ</h2>
         <button className="dvd-btn" onClick={onClose}>✕ Закрити</button>
       </header>
-      {!playing && <div className="mx-auto w-full max-w-[560px] px-5 pb-2 text-wood"><KaraokeQueue line={line} busy={lineBusy} error={lineError} onMove={onLine} /></div>}
+      {!playing && <div className="dvd-queue"><KaraokeQueue line={line} busy={lineBusy} error={lineError} onMove={onLine} /></div>}
       {!turn ? <p className="dvd-stage text-center text-lg font-bold">Співати можна, коли підійде ваша черга.</p> : <>
         {!song && result === null && <SingAlong onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onRhythm={setSong} onClose={onClose} />}
         {song && result === null && (
           <div className="dvd-stage">
             <canvas ref={ref} width={768} height={432} className="dvd-canvas" />
             <p className="mt-3 text-sm font-bold opacity-80">Натискайте на кожен склад у ритм. За добрий спів {REWARDS.karaoke} ₴.</p>
-            <button className="dvd-btn mt-3 w-full max-w-[520px] touch-none" style={{ background: '#ffd36b', color: '#2a1c00', minHeight: 64, fontSize: 20 }} onPointerDown={() => tap.current()}>Співати (пробіл)</button>
+            <button className="dvd-btn dvd-go mt-3 w-full max-w-[520px] touch-none" style={{ minHeight: 64, fontSize: 20 }} onPointerDown={() => tap.current()}>Співати (пробіл)</button>
             <button className="dvd-btn mt-2" onClick={() => setSong(null)}>■ Закінчити</button>
           </div>
         )}
         {result !== null && (
           <div className="dvd-stage text-center">
-            <p className="text-6xl font-black text-[#ffd36b]">{result}%</p>
+            <p className="text-6xl font-black text-gold">{result}%</p>
             <p className="my-3 text-xl font-bold">{result >= 80 ? 'Зал аплодує стоячи!' : result >= 45 ? 'Гарно заспівали!' : 'Спробуйте потрапляти в ритм'}</p>
-            <button className="dvd-btn" style={{ background: '#ffd36b', color: '#2a1c00', minHeight: 52, padding: '0 28px', fontSize: 18 }} onClick={() => { setResult(null); setSong(null); }}>Інша пісня</button>
+            <button className="dvd-btn dvd-go" onClick={() => { setResult(null); setSong(null); }}>Інша пісня</button>
           </div>
         )}
       </>}

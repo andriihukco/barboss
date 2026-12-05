@@ -157,7 +157,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
       <>
         <canvas ref={ref} width={768} height={432} className="hidden" />
         <div className="dvd-stage">
-          <p className="mb-2 text-center text-lg font-black text-[#ffd36b]">{now.pick.title} <span className="opacity-70">· {now.pick.artist}</span></p>
+          <p className="mb-2 text-center text-lg font-black text-gold">{now.pick.title} <span className="opacity-70">· {now.pick.artist}</span></p>
           {lines.length ? (
             <div className="dvd-lyrics" aria-live="off">
               <div className="dvd-lyrics-col" style={{ transform: `translateY(calc(var(--lh) * ${-Math.max(0, line.i)}))` }}>
@@ -176,7 +176,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
           <button className="dvd-btn" aria-pressed={syncOpen} onClick={() => setSyncOpen((o) => !o)}>Слова не збігаються?</button>
           {[-1, -0.5, 0.5, 1].map((d) => <button key={d} className="dvd-btn" onClick={() => setOffset((o) => Math.max(-30, round1(o + d)))}>{d > 0 ? `+${d}` : d} с</button>)}
         </div>}
-        {syncOpen && <div className="dvd-sync"><div className="dvd-picker" role="list" aria-label="Оберіть рядок, який зараз співають"><p className="px-3 py-1 text-xs font-black text-[#ffd36b]">Торкніться рядка, який співають просто зараз</p>{lines.map((l, k) => <button key={k} onClick={() => syncTo(k)}>{l.text}</button>)}</div></div>}
+        {syncOpen && <div className="dvd-sync"><div className="dvd-picker" role="list" aria-label="Оберіть рядок, який зараз співають"><p className="px-3 py-1 text-xs font-black">Торкніться рядка, який співають просто зараз</p>{lines.map((l, k) => <button key={k} onClick={() => syncTo(k)}>{l.text}</button>)}</div></div>}
         <div className="dvd-sync" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
           <button className="dvd-btn" aria-pressed={voice.on} onClick={voice.toggle}>{voice.on ? 'Вас чують гравці' : 'Дати чути гравцям'}</button>
           <button className="dvd-btn" onClick={() => { setPhase('pick'); setNow(null); }}>■ Закінчити</button>
@@ -207,10 +207,10 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
         <div className="dvd-side">
           <div className="dvd-art">{cur?.art ? <img src={cur.art.replace('100x100', '300x300')} alt="" /> : '🎤'}</div>
           <div className="min-w-0">
-            {pct !== null && <p className="mb-2 font-black text-[#b6e38a]">{pct >= 40 ? `Чудово! Ви співали ${pct}% часу.` : `Ви співали ${pct}% часу. Потрібно хоча б 40%.`}</p>}
+            {pct !== null && <p className="mb-2 font-black text-leaf">{pct >= 40 ? `Чудово! Ви співали ${pct}% часу.` : `Ви співали ${pct}% часу. Потрібно хоча б 40%.`}</p>}
             <p className="truncate text-2xl font-black">{cur?.title ?? 'Оберіть пісню'}</p>
             <p className="truncate text-base opacity-75">{cur?.sub}</p>
-            <button className="dvd-btn mt-3" style={{ background: '#ffd36b', color: '#2a1c00', minHeight: 52, padding: '0 28px', fontSize: 18 }} disabled={!cur} onClick={() => cur?.go()}>▶ Грати</button>
+            <button className="dvd-btn dvd-go mt-3" disabled={!cur} onClick={() => cur?.go()}>▶ Грати</button>
           </div>
         </div>
       </div>

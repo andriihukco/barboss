@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Panel } from '../admin/Admin';
 import { api } from '../admin/api';
+import { Screen } from './Modals';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), DIGITS = '0123456789'.split('');
 /** The code is two letters, then two digits. */
@@ -25,26 +26,24 @@ export function StaffDoor({ onClose, onIn }: { onClose: () => void; onIn: () => 
     void api.signInPin(code).then(onIn, (e: Error) => { setState(/15/.test(e.message) ? 'locked' : 'bad'); setCode(''); }).finally(() => { busy.current = false; });
   }, [code, onIn]);
   return (
-    <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/65 md:items-center" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-label="Службовий вхід" className="panel w-full max-w-[400px] !rounded-b-none px-5 pb-5 pt-3 md:!rounded-3xl">
-        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-wood/20 md:hidden" />
+    <Screen z={40} max={460} bare title="Службовий вхід" onClose={onClose}>
+      <section className="panel mx-auto w-full p-5 text-wood">
         <div className="mb-4 flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-wood text-gold"><svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
-          <div className="mr-auto leading-tight"><h2 className="text-xl font-black">Службовий вхід</h2><p className="text-sm font-bold text-wood/65">2 літери і 2 цифри</p></div>
-          <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Закрити" onClick={onClose}>✕</button>
+          <span className="grid h-12 w-12 place-items-center rounded-xl bg-wood text-gold"><svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
+          <p className="text-sm font-bold text-wood/65">2 літери і 2 цифри</p>
         </div>
         <div className={`mb-4 flex justify-center gap-2 ${state === 'bad' ? 'pin-shake' : ''}`} aria-live="polite">
-          {[0, 1, 2, 3].map((i) => <span key={i} className={`grid h-14 w-12 place-items-center rounded-xl border-2 text-2xl font-black ${i === code.length && state !== 'check' ? 'border-cherry bg-white' : 'border-[#d6cdbf] bg-cream-2'} ${i > 1 ? 'tabular-nums' : ''}`}>{code[i] ?? ''}</span>)}
+          {[0, 1, 2, 3].map((i) => <span key={i} className={`pin-slot ${i === code.length && state !== 'check' ? 'on' : ''} ${i > 1 ? 'tabular-nums' : ''}`}>{code[i] ?? ''}</span>)}
         </div>
         <p className={`mb-3 h-5 text-center text-sm font-extrabold ${state === 'bad' || state === 'locked' ? 'text-cherry' : 'text-wood/60'}`}>
           {state === 'bad' ? 'Невірний код' : state === 'locked' ? 'Забагато спроб. Зачекайте 15 хвилин' : state === 'check' ? 'Перевіряю…' : step === 'letters' ? 'Літери' : 'Цифри'}
         </p>
-        <div className={`grid gap-1.5 ${step === 'letters' ? 'grid-cols-7' : 'grid-cols-5'}`}>
-          {(step === 'letters' ? LETTERS : DIGITS).map((c) => <button key={c} className="btn btn-ghost !min-h-11 !px-0 text-lg" onClick={() => press(c)}>{c}</button>)}
-          <button className={`btn btn-ghost !min-h-11 !px-0 ${step === 'letters' ? 'col-span-2' : ''}`} aria-label="Стерти" onClick={back}>⌫</button>
+        <div className={`grid gap-2 ${step === 'letters' ? 'grid-cols-7' : 'grid-cols-5'}`}>
+          {(step === 'letters' ? LETTERS : DIGITS).map((c) => <button key={c} className="btn btn-ghost !min-h-12 !px-0 text-xl" onClick={() => press(c)}>{c}</button>)}
+          <button className={`btn btn-primary !min-h-12 !px-0 ${step === 'letters' ? 'col-span-2' : ''}`} aria-label="Стерти" onClick={back}>⌫</button>
         </div>
       </section>
-    </div>
+    </Screen>
   );
 }
 
