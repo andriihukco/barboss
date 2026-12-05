@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATM_X, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
@@ -33,8 +33,8 @@ export class Street {
     // The lawn runs on to the far bus stop; a path leads from the stop into the park.
     b.box(pick('#5f8f4c', '#f6f9fb'), PARK_WEST.w, 0.04, PARK_WEST.d, PARK_WEST.x, 0.02, PARK_WEST.z);
     b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_WEST.d, 1.2, 0.025, PARK_WEST.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_WEST.w, 0.05, 1.1, PARK_WEST.x, 0.025, 19.5 + FAR);
-    // Bus stop posts, one on each side of the road: the plate faces the street.
-    for (const [x, z, yaw] of [[-8.9, 8.0, 0], [3.6, 15.0 + FAR, Math.PI]] as const) {
+    // The near stop is the shelter itself (it has its own sign), so only the far side gets a post: the plate faces the street.
+    for (const [x, z, yaw] of [[3.6, 15.0 + FAR, Math.PI]] as const) {
       b.box('#3a3d42', 0.08, 2.6, 0.08, x, 1.3, z); b.box('#1d5fa8', 1.6, 0.36, 0.04, x, 2.55, z);
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Автобус', '#ffffff'), transparent: true }));
       plate.position.set(x, 2.55, z + (yaw ? -0.03 : 0.03)); plate.rotation.y = yaw; this.root.add(plate);
@@ -179,7 +179,7 @@ export class Street {
     for (const [x, z] of PARK_TREES) n.model('street-tree', x, 0, z, x * 3 + z, leaves);
     for (const [x, z] of PARK_LAMPS) n.model('street-lamp', x, 0, z);
     for (const [x, yaw] of [[44, -Math.PI / 2], [-65, Math.PI / 2]] as const) for (const dz of [6, 12, 18, 24]) n.model('apartment-building', x + Math.sin(yaw) * -front('apartment-building'), 0, dz, yaw, {}, true);
-    for (const x of [-20, -15.5, 13.6, 21]) n.model('street-tree', x, 0, 7.75, x, leaves); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5 + FAR, x * 2, leaves);
+    for (const x of TREES_NEAR) n.model('street-tree', x, 0, 7.75, x, leaves); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5 + FAR, x * 2, leaves);
     for (const x of [-17, -4.4, 8, 19]) n.model('street-lamp', x, 0, 8.1);
     // Keep the street open across from the bar; the cafe seating remains.
     n.model('info-pillar', -3.6, 0, 15.6 + FAR);
@@ -201,7 +201,7 @@ export class Street {
     if (left) { const w = Math.min(2.2, left[1] - left[0] - 0.3), title = neonSign('name', w); title.position.set((left[0] + left[1]) / 2, 1.95, z + 0.07); this.root.add(title); }
     for (const [text, x, y, z, w] of [['Аптека', PHARMACY_X + 0.35, 3.48, FRONT + 0.07, 3.2], ['ПублічнийБанк', ATM_X, 1.62, FRONT + 0.49, 0.74]] as const) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.1875), new THREE.MeshBasicMaterial({ map: sign(text, '#ffffff'), transparent: true }));
-      m.position.set(x, y, z); this.root.add(m);
+      m.position.set(x, y, z); m.renderOrder = 2; this.root.add(m);
     }
     // The zoo's sign faces the park.
     const zoo = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Зоомагазин', '#ffffff'), transparent: true }));
