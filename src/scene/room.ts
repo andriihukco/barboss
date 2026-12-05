@@ -5,6 +5,7 @@ import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGH
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
+import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
 import { adPicture, adTexture, neonSign, planks } from './textures';
@@ -63,6 +64,7 @@ export class Room {
           const m = new THREE.Mesh(pack.asset(p.model, p.tint), solidMaterial); m.position.set(p.x, p.y ?? 0, p.z); m.rotation.y = p.yaw; m.castShadow = m.receiveShadow = true; m.userData.mover = s; g.add(m);
           this.movers.push({ mesh: m, hx: p.x, hz: p.z, yaw: p.yaw, r: MOVABLE[p.model], stage: s, chair: p.model === 'bistro-chair' });
         } else b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint);
+        if (p.model === 'grand-piano') pianoBench(b, p);
       }
       // The street wall seen from inside, with its windows and the door.
       const zf = HALF_D - 0.01, strip = (a: number, e: number, y0: number, y1: number, c2: string) => { if (e - a > 0.01) b.box(c2, e - a, y1 - y0, 0.03, (a + e) / 2, (y0 + y1) / 2, zf); };

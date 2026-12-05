@@ -393,7 +393,7 @@ export class Engine {
     if (id === 'wash') { const free = STATIONS.filter((s) => s.id.startsWith('sink')); st = (st.id.startsWith('sink') ? st : free.find((s) => ![...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - s.spot.x, r.sim.pos.z - s.spot.z) < 0.6))) ?? free[0]; }
     // Two people play at one table: the second stands across from the first.
     const b = st.box, far = { x: 2 * b[0] - st.spot.x, z: 2 * b[2] - st.spot.z, yaw: st.spot.yaw + Math.PI }, taken = (id === 'pool' || id === 'hockey') && [...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - st.spot.x, r.sim.pos.z - st.spot.z) < 0.6), spot = taken ? far : st.spot;
-    this.go(id === 'dance' ? DANCE : spot, () => { this.player.yaw = spot.yaw; this.doStation(id); }, id === 'work');
+    this.go(id === 'dance' ? DANCE : spot, () => { this.player.yaw = spot.yaw; this.doStation(id, spot); }, id === 'work');
   }
   /** A hand on the invisible wall. */
   private bump(yaw: number): void {
@@ -464,7 +464,7 @@ export class Engine {
     if (!sim.busy && !sim.seat) sim.yaw = Math.atan2(this.player.pos.x - sim.pos.x, this.player.pos.z - sim.pos.z);
     this.player.act('talk', 5, () => { this.needs = addNeeds(this.needs, { social: 24 }); this.did('talk'); });
   }
-  private doStation(id: string): void {
+  private doStation(id: string, spot?: { x: number; z: number; yaw: number }): void {
     if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
     else if (id === 'sit') {
       // For bench (old behavior)
@@ -474,7 +474,8 @@ export class Engine {
         this.player.act('idle', 10, () => { this.needs = addNeeds(this.needs, { energy: 20, fun: 5 }); }); 
       }
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
-    else if (['catch', 'snake', 'pinball', 'pool', 'hockey', 'piano'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
+    else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.cb.onEvent({ type: 'piano' }); }
+    else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
     else this.cb.onEvent({ type: id } as GameEvent);
   }
@@ -582,7 +583,9 @@ export class Engine {
   /** Returning guests start at the bar, not on the street. */
   startInside(): void { if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75); }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
-  stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); }
+  stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; }
+  /** The piano screen is open: look over the player's shoulder at the keys. */
+  pianoView(on: boolean): void { if (on) this.stage.shot = 'piano'; else if (this.stage.shot === 'piano') this.stage.shot = 'follow'; }
   private pushHud(): void {
     const d = this.death;
     this.cb.onHud({ body: this.body, cig: this.cig?.state ?? null, needs: this.needs, orders: [...this.crowd.orders], busy: this.player.busy, out: this.outside, people: Math.max(this.population, this.remotes.size + 1), over: d ? { cause: d.cause, done: d.done, fade: d.fading } : null, last: this.crit === null ? null : Math.max(1, Math.ceil(this.crit)) });
