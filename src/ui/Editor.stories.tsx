@@ -4,7 +4,7 @@ import { EMPTY_PROFILE_DETAILS } from '../models/profile';
 import type { Profile } from '../net/store';
 import { Editor } from './Editor';
 
-const profile: Profile = { ...EMPTY_PROFILE_DETAILS, wallet: 250, cigarettes: 0, snack: 1, coffee: 1, pet_food: 0, appearance: DEFAULT_APPEARANCE, nick: DEFAULT_APPEARANCE.name, aura: 2, owned: [] };
+const profile: Profile = { ...EMPTY_PROFILE_DETAILS, wallet: 250, cigarettes: 0, snack: 1, coffee: 1, pet_food: 0, bag: {}, appearance: DEFAULT_APPEARANCE, nick: DEFAULT_APPEARANCE.name, aura: 2, owned: [] };
 const meta = {
   title: 'Герой/Редактор',
   component: Editor,

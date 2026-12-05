@@ -32,15 +32,22 @@ export const voiceBubble = (frame: number) => canvas(128, 128, (c) => {
 });
 
 /** Nickname, aura and, while somebody speaks, a sound wave. */
-export const nameTag = (name: string, aura: number, talks: boolean, admin = false) => canvas(512, 96, (c) => {
+/** Whether the owner's microphone and speakers are on. */
+export interface Av { mic: boolean; ear: boolean }
+export const nameTag = (name: string, aura: number, talks: boolean, admin = false, av: Av = { mic: true, ear: true }) => canvas(512, 96, (c) => {
   c.font = '800 38px Nunito, sans-serif';
-  const a = aura ? `★ ${aura}` : '', nw = c.measureText(name).width, aw = a ? c.measureText(a).width + 18 : 0, vw = talks ? 52 : 0, dw = admin ? 40 : 0, w = Math.min(508, nw + aw + vw + dw + 44);
+  const a = aura ? `★ ${aura}` : '', nw = c.measureText(name).width, aw = a ? c.measureText(a).width + 18 : 0, vw = talks ? 52 : 0, dw = admin ? 40 : 0, iw = (av.mic ? 0 : 40) + (av.ear ? 0 : 40), w = Math.min(508, nw + aw + vw + dw + iw + 44);
   let x = 256 - w / 2 + 22;
   c.fillStyle = talks ? 'rgba(34,112,58,0.95)' : 'rgba(28,20,18,0.78)'; c.beginPath(); c.roundRect(256 - w / 2, 16, w, 64, 32); c.fill();
   c.textAlign = 'left'; c.fillStyle = '#fff';
   if (talks) { for (let i = 0; i < 4; i++) { const h = [14, 30, 22, 12][i]; c.fillRect(x + i * 9, 48 - h / 2, 5, h); } x += vw; }
   if (admin) { c.fillStyle = '#6fe3ff'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 14, 33); c.lineTo(x + 26, 48); c.lineTo(x + 14, 64); c.lineTo(x + 2, 48); c.closePath(); c.fill(); c.stroke(); x += dw; }
   c.fillStyle = '#fff'; c.fillText(name, x, 61); c.fillStyle = '#ffd66b'; c.fillText(a, x + nw + 18, 61);
+  // A crossed-out microphone and speaker after the name: this player cannot be heard, or cannot hear.
+  let ix = x + nw + aw + 12;
+  const off = (draw: () => void) => { c.save(); c.strokeStyle = '#ff9a9a'; c.fillStyle = '#ff9a9a'; c.lineWidth = 4; c.lineCap = 'round'; draw(); c.strokeStyle = '#ff4d4d'; c.lineWidth = 5; c.beginPath(); c.moveTo(ix + 2, 62); c.lineTo(ix + 26, 34); c.stroke(); c.restore(); ix += 40; };
+  if (!av.mic) off(() => { c.beginPath(); c.roundRect(ix + 8, 30, 12, 20, 6); c.fill(); c.beginPath(); c.arc(ix + 14, 46, 11, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke(); });
+  if (!av.ear) off(() => { c.beginPath(); c.moveTo(ix + 2, 42); c.lineTo(ix + 9, 42); c.lineTo(ix + 18, 33); c.lineTo(ix + 18, 63); c.lineTo(ix + 9, 54); c.lineTo(ix + 2, 54); c.closePath(); c.fill(); });
 });
 
 /** What the door promises: text and icon (a 24-grid stroke path). The rules are in the entry dialog and on the board inside. */

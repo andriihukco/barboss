@@ -11,16 +11,16 @@ export type DuelGame = 'rps' | 'arm' | 'quick';
 export interface DuelMessage { from: string; to: string; kind: 'ask' | 'yes' | 'no' | 'value'; game: DuelGame; round?: number; value?: number }
 export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number; /** Seconds of count-in before the song starts (sent by the singer). */ lead?: number }
 export type LineMove = 'join' | 'leave' | 'confirm' | 'decline' | 'done';
-export interface Hall { /** A song played for pay starts (its id) or stops (null); the server follows the notes and pays at the end. */ piano: (song: string | null) => void; line: (move: LineMove, song?: string) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; /** A piano key went down or up. */ note: (midi: number, velocity: number, on: boolean) => void; leave: () => void }
+export interface Hall { /** A song played for pay starts (its id) or stops (null); the server follows the notes and pays at the end. */ piano: (song: string | null) => void; line: (move: LineMove, song?: string) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; av: (mic: boolean, ear: boolean) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; /** A piano key went down or up. */ note: (midi: number, velocity: number, on: boolean) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
-type Message = { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown } & Partial<Move>)[] } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage;
+type Message = { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage;
 
 /** At least this long between two messages of one player; nothing is sent while they do nothing new. */
 const PAUSE = 300;
 
 /** The server picks a hall with free places and passes on what people do there. Comes back by itself after a lost connection. */
-export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: DuelMessage) => void, onVoice: (m: VoiceMessage) => void, onAura: (total: number) => void, onKaraoke: (k: Karaoke) => void = () => undefined, onJukebox: (j: JukeboxState) => void = () => undefined, onLine: (q: LineState) => void = () => undefined): Hall {
-  let ws: WebSocket, gone = false, tries = 0, last = '', sentAt = 0, again = 0, me = '';
+export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: DuelMessage) => void, onVoice: (m: VoiceMessage) => void, onAura: (total: number) => void, onKaraoke: (k: Karaoke) => void = () => undefined, onJukebox: (j: JukeboxState) => void = () => undefined, onLine: (q: LineState) => void = () => undefined, onAv: (id: string, ear: boolean) => void = () => undefined): Hall {
+  let ws: WebSocket, gone = false, tries = 0, last = '', sentAt = 0, again = 0, me = '', mine = { mic: false, ear: true };
   const looks = new Map<string, Appearance>(), send = (m: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, floor: p.floor ?? 'ground', pose: POSES.includes(p.pose as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
 
@@ -30,12 +30,14 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     if (m.t === 'hall') {
       for (const id of looks.keys()) engine.leave(id);
       looks.clear(); tries = 0; last = ''; engine.population = m.people;
-      for (const o of m.others) { looks.set(o.id, sanitizeAppearance(o.a)); move(o.id, o); }
+      for (const o of m.others) { looks.set(o.id, sanitizeAppearance(o.a)); move(o.id, o); engine.setAv(o.id, o.av?.mic ?? false, o.av?.ear ?? true); onAv(o.id, o.av?.ear ?? true); }
+      send({ t: 'av', ...mine });
       me = m.me; m.bikes?.forEach(bike);
     } else if (m.t === 's') move(m.id, m);
     else if (m.t === 'b') bike(m);
     else if (m.t === 'in') { looks.set(m.id, sanitizeAppearance(m.a)); engine.population = m.people; }
     else if (m.t === 'out') { looks.delete(m.id); engine.leave(m.id); engine.population = m.people; }
+    else if (m.t === 'av') { engine.setAv(m.id, m.mic, m.ear); onAv(m.id, m.ear); }
     else if (m.t === 'look') { const a = sanitizeAppearance(m.a); looks.set(m.id, a); engine.relook(m.id, a); }
     else if (m.t === 'd') onDuel(m);
     else if (m.t === 'v') onVoice(m);
@@ -72,7 +74,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
   }, 100);
   return {
-    piano: (song) => send(song ? { t: 'ps', song } : { t: 'pe' }), line: (move, song) => send({ t: 'q', do: move, ...(song ? { song } : {}) }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), voice: (m) => send({ t: 'v', ...m }), note: (midi, v, on) => send({ t: 'n', m: midi, v: Math.round(v * 100) / 100, on }),
+    piano: (song) => send(song ? { t: 'ps', song } : { t: 'pe' }), line: (move, song) => send({ t: 'q', do: move, ...(song ? { song } : {}) }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), av: (mic, ear) => { mine = { mic, ear }; send({ t: 'av', mic, ear }); }, voice: (m) => send({ t: 'v', ...m }), note: (midi, v, on) => send({ t: 'n', m: midi, v: Math.round(v * 100) / 100, on }),
     leave: () => { gone = true; match.leave(); match.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
   };
 }

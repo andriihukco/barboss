@@ -16,7 +16,7 @@ import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/ga
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
+  my_profile: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'] };

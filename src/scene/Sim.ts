@@ -12,7 +12,7 @@ import { glassMesh } from './glass';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
-import { blob, nameTag, voiceBubble } from './textures';
+import { blob, nameTag, voiceBubble, type Av } from './textures';
 
 const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.87, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
@@ -150,11 +150,11 @@ export class Sim {
     this.person.bones.RightHand.add(this.prop);
   }
   /** Shows who this is above the head; only real players have it. */
-  label(talks: boolean): void {
-    const a = this.appearance, text = `${talks} ${a.aura ?? 0} ${a.admin ? 'A' : ''} ${a.name}`;
+  label(talks: boolean, av?: Av): void {
+    const a = this.appearance, text = `${talks} ${av?.mic} ${av?.ear} ${a.aura ?? 0} ${a.admin ? 'A' : ''} ${a.name}`;
     if (text === this.tagText) return;
     this.hush(); this.tagText = text;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(a.name, a.aura ?? 0, talks, !!a.admin), transparent: true, depthWrite: false, fog: false }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(a.name, a.aura ?? 0, talks, !!a.admin, av), transparent: true, depthWrite: false, fog: false }));
     s.scale.set(1.2, 0.225, 1); s.renderOrder = 10;
     this.holder.add(s); this.tag = s;
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RIGHT } from '../game/layout';
+import { FAR, RIGHT } from '../game/layout';
 import { daylight, sunAt } from '../game/time';
 import type { Pack } from '../models/pack';
 import type { Sim } from './Sim';
@@ -152,7 +152,7 @@ export class Death {
       const cx = P.x + (ghost.x - P.x) * 0.6, y = Math.max(1.8, 2.4 + 0.58 * Math.max(0, ghost.y - 1.2));
       const orbit = new THREE.Vector3(cx + rx * Math.cos(th), y, this.zc + rz * Math.sin(th));
       if (this.indoor) pos.copy(orbit); else pos.copy(this.cam0).lerp(orbit, outQuart(te / 1.6));
-      if (pos.y < ROOF) pos.z = clamp(pos.z, 5.7, 15.6);
+      if (pos.y < ROOF) pos.z = clamp(pos.z, 5.7, 15.6 + FAR);
       const w = this.indoor ? 1 : smooth((te - 1.7) / 2.2);
       look.copy(P).setY(0.3).lerp(ghost.clone().setY(ghost.y + 0.5), w);
       roll = 0.07 * Math.sin(te * 0.45) * smooth(te / 3); if (!this.indoor) fov = this.fov0 + 24 * Math.sin(Math.PI * clamp(te / 1.6, 0, 1));
