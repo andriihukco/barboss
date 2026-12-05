@@ -50,7 +50,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -521,7 +521,7 @@ export class Engine {
   }
   /** Changes speed and direction smoothly instead of at once. */
   private glide(dt: number, x: number, z: number): void {
-    const v = this.vel, k = 1 - Math.exp(-dt * (x || z ? 9 : 14));
+    const v = this.vel, k = 1 - Math.exp(-dt * (x || z ? 18 : 22));
     v.x += (x - v.x) * k; v.z += (z - v.z) * k;
     const p = this.player, n = Math.hypot(v.x, v.z) || 1;
     p.speed = p.pace = n; p.step(this.nav, v.x / n, v.z / n, n * dt);
@@ -543,7 +543,7 @@ export class Engine {
   private doStation(id: string, spot?: { x: number; z: number; yaw: number }): void {
     if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
     else if (id === 'sit') { /* handled in use(): the player walks to a real seat */
-    } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
+    } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 9999); this.cb.onEvent({ type: 'dishwash' }); }
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
@@ -792,6 +792,8 @@ export class Engine {
   applause(): void { this.crowd.cheer(); this.needs = addNeeds(this.needs, { fun: 30, social: 18 }); }
 
   // ---- other players ----
+  /** The first-person wash is over: `done` when every glass is clean. */
+  finishWash(done: boolean): void { this.player.stop(); if (!done) return; this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }
   washUp(): void { this.use(STATIONS.find((s) => s.id === 'sink0')!, 'wash'); }
   /** Dirty glasses as the server counts them. */
   setDirty(n: number): void { this.dirty = n; this.back?.show(n); }
@@ -861,8 +863,14 @@ export class Engine {
   private tick(t: number): void {
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
     this.last = t;
-    this.slow += (dt - this.slow) * 0.02;
-    if (this.slow > 0.024 && t - this.tuned > 4000 && this.renderer.getPixelRatio() > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.25)); }
+    // A hidden tab or a throttled window must not count as a slow machine; resolution comes back when frames are fast again.
+    const seen = document.visibilityState === 'visible';
+    if (seen) this.slow += (dt - this.slow) * 0.02;
+    if (seen && t - this.tuned > 4000) {
+      const pr = this.renderer.getPixelRatio(), top = Math.min(devicePixelRatio, 1.25);
+      if (this.slow > 0.024 && pr > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, pr - 0.25)); }
+      else if (this.slow < 0.0185 && pr < top) { this.tuned = t; this.renderer.setPixelRatio(Math.min(top, pr + 0.25)); }
+    }
     if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > Engine.TOUR) this.endRide(); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
