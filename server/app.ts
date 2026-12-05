@@ -43,6 +43,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
   halls.start();
+  void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
   void db.query('select config from public.plan_settings where one').then(({ rows }) => { if (rows[0]) applyPlan(sanitizePlan(rows[0].config)); }).catch((e: Error) => console.error('plan', e.message));
   // A paid song that never got to play (its hall emptied): the money comes back once.
@@ -323,7 +324,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
     if (fn === 'admin_plan_set') halls.broadcast({ t: 'plan' });
-    if (fn === 'admin_theme_set') halls.broadcast({ t: 'theme' });
+    if (fn === 'admin_theme_set') { halls.winter = args.christmas === true || args.christmas === 'true'; halls.broadcast({ t: 'theme' }); }
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
     if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');

@@ -42,6 +42,22 @@ export function lightString(b: Builder, a: THREE.Vector3Tuple, e: THREE.Vector3T
   }
 }
 
+/** A snow drift: a low, flattened mound. */
+export function drift(b: Builder, x: number, z: number, rx: number, h: number, rz: number, color = SNOW): void {
+  b.add(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(rx, h, rz).translate(x, 0, z), color);
+}
+
+/** Drifts along the kerbs and in the corners of the park, in sizes that repeat without looking the same. Nothing here is on a path people walk. */
+export function drifts(b: Builder, kerbs: number[], from: number, to: number, parkCorners: [number, number][]): void {
+  let n = 0;
+  for (const z of kerbs) for (let x = from; x < to; x += 2.1) {
+    const k = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1, bank = n++ % 5 === 0;
+    if (k < 0.18) continue;
+    drift(b, x + k * 1.2, z, 0.55 + k * 0.9, 0.16 + k * 0.2, 0.2 + k * 0.15, bank ? '#e6ecf1' : SNOW);
+  }
+  for (const [x, z] of parkCorners) { drift(b, x, z, 1.5, 0.75, 1.0); drift(b, x + 0.9, z - 0.5, 0.9, 0.5, 0.7, '#e6ecf1'); drift(b, x - 0.7, z + 0.2, 0.7, 0.38, 0.55); }
+}
+
 /** A wreath with a bow, hung flat on a wall that faces +z. */
 export function wreath(b: Builder, x: number, y: number, z: number): void {
   b.add(new THREE.TorusGeometry(0.3, 0.07, 6, 16).translate(x, y, z), '#2a7d45');

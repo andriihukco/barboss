@@ -9,6 +9,9 @@ export const WEAR: Record<string, { price: number; aura?: number }> = {
   'outfit:it-tech': { price: 240 }, 'outfit:metalhead': { price: 350 }, 'outfit:apres-guest': { price: 300 }, 'outfit:gym-member': { price: 180 }, 'outfit:luthier': { price: 160 },
   'hat:jazz-elder': { price: 120 }, 'hat:apres-guest-f': { price: 90 }, 'hat:bartender': { price: 110 }, 'hat:session-player-f': { price: 200 },
   'glasses:professor': { price: 80 }, 'glasses:van-cruiser': { price: 150 },
+  'outer:jacket': { price: 150 }, 'outer:coat': { price: 260 }, 'outer:puffer': { price: 220 }, 'outer:santa': { price: 350 },
+  'petHat:cap': { price: 80 }, 'petHat:santa': { price: 100 }, 'petScarf:red': { price: 70 }, 'petScarf:blue': { price: 70 }, 'petScarf:stripe': { price: 90 }, 'petCoat:sweater': { price: 120 }, 'petCoat:hoodie': { price: 140 }, 'petCoat:xmas': { price: 150 },
+  'extra:santa-hat': { price: 120 }, 'extra:antlers': { price: 180 }, 'extra:snowflake': { price: 200 },
   'extra:vinok': { price: 250 }, 'extra:ears': { price: 300 }, 'extra:horns': { price: 400 }, 'extra:crown': { price: 1500, aura: 10 }, 'extra:halo': { price: 800, aura: 25 },
 };
 /** Free to everybody: two hairstyles, the first 4 hair and clothes colours, every skin tone. The rest is bought. */
@@ -20,8 +23,8 @@ price('hat:trucker', 100); price('glasses:student-m', 100);
 PETS.forEach(([id]) => { if (id) price(`pet:${id}`, id.startsWith('dog') ? 250 : 220); });
 HAIR_COLORS.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 60));
 CLOTHES.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 50));
-const SLOTS = ['outfit', 'hat', 'glasses', 'extra', 'hair', 'beard', 'pet'] as const;
-const COLOURS = ['skin', 'hairColor', 'topColor', 'layerColor', 'bottomColor', 'shoeColor'] as const;
+const SLOTS = ['outfit', 'outer', 'hat', 'glasses', 'extra', 'hair', 'beard', 'pet', 'petHat', 'petScarf', 'petCoat'] as const;
+const COLOURS = ['skin', 'hairColor', 'topColor', 'layerColor', 'bottomColor', 'shoeColor', 'outerColor'] as const;
 export const has = (owned: readonly string[], item: string) => !Object.hasOwn(WEAR, item) || owned.includes(item);
 
 /** Takes off what the player has not bought. */

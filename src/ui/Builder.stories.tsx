@@ -4,7 +4,7 @@ import { DEFAULT_APPEARANCE, type Appearance } from '../models/look';
 import { Builder } from './Builder';
 
 function Demo({ lockPaid = false, owned = [] as string[], gender = 'female' as Appearance['gender'] }) {
-  const [look, setLook] = useState<Appearance>({ ...DEFAULT_APPEARANCE, gender, outfit: gender === 'male' ? 'vyshyvanka' : DEFAULT_APPEARANCE.outfit });
+  const [look, setLook] = useState<Appearance>({ ...DEFAULT_APPEARANCE, gender, outfit: gender === 'male' ? 'shop-clerk' : DEFAULT_APPEARANCE.outfit });
   return <div className="panel grid max-w-[400px] gap-3 p-4"><Builder look={look} owned={owned} onChange={setLook} lockPaid={lockPaid} /></div>;
 }
 const meta = { title: 'Герой/Конструктор', component: Demo } satisfies Meta<typeof Demo>;

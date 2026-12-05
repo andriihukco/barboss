@@ -423,3 +423,12 @@ test('the admin changes the password and the door code; the old ones stop workin
   await db.query('delete from public.admin_codes');
 });
 
+test('winter-event clothes can be bought only while the Christmas theme is on', async () => {
+  const a = await Browser.open(), admin = new Browser();
+  await admin.post('admin/pin', { pin: 'AB12' });
+  await assert.rejects(a.rpc('buy_wear', { item: 'extra:santa-hat' }), /no_item/);
+  await admin.rpc('admin_theme_set', { christmas: true });
+  assert.ok((await a.rpc('buy_wear', { item: 'extra:santa-hat' })).owned.includes('extra:santa-hat'));
+  await admin.rpc('admin_theme_set', { christmas: false });
+});
+
