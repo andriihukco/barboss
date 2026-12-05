@@ -47,4 +47,4 @@ The browser is never trusted. It sends intentions (`buy 'kvas'`, `shot {dx, dy, 
 
 ## Known debt
 
-See [ROADMAP.md](../ROADMAP.md). The main architectural item still open is splitting `src/scene/Engine.ts` (800+ lines) and moving scene-bound stations out of `src/game/`.
+See [ROADMAP.md](../ROADMAP.md). The main architectural item still open is splitting `src/scene/Engine.ts` (800+ lines).
