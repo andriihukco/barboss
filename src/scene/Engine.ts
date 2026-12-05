@@ -3,6 +3,8 @@ import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
+import { FLOOR_HEIGHT, FLOORS, STAIR_LANDING, navForFloor, type InteriorFloor } from '../game/interior';
+import { sanitizeInteriorConfig } from '../game/interior-style';
 import { FEED_NEEDS } from '../game/feeding';
 import type { Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
@@ -10,6 +12,7 @@ import { Pack } from '../models/pack';
 import { petName } from '../models/pets';
 import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
+import { InteriorWorld } from './InteriorWorld';
 import { Bikes, type Bike } from './Bikes';
 import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
@@ -31,15 +34,16 @@ import { RoomManager } from './RoomManager';
 import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
+import { loadInteriorConfig } from '../net/interior';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | Game } | { type: 'aura'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
 /** What other players need to show somebody: where they are, where they go and what they do there. */
-export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; a?: Appearance }
+export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; floor: InteriorFloor; a?: Appearance }
 interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
 
 const OUT_Z = 5.1, WALK = 2.1, RUN = 3.9, RIDE = 6.5, LAST = 7;
@@ -52,8 +56,10 @@ export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private nav = createNav();
+  private currentFloor: InteriorFloor = 'ground';
   private pack!: Pack;
   private stage!: Stage;
+  private ads: Ad[] = [];
   private smoke!: Smoke;
   private barrier!: Barrier;
   private neonSign!: NeonSign;
@@ -67,7 +73,8 @@ export class Engine {
   private crowd!: Crowd;
   private remotes = new Map<string, { sim: Sim; seen: number; last: string }>();
   private clickables: THREE.Object3D[] = [];
-  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.2).rotateX(-Math.PI / 2).translate(-10, 0, 4.7), new THREE.MeshBasicMaterial({ visible: false }));
+  private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
+  private floorPickers = new Map<InteriorFloor, THREE.Mesh>();
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true }));
   private arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: '#f0c46a', depthTest: false, transparent: true, fog: false }));
   private keys = new Set<string>();
@@ -99,6 +106,7 @@ export class Engine {
   covered = false;
   private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
   private back!: Backrooms; private dirty = 0;
+  private interior!: InteriorWorld;
   private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
   private slow = 0.016; private tuned = 0;
   /** People in this hall, as told by the server; the room grows with them. */
@@ -109,8 +117,8 @@ export class Engine {
   askBike: (m: { on: number } | { x: number; z: number; yaw: number }) => void = () => undefined;
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
     const canvas = this.renderer.domElement;
@@ -121,11 +129,13 @@ export class Engine {
   }
 
   async init(appearance: Appearance): Promise<void> {
-    [this.pack] = await Promise.all([Pack.load(), document.fonts.load('900 40px Nunito', 'Три Bar')]);
+    const [pack, interiorConfig] = await Promise.all([Pack.load(), loadInteriorConfig(), document.fonts.load('900 40px Nunito', 'Три Bar')]);
+    this.pack = pack;
     if (this.disposed) return;
     openStudio(this.pack);
     this.stage = new Stage(this.scene, this.pack);
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root);
+    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.interior.setFloor(this.currentFloor);
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
     
@@ -139,11 +149,17 @@ export class Engine {
     // Initialize street neon decorations (outside the bar)
     this.streetNeon = createStreetNeon(this.scene);
     }
-    
     placeSpeakers(SPEAKERS);
-    this.scene.add(this.floor, this.marker, this.arrow);
+    this.floor.userData = { floorPick: true, floorLayer: 'ground' };
+    this.floorPickers.set('ground', this.floor);
+    for (const floor of ['upper', 'basement'] as const) {
+      const picker = new THREE.Mesh(this.floor.geometry, new THREE.MeshBasicMaterial({ visible: false }));
+      picker.position.y = FLOOR_HEIGHT[floor] + 0.02; picker.userData = { floorPick: true, floorLayer: floor };
+      this.floorPickers.set(floor, picker);
+    }
+    this.scene.add(...this.floorPickers.values(), this.marker, this.arrow);
     this.marker.visible = this.arrow.visible = false; this.arrow.renderOrder = 9;
-    const box = (w: number, h: number, d: number, x: number, y: number, z: number, data: object) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); m.userData = data; this.scene.add(m); this.clickables.push(m); };
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, data: object) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); m.userData = { ...data, floorLayer: 'ground' }; this.scene.add(m); this.clickables.push(m); };
     for (const s of STATIONS) { const [x, y, z, w, h, d] = s.box; box(w, h, d, x, y, z, { station: s.id }); }
     for (const s of [...SEATS, ...OUTSEATS]) box(0.55, s.h + 0.45, 0.55, s.x, (s.h + 0.45) / 2, s.z, { seat: s });
     box(1.2, 2.4, 0.3, DOOR_X, 1.2, 5.1, { door: true });
@@ -151,7 +167,7 @@ export class Engine {
     box(DOOR_X - 0.6 + 30, WALL_H, 0.1, (DOOR_X - 0.6 - 30) / 2, WALL_H / 2, 5.1, { wall: true }); box(8, WALL_H, 0.1, DOOR_X + 4.6, WALL_H / 2, 5.1, { wall: true });
     // So does the back wall, except in its doorways.
     { let from = -30; for (const [a, e] of [...BACKROOMS.map((r) => r.door), [13, 13]]) { box(a - from, WALL_H, 0.1, (a + from) / 2, WALL_H / 2, -5.1, { wall: true }); from = e; } }
-    this.clickables.push(this.floor, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
+    this.clickables.push(...this.floorPickers.values(), ...this.interior.clickables, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
     this.player = new Sim(this.pack, appearance, 'me');
     this.spawnAt(START_OUT, 0.3);
     this.scene.add(this.player.holder);
@@ -179,12 +195,16 @@ export class Engine {
     this.bind(); this.resize(); this.warm();
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
+  applyInteriorConfig(value: unknown): void {
+    if (!this.interior) throw new Error('Interior is not ready');
+    this.interior.apply(sanitizeInteriorConfig(value));
+  }
   /** Draws everything once at every room size, so nothing has to be prepared while people walk. */
   private warm(): void {
     const shown: [THREE.Object3D, boolean, boolean][] = [], size = this.renderer.getSize(new THREE.Vector2());
     this.scene.traverse((o) => { if (!(o as THREE.Light).isLight) { shown.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
     this.renderer.setSize(64, 64, false);
-    for (let n = MAX_STAGE; n >= 0; n--) { this.stage.setStage(n); for (const [o] of shown) o.visible = true; this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera); }
+    for (let n = MAX_STAGE; n >= 0; n--) { this.stage.setStage(n); for (const [o] of shown) o.visible = true; this.interior.setFloor(this.currentFloor); this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera); }
     for (const [o, visible, culled] of shown) { o.visible = visible; o.frustumCulled = culled; }
     this.renderer.setSize(size.x, size.y); this.stage.shadowDirty = true;
   }
@@ -193,7 +213,11 @@ export class Engine {
     const o = { signal: this.off.signal }, c = this.renderer.domElement, pts = new Map<number, { x: number; y: number }>();
     let moved = 0;
     addEventListener('resize', () => this.resize(), o);
-    addEventListener('keydown', (e) => { if (KEYS[e.code] && this.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]')) { this.keys.add(e.code); e.preventDefault(); } if (e.key === 'Shift') this.keys.add('Shift'); }, o);
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyE' && !e.repeat && this.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]')) { this.act(); e.preventDefault(); }
+      if (KEYS[e.code] && this.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]')) { this.keys.add(e.code); e.preventDefault(); }
+      if (e.key === 'Shift') this.keys.add('Shift');
+    }, o);
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.key === 'Shift') this.keys.delete('Shift'); }, o);
     addEventListener('blur', () => this.keys.clear(), o);
     c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = pts.size > 1 ? 99 : 0; }, o);
@@ -212,18 +236,22 @@ export class Engine {
     c.addEventListener('wheel', (e) => { e.preventDefault(); this.stage.zoom(1 + e.deltaY * 0.001); }, { ...o, passive: false });
   }
   private get camera() { return this.stage.camera; }
-  private get outside() { return this.player.pos.z > OUT_Z; }
+  private get outside() { return this.currentFloor === 'ground' && this.player.pos.z > OUT_Z; }
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
     if (this.death || this.staff) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
-    const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible);
-    const open = this.stage.room.stage, out = this.outside, pets = [...[this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : [])), ...(this.cat.out ? [this.cat.pet.pick] : [])];
+    const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
+    const open = this.stage.room.stage, out = this.outside, pets = [...[this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : [])), ...(this.currentFloor === 'ground' && this.cat.out ? [this.cat.pet.pick] : [])];
     // The sliding wall hides whatever is behind it; the street wall stops everything else.
     const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
-      if (o === this.floor) return (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || Math.abs(point.x - DOOR_X) < 0.6;
+      if (o.userData.floorLayer && o.userData.floorLayer !== this.currentFloor) return false;
+      if (o.userData.floorPick) return this.currentFloor === 'ground'
+        ? (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || Math.abs(point.x - DOOR_X) < 0.6
+        : this.nav.isFree(point.x, point.z);
+      if (this.currentFloor !== 'ground' && (o.userData.station || o.userData.seat || o.userData.mover || o.userData.slot || o.userData.door)) return false;
       if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
       if (o.userData.bike !== undefined) return out && !this.bikes.list[o.userData.bike].by;
       if (o.userData.seat) return o.userData.seat.stage <= open && (out ? o.userData.seat.z > OUT_Z : o.userData.seat.z < OUT_Z);
@@ -233,7 +261,8 @@ export class Engine {
     if (!hit) return;
     const d = hit.object.userData, menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if (d.wall) return;
-    if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
+    if (d.floorPortal) this.useStairs(menu);
+    else if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
     else if (d.bike !== undefined) menu('Велосипед', [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
     else if (d.seat) { const s = d.seat as Seat; if (!this.crowd.occupied(s)) menu('Вільне місце', [['sit', 'Сісти']], () => this.sitDown(s)); }
@@ -244,9 +273,30 @@ export class Engine {
     else if (d.pet === 'stray') this.meetCat();
     else if (d.pet) {
       const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!, mine = d.pet === this.player.id;
-      menu(petName(pet.kind), mine ? [['stroke', 'Погладити'], ['feed', 'Погодувати']] : [['stroke', 'Погладити']], (id) => id === 'feed' ? this.cb.onEvent({ type: 'feed', target: d.pet }) : this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
+      menu(petName(pet.kind), mine ? [['stroke', 'Погладити'], ['feed', 'Погодувати']] : [['stroke', 'Погладити']], (id) => id === 'feed' ? this.cb.onEvent({ type: 'feed', target: d.pet }) : this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(pet.pos.y + 0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
     } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
-    else { this.marker.position.set(hit.point.x, 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
+    else { this.marker.position.set(hit.point.x, FLOOR_HEIGHT[this.currentFloor] + 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
+  }
+  private floorLinks(): [InteriorFloor, string][] {
+    if (this.currentFloor === 'ground') return [['upper', 'Піднятися на другий поверх'], ['basement', 'Спуститися в підвал']];
+    if (this.currentFloor === 'upper') return [['ground', 'Повернутися на перший поверх'], ['basement', 'Спуститися в підвал']];
+    return [['ground', 'Повернутися на перший поверх'], ['upper', 'Піднятися на другий поверх']];
+  }
+  private useStairs(menu = (title: string, actions: [string, string][], run: (id: string) => void) => {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.cb.onMenu({ x: r.width / 2, y: r.height / 2, title, actions, run });
+  }): void {
+    if (Math.hypot(this.player.pos.x - STAIR_LANDING.x, this.player.pos.z - STAIR_LANDING.z) > 2.2) return;
+    const links = this.floorLinks(), actions: [string, string][] = links.map(([floor, label]) => [floor, label]);
+    menu('Сходи', actions, (id) => { const next = links.find(([floor]) => floor === id)?.[0]; if (next) this.changeFloor(next); });
+  }
+  private changeFloor(floor: InteriorFloor): void {
+    if (floor === this.currentFloor || !FLOORS.includes(floor)) return;
+    this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
+    this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
+    this.interior.setFloor(floor);
+    this.player.setFloor(floor); this.player.place(STAIR_LANDING, this.player.yaw);
+    this.marker.visible = false; this.stage.snap = true; this.stage.shadowDirty = true;
   }
   // ---- bicycles ----
   private get riding(): Bike | undefined { return this.bikes?.of('me'); }
@@ -291,7 +341,7 @@ export class Engine {
     if (target === 'stray') this.cat.cuddle();
     const c = pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
     this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
-      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.reach(c.clone().setY(0.15), 2.6);
+      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.reach(c.clone().setY(c.y + 0.15), 2.6);
       pet.eat(); this.needs = addNeeds(this.needs, FEED_NEEDS);
     });
   }
@@ -306,11 +356,11 @@ export class Engine {
   private meet(sim: Sim, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const i = this.crowd.keepers.indexOf(sim), real = this.remotes.has(sim.id);
     if (i >= 0) { const s = STATIONS.find((x) => x.id === `bar${i}`)!.spot; return menu(`За стійкою ${sim.appearance.name}`, [['order', 'Замовити коктейль'], ['talk', 'Побалакати']], (id) => this.go(s, () => { this.player.yaw = s.yaw; if (id === 'order') this.doStation('order'); else this.talk(sim); })); }
-    const acts: [string, string][] = real ? [['aura', '+1 аура'], ['wave', 'Помахати'], ['duel', 'Викликати на дуель'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['duel', 'Викликати на дуель'], ['wave', 'Помахати']];
+    const acts: [string, string][] = real ? [['profile', 'Профіль'], ['aura', '+1 аура'], ['wave', 'Помахати'], ['duel', 'Викликати на дуель'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['duel', 'Викликати на дуель'], ['wave', 'Помахати']];
     if (!real) acts.push(['treat', 'Пригостити']);
     menu(sim.appearance.name, acts, (id) => {
       if (id === 'wave') { this.player.yaw = this.facing(sim); this.player.act('wave', 2.5); this.needs = addNeeds(this.needs, { social: 4 }); return; }
-      if (id === 'aura' || id === 'mute') return this.cb.onEvent({ type: id, simId: sim.id });
+      if (id === 'aura' || id === 'mute' || id === 'profile') return this.cb.onEvent({ type: id, simId: sim.id });
       if (id === 'games') return this.cb.onEvent({ type: 'games', simId: sim.id, name: sim.appearance.name, real });
       this.approach(sim, () => {
         if (id === 'treat') this.cb.onEvent({ type: 'treat', simId: sim.id }); else if (id === 'duel') this.cb.onEvent({ type: 'duel', simId: sim.id, name: sim.appearance.name, real }); else this.talk(sim);
@@ -321,6 +371,7 @@ export class Engine {
   act(): void {
     if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
+    if (Math.hypot(this.player.pos.x - STAIR_LANDING.x, this.player.pos.z - STAIR_LANDING.z) <= 2.2) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if ('pet' in f) this.strokeCat();
@@ -330,8 +381,8 @@ export class Engine {
     else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
   }
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
-    const c = this.renderer.domElement, free = play && !this.death && !this.staff && !this.singing && !this.working && !this.covered;
-    this.hints.update(dt, free && !this.riding ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.holder.visible), movers: this.stage.room.movers, pet: this.cat.out ? this.cat.pet : null, bikes: this.bikes.list.filter((b) => !b.by), width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
+    const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered;
+    this.hints.update(dt, free && !this.riding ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
     const f = this.hints.focus, text = free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
@@ -416,19 +467,21 @@ export class Engine {
   /** People walk around each other instead of through each other. */
   private avoid(everyone: Sim[], dt: number): void {
     for (const s of everyone) {
+      const nav = navForFloor(s.floor, this.stage.room.stage);
       if (s.seat || s.held || !(s.moving || (s === this.player && this.walkingKeys))) continue;
       for (const o of everyone) {
+        if (o.floor !== s.floor) continue;
         const dx = s.pos.x - o.pos.x, dz = s.pos.z - o.pos.z, d = Math.hypot(dx, dz);
         if (o === s || d > 0.55 || d < 0.01 || o.seat || !o.holder.visible || Math.abs(s.pos.z - OUT_Z) < 0.8) continue;
         // Away from the other person and to the right of one's own way.
         const k = (0.55 - d) * Math.min(1, dt * 9), x = s.pos.x + (dx / d - Math.cos(s.yaw)) * k, z = s.pos.z + (dz / d + Math.sin(s.yaw)) * k;
-        if (this.nav.isFree(x, z)) { s.pos.x = x; s.pos.z = z; }
+        if (nav.isLineFree(s.pos, { x, z })) { s.pos.x = x; s.pos.z = z; }
       }
     }
     // Nobody stands inside somebody else, whether they arrived by walking or by appearing on the same spot.
-    const R = 0.5, shove = (s: Sim, x: number, z: number) => { if (!s.seat && this.nav.isFree(s.pos.x + x, s.pos.z + z)) { s.pos.x += x; s.pos.z += z; } };
+    const R = 0.5, shove = (s: Sim, x: number, z: number) => { if (!s.seat && navForFloor(s.floor, this.stage.room.stage).isLineFree(s.pos, { x: s.pos.x + x, z: s.pos.z + z })) { s.pos.x += x; s.pos.z += z; } };
     for (let i = 0; i < everyone.length; i++) for (let j = i + 1; j < everyone.length; j++) {
-      const a = everyone[i], b = everyone[j]; if (a.held || b.held || !a.holder.visible || !b.holder.visible) continue;
+      const a = everyone[i], b = everyone[j]; if (a.floor !== b.floor || a.held || b.held || !a.holder.visible || !b.holder.visible) continue;
       let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz); if (d >= R) continue;
       if (d < 0.01) { dx = Math.random() - 0.5; dz = Math.random() - 0.5; d = Math.hypot(dx, dz) || 1; }
       const k = (R - d) / d, share = a.seat || b.seat ? 1 : 0.5;
@@ -534,6 +587,9 @@ export class Engine {
   setMode(mode: Mode): void {
     if (!this.stage) return;
     this.stage.mode = mode;
+    if (mode !== 'play' && this.currentFloor !== 'ground') this.changeFloor('ground');
+    this.stage.room.setAdsVisible(mode === 'play');
+    if (mode === 'play') this.stage.room.setAds(this.ads);
     if (mode === 'play') return;
     this.getOff();
     this.player.stop(); this.endWork(); this.crossing = false;
@@ -541,8 +597,8 @@ export class Engine {
     this.player.yaw = this.outside ? 0.12 : Math.PI + 0.72;
   }
   /** Returning guests start at the bar, not on the street. */
-  startInside(): void { this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.look(0.75); }
-  setAds(a: Ad[]): void { this.stage?.room.setAds(a); }
+  startInside(): void { if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75); }
+  setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); }
   private pushHud(): void {
     const d = this.death;
@@ -583,7 +639,7 @@ export class Engine {
   revive(): void {
     this.stopScore?.(); this.stopScore = null; this.death?.dispose(this.camera); this.death = null; this.crit = null;
     this.body = { lungs: 100, liver: 100 }; saveBody(this.body); this.needs = { thirst: 60, energy: 80, fun: 55, social: 50, health: 100 };
-    this.player.stop(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.crossing = false; this.lastPos.set(NaN, 0); this.stage.look(0.75);
+    this.player.stop(); this.changeFloor('ground'); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.crossing = false; this.lastPos.set(NaN, 0); this.stage.look(0.75);
     track.reset(); this.pushHud();
   }
   /** Karaoke: the singer takes the microphone and the song goes on the big screen. */
@@ -634,21 +690,23 @@ export class Engine {
     this.player.stop(); this.player.place(STAFF_DOOR, 0); this.staff = null; this.office.visible = false; this.stage.fixed = null; this.stage.look(this.stage.facing);
   }
   state(id: string): PlayerState {
-    if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0 };
+    if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
     const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
-    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0 };
+    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
   }
   /** Others announce where they are going; their figure walks there by itself. */
   remote(s: PlayerState): void {
+    const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', nav = navForFloor(floor, this.stage.room.stage);
     let r = this.remotes.get(s.id);
     if (!r) {
       if (!s.a || this.remotes.size >= 40) return;
       const sim = new Sim(this.pack, s.a, s.id);
-      sim.speed = WALK; sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); this.scene.add(sim.holder);
+      sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); this.scene.add(sim.holder);
       this.remotes.set(s.id, (r = { sim, seen: 0, last: '' }));
     } else if (s.a && JSON.stringify(s.a) !== JSON.stringify(r.sim.appearance)) r.sim.setAppearance(s.a);
     r.seen = performance.now();
-    const key = `${s.tx},${s.tz},${s.pose},${s.h}`;
+    if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
+    const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h}`;
     if (key === r.last) return;
     r.last = key;
     const sim = r.sim, gap = Math.hypot(s.x - sim.pos.x, s.z - sim.pos.z), far = Math.hypot(s.tx - sim.pos.x, s.tz - sim.pos.z);
@@ -660,7 +718,7 @@ export class Engine {
       if (s.h) sim.sit({ x: s.tx, z: s.tz, yaw: s.yaw, h: s.h, kind: 'bar', stage: 0 } satisfies Seat);
       sim.animator.pose = s.pose; sim.smoking = isSmoking(s.pose); if (sim.smoking) sim.hold('cig'); else if (s.pose === 'flick') sim.hold(null);
     };
-    if (far > 0.25 && !(s.h && sim.seat)) sim.walk(this.nav, { x: s.tx, z: s.tz }, act); else { if (!s.h) sim.stop(); act(); }
+    if (far > 0.25 && !(s.h && sim.seat)) sim.walk(nav, { x: s.tx, z: s.tz }, act); else { if (!s.h) sim.stop(); act(); }
   }
   relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
   leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } }
@@ -668,7 +726,7 @@ export class Engine {
 
   /** The hall from above, as it is right now. People on the street are not on the plan. */
   plan(): PlanState | null {
-    if (!this.stage) return null;
+    if (!this.stage || this.currentFloor !== 'ground') return null;
     const { stage, left } = this.stage.room, mark = (s: Sim, kind: Mark['kind']): Mark => ({ x: s.pos.x, z: s.pos.z, name: s.appearance.name, kind });
     const all = [...[...this.crowd.sims.values()].map((s) => [s, this.crowd.isKeeper(s.id) ? 'staff' : 'guest'] as const), ...[...this.remotes.values()].map((r) => [r.sim, 'player'] as const), ...(this.staff ? [] : [[this.player, 'me'] as const])];
     return { stage, left, people: all.filter(([s]) => s.holder.visible && s.pos.z < OUT_Z).map(([s, k]) => mark(s, k)) };
@@ -684,7 +742,7 @@ export class Engine {
     const n = this.fake.guests ?? Math.max(this.population, this.remotes.size + 1), next = this.fake.stage ?? stageFor(n, this.stage.room.stage);
     this.crowd.size = this.fake.guests ?? 0;
     if (next === this.stage.room.stage) return;
-    this.stage.setStage(next); this.nav = createNav(next); this.crowd.setStage(next, this.nav);
+    this.stage.setStage(next); this.nav = navForFloor(this.currentFloor, next); this.crowd.setStage(next, createNav(next));
     if (this.player.pos.x < this.stage.room.left && !this.outside && this.player.pos.z > -HALF_D) this.player.walk(this.nav, START_IN);
   }
 
@@ -707,7 +765,7 @@ export class Engine {
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
     this.last = t;
     this.slow += (dt - this.slow) * 0.02;
-    if (this.slow > 0.027 && t - this.tuned > 4000 && this.renderer.getPixelRatio() > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.25)); }
+    if (this.slow > 0.024 && t - this.tuned > 4000 && this.renderer.getPixelRatio() > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() - 0.25)); }
     if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
     this.neonSign?.update(dt); // Update neon sign animation
@@ -730,7 +788,7 @@ export class Engine {
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
     this.stage.room.tickAds(dt);
-    this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
+    if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     this.avoid(everyone, dt); this.smoke.update(dt, everyone);
     { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });

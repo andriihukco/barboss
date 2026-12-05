@@ -138,3 +138,12 @@ export function letters(text: string, h: number): THREE.Group {
   layer(face('#ffe0a0'), h * 0.155);
   return g;
 }
+
+/** The neon sign of the bar: the full "BarBoss" script, or the small yellow "BB" for the door. `w` is the width in metres. */
+const NEON = { name: { src: '/logo-barboss.webp', ratio: 352 / 1000 }, mono: { src: '/logo-bb.webp', ratio: 396 / 593 } } as const;
+export function neonSign(kind: keyof typeof NEON, w: number): THREE.Mesh {
+  const { src, ratio } = NEON[kind], map = new THREE.TextureLoader().load(src);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ratio), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+  m.renderOrder = 2; return m;
+}

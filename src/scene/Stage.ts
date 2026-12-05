@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, RIGHT, SING } from '../game/layout';
+import { floorPlan } from '../game/interior';
 import { daylight, sunAt } from '../game/time';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
@@ -12,6 +13,25 @@ export type Shot = 'follow' | 'sing';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const WALL = HALF_D + 0.1;
+const ROOM_WALLS = { upper: floorPlan('upper').walls, basement: floorPlan('basement').walls };
+
+function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: number; w: number; d: number }, floor: number): number {
+  let near = 0, far = Infinity;
+  for (const [p, v, lo, hi] of [
+    [t.x, d.x, wall.x - wall.w / 2, wall.x + wall.w / 2],
+    [t.z, d.z, wall.z - wall.d / 2, wall.z + wall.d / 2],
+  ]) {
+    if (Math.abs(v) < 1e-5) {
+      if (p < lo || p > hi) return Infinity;
+      continue;
+    }
+    const a = (lo - p) / v, b = (hi - p) / v;
+    near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
+    if (near > far) return Infinity;
+  }
+  const distance = near >= 0 ? near : far, y = t.y + d.y * distance;
+  return distance >= 0 && y >= floor && y <= floor + 2.85 ? distance : Infinity;
+}
 
 /** Light follows the real sky over Kyiv. The camera lives where people live: inside the hall or out on the street. */
 export class Stage {
@@ -98,8 +118,13 @@ export class Stage {
   look(az: number): void { this.az = az; this.snap = true; }
 
   /** How far the camera can go from `t` in direction `d` before it meets a wall. */
-  private reach(t: THREE.Vector3, d: THREE.Vector3, max: number): number {
+  private reach(t: THREE.Vector3, d: THREE.Vector3, max: number, floor = 0): number {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
+    if (floor !== 0) {
+      let r = Math.min(max, hit(t.x, d.x, -10.3, 10.3), hit(t.y, d.y, floor + 0.25, floor + 2.55), hit(t.z, d.z, -14.2, 4.8));
+      for (const wall of ROOM_WALLS[floor > 0 ? 'upper' : 'basement']) r = Math.min(r, wallHit(t, d, wall, floor) - 0.2);
+      return Math.max(0.05, r);
+    }
     // Behind the back wall: the room's own walls, and its doorway back into the hall.
     const at = (z: number, x: number) => t.x + d.x * ((z - t.z) / d.z) > x, gap = (b: { door: [number, number]; h: number }) => at(-WALL, b.door[0] + 0.15) && !at(-WALL, b.door[1] - 0.15) && t.y + d.y * ((-WALL - t.z) / d.z) < b.h - 0.15;
     // The rear corridor and the lounge: a plain box around the camera.
@@ -136,16 +161,16 @@ export class Stage {
     if (this.fixed) { this.camera.position.copy(this.fixed.pos); this.camera.lookAt(this.fixed.at); ox = narrow ? 0 : Math.min(300, w * 0.28); oy = narrow ? h * 0.3 : 0; }
     else if (this.mode === 'title') {
       const a = Math.sin(this.time * 0.14);
-      // Inside the bar, by the window: the whole crowd, the counter and the jukebox drift past slowly.
-      this.camera.position.set(5.2 + a * 0.5, 1.65, narrow ? 4.6 : 4.4); this.camera.lookAt(0.3 + a * 2.2, 1.35, -1.5);
+      // Frame the bartender and nearby guests at the counter, with a slow cinematic drift.
+      this.camera.position.set(4.4 + a * 0.25, 1.8, 0.25); this.camera.lookAt(0.2 + a * 0.45, 1.2, -3.2);
     } else if (this.eyes) {
       if (this.led && this.idle > 0.5) { this.az += turn(this.az, yaw + Math.PI) * damp(6, dt); this.el += (0.05 - this.el) * damp(2, dt); }
-      const t = new THREE.Vector3(p.x, seated ? 1.2 : 1.6, p.z), a = this.heading;
+      const t = new THREE.Vector3(p.x, p.y + (seated ? 1.2 : 1.6), p.z), a = this.heading;
       this.target.lerp(t, snap || damp(16, dt)); this.target.x = t.x; this.target.z = t.z;
       this.camera.position.copy(this.target);
       this.camera.lookAt(t.x + Math.sin(a) * Math.cos(this.el), this.target.y - Math.sin(this.el), t.z + Math.cos(a) * Math.cos(this.el));
     } else {
-      const t = new THREE.Vector3(p.x, seated ? 1.25 : 1.5, p.z);
+      const t = new THREE.Vector3(p.x, p.y + (seated ? 1.25 : 1.5), p.z);
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
       if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 4.4 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.25 : 0; }
       else if (this.shot === 'sing') { az = SING.yaw + 0.35 + Math.sin(this.time * 0.25) * 0.35; el = 0.06; want = 4.4; t.y = 1.6; }
@@ -157,7 +182,7 @@ export class Stage {
         az = this.az; el = this.el;
       }
       this.target.lerp(t, snap || damp(14, dt));
-      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.reach(this.target, dir, want);
+      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.reach(this.target, dir, want, p.y);
       this.dist = r < this.dist || snap ? lerp(this.dist, r, snap || damp(30, dt)) : lerp(this.dist, r, damp(4, dt));
       const to = this.target.clone().addScaledVector(dir, Math.min(this.dist, r));
       if (this.mode === 'edit' || this.shot === 'sing') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);

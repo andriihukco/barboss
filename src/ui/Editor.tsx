@@ -8,12 +8,14 @@ import { BEARDS, CLOTHES, EXTRAS, GLASSES, HAIR, HAIR_COLORS, HATS, LAYERED, OUT
 import { Companion } from './Companion';
 import { Shot } from './Shot';
 import { Grabber, useSheet } from './Sheet';
+import { ProfileFields } from './ProfileFields';
+import type { ProfileDetails } from '../models/profile';
 
 type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor';
 type Choice = 'outfit' | 'hair' | 'hat' | 'glasses' | 'beard' | 'extra';
-const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці', 'Улюбленець'] as const;
+const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці', 'Улюбленець', 'Профіль'] as const;
 
-export function Editor({ look, profile, busy, onBuy, onChange, onDone, onBack, doneLabel = 'Готово' }: { look: Appearance; profile: Profile; busy: boolean; onBuy: (item: string) => void; onChange: (a: Appearance) => void; onDone: () => void; onBack: () => void; doneLabel?: string }) {
+export function Editor({ look, profile, details, onDetailsChange, busy, onBuy, onChange, onDone, onBack, doneLabel = 'Готово' }: { look: Appearance; profile: Profile; details: ProfileDetails; onDetailsChange: (details: ProfileDetails) => void; busy: boolean; onBuy: (item: string) => void; onChange: (a: Appearance) => void; onDone: () => void; onBack: () => void; doneLabel?: string }) {
   const { owned } = profile, item = unpaid(look, owned), cost = item ? WEAR[item] : null;
   const [tab, setTab] = useState<(typeof TABS)[number]>('Людина'), sheet = useSheet([46, 70, 92], 1);
   const colours = (title: string, key: Colour, list: readonly string[]) => (
@@ -43,6 +45,7 @@ export function Editor({ look, profile, busy, onBuy, onChange, onDone, onBack, d
         {tab === 'Одяг' && <>{choices('Вбрання', 'outfit', OUTFITS[look.gender])}{colours('Верх', 'topColor', CLOTHES)}{LAYERED.has(look.outfit) && colours('Верхній шар', 'layerColor', CLOTHES)}{colours('Низ', 'bottomColor', CLOTHES)}{colours('Взуття', 'shoeColor', CLOTHES)}</>}
         {tab === 'Улюбленець' && <Companion look={look} owned={owned} onChange={onChange} />}
         {tab === 'Дрібниці' && <>{choices('Головний убір', 'hat', HATS)}{choices('Окуляри', 'glasses', GLASSES)}{choices('Прикраси', 'extra', EXTRAS)}</>}
+        {tab === 'Профіль' && <ProfileFields details={details} onChange={onDetailsChange} />}
       </div>
       <p className="flex justify-between text-sm font-extrabold"><span>{profile.wallet} ₴</span><span>Аура: {profile.aura}</span></p>
       {item && cost ? <button className="btn btn-primary" disabled={busy || profile.wallet < cost.price || profile.aura < (cost.aura ?? 0)} onClick={() => onBuy(item)}>{profile.aura < (cost.aura ?? 0) ? `Потрібна аура ${cost.aura}` : profile.wallet < cost.price ? `Не вистачає ${cost.price - profile.wallet} ₴` : `Купити за ${cost.price} ₴`}</button>
