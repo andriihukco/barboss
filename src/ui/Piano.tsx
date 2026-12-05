@@ -11,20 +11,22 @@ const KEY_OF = Object.fromEntries(Object.entries(KEYS).map(([k, v]) => [v, k.toU
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 /** A piano: play the keys with a finger, the mouse or the computer keyboard, listen to a song with the keys lighting up, or learn it note by note. */
-export function Piano({ onClose, initial, error: failed = '' }: { onClose: () => void; initial?: { song: string; mode: Mode }; error?: string }) {
+export function Piano({ onClose, onNote, initial, error: failed = '' }: { onClose: () => void; /** Tells the hall that a key went down or up, so the others hear it too. */ onNote?: (midi: number, velocity: number, on: boolean) => void; initial?: { song: string; mode: Mode }; error?: string }) {
   const [octaves] = useState(() => (innerWidth < 640 ? 2 : 3)), [low, setLow] = useState(() => (innerWidth < 640 ? 60 : 48));
   const [down, setDown] = useState<ReadonlySet<number>>(new Set()), [lit, setLit] = useState<number | null>(null), [wrong, setWrong] = useState(0);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? 'free'), [songId, setSongId] = useState(initial?.song ?? SONGS[0].id), [step, setStep] = useState(0), [tempo, setTempo] = useState(1);
   const [solfege, setSolfege] = useState(true), [error, setError] = useState(failed), [done, setDone] = useState(false);
+  const tell = useRef(onNote); tell.current = onNote;
   const song = SONGS.find((s) => s.id === songId) ?? SONGS[0], offs = useRef(new Map<number, () => void>()), timers = useRef<number[]>([]);
   const top = low + 12 * octaves, whites = useMemo(() => Array.from({ length: top - low + 1 }, (_, i) => low + i).filter((m) => !isBlack(m)), [low, top]);
 
   const press = useCallback((midi: number, velocity = 0.8) => {
     if (offs.current.has(midi)) return;
     try { offs.current.set(midi, noteOn(midi, velocity)); } catch { setError('Звук недоступний у цьому браузері'); return; }
-    setDown((d) => new Set(d).add(midi));
+    tell.current?.(midi, velocity, true); setDown((d) => new Set(d).add(midi));
   }, []);
   const release = useCallback((midi: number) => {
+    if (offs.current.has(midi)) tell.current?.(midi, 0, false);
     offs.current.get(midi)?.(); offs.current.delete(midi);
     setDown((d) => { const n = new Set(d); n.delete(midi); return n; });
   }, []);
