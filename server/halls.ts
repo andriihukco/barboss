@@ -1,4 +1,4 @@
-import { BIKES, createNav, parkAt, type BikeState } from '../src/game/layout';
+import { BIKES, STATIONS, createNav, parkAt, type BikeState } from '../src/game/layout';
 import type { InteriorFloor } from '../src/game/interior';
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
@@ -122,8 +122,9 @@ export class Halls {
   /** Everything a browser says is checked here; the sender's id always comes from the server. */
   receive(m: Member, raw: string, now = Date.now()): void {
     m.budget = Math.min(12, m.budget + ((now - m.at) / 1000) * 5); m.at = now;
+    // A piano note is small and comes in bursts: it costs a quarter of an ordinary message.
     if (raw.length > 7000 || m.budget < 1) return;
-    m.budget--;
+    m.budget -= raw.startsWith('{"t":"n"') ? 0.25 : 1;
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
@@ -152,6 +153,12 @@ export class Halls {
       const was = m.song, off = Math.abs(num(p.off, 600));
       m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() + Math.abs(num(p.lead, 5)) * 1000 } : null;
       this.tell(m, { t: 'k', id: m.id, ago: m.song ? (Date.now() - m.song.since) / 1000 : 0, on: p.on === true, title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: p.on === true ? url.slice(0, 400) : '', off: Math.abs(num(p.off, 600)), sec: Math.abs(num(p.sec, 600)) });
+    } else if (p?.t === 'n') {
+      // A piano note: heard by the hall only from somebody who stands at a piano.
+      const at = m.last as { x: number; z: number; floor?: string } | null, midi = p.m;
+      if (!at || (at.floor ?? 'ground') !== 'ground' || typeof midi !== 'number' || !Number.isInteger(midi) || midi < 36 || midi > 96) return;
+      if (!STATIONS.some((s) => s.id.startsWith('piano') && s.stage < 99 && Math.hypot(at.x - s.box[0], at.z - s.box[2]) < 3.2)) return;
+      this.tell(m, { t: 'n', id: m.id, m: midi, v: Math.max(0, Math.min(1, Math.abs(num(p.v, 1)))), on: p.on === true });
     } else if (p?.t === 'q') {
       // The karaoke line: join, leave, say yes when asked, or hand the microphone on.
       const room = this.rooms.get(m.hall), at = Date.now();
