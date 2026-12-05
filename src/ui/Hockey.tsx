@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { GOAL, HH, HW, MALLET, PUCK, faceOff, play, unpack, type HockeyState } from '../game/hockey';
+import { GOAL, HH, HW, MALLET, PUCK, faceOff, pcHand, play, unpack, type HockeyState } from '../game/hockey';
 import type { Side } from '../net/match';
 import { disc, painted, useTable } from './canvas';
 import { clack, ding } from './sound';
@@ -28,8 +28,8 @@ function mallet(c: CanvasRenderingContext2D, x: number, y: number, color: string
 }
 
 /** `server` gives the latest word of the server; without it the table is for training against a slow machine. */
-export function Hockey({ side = 0, server, onHand }: { side?: Side; server?: () => number[] | null; onHand?: (x: number, y: number) => void }) {
-  const s = useRef<HockeyState>(faceOff()), want = useRef<[number, number] | null>(null), seen = useRef<number[] | null>(null), sent = useRef(0), spoke = useRef(''), ground = useMemo(() => painted(W, H, table), []), foe = (1 - side) as Side;
+export function Hockey({ side = 0, server, onHand, level, onScore, onEnd }: { side?: Side; server?: () => number[] | null; onHand?: (x: number, y: number) => void; /** Against the computer: how well it plays. Without it the table is for practice. */ level?: 0 | 1 | 2; onScore?: (s: [number, number]) => void; /** Against the computer: first to seven; 0 is you. */ onEnd?: (winner: 0 | 1) => void }) {
+  const ended = useRef(false), s = useRef<HockeyState>(faceOff()), want = useRef<[number, number] | null>(null), seen = useRef<number[] | null>(null), sent = useRef(0), spoke = useRef(''), ground = useMemo(() => painted(W, H, table), []), foe = (1 - side) as Side;
   const { ref, at } = useTable(W, H, { turn: true, flip: side === 1 }, (c, v, dt) => {
     const now = performance.now(), g = s.current, hands: ([number, number] | null)[] = [null, null];
     hands[side] = want.current;
@@ -44,9 +44,9 @@ export function Hockey({ side = 0, server, onHand }: { side?: Side; server?: () 
       }
       const w = want.current, key = w ? `${w[0].toFixed(1)},${w[1].toFixed(1)}` : '';
       if (w && (now - sent.current > 33 && (key !== spoke.current || now - sent.current > 4000))) { sent.current = now; spoke.current = key; onHand?.(w[0], w[1]); }
-    } else hands[1] = [HW / 2 + (g.puck.x - HW / 2) * 0.55, g.puck.y < 70 && g.puck.vy > -40 ? g.puck.y : 24];
+    } else hands[1] = level === undefined ? [HW / 2 + (g.puck.x - HW / 2) * 0.55, g.puck.y < 70 && g.puck.vy > -40 ? g.puck.y : 24] : pcHand(g, level);
     const score = [...g.score] as [number, number], heard = play(g, hands, dt);
-    if (server) { g.score = score; g.winner = null; } else if (g.winner !== null) { g.winner = null; g.score = [0, 0]; }
+    if (server) { g.score = score; g.winner = null; } else if (level !== undefined) { if (g.score[0] !== score[0] || g.score[1] !== score[1]) onScore?.([...g.score]); if (g.winner !== null && !ended.current) { ended.current = true; onEnd?.(g.winner); } } else if (g.winner !== null) { g.winner = null; g.score = [0, 0]; }
     if (heard === 'hit') clack(0.7, 620); else if (heard === 'wall') clack(0.35, 420); else if (heard === 'goal' && !server) ding();
     ground(c, v.k);
     c.save(); c.translate(EDGE, EDGE);

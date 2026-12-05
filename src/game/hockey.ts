@@ -54,3 +54,21 @@ export const pack = (s: HockeyState): number[] => [s.puck.x, s.puck.y, s.puck.vx
 export function unpack(a: number[]): HockeyState {
   return { puck: { x: a[0], y: a[1], vx: a[2], vy: a[3] }, hands: [disk(a[4], a[5]), disk(a[6], a[7])], score: [a[8], a[9]], wait: a[10], winner: a[11] < 0 ? null : (a[11] as 0 | 1) };
 }
+
+/**
+ * Where the computer holds its hand (side 1, the far end). Level 0 is slow and misses, 2 is quick and clever.
+ * It waits at the goal, steps out to meet a puck that comes slowly, and drives it down the table.
+ */
+export function pcHand(s: HockeyState, level: 0 | 1 | 2): [number, number] {
+  const p = s.puck, k = [0.4, 0.62, 0.85][level], home = 26 + level * 4;
+  if (s.wait > 0 || p.y > HH / 2 + 6) return [HW / 2 + (p.x - HW / 2) * k * 0.5, home]; // the puck is on the other half
+  const slow = Math.hypot(p.vx, p.vy) < 70 + level * 60 || p.vy < 0;
+  if (slow && p.y < HH / 2 + 4) {
+    const open = s.hands[0].x < HW / 2 ? 1 : -1, gx = HW / 2 + open * (GOAL / 2 - 7) * (level + 1) / 3 - p.x, gy = HH - p.y, l = Math.hypot(gx, gy) || 1, ux = gx / l, uy = gy / l, m = s.hands[1], gap = PUCK + MALLET + 1;
+    const behind = (m.x - p.x) * ux + (m.y - p.y) * uy, side = Math.abs((m.x - p.x) * uy - (m.y - p.y) * ux);
+    // Lined up behind the puck: strike through it. Otherwise get round to the back of it.
+    if (behind < 0 && side < 9) return [p.x + ux * 14, p.y + uy * 14];
+    return [p.x - ux * gap * 1.15, p.y - uy * gap * 1.15];
+  }
+  return [HW / 2 + (p.x - HW / 2) * k, Math.min(p.y - 18, home + 22)];
+}

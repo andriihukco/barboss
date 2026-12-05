@@ -50,7 +50,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -543,7 +543,7 @@ export class Engine {
   private doStation(id: string, spot?: { x: number; z: number; yaw: number }): void {
     if (id === 'dance') this.player.act('dance', 14, () => { this.needs = addNeeds(this.needs, { fun: 38, energy: -10 }); });
     else if (id === 'sit') { /* handled in use(): the player walks to a real seat */
-    } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 8, () => { this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }); }
+    } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 9999); this.cb.onEvent({ type: 'dishwash' }); }
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
@@ -792,6 +792,8 @@ export class Engine {
   applause(): void { this.crowd.cheer(); this.needs = addNeeds(this.needs, { fun: 30, social: 18 }); }
 
   // ---- other players ----
+  /** The first-person wash is over: `done` when every glass is clean. */
+  finishWash(done: boolean): void { this.player.stop(); if (!done) return; this.needs = addNeeds(this.needs, { energy: -5 }); this.cb.onEvent({ type: 'washed' }); }
   washUp(): void { this.use(STATIONS.find((s) => s.id === 'sink0')!, 'wash'); }
   /** Dirty glasses as the server counts them. */
   setDirty(n: number): void { this.dirty = n; this.back?.show(n); }
