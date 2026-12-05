@@ -12,8 +12,8 @@ import { TimeSlider } from './TimeSlider';
 import './phone.css';
 
 export type Pocket = 'cigarettes' | 'snack' | 'coffee';
-type Screen = 'lock' | 'home' | 'health' | 'drinks' | 'sound' | 'contacts';
-type Action = 'wallet' | 'ads';
+type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts';
+type Action = 'wallet' | 'ads' | 'wardrobe';
 
 /** Plain line icons for small controls; the pictures people look at are in Icons.tsx. */
 const L = {
@@ -30,6 +30,7 @@ const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Acti
   { id: 'wallet', label: 'Гаманець', icon: 'wallet', act: 'wallet' },
   { id: 'sound', label: 'Звук', icon: 'speaker', go: 'sound' },
   { id: 'contacts', label: 'Контакти', icon: 'person', go: 'contacts' },
+  { id: 'wardrobe', label: 'Гардероб', icon: 'shirt', act: 'wardrobe' },
   { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },
 ];
 const CONTACTS_KEY = 'barboss.contacts';
@@ -67,8 +68,8 @@ export interface PhoneProps {
   onTime?: (ms: number) => void;
 }
 
-/** The player's phone, drawn low-poly. It opens on the lock screen; the profile card unlocks it to widgets and apps. */
-export function Phone({ hud, profile, look, music, mic, start = 'lock', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onAction, onTime }: PhoneProps) {
+/** The player's phone, drawn low-poly. It opens straight on the home screen with widgets and apps. */
+export function Phone({ hud, profile, music, mic, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onAction, onTime }: PhoneProps) {
   const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date());
   const [contacts, setContacts] = useState<string[]>(loadContacts), [name, setName] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
@@ -81,8 +82,6 @@ export function Phone({ hud, profile, look, music, mic, start = 'lock', onClose,
 
   const body = hud.body, heart = heartOf(body.lungs, hud.needs.energy), all = overall(body);
   const organs: [string, number, ReactNode][] = [['Легені', body.lungs, <Lungs key="l" v={body.lungs} />], ['Печінка', body.liver, <Liver key="v" v={body.liver} />], ['Серце', heart, <Heart key="h" v={heart} />]];
-  const low = NEEDS.filter(([k]) => hud.needs[k] <= 30);
-  const date = now.toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv', weekday: 'long', day: 'numeric', month: 'long' });
   const leave = (fn: () => void) => { onClose(); fn(); };
   const launch = (app: (typeof APPS)[number]) => {
     if (app.go) return setScreen(app.go);
@@ -96,22 +95,7 @@ export function Phone({ hud, profile, look, music, mic, start = 'lock', onClose,
   };
 
   let page: ReactNode;
-  if (screen === 'lock') {
-    page = (
-      <section className="ph-lock" aria-label="Екран блокування">
-        <div className="ph-clock"><time>{kyivClock(now)}</time><span>{date}</span></div>
-        <div className="ph-notes">
-          {low.map(([k, label]) => <p key={k} className="ph-note"><NeedPic k={k} size={28} /> {label}: майже нуль</p>)}
-        </div>
-        <button className="ph-profile" onClick={() => setScreen('home')} aria-label={`Розблокувати. ${look.name}, ${profile.wallet} ₴`}>
-          <Shot of={{ look, frame: 'face' }} className="ph-face" />
-          <span><b>{look.name || 'Гість'}</b><small>{profile.wallet.toLocaleString('uk-UA')} ₴</small></span>
-          <Line d={L.lock} />
-        </button>
-        <p className="ph-hint">Натисни на профіль, щоб відкрити</p>
-      </section>
-    );
-  } else if (screen === 'home') {
+  if (screen === 'home') {
     page = (
       <section className="ph-home" aria-label="Головний екран">
         <div className="ph-widgets">
@@ -229,8 +213,8 @@ export function Phone({ hud, profile, look, music, mic, start = 'lock', onClose,
       <div className="ph-shell">
         <div className="ph-body">
           <Mesh />
-          <div className="ph-status"><span>{kyivClock(now)}</span><span aria-hidden="true">▲▲▲</span></div>
-          {screen !== 'lock' && screen !== 'home' && (
+          <div className="ph-status"><span>{kyivClock(now)}</span><button className="ph-close" onClick={onClose} aria-label="Закрити телефон"><Line d={L.close} size={16} /><span>Закрити</span></button></div>
+          {screen !== 'home' && (
             <header className="ph-top">
               <button className="ph-back" aria-label="Назад" onClick={() => setScreen('home')}><Line d={L.back} /></button>
               <b>{title}</b>
@@ -238,7 +222,7 @@ export function Phone({ hud, profile, look, music, mic, start = 'lock', onClose,
           )}
           <div className="ph-screen">{page}</div>
           <div className="ph-bottom">
-            {screen === 'home' ? <button className="ph-lockbtn" onClick={() => setScreen('lock')} aria-label="Заблокувати"><Line d={L.lock} size={16} /></button> : <span />}
+            <span />
             <button className="ph-grip" aria-label="Сховати телефон" onClick={onClose} />
             <span />
           </div>

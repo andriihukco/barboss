@@ -19,7 +19,7 @@ const Demo = ({ start, music, mic }: { start: NonNullable<PhoneProps['start']>; 
   </div>
 );
 
-const meta = { title: 'Гра/Телефон', component: Demo, args: { start: 'lock', music: false, mic: false } } satisfies Meta<typeof Demo>;
+const meta = { title: 'Гра/Телефон', component: Demo, args: { start: 'home', music: false, mic: false } } satisfies Meta<typeof Demo>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

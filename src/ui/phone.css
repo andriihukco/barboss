@@ -95,8 +95,15 @@
 .ph-organ span { font-size: 18px; font-weight: 300; font-variant-numeric: tabular-nums; }
 .ph-organ .ph-bar { width: 100%; }
 
+/* A close button that says what it does, always at the top right of the phone. */
+.ph-status { align-items: center; }
+.phone .ph-close { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; background: rgba(255, 255, 255, 0.92); color: #1a1a1c; font-size: 13px; font-weight: 800; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.phone .ph-close:hover { background: #fff; }
+.ph-status { padding-right: 14px; }
+
+/* On a phone the handset takes the lower part of the screen, so the hero holding his own phone stays in view above it. */
 @media (max-width: 480px), (pointer: coarse) and (max-width: 820px) {
-  .phone { inset: 0; width: 100%; max-height: none; filter: none; }
-  .ph-shell { --c: 0px; padding: 0; background: #1a1a1c; }
-  .ph-body { --c: 0px; padding-top: max(10px, env(safe-area-inset-top)); }
+  .phone { top: auto; left: 50%; right: auto; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); width: min(420px, calc(100vw - 16px)); height: min(560px, 58dvh); max-height: none; }
+  .ph-shell { --c: 22px; padding: 5px; }
+  .ph-body { --c: 18px; padding-top: 6px; }
 }

@@ -2,14 +2,18 @@ import type { Carried } from '../game/bag';
 import { carried } from '../game/bag';
 import type { Profile } from '../net/store';
 import { Modal } from './Modals';
+import { Poly } from './Icons';
 import { Shot } from './Shot';
 
 /** The whole pocket: what the player bought and kept for later. Press a thing to use it. */
-export function Inventory({ profile, busy, onUse, onClose }: { profile: Profile; busy: boolean; onUse: (c: Carried) => void; onClose: () => void }) {
+export function Inventory({ profile, busy, onUse, onPhone, onClose }: { profile: Profile; busy: boolean; onUse: (c: Carried) => void; onPhone: () => void; onClose: () => void }) {
   const items = carried(profile);
   return (
     <Modal title="Інвентар" onClose={onClose}>
-      <p className="mb-3 font-bold">У гаманці {profile.wallet} ₴</p>
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <div className="rounded-2xl border border-black/20 bg-white/60 p-3"><span className="block text-xs font-black uppercase tracking-wide opacity-60">Гаманець</span><b className="text-xl">{profile.wallet.toLocaleString('uk-UA')} ₴</b></div>
+        <button className="flex items-center gap-2 rounded-2xl border border-black/20 bg-white/60 p-3 text-left enabled:hover:bg-white" onClick={onPhone} aria-label="Телефон"><Poly name="phone" size={34} /><span><b className="block">Телефон</b><span className="text-xs opacity-70">Здоров’я, звук, друзі</span></span></button>
+      </div>
       {items.length === 0
         ? <p className="rounded-2xl bg-black/5 p-4 text-center font-semibold">Порожньо. Напої й снеки є в автоматі надворі, ліки в аптеці, корм у зоомагазині біля парку. Все куплене лежить тут, поки не знадобиться.</p>
         : <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -25,7 +29,7 @@ export function Inventory({ profile, busy, onUse, onClose }: { profile: Profile;
             </li>
           ))}
         </ul>}
-      <p className="mt-3 text-sm">Одяг: {profile.owned.length ? `придбано ${profile.owned.length}` : 'нічого не придбано'}.</p>
+      <p className="mt-3 text-sm">Одяг: {profile.owned.length ? `придбано ${profile.owned.length}` : 'нічого не придбано'}. Змінити вигляд можна в телефоні.</p>
     </Modal>
   );
 }

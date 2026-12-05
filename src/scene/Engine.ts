@@ -556,6 +556,15 @@ export class Engine {
   setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
   shake(): void { this.player.act('mix', 2.5); }
   serve(o: Order): void { this.crowd.serve(o); this.did('serve'); }
+  /** How many guests sit or stand close enough to join a round. */
+  nearbyGuests(): number { return this.guestsNear().length; }
+  private guestsNear(): Sim[] { return [...this.crowd.sims.values()].filter((x) => !this.crowd.isKeeper(x.id) && x.holder.visible && !x.moving && x.pos.distanceTo(this.player.pos) < 9).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 5); }
+  /** A round: everyone close by gets a glass, the bar cheers, and the host feels the company. */
+  round(c: Cocktail): void {
+    for (const s of this.guestsNear()) s.hold(c);
+    this.crowd.cheer(); this.drink(c);
+    this.needs = addNeeds(this.needs, { social: 40, fun: 15 }); this.did('talk');
+  }
   treat(simId: string, c: Cocktail): void {
     const s = this.crowd.sims.get(simId);
     if (!s) return;
@@ -618,6 +627,8 @@ export class Engine {
   /** Returning guests start at the bar, not on the street. */
   startInside(): void { if (this.currentFloor !== 'ground') this.changeFloor('ground'); this.getOff(); this.spawnAt(START_IN, -2.4); this.wasOut = false; this.stage.mode = 'play'; this.stage.room.setAdsVisible(true); this.stage.room.setAds(this.ads); this.stage.look(0.75); }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
+  /** The hero takes the phone out and looks at it while it is open, and puts it away after. Never interrupts sitting, working or walking. */
+  phone(on: boolean): void { const a = this.player.animator; if (on) { if (a.pose === 'idle' && !this.player.moving) this.player.act('phone', 99999); } else if (a.pose === 'phone') this.player.stop(); }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; }
   /** The piano screen is open: look over the player's shoulder at the keys. */
   pianoView(on: boolean): void { if (on) this.stage.shot = 'piano'; else if (this.stage.shot === 'piano') this.stage.shot = 'follow'; }

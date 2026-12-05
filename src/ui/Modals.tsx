@@ -48,9 +48,16 @@ const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string;
   </div>
 );
 
-export const DrinkMenu = ({ profile, busy, title, onBuy, onClose }: { profile: Profile; busy: boolean; title: string; onBuy: (c: Cocktail) => void; onClose: () => void }) => (
-  <Modal title={title} onClose={onClose}>{COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price} disabled={busy || profile.wallet < c.price} onBuy={() => onBuy(c)} />)}</Modal>
-);
+/** The cocktail list. With `guests`, a switch pays one for everybody sitting nearby: a round, the way friends do it. */
+export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Cocktail) => void; onRound?: (c: Cocktail, n: number) => void; onClose: () => void }) {
+  const [round, setRound] = useState(false), n = round ? guests + 1 : 1;
+  return (
+    <Modal title={title} onClose={onClose}>
+      {guests > 0 && onRound && <button className="chip mb-2" aria-pressed={round} onClick={() => setRound((r) => !r)}>Раунд для всіх поруч: {guests + 1} {guests + 1 < 5 ? 'напої' : 'напоїв'}</button>}
+      {COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price * n} disabled={busy || profile.wallet < c.price * n} onBuy={() => (round && onRound ? onRound(c, n) : onBuy(c))} />)}
+    </Modal>
+  );
+}
 
 export const Pharmacy = ({ profile, health, busy, onBuy, onClose }: { profile: Profile; health: number; busy: boolean; onBuy: (m: Medicine) => void; onClose: () => void }) => (
   <Modal title="Аптека" onClose={onClose}>
