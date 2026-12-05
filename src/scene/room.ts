@@ -148,7 +148,10 @@ export class Room {
   private idle: THREE.Texture | null = null;
   private live = false;
   /** Karaoke takes over the screen; the ad returns afterwards. */
-  play(t: THREE.Texture | null): void { this.live = !!t; this.screen.material.map = t ?? this.idle; this.screen.material.needsUpdate = true; }
+  play(t: THREE.Texture | null): void { this.live = !!t; this.shown = t; this.screen.material.map = t ?? this.idle; this.screen.material.needsUpdate = true; }
+  private shown: THREE.Texture | null = null;
+  /** Shows another picture on the screen for a moment (the singer's close-up); `null` brings back whatever play() put there. */
+  borrow(t: THREE.Texture | null): void { this.screen.material.map = t ?? this.shown ?? this.idle; this.screen.material.needsUpdate = true; }
 
   private apply(): void { this.bays.forEach((g, s) => { g.visible = s <= Math.ceil(Math.max(0, (-7 - this.left) / BAY - 0.01)) || s <= this.stage; }); this.closed.forEach((g, i) => { g.visible = i + 1 > this.stage; }); }
   /** @returns true while the wall is moving. */

@@ -8,9 +8,9 @@ import type { Engine, PlayerState } from '../scene/Engine';
 
 export type DuelGame = 'rps' | 'arm' | 'quick';
 export interface DuelMessage { from: string; to: string; kind: 'ask' | 'yes' | 'no' | 'value'; game: DuelGame; round?: number; value?: number }
-export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number }
+export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number; /** Seconds of count-in before the song starts (sent by the singer). */ lead?: number }
 export type LineMove = 'join' | 'leave' | 'confirm' | 'decline' | 'done';
-export interface Hall { line: (move: LineMove) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; leave: () => void }
+export interface Hall { line: (move: LineMove, song?: string) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
 type Message = { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown } & Partial<Move>)[] } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage;
 
@@ -66,7 +66,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
   }, 100);
   return {
-    line: (move) => send({ t: 'q', do: move }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), voice: (m) => send({ t: 'v', ...m }),
+    line: (move, song) => send({ t: 'q', do: move, ...(song ? { song } : {}) }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), voice: (m) => send({ t: 'v', ...m }),
     leave: () => { gone = true; match.leave(); match.link = null; engine.askBike = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
   };
 }

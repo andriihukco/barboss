@@ -41,7 +41,7 @@ export class Playlist {
   }
 }
 
-interface Place { id: string; nick: string }
+interface Place { id: string; nick: string; /** The one song this player locked in, as "title — artist". */ song: string }
 /** The karaoke line: one singer at a time, three minutes each; then the next in line is asked, and has a few seconds to say yes. */
 export class SingLine {
   line: Place[] = [];
@@ -50,11 +50,11 @@ export class SingLine {
 
   has(id: string): boolean { return this.singer?.id === id || this.asking?.id === id || this.line.some((p) => p.id === id); }
   /** @returns false when this player is already in it. */
-  join(id: string, nick: string, at: number): boolean {
+  join(id: string, nick: string, at: number, song = ''): boolean {
     if (this.has(id)) return false;
     // An empty stage with nobody waiting: the one who steps up takes the microphone at once, with no question.
-    if (!this.singer && !this.asking && !this.line.length) this.singer = { id, nick, until: at + TURN_SECONDS * 1000 };
-    else { this.line.push({ id, nick }); this.advance(at); }
+    if (!this.singer && !this.asking && !this.line.length) this.singer = { id, nick, song, until: at + TURN_SECONDS * 1000 };
+    else { this.line.push({ id, nick, song }); this.advance(at); }
     return true;
   }
   /** Leaves wherever they stand: the line, the question, or the microphone. */
@@ -66,7 +66,7 @@ export class SingLine {
   }
   confirm(id: string, at: number): boolean {
     if (this.asking?.id !== id) return false;
-    this.singer = { id: this.asking.id, nick: this.asking.nick, until: at + TURN_SECONDS * 1000 }; this.asking = null;
+    this.singer = { id: this.asking.id, nick: this.asking.nick, song: this.asking.song, until: at + TURN_SECONDS * 1000 }; this.asking = null;
     return true;
   }
   /** Time passes: a turn ends, or a question goes unanswered (that player loses their place). @returns true when something changed. */
@@ -83,7 +83,7 @@ export class SingLine {
     this.asking = { ...next, until: at + ASK_SECONDS * 1000 }; return true;
   }
   view(at: number, id: string): LineState {
-    const turn = (p: (Place & { until: number }) | null) => (p ? { id: p.id, nick: p.nick, left: Math.max(0, Math.ceil((p.until - at) / 1000)) } : null);
+    const turn = (p: (Place & { until: number }) | null) => (p ? { id: p.id, nick: p.nick, song: p.song, left: Math.max(0, Math.ceil((p.until - at) / 1000)) } : null);
     const place = this.line.findIndex((p) => p.id === id);
     return { t: 'q', singer: turn(this.singer), asking: turn(this.asking), line: this.line.slice(0, 12), you: this.singer?.id === id ? 'singing' : this.asking?.id === id ? 'asking' : place >= 0 ? 'line' : 'none', place: place + 1 };
   }

@@ -101,6 +101,8 @@ export class Engine {
   private last = 0;
   private working = false;
   private singing = false;
+  /** The song's intro on the big screen: a second camera on the singer drawn into a texture, with a card (name, song, count) over it. */
+  private tvIntro: { rt: THREE.WebGLRenderTarget; cam: THREE.PerspectiveCamera; card: THREE.Mesh; tex: THREE.CanvasTexture } | null = null;
   private off = new AbortController();
   private disposed = false;
   private adWatch = new AdWatcher();
@@ -605,6 +607,24 @@ export class Engine {
     this.player.place(SING, SING.yaw); this.player.act('sing', 9999); this.stage.shot = 'sing'; this.stage.room.play(t); this.crowd.gather();
     return () => { t.needsUpdate = true; };
   }
+  /** The intro of a song: the camera pushes in on the singer (when it is you) and the big screen shows a close-up of the singer with `card` drawn over it.
+   *  Pass the card canvas to start (the returned function refreshes it after each drawing), `null` to end. */
+  intro(card: HTMLCanvasElement | null): (() => void) | null {
+    const room = this.stage.room, old = this.tvIntro;
+    if (old) { old.rt.dispose(); old.tex.dispose(); room.screen.remove(old.card); (old.card.material as THREE.Material).dispose(); this.tvIntro = null; }
+    if (!card) { this.stage.push(false); room.borrow(null); return null; }
+    const rt = new THREE.WebGLRenderTarget(768, 432), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 40);
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    // In front of the singer, at face height, looking at them.
+    cam.position.set(SING.x + Math.sin(SING.yaw) * 2.6, 1.55, SING.z + Math.cos(SING.yaw) * 2.6); cam.lookAt(SING.x, 1.5, SING.z);
+    const tex = new THREE.CanvasTexture(card); tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const mesh = new THREE.Mesh(room.screen.geometry, mat); mesh.position.z = 0.004; room.screen.add(mesh);
+    room.borrow(rt.texture);
+    if (this.singing) this.stage.push(true);
+    this.tvIntro = { rt, cam, card: mesh, tex };
+    return () => { tex.needsUpdate = true; };
+  }
   /** The singer's voice reaches the hall: `level` goes from 0 to 1. */
   heard(level: number): void { this.crowd.listen(level, SING); }
   /** Puts a picture on the screen behind the stage without sending the player there (somebody else is singing). */
@@ -730,6 +750,13 @@ export class Engine {
     for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
     this.hint(dt, play, everyone);
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
+    if (this.tvIntro && !this.covered) {
+      const { rt, cam, card } = this.tvIntro, scr = this.stage.room.screen;
+      // The screen cannot be drawn while it is being drawn into: hide it (and its card) for this one pass.
+      scr.visible = false; card.visible = false;
+      this.renderer.setRenderTarget(rt); this.renderer.render(this.scene, cam); this.renderer.setRenderTarget(null);
+      scr.visible = true; card.visible = true;
+    }
     if (!this.covered) this.renderer.render(this.scene, this.camera);
     this.watchAds(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id)); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }

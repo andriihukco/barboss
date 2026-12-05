@@ -1,92 +1,102 @@
-/* Karaoke, in the low-poly skin of the rest of the game: dark wood facets, cream panels with cut corners,
-   cherry for the chosen row and gold for the line being sung. No round corners, no soft shadows. */
-.dvd, .dvd-btn, .dvd-item, .dvd-col, .dvd-side, .dvd-art, .dvd-canvas, .dvd-picker, .dvd input.dvd-search, .dvd-bar, .dvd-disc {
+/* Karaoke, blue low-poly: navy facets, pale-blue cut-corner panels, bright blue for the chosen row and the main buttons. No round corners, no soft shadows. */
+.dvd {
+  --k-navy: #0b1a45; --k-ink: #17306e; --k-blue: #2563eb; --k-blue-hi: #3a7bff; --k-blue-lo: #123a99; --k-sky: #9ccaff; --k-pale: #f3f8ff; --k-pale2: #e3edff; --k-line: #c5d5f2; --k-gold: #ffd66b;
   --c: 10px;
-  border-radius: 0;
 }
-.dvd-btn, .dvd-item, .dvd-col, .dvd-side, .dvd-art, .dvd-canvas, .dvd-picker, .dvd input.dvd-search, .dvd-bar {
+.dvd, .dvd-btn, .dvd-item, .dvd-col, .dvd-side, .dvd-art, .dvd-people, .dvd-card, .dvd-live-bar, .dvd-stagebox, .dvd input.dvd-search, .dvd-bar, .dvd-disc, .dvd-notice { border-radius: 0; }
+.dvd-btn, .dvd-item, .dvd-col, .dvd-people, .dvd-card, .dvd-live-bar, .dvd-stagebox, .dvd-art, .dvd input.dvd-search, .dvd-bar, .dvd-notice {
   clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
 }
 .dvd {
-  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; color: var(--color-cream); overflow-y: auto; clip-path: none;
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; color: #fff; overflow-y: auto; clip-path: none;
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 25%, transparent 25% 50%, rgba(255, 255, 255, 0.03) 50% 75%, transparent 75%) 0 0 / 220px 220px,
-    linear-gradient(160deg, #2b1a14 0 50%, #1f130f 50%);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 25%, transparent 25% 50%, rgba(255, 255, 255, 0.035) 50% 75%, transparent 75%) 0 0 / 220px 220px,
+    linear-gradient(160deg, #123a99 0 50%, #0b1a45 50%);
 }
 .dvd > * { position: relative; z-index: 1; }
 .dvd-head { display: flex; align-items: center; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 16px 8px; }
-.dvd-logo { font-weight: 900; font-size: clamp(22px, 4vw, 36px); letter-spacing: 0.14em; color: var(--color-gold); text-shadow: 0 3px 0 #5a3a00; }
-/* The disc is an octagon of flat wedges. */
-.dvd-disc { width: 36px; height: 36px; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); background: conic-gradient(#dc2a58 0 25%, #e2a93b 0 50%, #3f7d3a 0 75%, #b3123d 0); }
+.dvd-logo { font-weight: 900; font-size: clamp(22px, 4vw, 36px); letter-spacing: 0.14em; color: var(--k-sky); text-shadow: 0 3px 0 var(--k-blue-lo); }
+.dvd-disc { width: 36px; height: 36px; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); background: conic-gradient(var(--k-blue-hi) 0 25%, var(--k-gold) 0 50%, #fff 0 75%, var(--k-blue-lo) 0); }
 
-/* Buttons: two flat facets, a dark rim and a thick lower edge that squashes when pressed. */
-.dvd-btn { --c: 8px; min-height: 44px; padding: 0 16px; font-weight: 800; color: var(--color-wood); cursor: pointer; border: 0; letter-spacing: 0.01em;
-  background: linear-gradient(135deg, #ffffff 0 50%, #f3eee6 50%); box-shadow: inset 0 0 0 2px #d6cdbf, inset 0 -4px 0 #d6cdbf; }
-.dvd-btn:hover:enabled, .dvd-btn:focus-visible { background: linear-gradient(135deg, #ffffff 0 50%, #ece5d8 50%); outline: none; box-shadow: inset 0 0 0 2px var(--color-cherry), inset 0 -4px 0 #d6cdbf; }
-.dvd-btn:active:enabled { transform: translateY(2px); box-shadow: inset 0 0 0 2px #d6cdbf, inset 0 -1px 0 #d6cdbf; }
+/* Buttons: two flat facets, a rim, and a thick lower edge that squashes when pressed. */
+.dvd-btn { --c: 8px; min-height: 44px; padding: 0 16px; font-weight: 800; color: var(--k-ink); cursor: pointer; border: 0; letter-spacing: 0.01em;
+  background: linear-gradient(135deg, #ffffff 0 50%, var(--k-pale2) 50%); box-shadow: inset 0 0 0 2px var(--k-line), inset 0 -4px 0 var(--k-line); }
+.dvd-btn:hover:enabled, .dvd-btn:focus-visible { background: linear-gradient(135deg, #ffffff 0 50%, #d6e4ff 50%); outline: none; box-shadow: inset 0 0 0 2px var(--k-blue), inset 0 -4px 0 var(--k-line); }
+.dvd-btn:active:enabled { transform: translateY(2px); box-shadow: inset 0 0 0 2px var(--k-line), inset 0 -1px 0 var(--k-line); }
 .dvd-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.dvd-btn[aria-pressed='true'], .dvd-btn[aria-selected='true'] { color: #fff; background: linear-gradient(135deg, #34343a 0 50%, #26262a 50%); box-shadow: inset 0 -4px 0 var(--color-cherry); }
-.dvd-go { color: #fff; background: linear-gradient(135deg, #dc2a58 0 50%, var(--color-cherry) 50%); box-shadow: inset 0 -4px 0 #6e0a26; min-height: 52px; padding: 0 28px; font-size: 18px; }
-.dvd-go:hover:enabled, .dvd-go:focus-visible { background: linear-gradient(135deg, #e63a66 0 50%, #c4164a 50%); box-shadow: inset 0 0 0 2px #ffd9e2, inset 0 -4px 0 #6e0a26; }
-.dvd-go:active:enabled { box-shadow: inset 0 -1px 0 #6e0a26; }
-.dvd-go:disabled { color: #8d7f78; background: linear-gradient(135deg, #d9cbc4 0 50%, #cdbcb4 50%); box-shadow: inset 0 -4px 0 #a99a92; }
+.dvd-btn[aria-pressed='true'], .dvd-btn[aria-selected='true'] { color: #fff; background: linear-gradient(135deg, #1f3a8a 0 50%, var(--k-ink) 50%); box-shadow: inset 0 -4px 0 var(--k-blue-hi); }
+.dvd-go { color: #fff; background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue) 50%); box-shadow: inset 0 -4px 0 var(--k-blue-lo); min-height: 52px; padding: 0 28px; font-size: 18px; }
+.dvd-go:hover:enabled, .dvd-go:focus-visible { background: linear-gradient(135deg, #5190ff 0 50%, #2f6df6 50%); box-shadow: inset 0 0 0 2px #d6e4ff, inset 0 -4px 0 var(--k-blue-lo); }
+.dvd-go:active:enabled { box-shadow: inset 0 -1px 0 var(--k-blue-lo); }
+.dvd-go:disabled { color: #7a89ad; background: linear-gradient(135deg, #d4deef 0 50%, #c6d3ea 50%); box-shadow: inset 0 -4px 0 #a8b6d1; }
 .dvd-tabs { display: flex; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap; }
 
+/* Panels */
 .dvd-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; padding: 0 16px 12px; }
-.dvd-col, .dvd-side { --c: 16px; color: var(--color-wood); background: linear-gradient(135deg, #fffdf8 0 50%, #f7f1e7 50%); box-shadow: inset 0 0 0 2px #3a2a20, inset 0 -6px 0 rgba(58, 42, 32, 0.14); padding: 14px; min-width: 0; }
+.dvd-col, .dvd-people, .dvd-card { --c: 16px; color: var(--k-ink); background: linear-gradient(135deg, var(--k-pale) 0 50%, var(--k-pale2) 50%); box-shadow: inset 0 0 0 2px var(--k-ink), inset 0 -6px 0 rgba(23, 48, 110, 0.14); padding: 14px; min-width: 0; }
 .dvd-col { display: flex; flex-direction: column; min-height: 0; }
-.dvd-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: #b3123d #efebe4; }
+.dvd-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--k-blue) var(--k-pale2); }
 .dvd-item {
   --c: 8px; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 6px 14px; text-align: left; cursor: pointer; margin-bottom: 4px;
-  border: 0; background: linear-gradient(135deg, #ffffff 0 50%, #f6f1e8 50%); box-shadow: inset 0 0 0 2px #e3dac9, inset 0 -4px 0 #e3dac9; color: var(--color-wood); font-weight: 800; font-size: clamp(16px, 2.2vw, 22px);
+  border: 0; background: linear-gradient(135deg, #ffffff 0 50%, #eef4ff 50%); box-shadow: inset 0 0 0 2px var(--k-line), inset 0 -4px 0 var(--k-line); color: var(--k-ink); font-weight: 800; font-size: clamp(16px, 2.2vw, 22px);
 }
-.dvd-item:hover { background: linear-gradient(135deg, #ffffff 0 50%, #ece5d8 50%); }
+.dvd-item:hover { background: linear-gradient(135deg, #ffffff 0 50%, #dfeaff 50%); }
 .dvd-item small { display: block; font-weight: 600; font-size: 0.62em; opacity: 0.7; }
-.dvd-item .num { flex: none; width: 2.4em; font-variant-numeric: tabular-nums; color: #8a7a6a; font-weight: 900; }
+.dvd-item .num { flex: none; width: 2.4em; font-variant-numeric: tabular-nums; color: #6f86b8; font-weight: 900; }
 .dvd-item .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dvd-item[aria-selected='true'] { color: #fff; background: linear-gradient(135deg, #dc2a58 0 50%, var(--color-cherry) 50%); box-shadow: inset 0 -4px 0 #6e0a26; }
-.dvd-item[aria-selected='true'] .num { color: #ffd9e2; }
-.dvd-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
-.dvd-art { --c: 22px; width: min(100%, 240px); aspect-ratio: 1; background: linear-gradient(135deg, #dc2a58 0 50%, #b3123d 50%); display: grid; place-items: center; font-size: 72px; overflow: hidden; box-shadow: inset 0 0 0 3px #3a2a20; }
-.dvd-art img { width: 100%; height: 100%; object-fit: cover; }
-.dvd-foot { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 8px 20px max(14px, env(safe-area-inset-bottom)); font-size: 13px; font-weight: 700; color: #d8c8b0; }
-.dvd-foot b { color: var(--color-gold); }
-.dvd input.dvd-search { --c: 8px; width: 100%; min-height: 46px; padding: 0 14px; border: 0; background: #fff; color: var(--color-wood); font-weight: 700; font-size: 16px; box-shadow: inset 0 0 0 2px #d6cdbf; }
-.dvd input.dvd-search:focus { outline: none; box-shadow: inset 0 0 0 3px var(--color-cherry); }
+.dvd-item[aria-selected='true'] { color: #fff; background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue) 50%); box-shadow: inset 0 -4px 0 var(--k-blue-lo); }
+.dvd-item[aria-selected='true'] .num { color: #d6e4ff; }
+.dvd input.dvd-search { --c: 8px; width: 100%; min-height: 46px; padding: 0 14px; border: 0; background: #fff; color: var(--k-ink); font-weight: 700; font-size: 16px; box-shadow: inset 0 0 0 2px var(--k-line); }
+.dvd input.dvd-search:focus { outline: none; box-shadow: inset 0 0 0 3px var(--k-blue); }
+.dvd-foot { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 8px 20px max(14px, env(safe-area-inset-bottom)); font-size: 13px; font-weight: 700; color: #bcd6ff; }
+.dvd-foot b { color: var(--k-gold); }
+.dvd-notice { --c: 6px; margin: 0 0 8px; padding: 10px 12px; background: #eaf2ff; box-shadow: inset 0 0 0 2px var(--k-blue); color: var(--k-blue-lo); font-weight: 800; font-size: 14px; }
 
-/* The singing screen: words straight on the dark wood so they read from across the room. */
+/* The right column: who is on stage, who waits, and the song under the cursor. */
+.dvd-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; overflow-y: auto; }
+.dvd-h { margin: 0 0 6px; font-size: 13px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--k-blue); }
+.dvd-stagebox { --c: 8px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: #fff; background: linear-gradient(135deg, #1f3a8a 0 50%, var(--k-ink) 50%); }
+.dvd-stagebox small { font-weight: 600; opacity: 0.8; }
+.dvd-ask { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--k-blue-lo); }
+.dvd-queue-list { margin: 8px 0; max-height: 22dvh; overflow-y: auto; list-style: none; padding: 0; }
+.dvd-queue-list li { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: 14px; border-bottom: 1px solid var(--k-line); }
+.dvd-queue-list li:last-child { border-bottom: 0; }
+.dvd-queue-list .n { width: 1.6em; text-align: right; font-weight: 900; color: #6f86b8; }
+.dvd-queue-list small { font-weight: 600; opacity: 0.7; }
+.dvd-queue-list .empty { display: block; opacity: 0.75; font-weight: 700; }
+.dvd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dvd-fine { margin: 6px 0 0; font-size: 13px; font-weight: 700; opacity: 0.8; }
+.dvd-card { display: flex; align-items: center; gap: 14px; }
+.dvd-art { --c: 14px; width: 112px; aspect-ratio: 1; flex: none; background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue-lo) 50%); display: grid; place-items: center; font-size: 44px; overflow: hidden; box-shadow: inset 0 0 0 3px var(--k-ink); }
+.dvd-art img { width: 100%; height: 100%; object-fit: cover; }
 .dvd-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 0 24px; }
-.dvd-lyrics { position: relative; width: 100%; max-width: 1100px; height: calc(var(--lh) * 5); --lh: clamp(46px, 8.5vh, 92px); overflow: hidden;
-  mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent); }
-.dvd-lyrics-col { position: absolute; left: 0; right: 0; top: calc(var(--lh) * 2); transition: transform 0.35s cubic-bezier(0.3, 0.8, 0.3, 1); }
-.dvd-line { height: var(--lh); line-height: var(--lh); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 900; font-size: calc(var(--lh) * 0.56);
-  color: rgba(250, 248, 245, 0.3); transition: color 0.25s, transform 0.35s, opacity 0.25s; transform: scale(0.78); }
-.dvd-line[data-d='1'] { color: rgba(250, 248, 245, 0.62); transform: scale(0.86); }
-.dvd-line[data-d='0'] { color: #f7a8b8; transform: scale(1); }
-.dvd-line[data-far='true'] { opacity: 0; }
-.dvd-bar { --c: 3px; height: 8px; background: rgba(250, 248, 245, 0.18); overflow: hidden; }
-.dvd-bar > i { display: block; height: 100%; width: 0; background: var(--color-cherry); }
-.dvd-bar.mic > i { background: #6fbf68; transition: width 0.08s; }
-.dvd-sync { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px 20px; font-weight: 800; font-size: 14px; }
-.dvd-picker { --c: 12px; max-height: 30vh; overflow-y: auto; width: min(100%, 640px); background: #fffdf8; box-shadow: inset 0 0 0 2px #3a2a20; padding: 8px; color: var(--color-wood); }
-.dvd-picker button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: none; color: var(--color-wood); font-weight: 700; cursor: pointer; min-height: 40px; }
-.dvd-picker button:hover, .dvd-picker button:focus-visible { background: var(--color-cherry); color: #fff; outline: none; }
-.dvd-picker p { color: var(--color-cherry); }
-.dvd-canvas { --c: 14px; width: min(92vw, 880px, calc(80vh * 16 / 9)); aspect-ratio: 16 / 9; box-shadow: inset 0 0 0 3px #3a2a20; }
-/* The line to the microphone, shown above the menu. */
-.dvd-queue { margin: 0 auto 8px; width: 100%; max-width: 560px; padding: 0 16px; }
+
+/* Singing: the menu is gone and the words run on the big screen behind the stage. Only this small bar stays, at the bottom. */
+.dvd.dvd-live { background: none; pointer-events: none; overflow: visible; justify-content: flex-end; align-items: center; }
+.dvd-live-bar { --c: 14px; pointer-events: auto; width: min(100% - 24px, 640px); margin-bottom: max(12px, env(safe-area-inset-bottom)); padding: 12px 14px; color: var(--k-ink);
+  background: linear-gradient(135deg, var(--k-pale) 0 50%, var(--k-pale2) 50%); box-shadow: inset 0 0 0 2px var(--k-ink), inset 0 -6px 0 rgba(23, 48, 110, 0.14); }
+.dvd-now { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 16px; font-weight: 800; min-width: 0; }
+.dvd-bar { --c: 3px; height: 8px; background: var(--k-line); overflow: hidden; }
+.dvd-bar > i { display: block; height: 100%; width: 0; background: var(--k-blue); }
+.dvd-bar.mic > i { background: #2eb67d; transition: width 0.08s; }
 
 @media (max-width: 767px) {
   .dvd-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-  .dvd-side { flex-direction: row; text-align: left; justify-content: flex-start; }
-  .dvd-art { width: 84px; font-size: 36px; flex: none; --c: 12px; }
+  .dvd-side { max-height: 44dvh; }
+  .dvd-art { width: 72px; font-size: 30px; --c: 10px; }
   .dvd-foot { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .dvd-lyrics-col, .dvd-line { transition: none; } }
 
-/* Karaoke fill: the sung line is pink and turns gold from left to right as it is sung (--p runs 0 to 1). */
-.dvd-line[data-d='0'] { color: transparent; background: linear-gradient(90deg, var(--color-gold) calc(var(--p, 0) * 100%), #f7a8b8 calc(var(--p, 0) * 100%)); -webkit-background-clip: text; background-clip: text; text-shadow: none; }
-.dvd-intro { margin-bottom: 8px; color: var(--color-gold); font-weight: 900; letter-spacing: 0.2em; animation: dvd-blink 1s steps(2, jump-none) infinite; }
-@keyframes dvd-blink { 50% { opacity: 0.35; } }
-.dvd-notice { margin: 0 0 8px; padding: 10px 12px; background: #fdecef; box-shadow: inset 0 0 0 2px var(--color-cherry); color: var(--color-cherry-dark, #7d0b2a); font-weight: 800; font-size: 14px; }
-@media (prefers-reduced-motion: reduce) { .dvd-intro { animation: none; } }
+/* The song intro, like a TV show: the singer's name on a ribbon that slides in, and the count-in as one big number. */
+.song-ribbon { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
+.song-band { --c: 14px; position: absolute; left: 0; bottom: 34%; max-width: min(92vw, 620px); padding: 22px 36px 10px 18px; color: #fff; display: grid; row-gap: 2px;
+  background: linear-gradient(135deg, #123a99 0 50%, #0b1a45 50%); border-bottom: 5px solid #2563eb; animation: song-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 0 100%); }
+.song-tag { position: absolute; left: 0; top: -22px; padding: 2px 22px 2px 14px; background: #ffd66b; color: #0b1a45; font-weight: 900; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%); }
+.song-name { font-size: clamp(24px, 4.4vw, 40px); font-weight: 900; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-title { font-size: clamp(14px, 2.2vw, 20px); font-weight: 800; color: #9ccaff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-count { position: absolute; left: 50%; top: 16%; translate: -50% 0; display: grid; place-items: center; width: clamp(110px, 20vw, 170px); aspect-ratio: 1; font-size: clamp(64px, 12vw, 110px); font-weight: 900; color: #fff;
+  background: #0b1a45; box-shadow: inset 0 0 0 5px #ffd66b; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); animation: song-pop 1s ease-out both; }
+@keyframes song-in { from { transform: translateX(-105%); } }
+@keyframes song-pop { 0% { transform: scale(1.5); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .song-band, .song-count { animation: none; } }

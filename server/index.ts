@@ -60,7 +60,8 @@ async function start() {
   });
   res.end(part ? f.data.subarray(from, to + 1) : f.data);
 })().catch((e: Error) => { console.error(e.message); if (!res.headersSent) res.statusCode = 500; res.end(); }));
-  server.on('upgrade', (req, socket, head) => { if (!open(req) || !app.upgrade(req, socket, head)) socket.destroy(); });
+  // No shared-login check here: browsers (Safari above all) do not send it on a WebSocket, and the socket itself needs the session cookie, which only the gated pages hand out.
+  server.on('upgrade', (req, socket, head) => { if (!app.upgrade(req, socket, head)) socket.destroy(); });
   const port = Number(process.env.PORT ?? 3000);
   server.listen(port, () => console.log(`BarBoss is open on port ${port}`));
   process.on('SIGTERM', () => { bot?.close(); app.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
