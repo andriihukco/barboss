@@ -71,6 +71,19 @@ test('clothes must be bought, and the browser cannot pretend', async () => {
   A.ws.close(); B.ws.close();
 });
 
+test('microphone and speakers: the hall hears every change, and a newcomer sees the current state', async () => {
+  const [a, b] = await Promise.all(['Mikhail', 'Nastia'].map((n) => player(n)));
+  const A = await a.enter({}), B = await b.enter({});
+  A.ws.send(JSON.stringify({ t: 'av', mic: true, ear: false }));
+  const seen = await B.wait((m) => m.t === 'av' && m.id === A.me);
+  assert.deepEqual([seen.mic, seen.ear], [true, false]);
+  A.ws.send(JSON.stringify({ t: 'av', mic: 'yes', ear: 0 }));
+  assert.deepEqual([(await B.wait((m) => m.t === 'av' && m.mic === false)).ear], [true], 'only a real true counts for the mic, only a real false turns the speakers off');
+  const c = await (await player('Olena')).enter({}), hall = await c.wait((m) => m.t === 'hall');
+  assert.deepEqual(hall.others.find((o: { id: string }) => o.id === A.me).av, { mic: false, ear: true });
+  A.ws.close(); B.ws.close(); c.ws.close();
+});
+
 test('aura: +1 to people nearby, with limits', async () => {
   const [a, b, c, d, e] = await Promise.all(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echoo'].map((n) => player(n)));
   const B = await b.enter({}), C = await c.enter({}), D = await d.enter({}), E = await e.enter({});

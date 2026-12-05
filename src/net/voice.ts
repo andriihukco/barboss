@@ -20,6 +20,9 @@ export class Voice {
   private wait = new Map<string, number>();
   private ice: Promise<RTCIceServer[]> | null = null;
   readonly muted = new Set<string>();
+  /** Players whose speakers are off: nobody opens a line to them. */
+  private deafPeers = new Set<string>();
+  private deaf = false;
   private timer = setInterval(() => this.tick(), 350);
   private ear = setInterval(() => this.listen(), 120);
   private heard = new Map<string, number>();
@@ -29,12 +32,20 @@ export class Voice {
   /** `near` gives the distance to every player in the hall; `talks` reports who is heard now. */
   constructor(private send: Send, private near: () => Map<string, number>, private talks: (id: string, on: boolean) => void) { addEventListener('pointerdown', this.wake); }
   get on() { return !!this.mic; }
+  /** Own speakers: off drops every voice that comes in and refuses new ones. */
+  setEar(on: boolean): void {
+    this.deaf = !on;
+    if (this.deaf) for (const id of [...this.ins.keys()]) { this.drop(id); this.send({ to: id, kind: 'bye', dir: 'in', sdp: '' }); }
+    else this.wait.clear();
+  }
+  /** Somebody else switched their speakers off or on. */
+  hear(id: string, ear: boolean): void { if (ear) { this.deafPeers.delete(id); this.wait.delete(id); } else { this.deafPeers.add(id); this.hang(id); } }
   private servers() { return (this.ice ??= post<RTCIceServer[]>('voice').catch(() => { this.ice = null; return []; })); }
 
   async start(): Promise<void> {
     if (!navigator.mediaDevices) throw new Error('Мікрофон працює лише через https');
     this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch((e: Error) => {
-      throw new Error(e.name === 'NotFoundError' ? 'Мікрофон не знайдено' : 'Дозвольте мікрофон у налаштуваннях браузера');
+      throw new Error(e.name === 'NotFoundError' ? 'Мікрофон не знайдено. Підключіть його й спробуйте ще раз' : e.name === 'NotReadableError' ? 'Мікрофон зайнятий іншою програмою' : 'Мікрофон заблоковано. Натисніть на значок біля адреси сайту, дозвольте мікрофон і спробуйте ще раз');
     });
     const ctx = new AudioContext(), an = ctx.createAnalyser(), buf = new Float32Array(an.fftSize);
     ctx.createMediaStreamSource(this.mic).connect(an); void ctx.resume().catch(() => undefined);
@@ -74,7 +85,7 @@ export class Voice {
   async receive(m: VoiceMessage): Promise<void> {
     if (m.kind === 'bye') { if (m.dir === 'out') this.drop(m.from); else { this.hang(m.from, false); this.wait.set(m.from, performance.now() + 60000); } return; }
     if (m.kind === 'answer') { const o = this.outs.get(m.from); if (o?.pc.signalingState === 'have-local-offer') await o.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => this.hang(m.from)); return; }
-    if (this.muted.has(m.from)) return this.send({ to: m.from, kind: 'bye', dir: 'in', sdp: '' });
+    if (this.muted.has(m.from) || this.deaf) return this.send({ to: m.from, kind: 'bye', dir: 'in', sdp: '' });
     this.drop(m.from);
     const pc = new RTCPeerConnection({ iceServers: await this.servers() }), audio = new Audio();
     this.ins.set(m.from, { pc, audio });
@@ -99,7 +110,7 @@ export class Voice {
     }
     if (!this.mic || this.outs.size >= MOST) return;
     // One new line at a time, so moving about stays smooth.
-    const next = [...near].filter(([id, d]) => d < FAR && !this.outs.has(id) && !this.muted.has(id) && (this.wait.get(id) ?? 0) < now).sort((a, b) => a[1] - b[1])[0];
+    const next = [...near].filter(([id, d]) => d < FAR && !this.outs.has(id) && !this.muted.has(id) && !this.deafPeers.has(id) && (this.wait.get(id) ?? 0) < now).sort((a, b) => a[1] - b[1])[0];
     if (next) void this.open(next[0]).catch(() => this.hang(next[0]));
   }
   close(): void { clearInterval(this.timer); clearInterval(this.ear); removeEventListener('pointerdown', this.wake); this.stop(); for (const id of [...this.ins.keys()]) this.drop(id); }

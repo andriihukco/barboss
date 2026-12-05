@@ -28,7 +28,7 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
   /** Asks the browser once, with the reason on screen. The stream is dropped at once: the game switches the mic on only when the player does. */
   const allowMic = async () => {
     setMic('asking');
-    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const t of s.getTracks()) t.stop(); setMic('on'); } catch { setMic('denied'); }
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const t of s.getTracks()) t.stop(); try { localStorage.setItem('bb-mic', '1'); } catch { /* private mode */ } setMic('on'); } catch { try { localStorage.removeItem('bb-mic'); } catch { /* private mode */ } setMic('denied'); }
   };
   const go = (s: Step) => { setStep(s); onStep?.(s); };
   // A new player starts with a ready name; the dice gives another one.
@@ -92,7 +92,7 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
         {step === 5 && <>
           <Title hint="Щоб ти міг розмовляти з людьми за столом і в залі.">Голосовий чат</Title>
           <div className="rounded-2xl border border-[var(--edge)] bg-white/60 p-3 text-sm font-semibold">
-            <p>Мікрофон потрібен лише для голосу в барі: тебе чують гості, що стоять поруч. Звук нікуди не записується і не зберігається.</p>
+            <p>Мікрофон потрібен лише для голосу в барі: тебе чують гості, що стоять поруч. Звук нікуди не записується і не зберігається. Після дозволу мікрофон вмикається, коли ти заходиш у бар.</p>
             <p className="mt-1.5 text-wood/70">Вмикати й вимикати мікрофон можна в будь-який момент кнопкою вгорі екрана.</p>
           </div>
           <button className="btn btn-primary w-full !min-h-12" disabled={mic === 'on' || mic === 'asking'} onClick={() => void allowMic()}>{mic === 'on' ? 'Мікрофон дозволено' : mic === 'asking' ? 'Чекаємо на відповідь браузера…' : 'Дозволити мікрофон'}</button>

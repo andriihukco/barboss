@@ -15,7 +15,7 @@ const noop = () => undefined;
 /** The phone with fixed game state, on the screen the story asks for. */
 const Demo = ({ start, music, mic }: { start: NonNullable<PhoneProps['start']>; music: boolean; mic: boolean }) => (
   <div style={{ position: 'relative', width: 380, height: 740 }}>
-    <Phone hud={hud} profile={profile} look={DEFAULT_APPEARANCE} music={music} mic={mic} start={start} onClose={noop} onWish={noop} onUse={noop} onMusic={noop} onMic={noop} onJukebox={noop} onInvite={noop} onAction={noop} />
+    <Phone hud={hud} profile={profile} look={DEFAULT_APPEARANCE} music={music} mic={mic} ear={!mic} onSound={noop} start={start} onClose={noop} onWish={noop} onUse={noop} onMusic={noop} onMic={noop} onJukebox={noop} onInvite={noop} onAction={noop} />
   </div>
 );
 

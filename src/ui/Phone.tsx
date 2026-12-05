@@ -59,7 +59,7 @@ const MESH = (() => {
 const Mesh = () => <svg className="ph-mesh" viewBox="0 0 360 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{MESH.map(([p, f], i) => <polygon key={i} points={p} fill={f} stroke={f} strokeWidth=".6" />)}</svg>;
 
 export interface PhoneProps {
-  hud: HudState; profile: Profile; look: Appearance; music: boolean; mic: boolean;
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; mic: boolean; ear: boolean; onSound: () => void;
   /** Storybook and tests can open the phone on a given screen. */
   start?: Screen;
   onClose: () => void; onWish: (n: Need) => void; onUse: (s: Exclude<Pocket, 'cigarettes'>) => void;
@@ -69,7 +69,7 @@ export interface PhoneProps {
 }
 
 /** The player's phone, drawn low-poly. It opens straight on the home screen with widgets and apps. */
-export function Phone({ hud, profile, music, mic, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onAction, onTime }: PhoneProps) {
+export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onAction, onTime }: PhoneProps) {
   const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date());
   const [contacts, setContacts] = useState<string[]>(loadContacts), [name, setName] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
@@ -177,6 +177,7 @@ export function Phone({ hud, profile, music, mic, start = 'home', onClose, onWis
     page = (
       <section aria-label="Звук">
         <button className="ph-wide" aria-pressed={mic} onClick={onMic}><Poly name="mic" size={30} /><span className="grow">Мікрофон (V)</span><em>{mic ? 'Увімк.' : 'Вимк.'}</em></button>
+        <button className="ph-wide" aria-pressed={ear} onClick={onSound}><Poly name="speaker" size={30} /><span className="grow">Звук: чути інших і музику</span><em>{ear ? 'Увімк.' : 'Вимк.'}</em></button>
         <button className="ph-wide" aria-pressed={music} onClick={onMusic}><Poly name="speaker" size={30} /><span className="grow">Фонова музика</span><em>{music ? 'Увімк.' : 'Вимк.'}</em></button>
         <button className="ph-wide" onClick={() => leave(onJukebox)}><Poly name="note" size={30} /><span className="grow">Музичний автомат</span><Line d={L.chev} /></button>
         <p className="ph-hint left">ТОП-100 золотих хітів Незалежної України. Кожен фрагмент — 30 секунд.</p>

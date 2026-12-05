@@ -81,7 +81,7 @@ export default function App() {
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
-  const [mic, setMic] = useState(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
+  const [mic, setMic] = useState(false), [ear, setEar] = useState(true), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
@@ -213,10 +213,13 @@ export default function App() {
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
       if (m.kind !== 'ask') return setInbox((list) => [...list, m]);
       setCall((c) => c ?? m);
-    }, (m) => void v.receive(m), (aura) => { ding(); say('Вам дали +1 ауру'); setProfile((p) => p && { ...p, aura }); }, (k) => setWatching((w) => (k.on ? k : w?.id === k.id ? null : w)), (j) => { setMachine(j); void jukebox.follow(j.now); }, setLine);
+    }, (m) => void v.receive(m), (aura) => { ding(); say('Вам дали +1 ауру'); setProfile((p) => p && { ...p, aura }); }, (k) => setWatching((w) => (k.on ? k : w?.id === k.id ? null : w)), (j) => { setMachine(j); void jukebox.follow(j.now); }, setLine, (id, ear) => voice.current?.hear(id, ear));
     const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on));
     hall.current = h; voice.current = v;
-    return () => { v.close(); setMic(false); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
+    // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
+    let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
+    if (want) void v.start().then(() => setMic(true), () => undefined);
+    return () => { v.close(); setMic(false); setEar(true); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
   }, [playing]);
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
@@ -228,6 +231,16 @@ export default function App() {
     if (v.on) v.stop(); else try { await v.start(); say('Мікрофон увімкнено. Вас чують люди поруч'); } catch (e) { say((e as Error).message); }
     setMic(v.on);
   };
+  /** The speaker button: everything that is heard. Off silences other players' voices and the music; on brings back what it paused. */
+  const toggleSound = () => {
+    const next = !ear;
+    setEar(next); voice.current?.setEar(next);
+    if (!next && (music || jukebox.playing)) { musicPaused.current = true; toggleMusic(); }
+    else if (next && musicPaused.current) { musicPaused.current = false; toggleMusic(); }
+    say(next ? 'Звук увімкнено' : 'Звук вимкнено: ви не чуєте інших і музику');
+  };
+  /** Tell the hall whether this player can be heard and can hear: it shows on the name tag. */
+  useEffect(() => { hall.current?.av(mic, ear); }, [mic, ear, playing]);
   const gestures = () => engine.current?.gestures(innerWidth / 2, innerHeight / 2);
   const keyRef = useRef<(code: string) => void>(() => undefined);
   keyRef.current = (code) => { if (!playing || open || rival || office || inGame || welcome) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
@@ -301,7 +314,7 @@ export default function App() {
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onBag={() => setOpen({ type: 'inventory' })}
-          onMusic={toggleMusic} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
+          onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
           first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}

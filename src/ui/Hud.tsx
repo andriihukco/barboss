@@ -13,12 +13,12 @@ const tone = (v: number) => (v > 55 ? '#3f8f4f' : v > 25 ? '#d98a14' : '#c2341f'
 const Track = ({ v, label }: { v: number; label: string }) => <span className="hud-track" role="meter" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${v}%`, background: tone(v) }} /></span>;
 
 interface HudProps {
-  first: boolean; onView: () => void; phone: boolean; onPhone: (open: boolean) => void;
+  first: boolean; onView: () => void; ear: boolean; onSound: () => void; phone: boolean; onPhone: (open: boolean) => void;
   hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
 /** One job per corner: the profile card opens the phone, three buttons on the right, camera at the bottom left, the pocket at the bottom right. */
-export function Hud({ first, onView, phone, onPhone, hud, profile, look, music, calm, canTime, mic, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
+export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile, look, music, calm, canTime, mic, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
   const v = mood(hud.needs), alarm = Math.min(hud.body.lungs, hud.body.liver, ...NEEDS.map(([k]) => hud.needs[k])) <= 30;
   const stuff = carriedCount(profile);
   /** Outside navigation: colourful low-poly icons for the things you reach for while walking. */
@@ -32,10 +32,10 @@ export function Hud({ first, onView, phone, onPhone, hud, profile, look, music, 
           <span className="grid w-16 gap-1.5 text-left leading-none"><b>{profile.wallet} ₴</b><Track v={v} label="Настрій" /></span>
         </button>
       </div>}
-      {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} onClose={() => onPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAccount={onAccount} onAction={onAction} onTime={canTime ? onTime : undefined} />}
+      {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} ear={ear} onSound={onSound} onClose={() => onPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAccount={onAccount} onAction={onAction} onTime={canTime ? onTime : undefined} />}
       {!calm && <div className="hud hud-tr">
         <button className="hud-key hud-nav" aria-pressed={mic} aria-label={mic ? 'Вимкнути мікрофон (V)' : 'Увімкнути мікрофон (V)'} title={mic ? 'Мікрофон увімкнено (V)' : 'Мікрофон вимкнено (V)'} onClick={onMic}><Poly name="mic" size={30} />{!mic && <i className="hud-off" aria-hidden />}</button>
-        <button className="hud-key hud-nav" aria-pressed={music} aria-label={music ? 'Вимкнути звук і музику' : 'Увімкнути звук і музику'} title={music ? 'Музика увімкнена' : 'Музика вимкнена'} onClick={onMusic}><Poly name="speaker" size={30} />{!music && <i className="hud-off" aria-hidden />}</button>
+        <button className="hud-key hud-nav" aria-pressed={ear} aria-label={ear ? 'Вимкнути звук' : 'Увімкнути звук'} title={ear ? 'Звук увімкнено: чути інших і музику' : 'Звук вимкнено'} onClick={onSound}><Poly name="speaker" size={30} />{!ear && <i className="hud-off" aria-hidden />}</button>
         {nav('smile', 'Емоції (Q)', onGestures)}
         <button className="hud-key hud-nav" aria-pressed={first} aria-label="Вид від першої особи (C)" title="Вид від першої чи третьої особи (C)" onClick={onView}><Poly name="view" size={30} /></button>
       </div>}
