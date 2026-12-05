@@ -34,7 +34,7 @@ function SignIn({ onIn }: { onIn: () => void }) {
 
 /** The admin tools. Embedded, they live in the staff room of the game; on their own they are the /admin page. */
 export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded?: boolean }) {
-  const [tab, setTab] = useState<Tab>('bids'), [o, setO] = useState<Overview | null>(null), [bids, setBids] = useState<Bid[]>([]), [error, setError] = useState('');
+  const [tab, setTab] = useState<Tab>(!embedded && location.hash === '#plan' ? 'plan' : 'bids'), [o, setO] = useState<Overview | null>(null), [bids, setBids] = useState<Bid[]>([]), [error, setError] = useState('');
   const load = useCallback(() => Promise.all([api.overview().then(setO), api.bids().then(setBids)]).then(() => setError('')).catch((e: Error) => setError(e.message)), []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 30000); return () => clearInterval(t); }, [load]);
   const act = (p: Promise<unknown>) => void p.then(load).catch((e: Error) => setError(e.message));
@@ -44,7 +44,7 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       <header className="mb-4 flex flex-wrap items-center gap-3"><h1 className="mr-auto text-2xl font-black">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>{embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost" onClick={onOut}>Вийти</button></>}</header>
       {error && <p role="alert" className="mb-4 rounded-xl bg-cherry p-3 font-bold text-white">{error}</p>}
       {o && <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3">{([['Користувачів', o.users], ['За добу', o.today], ['Зараз у грі', online], ['Чекають перевірки', wait], ['Дохід, грн', o.income]] as const).map(([k, v]) => <div key={k}><dt className="text-sm font-bold text-wood/75">{k}</dt><dd className="text-2xl font-black tabular-nums">{v.toLocaleString('uk-UA')}</dd></div>)}</dl>}
-      <nav className="mb-4 flex flex-wrap gap-2">{(Object.keys(TABS) as Tab[]).filter((t) => !embedded || t !== 'plan').map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}</button>)}</nav>
+      <nav className="mb-4 flex flex-wrap gap-2">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}</button>)}</nav>
       {tab === 'bids' && <Bids bids={bids} onSet={(id, s, note) => act(api.setBid(id, s, note))} />}
       {tab === 'slots' && o && <Table head={['Місце', 'Напис, коли реклами немає', 'Підпис', 'Найменша ставка', 'Наступна ставка', '']}>{o.slots.map((s) => <SlotRow key={s.slot} slot={s} onSave={(x) => act(api.setSlot(x))} />)}</Table>}
       {tab === 'users' && <Users onError={setError} />}
@@ -52,6 +52,12 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       {tab === 'halls' && (o?.halls.length ? <Table head={['Зала', 'Людей']}>{o.halls.map((h) => <tr key={h.hall}><td>№{h.hall}</td><td>{h.people} із 24</td></tr>)}</Table> : <p className="font-bold">Зараз у залах нікого немає.</p>)}
       {tab === 'interior' && <InteriorEditor onError={setError} />}
       {tab === 'plan' && !embedded && <PlanEditor onError={setError} />}
+      {tab === 'plan' && embedded && (
+        <section className="grid gap-3">
+          <p className="font-bold">Редактор плану зали потребує великого екрана: з бібліотекою меблів, 3D-виглядом і дверима. Він відкривається окремою вкладкою, ви вже увійшли.</p>
+          <a className="btn btn-primary w-fit" href="/admin#plan" target="_blank" rel="noopener noreferrer">Відкрити редактор плану</a>
+        </section>
+      )}
     </main>
   );
 }
