@@ -11,7 +11,7 @@ export const HALL_SIZE = 24;
 export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
 export const clothe = (look: unknown, c: Card) => ({ ...dress(sanitizeAppearance(look), c.owned), name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined });
-export interface Member { card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -91,7 +91,7 @@ export class Halls {
     const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
-    m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look })) }));
+    m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
@@ -132,6 +132,9 @@ export class Halls {
     if (p?.t === 's') {
       m.last = { x: num(p.x, 60), z: num(p.z, 26), tx: num(p.tx, 60), tz: num(p.tz, 26), yaw: num(p.yaw, 50), h: Math.abs(num(p.h, 1)), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
+    } else if (p?.t === 'av') {
+      // Whether this player has the microphone and the speakers on: everybody in the hall sees it on the name tag.
+      m.av = { mic: p.mic === true, ear: p.ear !== false }; this.tell(m, { t: 'av', id: m.id, ...m.av });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
     } else if (p?.t === 'b') {

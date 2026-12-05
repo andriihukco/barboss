@@ -36,7 +36,7 @@
 .hud-who .face, .hud-who img { border-radius: 0; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
 /* Badges that used to hang outside the corner would be cut off, so they sit inside it. */
 .hud-dot { right: 3px; top: 3px; border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border: 0; }
-.hud-item b { right: 1px; top: 1px; border-radius: 0; }
+.hud-bag b { right: 1px; top: 1px; border-radius: 0; }
 .hud-eye { border: 0; background: linear-gradient(135deg, rgba(40, 28, 22, 0.78) 0 50%, rgba(24, 16, 12, 0.78) 50%); }
 
 /* Meters, choices, fields */

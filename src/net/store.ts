@@ -3,7 +3,7 @@ import { normalizePassport, normalizeProfileDetails, type Passport, type Profile
 import type { Reward } from '../game/content';
 import { ApiError, post, rpc as call } from './api';
 
-export interface Profile extends ProfileDetails, Passport { welcomed: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[] }
+export interface Profile extends ProfileDetails, Passport { welcomed: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[] }
 export interface PublicProfile { nick: string; aura: number; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; socials: ProfileDetails['socials'] }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
@@ -33,6 +33,8 @@ export const store = {
   /** Play money. With real players only a confirmed payment may add money, and no payment service is connected yet. */
   topUp: (amount: number) => rpc('top_up', { amount }),
   use: (stock: Stock) => rpc('use_item', { stock }),
+  /** One drink, snack or medicine from the bag. */
+  useBag: (item: string) => rpc('use_bag', { item }),
   house: () => call<House>('house_state'),
   reward: (kind: Reward) => rpc('claim_reward', { kind }),
   orderSong: (hit: number) => rpc('order_song', { hit }),

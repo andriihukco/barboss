@@ -8,8 +8,8 @@ import { Passport } from './Passport';
 import { Grabber, useSheet } from './Sheet';
 import { useNickCheck } from './useNickCheck';
 
-export const STEPS = ['Нікнейм', 'Образ', 'Захоплення', 'Характер', 'Про тебе', 'Паспорт'] as const;
-export type Step = 0 | 1 | 2 | 3 | 4 | 5;
+export const STEPS = ['Нікнейм', 'Образ', 'Захоплення', 'Характер', 'Про тебе', 'Голос', 'Паспорт'] as const;
+export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 const STARTERS = ['Люблю караоке', 'Тут заради компанії', 'Шукаю, з ким зіграти в кубики', 'Приходжу по настрій'];
 
 const Back = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>;
@@ -24,21 +24,27 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onDone: () => void;
 }) {
   const [step, setStep] = useState<Step>(first), [detail, setDetail] = useState(false), nick = useNickCheck(look.name, ownNick), sheet = useSheet([40, 66, 92], 1);
+  const [mic, setMic] = useState<'idle' | 'asking' | 'on' | 'denied'>('idle');
+  /** Asks the browser once, with the reason on screen. The stream is dropped at once: the game switches the mic on only when the player does. */
+  const allowMic = async () => {
+    setMic('asking');
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const t of s.getTracks()) t.stop(); try { localStorage.setItem('bb-mic', '1'); } catch { /* private mode */ } setMic('on'); } catch { try { localStorage.removeItem('bb-mic'); } catch { /* private mode */ } setMic('denied'); }
+  };
   const go = (s: Step) => { setStep(s); onStep?.(s); };
   // A new player starts with a ready name; the dice gives another one.
   useEffect(() => { if (!look.name) onChange({ ...look, name: randomNick() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const ok = [nick === 'free' || nick === 'offline', true, details.hobbies.length > 0, !!passport.trait, passportReady(passport), passportReady(passport) && nick !== 'taken'][step];
-  const next = () => (step === 5 ? onDone() : go((step + 1) as Step));
+  const ok = [nick === 'free' || nick === 'offline', true, details.hobbies.length > 0, !!passport.trait, passportReady(passport), true, passportReady(passport) && nick !== 'taken'][step];
+  const next = () => (step === 6 ? onDone() : go((step + 1) as Step));
   const patch = (p: Partial<Details>) => onPassport({ ...passport, ...p });
   const picked = new Set(details.hobbies), q = passport.city.trim().toLowerCase(), cities = CITIES.filter((c) => !q || c.toLowerCase().startsWith(q)).slice(0, 8);
-  const label = step === 5 ? 'Усе гаразд, заходжу' : step === 4 ? 'До паспорта' : 'Далі';
+  const label = step === 6 ? 'Усе гаразд, заходжу' : step === 5 ? (mic === 'on' ? 'Далі' : 'Не зараз, далі') : step === 4 ? 'До голосу' : 'Далі';
   return (
     <section role="dialog" aria-label={`Створення героя: ${STEPS[step]}`} style={innerWidth < 768 ? sheet.style : undefined} className="panel absolute inset-x-0 bottom-0 z-10 flex flex-col !rounded-b-none !rounded-t-3xl pt-1 md:!h-auto md:inset-x-auto md:bottom-auto md:right-8 md:top-1/2 md:max-h-[90dvh] md:w-[400px] md:-translate-y-1/2 md:!rounded-3xl md:pt-4">
       <Grabber handle={sheet.handle} />
       <header className="flex items-center gap-2 px-4 pb-2 md:px-5">
         {step > 0 ? <button className="hud-key shrink-0" aria-label="Назад" onClick={() => go((step - 1) as Step)}><Back /></button> : null}
         <div className="min-w-0 flex-1"><div className="text-xs font-extrabold uppercase tracking-wider text-wood/60">Крок {step + 1} з {STEPS.length}</div>
-          <div className="mt-1 grid grid-cols-6 gap-1" aria-hidden>{STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-cherry' : 'bg-cream-2'}`} />)}</div></div>
+          <div className="mt-1 grid grid-cols-7 gap-1" aria-hidden>{STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-cherry' : 'bg-cream-2'}`} />)}</div></div>
       </header>
       <div className="scroll-y grid min-h-0 content-start gap-3 px-4 pb-3 md:px-5">
         {step === 0 && <>
@@ -84,6 +90,15 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
           <div className="flex flex-wrap gap-1.5" aria-label="Підказки">{STARTERS.filter((s) => !details.bio.includes(s)).map((s) => <button key={s} type="button" className="chip !min-h-9 !px-3 text-sm" disabled={details.bio.length + s.length + 2 > MAX_BIO_LENGTH} onClick={() => onDetails({ ...details, bio: `${details.bio ? `${details.bio}. ` : ''}${s}` })}>+ {s}</button>)}</div>
         </>}
         {step === 5 && <>
+          <Title hint="Щоб ти міг розмовляти з людьми за столом і в залі.">Голосовий чат</Title>
+          <div className="rounded-2xl border border-[var(--edge)] bg-white/60 p-3 text-sm font-semibold">
+            <p>Мікрофон потрібен лише для голосу в барі: тебе чують гості, що стоять поруч. Звук нікуди не записується і не зберігається. Після дозволу мікрофон вмикається, коли ти заходиш у бар.</p>
+            <p className="mt-1.5 text-wood/70">Вмикати й вимикати мікрофон можна в будь-який момент кнопкою вгорі екрана.</p>
+          </div>
+          <button className="btn btn-primary w-full !min-h-12" disabled={mic === 'on' || mic === 'asking'} onClick={() => void allowMic()}>{mic === 'on' ? 'Мікрофон дозволено' : mic === 'asking' ? 'Чекаємо на відповідь браузера…' : 'Дозволити мікрофон'}</button>
+          {mic === 'denied' && <p role="alert" className="text-sm font-bold text-cherry">Доступ не надано. Нічого страшного: слухати інших можна й без мікрофона, а дозвіл можна змінити в налаштуваннях браузера.</p>}
+        </>}
+        {step === 6 && <>
           <Title hint="Саме це покаже бармен на вході. Усе гаразд?">Твоє посвідчення</Title>
           <Passport look={look} passport={passport} details={details} loading={busy} />
           <div className="grid grid-cols-2 gap-2"><button className="btn btn-ghost !min-h-11" onClick={() => go(1)}>Змінити вигляд</button><button className="btn btn-ghost !min-h-11" onClick={() => go(4)}>Змінити дані</button></div>
