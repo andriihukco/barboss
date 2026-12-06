@@ -112,7 +112,9 @@ export class Backrooms {
   private rear(pack: Pack): void {
     const { corridor: c, lounge: l, wallZ } = LOOP, H = 2.7, b = new Builder(pack, solidMaterial), L = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, cd = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2;
     // Floor and ceiling of the corridor, dark cloth walls, a warm strip of light every few metres.
-    b.box('#82777f', L, 0.04, cd, cx, -0.02, cz); b.box('#5e5964', L, 0.08, cd, cx, H + 0.04, cz);
+    b.box('#82777f', L, 0.04, cd, cx, -0.02, cz);
+    // The ceiling has an opening where the spiral stairs rise to the upper floor.
+    const hole = 1; b.box('#5e5964', -hole - c.x0, 0.08, cd, (c.x0 - hole) / 2, H + 0.04, cz); b.box('#5e5964', c.x1 - hole, 0.08, cd, (c.x1 + hole) / 2, H + 0.04, cz);
     b.box('#9488a0', L, H, 0.1, cx, H / 2, c.z0 - 0.05); b.box('#675d72', L, 1.1, 0.02, cx, 0.55, c.z0 + 0.01);
     for (const x of [c.x0, c.x1]) b.box('#9488a0', 0.1, H, cd, x + (x === c.x0 ? -0.05 : 0.05), H / 2, cz);
     for (let x = c.x0 + 1.4; x < c.x1; x += 2.8) b.box('#ffd9a0', 0.9, 0.04, 0.12, x, H - 0.03, cz, true);

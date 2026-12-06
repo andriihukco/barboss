@@ -108,11 +108,15 @@ export class Room {
     this.screen = this.faces.get(SCREEN_SLOT)![0] as typeof this.screen;
     const name = neonSign('name', 2.8);
     name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
-    // The plan of the hall in its frame, next to the door.
-    const [px, py, pz, pw, ph] = BOARD, frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, ph + 0.1, 0.04), new THREE.MeshLambertMaterial({ color: OAK }));
+    // The plan of the hall in its frame on a stand, in the front-left corner, turned to face the room.
+    const [px, py, pz, pw, ph, pyaw] = BOARD, stand = new THREE.Group(), oak = new THREE.MeshLambertMaterial({ color: OAK }), frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, ph + 0.1, 0.04), oak);
     const el = document.createElement('canvas'); el.width = 1024; el.height = 640; this.boardTex.image = el; this.boardTex.colorSpace = THREE.SRGBColorSpace; this.boardTex.anisotropy = 8;
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: this.boardTex }));
-    frame.position.set(px, py, pz + 0.03); sheet.position.set(px, py, pz); sheet.rotation.y = Math.PI; this.root.add(frame, sheet); this.showPlan(emptyPlan);
+    frame.position.set(0, py, -0.03); sheet.position.set(0, py, 0);
+    // Two legs to the floor and a crossbar, like a lectern.
+    for (const x of [-pw / 2 + 0.12, pw / 2 - 0.12]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, py - ph / 2, 0.06), oak); leg.position.set(x, (py - ph / 2) / 2, -0.04); leg.castShadow = true; stand.add(leg); }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(pw - 0.24, 0.05, 0.05), oak); bar.position.set(0, 0.3, -0.04); stand.add(bar, frame, sheet);
+    stand.position.set(px, 0, pz); stand.rotation.y = pyaw; this.root.add(stand); this.showPlan(emptyPlan);
     this.apply(); this.slide(1);
   }
 
