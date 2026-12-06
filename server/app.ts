@@ -22,6 +22,7 @@ import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
 import { DEFAULT_GROWTH, PLAN_COUNT, composePlan, sanitizeGrowth, type Growth } from '../src/game/growth';
 import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
+import { adminAlert, bidAlert, errorAlert, inviteAlert, nickAlert, topUpAlert, visitAlert, visitorAlert, type Alert, type Keys } from './alerts';
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
@@ -30,7 +31,7 @@ const PLAYER: Record<string, string[]> = {
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [] };
-const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']);
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
 class Refuse extends Error { constructor(readonly status: number, code: string) { super(code); } }
@@ -39,7 +40,7 @@ export interface Options { adminPassword?: string; /** The code on the staff-roo
   salt?: string;
   /** Looks up the country and city of visitors (their address goes to a lookup service). */
   geo?: boolean;
-  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean; /** The bot the Login Widget belongs to. Without both, linking Telegram is switched off. */ telegram?: { token: string; bot: string } }
+  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, keys?: Keys) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean; /** The bot the Login Widget belongs to. Without both, linking Telegram is switched off. */ telegram?: { token: string; bot: string } }
 export interface App {
   halls: Halls;
   /** @returns false when the address is not part of the game server. */
@@ -49,6 +50,7 @@ export interface App {
 }
 
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
+  const say = (a: Alert) => notify(a.text, a.keys);
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
@@ -154,7 +156,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const { rows: who } = await db.query(`select coalesce(appearance ->> 'name', '') as name, (select count(*) from public.visits where user_id = $1)::int as times from public.profiles where user_id = $1`, [uid]);
     const name = String(who[0]?.name || 'Без імені'), times = Number(who[0]?.times ?? 1);
     if (times <= 1 && who[0]?.name) halls.notice(`Новий відвідувач у барі: ${who[0].name}. Привітайте!`);
-    notify(`<b>${html(name)}</b> у барі\n${html(d.label)} · ${d.kind}${where ? `\n${html(where)}` : ''}\n${times <= 1 ? 'Перший візит гравця' : `Візит №${times}`} · ${first ? 'нова адреса (IP)' : `адреса вже бачена, гравців з неї: ${others}`}`);
+    say(visitAlert(uid, name, d.label, d.kind, where, times, first, others));
   }
 
   /** What a guest did, for the admin's numbers: only acts the database has accepted. */
@@ -174,12 +176,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (admin_noise.has(fn) || !me.uid) return;
     if (fn === 'place_bid') {
       const b = (out as { id: string; slot: number; title: string; amount: number }[])[0];
-      if (b) notify(`<b>Нова ставка</b> · слот ${b.slot} · ${b.amount} ₴\n${html(b.title)}`, [['Схвалити', `bid:${b.id}:approved`], ['Відхилити', `bid:${b.id}:rejected`]]);
-    } else if (fn === 'set_nick') notify(`Гравець обрав ім’я: <b>${html((out as { nick?: string }).nick ?? args.nick)}</b>`);
-    else if (fn === 'top_up') notify(`Поповнення на ${html(args.amount)} ₴ (тестові гроші)`);
+      if (b) say(bidAlert(b, me.uid));
+    } else if (fn === 'set_nick') say(nickAlert(me.uid, (out as { nick?: string }).nick ?? args.nick));
+    else if (fn === 'top_up') say(topUpAlert(me.uid, args.amount));
     else if (fn === 'claim_invite') {
       const { rows } = await db.query('select invited_by from public.profiles where user_id = $1', [me.uid]);
-      if (rows[0]?.invited_by) notify('Хтось зайшов за запрошенням друга');
+      if (rows[0]?.invited_by) say(inviteAlert(me.uid));
     }
   }
 
@@ -285,7 +287,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const { rows } = await db.query('insert into public.users (source, source_detail) values ($1, $2) returning id', [from.source, from.detail]);
       await start(req, res, String(rows[0].id));
       const dv = describe(String(req.headers['user-agent'] ?? '')), known = Number((await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ipHash(req)])).rows[0].n) > 0;
-      notify(`Новий відвідувач: ${html(dv.label)} · ${dv.kind} · ${from.source}${from.detail ? ` (${html(from.detail)})` : ''}\n${known ? 'Ця адреса (IP) вже бувала' : 'Нова адреса (IP)'}`);
+      say(visitorAlert(dv.label, dv.kind, from.source, from.detail, known));
       return { testMoney };
     }
     // The city to suggest in the sign-up, from the address of the request. Empty when unknown, outside our list, or the lookup is off.
@@ -423,7 +425,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const { password } = JSON.parse((await body(req, 1000)).toString()) as { password?: string };
       if (!(await passwordOk(password))) throw new Refuse(403, (await stored()).password_hash || adminPassword ? 'bad_password' : 'no_admin');
       await start(req, res, null);
-      notify('Вхід в адмінку (пароль)'); await markAdmin(req);
+      say(adminAlert('password')); await markAdmin(req);
       return { ok: true };
     }
     if (path === '/api/admin/pin') {
@@ -431,9 +433,9 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       limit(req, 'pin', 6, 900);
       const { pin } = JSON.parse((await body(req, 200)).toString()) as { pin?: string };
       const have = !!((await stored()).pin_hash || adminPin), ok = PIN.test(String(pin)) && (await pinOk(pin));
-      if (!ok) { if (have) notify('Хтось вводив хибний код на службових дверях'); throw new Refuse(403, have ? 'bad_pin' : 'no_admin'); }
+      if (!ok) { if (have) say(adminAlert('bad_pin')); throw new Refuse(403, have ? 'bad_pin' : 'no_admin'); }
       await start(req, res, null);
-      notify('Вхід у кімнату персоналу (код)'); await markAdmin(req);
+      say(adminAlert('pin')); await markAdmin(req);
       return { ok: true };
     }
     if (path === '/api/admin/me') return { admin: !!(await who(req, true)) };
@@ -452,7 +454,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (wantPin) await db.query('update public.admin_codes set pin_hash = $1, updated_at = now() where one', [seal(input.pin!.toUpperCase())]);
       // A new password signs everybody else out of the admin.
       if (wantPassword) { const mine = cookie(req, 'bb_admin'); await db.query('delete from public.sessions where user_id is null and token <> $1', [hash(mine ?? '')]); }
-      notify(`Адмін змінив: ${[wantPassword && 'пароль', wantPin && 'код дверей'].filter(Boolean).join(' і ')}`);
+      say(adminAlert([wantPassword && 'пароль', wantPin && 'код дверей'].filter(Boolean) as string[]));
       return { ok: true };
     }
     if (path === '/api/admin/logout') {
@@ -581,7 +583,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         if (Buffer.isBuffer(out)) { res.setHeader('content-type', 'image/jpeg'); res.setHeader('x-content-type-options', 'nosniff'); res.end(out); } else { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(out ?? null)); }
       } catch (e) {
         const err = e as Error & { code?: string }, known = err instanceof Refuse || err.code === 'P0001';
-        if (!known && !/^(22|23)/.test(err.code ?? '') && !(err instanceof SyntaxError)) { console.error(path, err.message); notify(`Помилка сервера: ${html(path)}\n${html(err.message).slice(0, 200)}`); }
+        if (!known && !/^(22|23)/.test(err.code ?? '') && !(err instanceof SyntaxError)) { console.error(path, err.message); say(errorAlert(path, err.message)); }
         res.statusCode = err instanceof Refuse ? err.status : 400; res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify({ error: known ? err.message : 'bad_request' }));
       }
