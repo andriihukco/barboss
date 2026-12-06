@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, type Activity, type Overview as Data, type Stats } from './api';
+import { api, type Activity, type Overview as Data, type SourceRow, type Stats } from './api';
+import { sourceName, span } from './source';
 
 const n = (v: number) => v.toLocaleString('uk-UA');
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
@@ -37,6 +38,21 @@ function Days({ days }: { days: Stats['days'] }) {
   );
 }
 
+/** Where players come from, and how well each group sticks. */
+function Sources({ rows }: { rows: SourceRow[] }) {
+  const total = rows.reduce((a, r) => a + r.players, 0) || 1;
+  return (
+    <section className="rounded-xl border border-wood/20 p-3" aria-label="Звідки приходять гравці">
+      <h2 className="mb-1 text-lg font-black">Звідки приходять гравці</h2>
+      <p className="mb-2 text-xs font-bold text-wood/65">Джерело запам’ятовується при першому заході: за сайтом, з якого перейшли, міткою в посиланні (utm_source) або застосунком. Instagram і Threads часто не передають сайт, тоді джерело визначається за застосунком. «Повернулися» — заходили не один раз. Час — середній за один захід.</p>
+      <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr><th>Джерело</th><th>Гравців</th><th>Частка</th><th>З поштою</th><th>Повернулися</th><th>Середній захід</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.source}><td className="font-extrabold">{sourceName(r.source)}</td><td className="tabular-nums">{n(r.players)}</td>
+          <td className="tabular-nums"><span className="mr-2 inline-block h-2 bg-cherry align-middle" style={{ width: `${Math.max(2, (r.players / total) * 80)}px` }} />{pct(r.players, total)}</td>
+          <td className="tabular-nums">{pct(r.registered, r.players)}</td><td className="tabular-nums">{pct(r.returning, r.players)}</td><td className="tabular-nums">{r.avg_seconds ? span(r.avg_seconds) : '—'}</td></tr>)}</tbody></table></div>
+    </section>
+  );
+}
+
 /** What the guests did, in words the owner uses. */
 export const ACTS: [string, string][] = [['cocktail', 'Коктейлів випито'], ['soft_drink', 'Напоїв з сумки'], ['coffee', 'Кави випито'], ['cigarette', 'Цигарок викурено'], ['snack', 'Грінок з’їдено'], ['song_sung', 'Пісень проспівано'], ['song_ordered', 'Пісень замовлено'], ['piano_played', 'Мелодій на піаніно'], ['game_won', 'Виграно ігор'], ['dishes_washed', 'Посуду вимито'], ['dice', 'Кісток кинуто']];
 
@@ -50,8 +66,8 @@ function Who({ online }: { online: NonNullable<Data['online']> }) {
 }
 
 export function Overview({ data, online, onError, onGo }: { data: Data | null; online: number; onError: (m: string) => void; onGo: (tab: 'people' | 'ads' | 'rooms') => void }) {
-  const [s, setS] = useState<Stats | null>(null), [a, setA] = useState<Activity | null>(null);
-  useEffect(() => { void api.stats().then(setS).catch((e: Error) => onError(e.message)); void api.activity().then(setA).catch(() => undefined); }, [onError]);
+  const [s, setS] = useState<Stats | null>(null), [a, setA] = useState<Activity | null>(null), [src, setSrc] = useState<SourceRow[] | null>(null);
+  useEffect(() => { void api.stats().then(setS).catch((e: Error) => onError(e.message)); void api.activity().then(setA).catch(() => undefined); void api.sources().then(setSrc).catch(() => undefined); }, [onError]);
   if (!s) return <p className="font-bold">Завантажую статистику…</p>;
   const needs: { text: string; go: 'people' | 'ads' | 'rooms' }[] = [];
   if (s.bids_waiting) needs.push({ text: `Рекламних заявок чекає перевірки: ${s.bids_waiting}`, go: 'ads' });
@@ -79,6 +95,7 @@ export function Overview({ data, online, onError, onGo }: { data: Data | null; o
       )}
       {a && ACTS.every(([k]) => !a.kinds[k]) && <p className="text-xs font-bold text-wood/65">Лічильники дій почали рахувати від цього випуску: раніше дії не записувалися.</p>}
       <Days days={s.days} />
+      {src && src.length > 0 && <Sources rows={src} />}
       <p className="text-xs font-bold text-wood/65">Гравець — це профіль у грі. Гість — гравець без пошти. Візит — один вхід у гру. Адмінів: {s.admins}.</p>
     </section>
   );

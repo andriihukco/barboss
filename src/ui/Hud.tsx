@@ -1,4 +1,5 @@
 import type { Need } from '../game/logic';
+import { Gem } from '../admin/Gem';
 import { mood } from '../game/logic';
 import type { Appearance } from '../models/look';
 import type { Profile } from '../net/store';
@@ -30,7 +31,7 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
       {!calm && <div className="hud hud-tl">
         <button className="hud-key hud-who" aria-expanded={phone} aria-label={`Телефон. Настрій ${Math.round(v)}%, ${profile.wallet} ₴`} title="Телефон" onClick={() => onPhone(true)}>
           <Shot of={{ look, frame: 'face' }} className="face" />{alarm && <i className="hud-dot" aria-hidden />}
-          <span className="grid w-16 gap-1.5 text-left leading-none"><b>{profile.wallet} ₴</b><Track v={v} label="Настрій" /></span>
+          <span className="grid w-16 gap-1.5 text-left leading-none"><b>{profile.wallet} ₴{profile.vip && <> <Gem size={14} title="VIP" /></>}</b><Track v={v} label="Настрій" /></span>
         </button>
       </div>}
       {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} ear={ear} onSound={onSound} onClose={() => onPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAccount={onAccount} onAction={onAction} onTime={canTime ? onTime : undefined} />}

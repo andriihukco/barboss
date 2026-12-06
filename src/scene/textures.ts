@@ -34,14 +34,20 @@ export const voiceBubble = (frame: number) => canvas(128, 128, (c) => {
 /** Nickname, aura and, while somebody speaks, a sound wave. */
 /** Whether the owner's microphone and speakers are on. */
 export interface Av { mic: boolean; ear: boolean }
-export const nameTag = (name: string, aura: number, talks: boolean, admin = false, av: Av = { mic: true, ear: true }) => canvas(512, 96, (c) => {
+export const nameTag = (name: string, aura: number, talks: boolean, admin = false, av: Av = { mic: true, ear: true }, vip = false) => canvas(512, 96, (c) => {
   c.font = '800 38px Nunito, sans-serif';
-  const a = aura ? `★ ${aura}` : '', nw = c.measureText(name).width, aw = a ? c.measureText(a).width + 18 : 0, vw = talks ? 30 : 0, dw = admin ? 40 : 0, iw = (av.mic ? 0 : 40) + (av.ear ? 0 : 40), w = Math.min(508, nw + aw + vw + dw + iw + 44);
+  const a = aura ? `★ ${aura}` : '', nw = c.measureText(name).width, aw = a ? c.measureText(a).width + 18 : 0, vw = talks ? 30 : 0, dw = admin ? 40 : 0, gw = vip ? 42 : 0, iw = (av.mic ? 0 : 40) + (av.ear ? 0 : 40), w = Math.min(508, nw + aw + vw + dw + gw + iw + 44);
   let x = 256 - w / 2 + 22;
   c.fillStyle = 'rgba(28,20,18,0.78)'; c.beginPath(); c.roundRect(256 - w / 2, 16, w, 64, 32); c.fill();
   c.textAlign = 'left'; c.fillStyle = '#fff';
   if (talks) { c.fillStyle = '#5ee38a'; for (let i = 0; i < 3; i++) { const h = [10, 20, 14][i]; c.beginPath(); c.roundRect(x + i * 8, 48 - h / 2, 4, h, 2); c.fill(); } c.fillStyle = '#fff'; x += vw; }
   if (admin) { c.fillStyle = '#6fe3ff'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 14, 33); c.lineTo(x + 26, 48); c.lineTo(x + 14, 64); c.lineTo(x + 2, 48); c.closePath(); c.fill(); c.stroke(); x += dw; }
+  if (vip) {
+    // A gold gem: a flat top, a pointed bottom, and the facets that catch the light.
+    const gem = (pts: number[][], fill: string) => { c.fillStyle = fill; c.beginPath(); pts.forEach(([px, py], i) => (i ? c.lineTo(x + px, py) : c.moveTo(x + px, py))); c.closePath(); c.fill(); };
+    gem([[7, 33], [25, 33], [32, 43], [16, 64], [0, 43]], '#f2b630'); gem([[7, 33], [16, 33], [12, 43], [0, 43]], '#ffe28a'); gem([[16, 33], [25, 33], [32, 43], [20, 43]], '#ffd05a'); gem([[12, 43], [20, 43], [16, 64]], '#c98a12');
+    c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x + 7, 33); c.lineTo(x + 25, 33); c.lineTo(x + 32, 43); c.lineTo(x + 16, 64); c.lineTo(x, 43); c.closePath(); c.stroke(); x += gw;
+  }
   c.fillStyle = '#fff'; c.fillText(name, x, 61); c.fillStyle = '#ffd66b'; c.fillText(a, x + nw + 18, 61);
   // A crossed-out microphone and speaker after the name: this player cannot be heard, or cannot hear.
   let ix = x + nw + aw + 12;

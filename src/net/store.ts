@@ -4,7 +4,7 @@ import type { Reward } from '../game/content';
 import type { Book, Scale } from '../game/guestbook';
 import { ApiError, post, rpc as call } from './api';
 
-export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
+export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; /** A VIP player: a gem by the name. */ vip?: boolean; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
 export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; socials: ProfileDetails['socials'] }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
@@ -33,7 +33,7 @@ export let testMoney = false;
 
 export const store = {
   async load(): Promise<Profile> {
-    testMoney = (await post<{ testMoney: boolean }>('session').catch(() => { throw new Error('Немає зв’язку з сервером'); })).testMoney;
+    testMoney = (await post<{ testMoney: boolean }>('session', { ref: document.referrer, path: location.pathname, query: location.search }).catch(() => { throw new Error('Немає зв’язку з сервером'); })).testMoney;
     return rpc('my_profile');
   },
   buy: (item: string) => rpc('buy_item', { item }),
