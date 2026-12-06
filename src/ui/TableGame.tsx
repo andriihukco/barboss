@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { COLS, drop, emptyFour, fourMove, fourWinner, type Disc } from '../game/boards';
 import { MATCHES, type SoloGame } from '../game/games';
+import type { PartyGame } from '../game/party';
 import { npcMove, winner, type Cell } from '../game/logic';
 import { pcShot, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import { Four, TicTacToe } from './Boards';
@@ -32,7 +33,7 @@ export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onCl
 }
 
 /** The menu of a games machine: every game in the bar, alone for records or against somebody. */
-export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onClose: () => void }) { return <Launcher {...props} />; }
+export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onClose: () => void }) { return <Launcher {...props} />; }
 
 /** The result of a game against the computer; null while it goes on. */
 export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: readonly Disc[]): 'won' | 'lost' | 'draw' | null => {
