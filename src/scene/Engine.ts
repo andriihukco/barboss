@@ -131,9 +131,8 @@ export class Engine {
   private leftGlasses: { mesh: THREE.Object3D; until: number }[] = [];
   /** A cigarette or a glass switched the view to first person; it goes back to behind the player when both are over. */
   private heldEyes = false;
-  /** The path of a throw being aimed, and where it would land. */
+  /** The path of a throw being aimed. */
   private aimArc = new AimArc();
-  private aimTo: { to: THREE.Vector3; high: boolean } | null = null;
   private talking = new Set<string>();
   /** The first-visit scene: no walking or clicking, and the barman talks. */
   private locked = false;
@@ -517,12 +516,12 @@ export class Engine {
   /** A drag aims, letting go throws; a tap throws at once. */
   private aim(phase: 'down' | 'move' | 'up' | 'cancel', x: number, y: number): boolean {
     const kind = this.aimKind();
-    if (!kind) { this.aimArc.hide(); this.aimTo = null; return false; }
-    if (phase === 'cancel') { this.aimArc.hide(); this.aimTo = null; if (this.cig) this.cig.target = null; return true; }
+    if (!kind) { this.aimArc.hide(); return false; }
+    if (phase === 'cancel') { this.aimArc.hide(); if (this.cig) this.cig.target = null; return true; }
     const a = this.aimPoint(x, y, kind), from = this.handAt(), place = kind === 'butt' ? buttPlace(a.to) : null;
     this.player.yaw = Math.atan2(a.to.x - this.player.pos.x, a.to.z - this.player.pos.z);
-    if (phase !== 'up') { this.aimTo = a; this.aimArc.show(from, a.to, place ? place === 'bin' : null); if (this.cig && place !== this.cig.target) { this.cig.target = place; this.pushHud(); } return true; }
-    this.aimArc.hide(); this.aimTo = null;
+    if (phase !== 'up') { this.aimArc.show(from, a.to, place ? place === 'bin' : null); if (this.cig && place !== this.cig.target) { this.cig.target = place; this.pushHud(); } return true; }
+    this.aimArc.hide();
     if (kind === 'snow') { this.throwAt(a.to, a.high); return true; }
     const c = this.cig!, at = { x: Math.round(a.to.x * 100) / 100, z: Math.round(a.to.z * 100) / 100 }, butt = new THREE.Group();
     const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), new THREE.MeshBasicMaterial({ color: '#d39a54' })), ember = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), new THREE.MeshBasicMaterial({ color: '#ff6a1f' }));
@@ -689,7 +688,7 @@ export class Engine {
   aimButt(on: boolean): void {
     const c = this.cig;
     if (!c || c.state.busy) return;
-    c.aim = on; c.target = null; if (!on) { this.aimArc.hide(); this.aimTo = null; }
+    c.aim = on; c.target = null; if (!on) this.aimArc.hide();
     this.pushHud();
   }
   /** What the player can do right where they stand. */
@@ -1019,7 +1018,7 @@ export class Engine {
       const c = this.cig;
       c.update(dt);
       if (c.gone) {
-        this.cig = null; this.aimArc.hide(); this.aimTo = null;
+        this.cig = null; this.aimArc.hide();
         if (c.butt) this.cb.onEvent({ type: 'butt', place: c.butt, at: c.landed });
       }
     }

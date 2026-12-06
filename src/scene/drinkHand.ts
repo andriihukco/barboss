@@ -33,8 +33,8 @@ export class DrinkerHand {
     sleeve.position.set(r + 0.06, h * 0.35 - 0.06, 0.15); sleeve.rotation.set(0.35, 0.35, 0);
     this.hand.add(this.glass, grip, sleeve);
     this.group.add(this.hand);
-    // At the lips the rim meets the mouth: a taller glass sits lower and tips less far.
-    this.mouth = key(0.035, -0.06 - h * 0.85, -0.2, 0.95 - h * 1.5, 0, 0.12);
+    // At the lips: low in the middle of the view, the rim towards the mouth; a taller glass sits lower and tips less far. It stays on screen (the view is only ±0.12 m high this close).
+    this.mouth = key(0.03, -0.09 - h * 0.3, -0.24, 0.8 - h * 1.2, 0, 0.1);
     this.group.visible = false;
     this.group.traverse((o) => { o.renderOrder = 20; o.frustumCulled = false; });
   }

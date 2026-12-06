@@ -363,6 +363,38 @@ test('a butt in the urn earns aura, on the street costs it, once per cigarette a
   A.ws.close();
 });
 
+test('a thrown butt counts as in the urn only where it lands by one, within a throw of the player', async () => {
+  const b = await Browser.open(), A = await b.enter('Метальник'), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
+  const stand = async (x: number, z: number) => { A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'cig', floor: 'ground' })); await new Promise((r) => setTimeout(r, 60)); };
+  const light = async () => { await db.query(`update public.profiles set cig_lit = now() - interval '60 seconds' where user_id = $1`, [uid]); };
+  await db.query('update public.profiles set aura = 10 where user_id = $1', [uid]);
+  await stand(6.5, 6.6); await light();
+  await assert.rejects(b.rpc('drop_butt', { place: 'bin', x: 5, z: 6.5 }), /far_bin/, 'a butt that lands off the urn is not in it');
+  assert.equal((await b.rpc('drop_butt', { place: 'bin', x: 2.5, z: 5.8 })).delta, 2, 'four metres away, onto the urn');
+  await stand(-20, 7); await light();
+  await assert.rejects(b.rpc('drop_butt', { place: 'bin', x: 2.5, z: 5.8 }), /far_bin/, 'nobody throws twenty metres');
+  A.ws.close();
+});
+
+test('an empty glass on the dish table earns aura, left anywhere else costs it, once per glass and five times a day', async () => {
+  const b = await Browser.open(), A = await b.enter('Гість'), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
+  const stand = async (x: number, z: number) => { A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'idle', floor: 'ground' })); await new Promise((r) => setTimeout(r, 60)); };
+  const pour = async (ago = 60) => { await db.query(`update public.profiles set glass_out = now() - make_interval(secs => $2) where user_id = $1`, [uid, ago]); };
+  await db.query('update public.profiles set aura = 10 where user_id = $1', [uid]);
+  await assert.rejects(b.rpc('return_glass', { place: 'floor' }), /glass_gone/, 'no glass bought yet');
+  await b.rpc('buy_item', { item: 'try-vyshni' });
+  assert.ok((await db.query('select glass_out from public.profiles where user_id = $1', [uid])).rows[0].glass_out, 'a cocktail in a glass is a glass to bring back');
+  await stand(0, 0); await pour();
+  await assert.rejects(b.rpc('return_glass', { place: 'tray' }), /far_table/, 'the browser cannot claim the table it is not standing at');
+  assert.deepEqual(await b.rpc('return_glass', { place: 'floor' }), { aura: 7, delta: -3, why: 'floor' });
+  await assert.rejects(b.rpc('return_glass', { place: 'floor' }), /glass_gone/, 'one glass, put down once');
+  await stand(-0.6, -6.9);
+  await pour(5); assert.equal((await b.rpc('return_glass', { place: 'tray' })).why, 'early', 'a glass bought and put down at once earns nothing');
+  for (let i = 0; i < 5; i++) { await pour(); assert.equal((await b.rpc('return_glass', { place: 'tray' })).delta, 2); }
+  await pour(); assert.deepEqual(await b.rpc('return_glass', { place: 'tray' }), { aura: 17, delta: 0, why: 'limit' });
+  A.ws.close();
+});
+
 test('the officer at the zebra fines the player on it against the red light, once a minute, and the server checks the place, the light and the distance', async () => {
   const b = await Browser.open(), A = await b.enter('Порушник'), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
   const stand = async (x: number, z: number) => { A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'idle', floor: 'ground' })); await new Promise((r) => setTimeout(r, 60)); };
