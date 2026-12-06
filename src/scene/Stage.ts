@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR } from '../game/layout';
 import { floorPlan } from '../game/interior';
 import { daylight, sunAt } from '../game/time';
 import { THEME } from '../game/theme';
@@ -149,7 +149,7 @@ export class Stage {
     // The street wall has one opening: the door.
     const cross = (WALL - t.z) / d.z;
     if (cross > 0 && cross < r + 0.4 / Math.max(0.05, Math.abs(d.z))) {
-      const through = Math.abs(t.x + d.x * cross - DOOR_X) < 0.5 && t.y + d.y * cross < 2.2;
+      const through = nearEntry(t.x + d.x * cross, 0.5) !== null && t.y + d.y * cross < 2.2;
       if (!through) r = Math.min(r, cross - 0.35 / Math.max(0.05, Math.abs(d.z)));
     }
     return Math.max(0.25, r);

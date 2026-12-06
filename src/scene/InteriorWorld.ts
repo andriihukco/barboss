@@ -4,8 +4,10 @@ import { FLOOR_HEIGHT, STAIR_LANDING, christmasTreesOn, floorPlan, type Interior
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { FloorStyle, InteriorConfig } from '../game/interior-style';
+import type { DoorMaterial } from '../game/plan-types';
 import type { Pack } from '../models/pack';
 import { Builder, glowMaterial, solidMaterial } from './build';
+import { buildDoor } from './doors';
 
 const HEIGHT = 2.85, WALL = 0.12, PLAQUE_COLUMNS = 4, PLAQUE_ROWS = 3, PLAQUE_SIZE = 256;
 const PALETTE = {
@@ -52,31 +54,39 @@ function floorTexture(floor: 'upper' | 'basement', kind: FloorStyle['floorTextur
   return texture;
 }
 
+/** Wallpaper in flat tones of white, so the floor's wall colour tints it: bands, lattice, raised panels, or plaster blocks. */
 function wallpaperTexture(kind: FloorStyle['wallpaper']): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = 'rgba(30,38,34,0.18)';
-  ctx.lineWidth = 2;
   if (kind === 'stripe') {
-    for (let x = 0; x < 128; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 128); ctx.stroke(); }
+    for (let x = 0; x < 128; x += 32) { ctx.fillStyle = '#dedede'; ctx.fillRect(x + 16, 0, 16, 128); ctx.fillStyle = '#c4c4c4'; ctx.fillRect(x + 14, 0, 2, 128); ctx.fillStyle = '#f4f4f4'; ctx.fillRect(x + 4, 0, 2, 128); }
   } else if (kind === 'diamond') {
     for (let y = -64; y < 192; y += 32) for (let x = -64; x < 192; x += 32) {
-      ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x + 16, y); ctx.lineTo(x, y + 16); ctx.lineTo(x - 16, y); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = '#e6e6e6'; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 14, y); ctx.lineTo(x, y + 14); ctx.lineTo(x - 14, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#cfcfcf'; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 14, y); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f7f7f7'; ctx.fillRect(x + 14, y + 14, 4, 4);
     }
   } else if (kind === 'panel') {
-    for (let x = 0; x < 128; x += 32) {
-      ctx.strokeRect(x + 4, 8, 24, 112);
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 128); ctx.stroke();
+    for (let x = 0; x < 128; x += 64) {
+      ctx.fillStyle = '#ececec'; ctx.fillRect(x + 6, 6, 52, 116);
+      ctx.fillStyle = '#fafafa'; ctx.beginPath(); ctx.moveTo(x + 6, 6); ctx.lineTo(x + 58, 6); ctx.lineTo(x + 50, 14); ctx.lineTo(x + 14, 14); ctx.lineTo(x + 14, 114); ctx.lineTo(x + 6, 122); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#cdcdcd'; ctx.beginPath(); ctx.moveTo(x + 58, 6); ctx.lineTo(x + 58, 122); ctx.lineTo(x + 6, 122); ctx.lineTo(x + 14, 114); ctx.lineTo(x + 50, 114); ctx.lineTo(x + 50, 14); ctx.closePath(); ctx.fill();
+    }
+  } else {
+    for (let row = 0; row < 8; row++) for (let col = -1; col < 5; col++) {
+      const x = col * 32 + (row % 2) * 16, y = row * 16, k = Math.abs(Math.sin(col * 12.9 + row * 78.2) * 43758.5) % 1;
+      ctx.fillStyle = k < 0.33 ? '#f6f6f6' : k < 0.66 ? '#ececec' : '#e2e2e2'; ctx.fillRect(x + 1, y + 1, 30, 14);
     }
   }
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(3, 1.6);
-  texture.anisotropy = 8;
+  texture.magFilter = THREE.NearestFilter;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -190,11 +200,21 @@ export class InteriorWorld {
       if (wall.axis === 'x') b.box(style.trim, wall.w, 0.08, wall.d + 0.02, wall.x, 0.12, wall.z);
       else b.box(style.trim, wall.w + 0.02, 0.08, wall.d, wall.x, 0.12, wall.z);
     }
-    for (const door of plan.doors) {
-      const vertical = door.axis === 'z', x = vertical ? door.at : door.center, z = vertical ? door.center : door.at;
-      for (const side of [-1, 1]) b.box(style.trim, vertical ? 0.1 : 0.09, 2.3, vertical ? 0.09 : 0.1, x + (vertical ? 0 : side * 0.6), 1.15, z + (vertical ? side * 0.6 : 0));
-      b.box(style.trim, vertical ? 0.1 : 1.3, 0.12, vertical ? 1.3 : 0.1, x, 2.35, z);
+    // Dado: walnut panelling on both faces of every wall, with a brass rail on top and a brass crown under the ceiling.
+    for (const wall of plan.walls) for (const k of [-1, 1]) {
+      const long = wall.axis === 'x';
+      const [bw, bd, ox, oz] = long ? [wall.w, 0.04, 0, k * (WALL / 2 + 0.02)] : [0.04, wall.d, k * (WALL / 2 + 0.02), 0];
+      b.box('#5f3d29', bw, 1.05, bd, wall.x + ox, 0.55, wall.z + oz);
+      b.box(palette.trim, long ? wall.w : 0.06, 0.04, long ? 0.06 : wall.d, wall.x + ox, 1.1, wall.z + oz);
+      b.box(palette.trim, long ? wall.w : 0.06, 0.06, long ? 0.06 : wall.d, wall.x + ox, HEIGHT - 0.04, wall.z + oz);
     }
+    // Every doorway gets a door in its own material, slid back against the wall beside the opening.
+    const leaves: DoorMaterial[] = floor === 'upper' ? ['wood', 'glass', 'oak', 'frosted'] : ['oak', 'metal', 'wood'];
+    plan.doors.forEach((door, i) => {
+      const vertical = door.axis === 'z', leaf = buildDoor({ id: `${floor}-${i}`, label: '', axis: door.axis, at: door.at, from: door.center - 0.6, to: door.center + 0.6, h: 2.3 }, leaves[i % leaves.length]);
+      if (vertical) { leaf.position.set(door.at, 0, door.center); leaf.rotation.y = -Math.PI / 2; } else leaf.position.set(door.center, 0, door.at);
+      group.add(leaf);
+    });
     for (const room of plan.rooms) {
       b.box(style.trim, 0.14, HEIGHT, 0.14, room.x - 1.42, HEIGHT / 2, room.z - 1.42);
       b.box(style.trim, 0.14, HEIGHT, 0.14, room.x + 1.42, HEIGHT / 2, room.z + 1.42);
@@ -223,6 +243,8 @@ export class InteriorWorld {
     signItems.push({ text: 'СХОДИ', x: 0, y: 2, z: STAIR_LANDING.z + 0.25, w: 1.25, h: 0.32 });
     group.add(new THREE.Mesh(plaquesGeometry(signItems), this.plaqueMaterial));
 
+    // Every room has a warm ceiling lamp, so no cell is dark; the bigger rooms below also hang a pendant.
+    for (const room of plan.rooms) { b.box(palette.light, 0.7, 0.04, 0.7, room.x, HEIGHT - 0.04, room.z, true); b.box(palette.trim, 0.8, 0.03, 0.8, room.x, HEIGHT - 0.075, room.z); }
     for (const [col, row] of [[3, 1], [5, 3], [1, 4], [5, 0], [1, 1]] as const) {
       const at = plan.rooms.find((p) => p.col === col && p.row === row)!;
       const light = floor === 'upper' && col === 3 && row === 1 ? 'library-chandelier' : 'globe-pendant';

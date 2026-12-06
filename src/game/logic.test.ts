@@ -3,7 +3,7 @@ import test from 'node:test';
 import { sanitizeAppearance, DEFAULT_APPEARANCE } from '../models/look';
 import { COCKTAILS } from './content';
 import { STAIR_LANDING, floorPlan } from './interior';
-import { KEEPER, MAX_STAGE, SEATS, SING, SMOKE, START_IN, STATIONS, STREET_ENDS, TABLES, createNav, keeperAt, stageFor } from './layout';
+import { ENTRIES, KEEPER, MAX_STAGE, SEATS, SING, SIDE_X, SMOKE, START_IN, STATIONS, STREET_ENDS, TABLES, createNav, keeperAt, stageFor } from './layout';
 import { daylight, kyivClock, sunAt } from './time';
 import { MACHINES } from './arcade';
 import { drop, emptyFour, fourMove, fourWinner, rps } from './boards';
@@ -104,4 +104,16 @@ test('songs: every line fits its eight beats', () => {
 test('arcade games end and can be won', () => {
   const still = { x: 0, y: 0, pointer: null, press: false, left: false, right: false };
   for (const make of Object.values(MACHINES)) { const m = make(); for (let i = 0; i < 60 * 240 && !m.over; i++) m.update(1 / 60, still); assert.ok(m.over, m.title); }
+});
+
+test('the bar has two glass-and-wood entrances in the street wall, and both can be walked through from the pavement to the hall', () => {
+  assert.deepEqual([...ENTRIES], [4.3, SIDE_X]);
+  const nav = createNav(0);
+  for (const x of ENTRIES) {
+    const there = nav.path({ x, z: 6.9 }, { x, z: 3.4 });
+    assert.ok(there.length > 0, `the way in at x=${x} is blocked`);
+    assert.ok(there.at(-1)!.z < 5, `the way in at x=${x} does not reach the hall`);
+  }
+  // The wall between the doors holds: from one doorway the far side of the wall is not a straight shortcut.
+  assert.ok(!nav.isFree(5.2, 5.1), 'the wall between the two doors is solid');
 });

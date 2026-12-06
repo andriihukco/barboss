@@ -9,8 +9,6 @@ import { Builder, solidMaterial } from './build';
 import { gamesRoom } from './gamesroom';
 import { staffDoor } from './office';
 
-/** The passage has no lamp of its own: the same colours, only much darker. */
-const darkMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#6b6778' });
 const WALL = HALF_D + 0.2, LOW = 2.7;
 
 export function shell(b: Builder, r: Backroom, wall: string, low: string, floor: string, ceil: string, H = LOW, cut?: [number, number], backCut?: [number, number]): void {
@@ -32,6 +30,24 @@ export function shell(b: Builder, r: Backroom, wall: string, low: string, floor:
 }
 
 /** The scullery behind the bar and the dark passage to the staff door. */
+const BRASS = '#c79a4e', WALNUT = '#5f3d29', GLOW = '#ffdca0';
+
+/** Wallpaper stripes: thin bars every 0.3 m along a wall, in two tones. A wall along z faces ±x (`n`); a wall along x faces ±z. */
+function stripes(b: Builder, axis: 'x' | 'z', at: number, n: 1 | -1, from: number, to: number, y0: number, y1: number, c1: string, c2: string, skip?: [number, number]): void {
+  for (let t = from + 0.15, i = 0; t < to; t += 0.3, i++) {
+    if (skip && t > skip[0] - 0.08 && t < skip[1] + 0.08) continue;
+    const c = i % 2 ? c2 : c1, h = y1 - y0, y = (y0 + y1) / 2;
+    if (axis === 'z') b.box(c, 0.02, h, 0.15, at + n * 0.01, y, t); else b.box(c, 0.15, h, 0.02, t, y, at + n * 0.01);
+  }
+}
+/** A wall lamp: a brass bracket and a glowing shade, `n` points into the room. */
+function sconce(b: Builder, axis: 'x' | 'z', x: number, y: number, z: number, n: 1 | -1): void {
+  const [dx, dz] = axis === 'z' ? [n, 0] : [0, n];
+  b.box(BRASS, axis === 'z' ? 0.06 : 0.1, 0.22, axis === 'z' ? 0.1 : 0.06, x + dx * 0.03, y, z + dz * 0.03);
+  b.box(GLOW, axis === 'z' ? 0.12 : 0.16, 0.24, axis === 'z' ? 0.16 : 0.12, x + dx * 0.11, y + 0.06, z + dz * 0.11, true);
+  b.box(BRASS, axis === 'z' ? 0.14 : 0.18, 0.03, axis === 'z' ? 0.18 : 0.14, x + dx * 0.11, y + 0.2, z + dz * 0.11);
+}
+
 export class Backrooms {
   readonly root = new THREE.Group();
   private dirty: THREE.InstancedMesh; private clean: THREE.InstancedMesh; private onBar: THREE.InstancedMesh;
@@ -62,13 +78,22 @@ export class Backrooms {
       x.build(this.root, false);
     }
 
-    const d = new Builder(pack, darkMaterial);
-    shell(d, passage, '#4c4146', '#37262a', '#3a302d', '#2a2628', LOW, LOOP.passageSide);
+    // The passage to the staff door: burgundy striped paper over a walnut dado, brass rails, wall lamps and a red runner. Lit like a speakeasy, not dark.
+    const d = new Builder(pack, solidMaterial);
+    shell(d, passage, '#7a3445', WALNUT, '#3d2a2e', '#3a2a30', LOW, LOOP.passageSide);
+    stripes(d, 'z', passage.x0, 1, passage.z, -WALL, 1.22, LOW - 0.1, '#7a3445', '#8f4356'); stripes(d, 'z', passage.x1, -1, passage.z, -WALL, 1.22, LOW - 0.1, '#7a3445', '#8f4356', LOOP.passageSide);
+    stripes(d, 'x', passage.z, 1, passage.x0, passage.x1, 1.22, LOW - 0.1, '#7a3445', '#8f4356');
+    for (const [x, n] of [[passage.x0, 1], [passage.x1, -1]] as const) { d.box(BRASS, 0.04, 0.04, -WALL - passage.z, x + n * 0.02, 1.22, (passage.z - WALL) / 2); d.box(BRASS, 0.05, 0.05, -WALL - passage.z, x + n * 0.025, LOW - 0.08, (passage.z - WALL) / 2); }
+    d.box('#8a2c3c', 1.0, 0.012, -WALL - passage.z - 0.4, (passage.x0 + passage.x1) / 2, 0.006, (passage.z - WALL) / 2 - 0.1); for (const k of [-0.46, 0.46]) d.box(BRASS, 0.03, 0.014, -WALL - passage.z - 0.4, (passage.x0 + passage.x1) / 2 + k, 0.007, (passage.z - WALL) / 2 - 0.1);
+    for (const z of [-6.1, -8.0]) sconce(d, 'z', passage.x0, 1.95, z, 1);
+    for (const z of [-5.6, -9.0]) sconce(d, 'z', passage.x1, 1.95, z, -1);
+    d.box(GLOW, 0.14, 0.03, -WALL - passage.z - 0.6, (passage.x0 + passage.x1) / 2, LOW - 0.03, (passage.z - WALL) / 2, true);
+    d.model('framed-art', passage.x0 + 0.04, 1.78, -7.0, Math.PI / 2);
     // An old crane machine nobody plugs in any more, and crates.
     d.model('claw-crane', 6.08, 0, -6.35, -Math.PI / 2); d.box('#6b4a30', 0.5, 0.36, 0.42, 4.9, 0.18, -9.05); d.box('#7a5638', 0.44, 0.34, 0.4, 4.88, 0.53, -9.06);
     d.build(this.root, false);
     this.rear(pack);
-    const door = staffDoor(pack, darkMaterial); door.position.set(STAFF_DOOR.x, 0, passage.z + 0.06); this.root.add(door);
+    const door = staffDoor(pack, solidMaterial); door.position.set(STAFF_DOOR.x, 0, passage.z + 0.06); this.root.add(door);
 
     const glass = new THREE.CylinderGeometry(0.036, 0.029, 0.12, 8).translate(0, 0.06, 0), set = (color: string, n: number, at: (i: number) => [number, number, number]) => {
       const m = new THREE.InstancedMesh(glass, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.72 }), n), t = new THREE.Matrix4();
@@ -110,6 +135,17 @@ export class Backrooms {
     for (const [a, e] of [[l.x0, d0], [d1, l.x1]]) b.box('#6a4a66', e - a, l.h, 0.1, (a + e) / 2, l.h / 2, l.z0 - 0.05 + 0.0);
     for (const x of [8.4, 9.6, 10.8]) b.box('#ffd9a0', 0.7, 0.04, 0.7, x, l.h - 0.03, -8.4, true);
     for (const z of [-11.8, -9.6, -7.2]) b.box('#c9a05a', 0.03, 0.03, 1.2, l.x1 - 0.12, 1.5, z, true);
+    // Dressed like the passage: striped paper over a walnut dado, brass rails, cove light, wall lamps and a gold-edged rug.
+    const top = l.h - 0.1, [g0, g1] = LOOP.loungeBack;
+    stripes(b, 'z', l.x1 - 0.1, -1, l.z0, l.z1, 1.22, top, '#6a4a66', '#7d5a78'); stripes(b, 'x', l.z0, 1, l.x0 + 0.1, l.x1 - 0.1, 1.22, top, '#6a4a66', '#7d5a78', [g0, g1]); stripes(b, 'x', l.z1, -1, l.x0 + 0.1, l.x1 - 0.1, 1.22, top, '#6a4a66', '#7d5a78');
+    b.box(WALNUT, 0.04, 1.1, l.z1 - l.z0, l.x1 - 0.12, 0.55, mz); b.box(BRASS, 0.05, 0.04, l.z1 - l.z0, l.x1 - 0.12, 1.12, mz); b.box(BRASS, 0.05, 0.05, l.z1 - l.z0, l.x1 - 0.12, l.h - 0.08, mz);
+    for (const [a, e] of [[l.x0 + 0.1, g0], [g1, l.x1 - 0.1]]) { b.box(WALNUT, e - a, 1.1, 0.04, (a + e) / 2, 0.55, l.z0 + 0.02); b.box(BRASS, e - a, 0.04, 0.05, (a + e) / 2, 1.12, l.z0 + 0.025); }
+    b.box(WALNUT, w - 0.2, 1.1, 0.04, mx, 0.55, l.z1 - 0.02); b.box(BRASS, w - 0.2, 0.04, 0.05, mx, 1.12, l.z1 - 0.025);
+    for (const k of [-1, 1]) b.box(GLOW, w - 0.6, 0.03, 0.1, mx, l.h - 0.04, mz + k * (d / 2 - 0.25), true);
+    for (const z of [-11.3, -9.3, -6.4]) sconce(b, 'z', l.x1 - 0.1, 2.0, z, -1);
+    for (const x of [7.9, 11.3]) sconce(b, 'x', x, 2.0, l.z0, 1);
+    b.model('framed-art', l.x1 - 0.14, 1.85, -8.4, -Math.PI / 2); b.model('framed-art', 7.5, 1.85, l.z1 - 0.06, Math.PI); b.model('framed-art', 11.7, 1.85, l.z1 - 0.06, Math.PI);
+    for (const [x, z, w2, d2] of [[mx, -9.0 - 1.7, w - 1.4, 0.05], [mx, -9.0 + 1.7, w - 1.4, 0.05]] as const) b.box(BRASS, w2, 0.008, d2, x, 0.012, z);
     for (const p of LOUNGE_PROPS) { b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint); if (p.model === 'grand-piano') pianoBench(b, p); }
     b.build(this.root, false);
   }
