@@ -25,6 +25,8 @@ export const lift = (t: number, period: number, start: number, up: number, hold:
 const mix = (a: Rot, b: Rot, k: number): Rot => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 /** How far a glass is raised and tipped, 0 to 1: a sip every 6 seconds. */
 export const sip = (t: number) => lift(t, 6, 0.3, 0.14, 0.12, 0.16);
+/** Gestures with a beginning and an end; looping ones (talking, dancing, sipping) keep a clock of their own so a crowd does not move in step. */
+export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke']);
 /** Seats below this (chairs, sofas, benches) get legs posed from the body's own measurements; higher ones (stools, saddles) keep the clip, which was made for a bar stool. */
 export const LOW_SEAT = 0.62;
 /**
@@ -105,6 +107,9 @@ export class Animator {
   /** Seconds this person has been animated; actions that depend on the beat (a sip) read it. */
   get time(): number { return this.t; }
   private t = Math.random() * 8;
+  /** Seconds since the pose changed: one-off gestures play from their start, not from wherever a running clock happens to be. */
+  private since = 0;
+  private was: Pose = 'idle';
   private started = false;
   constructor(private pack: Pack, private p: Person) {}
 
@@ -112,10 +117,11 @@ export class Animator {
   update(dt: number, seatY = 0.46, rate = 1): void {
     const { pose, seated } = this, clips = this.pack.head.clips, moving = pose === 'walk' || pose === 'run';
     this.t += dt * (moving ? rate : pose === 'smoke' ? 0.55 : 1);
+    if (pose !== this.was) { this.was = pose; this.since = 0; } else this.since += dt;
     const sipping = pose === 'drink' || pose === 'smoke';
     const clip = clips[seated ? (sipping ? 'sit_drink' : 'sit') : sipping ? 'drink' : moving || pose === 'wave' ? pose : 'idle'];
     const f = (this.t * clip.fps) % clip.frames, a = Math.floor(f), b = (a + 1) % clip.frames, u = f - a;
-    const k = this.started ? 1 - Math.exp(-dt * (moving ? 16 : 10)) : 1, top = overlay(pose, this.t, seated);
+    const k = this.started ? 1 - Math.exp(-dt * (moving ? 16 : 10)) : 1, top = overlay(pose, ONCE.has(pose) ? this.since : this.t, seated);
     this.started = true;
     for (const name of this.pack.head.bones) {
       const ref = clip.tracks[name], o = top[name];

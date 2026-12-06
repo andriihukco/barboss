@@ -19,6 +19,7 @@ import { vehicle } from './snowmobile';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
 import { SmokerHand } from './hand';
+import { EMOTES } from './emotes';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
@@ -397,8 +398,10 @@ export class Engine {
     if (target === 'stray') this.cat.cuddle();
     const c = pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
     this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
-      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.stroke(c.clone().setY(c.y + 0.12), 2.8);
-      pet.eat(); this.needs = addNeeds(this.needs, FEED_NEEDS);
+      // Bend down and put the bowl in front of the pet's nose, between it and the player; it eats once the bowl is down.
+      const me = this.player.pos, dd = Math.hypot(me.x - c.x, me.z - c.z) || 1, bowl = { x: c.x + ((me.x - c.x) / dd) * 0.3, z: c.z + ((me.z - c.z) / dd) * 0.3 };
+      this.player.yaw = Math.atan2(bowl.x - me.x, bowl.z - me.z); this.player.stroke(new THREE.Vector3(bowl.x, c.y + 0.06, bowl.z), 1.4);
+      pet.serve(bowl, 0.7); this.needs = addNeeds(this.needs, FEED_NEEDS);
     });
   }
   private strokeCat(): void {
@@ -614,7 +617,7 @@ export class Engine {
   }
   /** What the player can do right where they stand. */
   gestures(x: number, y: number): void {
-    const acts: [string, string][] = [['wave', 'Помахати'], ['dance', 'Танцювати'], ['emote', 'Емоції'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
+    const acts: [string, string][] = [['emote', 'Емоції'], ['dance', 'Танцювати'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
     if (this.outside) acts.push(['smoke', 'Закурити']);
     this.cb.onMenu({ x, y, title: 'Дії', actions: acts, run: (id) => {
       if (id === 'mic') return this.cb.onEvent({ type: 'mic' });
@@ -627,8 +630,9 @@ export class Engine {
   }
   /** The feelings a person can show; the others in the hall see them too. */
   emotes(x: number, y: number): void {
-    const acts: [string, string][] = [['cheer', 'Радіти'], ['clap', 'Аплодувати'], ['laugh', 'Сміятися'], ['shrug', 'Знизати плечима'], ['think', 'Задуматися'], ['facepalm', 'Фейспалм'], ['sad', 'Сумувати'], ['bow', 'Вклонитися'], ['salute', 'Віддати честь']];
-    this.cb.onMenu({ x, y, title: 'Емоції', actions: acts, run: (id) => { this.endWork(); if (this.player.moving) this.player.stop(); this.player.act(id as Pose, 4); } });
+    // Eight, one for each slot of the wheel: the ring has six or eight and a ninth would not fit.
+    const acts = EMOTES.map(([id, label]) => [id, label] as [string, string]);
+    this.cb.onMenu({ x, y, title: 'Емоції', actions: acts, run: (id) => { this.endWork(); if (this.player.moving) this.player.stop(); this.player.act(id as Pose, EMOTES.find((m) => m[0] === id)?.[2] ?? 4); } });
   }
   // ---- voices ----
   /** Distance to every player; a wall between two people counts as a few metres. */

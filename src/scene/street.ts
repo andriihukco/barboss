@@ -40,7 +40,11 @@ export class Street {
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Автобус', '#ffffff'), transparent: true }));
       plate.position.set(x, 2.55, z + (yaw ? -0.03 : 0.03)); plate.rotation.y = yaw; this.root.add(plate);
     }
-    b.box('#1c1a18', 0.55, 0.06, 0.4, CAT_HOLE_POS.x, 0.03, CAT_HOLE_POS.z);
+    // The cat's burrow: a low faceted mound of earth (snow in winter) with a dark opening towards the road, where the cat comes and goes.
+    { const { x, z } = CAT_HOLE_POS;
+      b.add(new THREE.DodecahedronGeometry(0.4, 0).scale(1.25, 0.55, 1.05).translate(x, 0.08, z + 0.2), pick('#6b4f36', '#eef2f6'));
+      b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 7, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(x, 0.02, z - 0.16), '#1c1a18');
+      for (const [dx, dz, r] of [[-0.42, -0.05, 0.07], [0.4, 0.1, 0.06], [0.3, -0.22, 0.045]] as const) b.add(new THREE.DodecahedronGeometry(r, 0).translate(x + dx, r * 0.5, z + dz), '#8d8a84'); }
     if (X) {
       snowman(b, 6.4, 24.1 + FAR); snowman(b, 11.1, 24.1 + FAR);
       // Drifts: along both kerbs and the foot of the bar's wall far from the door, plus big ones in the park's corners and at the street's ends.
