@@ -4,9 +4,8 @@ import { CATALOG_BY_MODEL, DOOR_MATERIALS, EMPTY_PLAN, SEATS_OF, TABLE_MODELS, s
 
 /** The hall runs along x. Its right end (x = 7) is fixed; new sections open to the left, 7 m at a time. The street is at z > 5. */
 export const RIGHT = 7, HALF_D = 5, BAY = 7, MAX_STAGE = 3, DOOR_X = 4.3, WALL_H = 3.6;
-/** The second way in: a glass door at the east end of the street wall, right of the first. Both are 1.2 m openings in the same wall. */
-export const SIDE_X = 6.1;
-export const ENTRIES = [DOOR_X, SIDE_X] as const;
+/** The way in: one 1.2 m opening in the street wall. */
+export const ENTRIES = [DOOR_X] as const;
 /** Which entry is nearest to x, and whether x is within `r` metres of any of them. */
 export const nearEntry = (x: number, r = 0.6): number | null => ENTRIES.find((e) => Math.abs(x - e) < r) ?? null;
 /**
@@ -232,7 +231,7 @@ function buildNav(stage: number): NavGrid {
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
-    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, SIDE_X - 0.62), wall(SIDE_X + 0.62, 13),
+    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
 }

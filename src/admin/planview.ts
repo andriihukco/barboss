@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { BACKROOMS, DOOR_X, HALF_D, LOOP, MAX_STAGE, RIGHT, SIDE_X, ZONES, leftEdge, wallRects, zoneOf, type PlanItem } from '../game/layout';
+import { BACKROOMS, DOOR_X, HALF_D, LOOP, MAX_STAGE, RIGHT, ZONES, leftEdge, wallRects, zoneOf, type PlanItem } from '../game/layout';
 import type { Point } from '../game/logic';
 import { CATALOG_BY_MODEL, type DoorMaterial } from '../game/plan-types';
 import type { Pack } from '../models/pack';
@@ -80,7 +80,7 @@ export class PlanView {
       const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), cap); c.position.set(x, WALL_H + 0.02, z); this.floor.add(c);
     };
     for (const r of wallRects()) add(r.x, r.z, r.w, r.d);
-    add((L + DOOR_X - 0.62) / 2, HALF_D + 0.1, DOOR_X - 0.62 - L, 0.2); add((DOOR_X + SIDE_X) / 2, HALF_D + 0.1, SIDE_X - DOOR_X - 1.24, 0.2); add((SIDE_X + 0.62 + 13) / 2, HALF_D + 0.1, 13 - SIDE_X - 0.62, 0.2);
+    add((L + DOOR_X - 0.62) / 2, HALF_D + 0.1, DOOR_X - 0.62 - L, 0.2); add((DOOR_X + 0.62 + 13) / 2, HALF_D + 0.1, 13 - DOOR_X - 0.62, 0.2);
     add(L, 0, 0.12, 2 * HALF_D); add(RIGHT + 0.06, 0, 0.12, 2 * HALF_D);
     // Faint outline of the places where furniture may stand.
     for (const z of ZONES) {

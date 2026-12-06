@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { type Ad, type Cocktail } from '../game/content';
-import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, SIDE_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { FLOOR_HEIGHT, FLOORS, STAIR_LANDING, navForFloor, type InteriorFloor } from '../game/interior';
@@ -189,8 +189,8 @@ export class Engine {
     for (const s of STATIONS) { const [x, y, z, w, h, d] = s.box; box(w, h, d, x, y, z, { station: s.id }); }
     for (const s of [...SEATS, ...OUTSEATS]) box(0.55, s.h + 0.45, 0.55, s.x, (s.h + 0.45) / 2, s.z, { seat: s });
     for (const e of ENTRIES) box(1.2, 2.4, 0.3, e, 1.2, 5.1, { door: true, entry: e });
-    // The street wall stops clicks on either side of both doors.
-    box(DOOR_X - 0.6 + 30, WALL_H, 0.1, (DOOR_X - 0.6 - 30) / 2, WALL_H / 2, 5.1, { wall: true }); box(SIDE_X - DOOR_X - 1.2, WALL_H, 0.1, (DOOR_X + SIDE_X) / 2, WALL_H / 2, 5.1, { wall: true }); box(DOOR_X + 8.6 - SIDE_X - 0.6, WALL_H, 0.1, (SIDE_X + 0.6 + DOOR_X + 8.6) / 2, WALL_H / 2, 5.1, { wall: true });
+    // The street wall stops clicks on either side of the door.
+    box(DOOR_X - 0.6 + 30, WALL_H, 0.1, (DOOR_X - 0.6 - 30) / 2, WALL_H / 2, 5.1, { wall: true }); box(8, WALL_H, 0.1, DOOR_X + 4.6, WALL_H / 2, 5.1, { wall: true });
     // So does the back wall, except in its doorways.
     { let from = -30; for (const [a, e] of [...BACKROOMS.map((r) => r.door), [13, 13]]) { box(a - from, WALL_H, 0.1, (a + from) / 2, WALL_H / 2, -5.1, { wall: true }); from = e; } }
     this.clickables.push(...this.floorPickers.values(), ...this.interior.clickables, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
@@ -268,7 +268,7 @@ export class Engine {
     if (d.wall) return;
     if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
-    else if (d.door) this.go(out ? { x: d.entry, z: d.entry === SIDE_X ? 3.5 : 3.2 } : { x: d.entry, z: 6.9 });
+    else if (d.door) this.go(out ? { x: d.entry, z: 3.2 } : { x: d.entry, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
     else if (d.bike !== undefined) menu(vehicle().name, [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());

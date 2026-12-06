@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, SIDE_X, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
@@ -50,7 +50,7 @@ export class Street {
     // The bar's front: stone base, windows, red door.
     const wins = Array.from({ length: MAX_STAGE + 1 }, (_, s) => windowsOf(s)).flat().sort((p, q) => p[0] - q[0]), T = 0.2, z = HALF_D + 0.1;
     const span = (a: number, e: number, y0: number, y1: number, c = GREEN, d = T) => b.box(c, e - a, y1 - y0, d, (a + e) / 2, (y0 + y1) / 2, z);
-    span(L, DOOR_X - 0.6, 0, 0.95); span(DOOR_X + 0.6, SIDE_X - 0.6, 0, WALL_H); span(SIDE_X + 0.6, RIGHT + 0.2, 0, WALL_H); span(SIDE_X - 0.6, SIDE_X + 0.6, 2.35, WALL_H); span(L, DOOR_X + 0.6, 2.85, WALL_H); span(DOOR_X - 0.6, DOOR_X + 0.6, 2.35, 2.85);
+    span(L, DOOR_X - 0.6, 0, 0.95); span(DOOR_X + 0.6, RIGHT + 0.2, 0, WALL_H); span(L, DOOR_X + 0.6, 2.85, WALL_H); span(DOOR_X - 0.6, DOOR_X + 0.6, 2.35, 2.85);
     let from = L;
     for (const [a, e] of [...wins, [DOOR_X - 0.6, 0] as [number, number]]) { span(from, a, 0.95, 2.85); from = e; }
     const glass = new THREE.MeshBasicMaterial({ color: '#a9c4cc', transparent: true, opacity: 0.13, depthWrite: false });
@@ -63,9 +63,9 @@ export class Street {
       for (let i = 0, n = Math.round(w / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(w / n, 0.03, 1.05).rotateX(0.5).translate(a + ((i + 0.5) * w) / n, 3.02, FRONT + 0.45), i % 2 ? '#f0e6d2' : '#a03448');
       if (X) b.add(new THREE.BoxGeometry(w, 0.07, 1.0).rotateX(0.5).translate(c, 3.075, FRONT + 0.44), '#f8fafc');
     }
-    for (const e of [DOOR_X, SIDE_X]) { b.box(GREEN, 0.14, 2.4, 0.3, e - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, e + 0.67, 1.2, z); }
+    for (const e of [DOOR_X]) { b.box(GREEN, 0.14, 2.4, 0.3, e - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, e + 0.67, 1.2, z); }
     // A stone step in each doorway, and a brass sill.
-    for (const e of [DOOR_X, SIDE_X]) { b.box(STONE, 1.5, 0.05, 0.5, e, 0.025, FRONT + 0.15); b.box('#c79a4e', 1.2, 0.02, 0.1, e, 0.06, z); }
+    for (const e of [DOOR_X]) { b.box(STONE, 1.5, 0.05, 0.5, e, 0.025, FRONT + 0.15); b.box('#c79a4e', 1.2, 0.02, 0.1, e, 0.06, z); }
     // Upper floors of the bar's own house.
     const W = RIGHT + 0.2 - L, C = (L + RIGHT + 0.2) / 2;
     if (X) {
@@ -85,21 +85,19 @@ export class Street {
     b.box('#1c5238', 4.4, 0.72, 0.08, PHARMACY_X, 3.48, FRONT + 0.02); cross(PHARMACY_X - 1.6, 3.48, FRONT + 0.08, 0.2, 0.06); cross(PHARMACY_X - 2.8, 3.48, FRONT + 0.4, 0, 0.08);
     // The pharmacy is a real shop behind its window: floor, walls, shelves, a counter and lamps. The door stays shut, nobody goes in.
     {
-      const X0 = RIGHT + 0.25, X1 = X0 + 6.02, wx0 = PHARMACY_X - 1.2, wx1 = PHARMACY_X + 2.2, wc = (wx0 + wx1) / 2, ww = wx1 - wx0, trim = '#39734f', zf = HALF_D + 0.1;
+      const X0 = RIGHT + 0.25, X1 = X0 + 6.02, wx0 = PHARMACY_X - 1.86, wx1 = PHARMACY_X + 1.54, wc = (wx0 + wx1) / 2, ww = wx1 - wx0, trim = '#39734f', zf = HALF_D + 0.1;
       const seg = (c: string, a: number, e: number, y0: number, y1: number) => b.box(c, e - a, y1 - y0, T, (a + e) / 2, (y0 + y1) / 2, zf);
-      const doorX = X0 + 0.92, doorW = 1.05, doorL = doorX - doorW / 2, doorR = doorX + doorW / 2;
+      const doorX = X1 - 0.72, doorW = 1.2, doorL = doorX - doorW / 2, doorR = doorX + doorW / 2;
       const facade = '#d7e5d7';
-      seg(facade, X0, doorL, 0, WALL_H); seg(facade, doorR, wx0, 0, WALL_H); seg(facade, doorL, doorR, 2.4, WALL_H);
-      seg(facade, wx0, wx1, 0, 0.95); seg(facade, wx0, wx1, 2.85, WALL_H); seg(facade, wx1, X1, 0, WALL_H);
+      seg(facade, X0, wx0, 0, WALL_H); seg(facade, wx1, doorL, 0, WALL_H); seg(facade, doorL, doorR, 2.4, WALL_H); seg(facade, doorR, X1, 0, WALL_H);
+      seg(facade, wx0, wx1, 0, 0.95); seg(facade, wx0, wx1, 2.85, WALL_H);
       b.box(STONE, ww + 0.2, 0.08, 0.36, wc, 0.93, zf + 0.04); b.box(trim, ww, 0.06, 0.1, wc, 0.98, zf); b.box(trim, ww, 0.06, 0.1, wc, 2.82, zf);
       for (let i = 0; i <= 2; i++) b.box(trim, 0.06, 1.9, 0.1, wx0 + (ww * i) / 2, 1.9, zf);
       // The closed entrance is decorative; the street navigation wall keeps people outside.
       for (const x of [doorL, doorR]) b.box(STONE, 0.12, 2.5, 0.18, x, 1.25, zf + 0.1);
       b.box(STONE, doorW + 0.12, 0.12, 0.18, doorX, 2.42, zf + 0.1);
-      b.box('#286947', doorW - 0.08, 2.27, 0.08, doorX, 1.14, zf + 0.17);
-      b.box('#194b34', 0.58, 0.68, 0.04, doorX, 1.7, zf + 0.23);
-      b.box('#d4eddd', 0.5, 0.6, 0.02, doorX, 1.7, zf + 0.26);
-      b.box('#d8b25a', 0.06, 0.22, 0.06, doorX + 0.31, 1.02, zf + 0.24);
+      // A steel-framed glass door in the right bay. It stays shut.
+      const glassDoor = new Door(pack, doorX, 'glass'); this.root.add(glassDoor.root);
       b.box(STONE, 1.35, 0.08, 0.48, doorX, 0.04, zf + 0.28);
       for (let i = 0, n = Math.round(ww / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(ww / n, 0.03, 1.05).rotateX(0.5).translate(wx0 + ((i + 0.5) * ww) / n, 3.02, FRONT + 0.45), i % 2 ? '#ecf5e9' : '#49a66b');
       // The rooms behind the glass.
@@ -209,7 +207,7 @@ export class Street {
     // The zoo's sign faces the park.
     const zoo = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Зоомагазин', '#ffffff'), transparent: true }));
     zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
-    this.doors = [new Door(pack, DOOR_X, 'wood'), new Door(pack, SIDE_X, 'glass')]; for (const d of this.doors) this.root.add(d.root);
+    this.doors = [new Door(pack, DOOR_X, 'wood')]; for (const d of this.doors) this.root.add(d.root);
     this.traffic = new Traffic(pack, this.root);
     if (X) { this.snow = new Snowfall(); this.root.add(this.snow.points); }
   }
