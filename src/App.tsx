@@ -16,7 +16,7 @@ import { SmokeBar } from './ui/Health';
 import { Hud } from './ui/Hud';
 import { Wheel } from './ui/Wheel';
 import { ALL_GOALS, Guide, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
-import { Onboard } from './ui/Onboard';
+import { Onboard, firstGap, type Step } from './ui/Onboard';
 import { Welcome, type Beat } from './ui/Welcome';
 import { AdView, BidForm } from './ui/Ads';
 import { InfoBoard } from './ui/InfoBoard';
@@ -82,6 +82,7 @@ export default function App() {
   /** The barman's welcome for a new guest: 'walk' while the hero goes in, then his lines. */
   const [welcome, setWelcome] = useState<Beat | 'walk' | null>(null), [sipping, setSipping] = useState(false);
   const [ready, setReady] = useState(false);
+  const [firstStep, setFirstStep] = useState<Step>(0);
   const [screen, setScreen] = useState<'title' | 'quick' | 'edit' | 'play'>('title');
   const [learned, setLearned] = useState<Goal[]>(ALL_GOALS);
   const [agreed, setAgreed] = useState(readRules);
@@ -276,6 +277,9 @@ export default function App() {
   const enterBar = async () => {
     const en = engine.current, p = profile;
     if (!en || !p?.appearance || !p.nick || entering) return;
+    // A hero made before these questions existed has no hobbies, character, age or city: ask them first.
+    const gap = firstGap(details, passport);
+    if (gap !== 8) { setFirstStep(gap); go('quick'); return; }
     setEntering(true); setStartError('');
     try {
       const bad = SKIP_MIC ? null : await askMic();
@@ -303,7 +307,7 @@ export default function App() {
     if (screen === 'quick' && !(await run(() => store.savePassport(passport)))) return;
     const a = look;
     setLook(a); engine.current?.setAppearance(a);
-    const fresh = !profile?.appearance;
+    const fresh = !profile?.appearance || !profile.welcomed;
     if (fresh) learn(['enter']);
     go('play');
     hall.current?.look(a); void run(() => store.saveAppearance(a));
@@ -340,8 +344,8 @@ export default function App() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
-      {ready && screen === 'title' && <Start badge={profile?.appearance && profile.nick ? { look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
-      {ready && screen === 'quick' && <Onboard say={say} look={look} owned={profile?.owned ?? []} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} onChange={change} onDetails={setDetails} onPassport={setPassport} onDone={() => void done()} />}
+      {ready && screen === 'title' && <Start badge={profile?.appearance && profile.nick ? { incomplete: firstGap(details, passport) !== 8, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
+      {ready && screen === 'quick' && <Onboard step={firstStep} say={say} look={look} owned={profile?.owned ?? []} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} onChange={change} onDetails={setDetails} onPassport={setPassport} onDone={() => void done()} />}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onSave={() => { finishWelcome(); setSaving(true); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}

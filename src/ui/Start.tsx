@@ -10,7 +10,7 @@ const ABOUT: [string, string][] = [
 ];
 
 /** The hero this device already has, shown as a badge. `saved` is true once an e-mail is linked. */
-export interface Badge { look: Appearance; nick: string; aura: number; saved: boolean }
+export interface Badge { /** The hero has no hobbies, character, age or city yet: entering asks for them first. */ incomplete?: boolean; look: Appearance; nick: string; aura: number; saved: boolean }
 
 /**
  * The first screen. One column that scrolls when the window is short, so nothing is cut off.
@@ -39,7 +39,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
 
         <div className="grid gap-2">
           {badge
-            ? <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onEnter}>{busy ? 'Заходимо…' : `Увійти як ${badge.nick}`}</button>
+            ? <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onEnter}>{busy ? 'Заходимо…' : badge.incomplete ? `Завершити героя ${badge.nick}` : `Увійти як ${badge.nick}`}</button>
             : <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onCreate}>Створити героя й зайти</button>}
           <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={onSignIn}>Увійти поштою</button>
           {badge && !sure && <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={() => (badge.saved ? onNewGuest() : setSure(true))}>Новий гість</button>}
