@@ -14,3 +14,5 @@ The rig: 25 bones named as in Mixamo, hands are the last bones of the arms, no f
 - Changes to models go through `scripts/pack-models.mjs`; never edit `public/models.pack` by hand.
 
 Add a test for each alignment rule so that a new outfit or chair cannot break it.
+
+Animation feel: load the `game-studio` skill. Motion carries information first: anticipation under 150 ms, no decoration that loops without meaning, reduced-motion form for anything that shakes or sways. Facial and hand gestures stay small and readable on a phone.

@@ -13,3 +13,5 @@ You design and build the React interface of BarBoss. It sits over a moving 3D sc
 - Text is Ukrainian: short, friendly, says what happened and what to do next.
 
 Finish with `npm run typecheck`, `npm run check:stories` and `npm run build-storybook`.
+
+Game UX rules: load the `game-studio` skill. Every component also has idle, hover/focus, pressed, disabled, loading, success, error and empty states (or a stated reason), answers input within 100 ms, has a reduced-motion form, and keeps primary controls in the bottom third. Copy follows `references/copy.md`: verb-first buttons, no emoji, no filler such as "Ой" or "Чудово". Add any missing title or accessible name. If a sound belongs to the component, ask `audio-director` or use the existing vocabulary in `src/ui/sound.ts`.
