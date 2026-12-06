@@ -1,3 +1,6 @@
+import { signalAt, type Signal } from '../game/lights';
+import { serverNow } from '../net/clock';
+import { Crossing } from './crossing';
 import * as THREE from 'three';
 import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
@@ -18,6 +21,9 @@ export class Street {
   readonly root = new THREE.Group();
   private doors: Door[];
   readonly traffic: Traffic;
+  readonly crossing: Crossing;
+  /** The colours of the lights right now. */
+  signal: Signal = signalAt(0);
   private snow: Snowfall | null = null;
 
   constructor(pack: Pack) {
@@ -213,12 +219,15 @@ export class Street {
     zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
     this.doors = [new Door(pack, DOOR_X, 'wood')]; for (const d of this.doors) this.root.add(d.root);
     this.traffic = new Traffic(pack, this.root);
+    this.crossing = new Crossing(pack); this.root.add(this.crossing.root);
     if (X) { this.snow = new Snowfall(); this.root.add(this.snow.points); }
   }
 
   /** @returns true on the frame the door starts to open. */
   update(dt: number, people: Sim[], cam: THREE.Vector3): boolean {
-    this.traffic.update(dt, cam, people[0].pos);
+    this.signal = signalAt(serverNow());
+    this.traffic.update(dt, cam, people[0].pos, this.signal);
+    this.crossing.update(dt, this.signal, people[0].pos, cam);
     this.snow?.update(dt, cam);
     for (const p of people) p.held = false;
     return this.doors.map((d) => d.update(dt, people)).some(Boolean);

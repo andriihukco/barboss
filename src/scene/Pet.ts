@@ -72,12 +72,17 @@ export class Pet {
     });
     // Clothes are drawn to measure and skinned to the body or the head, so they move with the pet.
     const tint = new THREE.Color();
-    // Where the skull really ends between the ears, so a hat sits on it and does not float over it.
-    const hg = pack.asset(`${kind}:head`), hp = hg.getAttribute('position'), cz = head.min[2] + head.size[2] * 0.42;
-    let crown = -Infinity;
-    for (let i = 0; i < hp.count; i++) if (Math.abs(hp.getX(i)) < head.size[0] * 0.3 && Math.abs(hp.getZ(i) - cz) < head.size[2] * 0.25) crown = Math.max(crown, hp.getY(i));
+    // Where a hat's rim meets the head: the height of the skull at eight points on the rim's circle. The rim rests half-way between the lowest and the average, so it sinks into the fur where the skull is high instead of floating where it is low.
+    const hg = pack.asset(`${kind}:head`), hp = hg.getAttribute('position'), cz = head.min[2] + head.size[2] * 0.42, rim = head.size[0] * 0.42 * 0.95, tops: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const px = Math.cos((k / 8) * Math.PI * 2) * rim, pz = cz + Math.sin((k / 8) * Math.PI * 2) * rim;
+      let top = -Infinity;
+      for (let i = 0; i < hp.count; i++) if (Math.hypot(hp.getX(i) - px, hp.getZ(i) - pz) < 0.07) top = Math.max(top, hp.getY(i));
+      if (Number.isFinite(top)) tops.push(top);
+    }
     hg.dispose();
-    for (const { geo, colour, bone } of petWearPieces({ body: front && box('body'), head: { min: head.min, size: head.size, crown: Number.isFinite(crown) ? crown : undefined } }, wear)) {
+    const crown = tops.length ? (Math.min(...tops) + tops.reduce((a, b) => a + b, 0) / tops.length) / 2 : undefined;
+    for (const { geo, colour, bone } of petWearPieces({ body: front && box('body'), head: { min: head.min, size: head.size, crown } }, wear)) {
       const base = pos.length / 3, n = geo.getAttribute('position').count, nrm = geo.getAttribute('normal');
       pos.push(...geo.getAttribute('position').array); nor.push(...nrm.array); tint.set(colour);
       for (let i = 0; i < n; i++) { col.push(tint.r, tint.g, tint.b); joint.push(bone, 0, 0, 0); weight.push(1, 0, 0, 0); }

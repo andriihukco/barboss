@@ -116,3 +116,41 @@ test('the bar has one entrance in the street wall, and it can be walked through 
   }
   assert.ok(!nav.isFree(5.2, 5.1), 'the street wall beside the door is solid');
 });
+
+test('the lights: people walk 16 s, everybody waits 4 s, cars go 17 s, amber 3 s, and a clock a second off never fines a walker', async () => {
+  const { signalAt, redFor, CYCLE_MS, WALK_MS } = await import('./lights');
+  assert.deepEqual([signalAt(0).walk, signalAt(0).cars], ['green', 'red']);
+  assert.equal(signalAt(WALK_MS - 1000).walk, 'flash');
+  assert.deepEqual([signalAt(WALK_MS + 1).walk, signalAt(WALK_MS + 1).cars], ['red', 'red']);
+  assert.deepEqual([signalAt(WALK_MS + 4000).walk, signalAt(WALK_MS + 4000).cars], ['red', 'green']);
+  assert.equal(signalAt(CYCLE_MS - 1000).cars, 'amber');
+  assert.equal(signalAt(CYCLE_MS + 5).cars, 'red', 'the cycle repeats');
+  assert.ok(!redFor(WALK_MS + 500), 'just after the green ended: not yet a fine');
+  assert.ok(redFor(WALK_MS + 6000));
+  assert.ok(!redFor(CYCLE_MS - 800), 'just before the green starts: not a fine');
+});
+
+test('cars stop 1.5 m before the zebra and the zebra is on the road, ending at the park', async () => {
+  const { CROSSING, ROAD, stopLine, onZebra } = await import('./layout');
+  assert.ok(stopLine(1) < CROSSING.x - CROSSING.w / 2 && stopLine(-1) > CROSSING.x + CROSSING.w / 2);
+  assert.ok(CROSSING.z0 < ROAD.z0 && CROSSING.z1 > ROAD.z1, 'it runs onto both pavements');
+  assert.ok(onZebra({ x: CROSSING.x, z: ROAD.mid }) && !onZebra({ x: CROSSING.x, z: CROSSING.z0 + 0.1 }) && !onZebra({ x: CROSSING.x + 3, z: ROAD.mid }));
+});
+
+test('the officer walks both pavements, crosses only on the people\'s green, and is near the zebra only part of the time', async () => {
+  const { copAt, COP_SIGHT } = await import('./patrol');
+  const { signalAt, CYCLE_MS } = await import('./lights');
+  const { CROSSING, ROAD } = await import('./layout');
+  let near = 0, n = 0, west = 0, far = 0, nearSide = 0, last = copAt(0);
+  for (let ms = 0; ms < 2 * CYCLE_MS * 3; ms += 250) {
+    const c = copAt(ms); n++;
+    assert.ok(Math.hypot(c.x - last.x, c.z - last.z) < 0.6, 'he never jumps');
+    if (c.z > ROAD.z0 + 0.4 && c.z < ROAD.z1 - 0.4) assert.notEqual(signalAt(ms).walk, 'red', `on the road at ${ms} ms against the red`);
+    if (Math.hypot(c.x - CROSSING.x, c.z - ROAD.mid) < COP_SIGHT) near++;
+    if (c.x < 0) west++;
+    if (c.z >= ROAD.z1) far++; else if (c.z <= ROAD.z0) nearSide++;
+    last = c;
+  }
+  assert.ok(near / n < 0.85 && west / n > 0.15 && far / n > 0.2 && nearSide / n > 0.2, 'he is not rooted at the crossing');
+  assert.deepEqual(copAt(80000 + 1234), copAt(1234), 'the beat repeats every 80 s');
+});
