@@ -170,10 +170,10 @@ export class Halls {
   /** Everything a browser says is checked here; the sender's id always comes from the server. */
   receive(m: Member, raw: string, now = Date.now()): void {
     m.budget = Math.min(12, m.budget + ((now - m.at) / 1000) * 5); m.at = now;
-    // A piano note is small and comes in bursts: it costs a quarter of an ordinary message.
+    // A piano note or a few recognised words are small and come in bursts: they cost a quarter of an ordinary message.
     this.received++;
     if (raw.length > 7000 || m.budget < 1) return;
-    m.budget -= raw.startsWith('{"t":"n"') ? 0.25 : 1;
+    m.budget -= raw.startsWith('{"t":"n"') || raw.startsWith('{"t":"say"') ? 0.25 : 1;
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
@@ -188,7 +188,7 @@ export class Halls {
     } else if (p?.t === 'say') {
       // What a player said aloud, written down by their own browser: heard by the hall, never kept.
       const text = cleanChat(p.text).split(' ').map((w) => (isRude(w) ? '***' : w)).join(' ');
-      if (text) this.tell(m, { t: 'say', id: m.id, text });
+      if (text) this.tell(m, { t: 'say', id: m.id, text, final: p.final !== false });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
     } else if (p?.t === 'b') {
@@ -254,6 +254,8 @@ export class Halls {
   /** The player behind a figure, if both are in the same hall. */
   beside(uid: string, id: string): string | null { for (const m of this.of(uid)) { const o = this.halls.get(m.hall)?.get(id); if (o) return o.uid; } return null; }
 
+  /** Everybody connected right now, with their hall. */
+  online(): { id: string; nick: string; hall: number; mic: boolean }[] { return [...this.halls].flatMap(([hall, l]) => [...l.values()].map((m) => ({ id: m.uid, nick: m.card.nick ?? 'Гість', hall, mic: m.av?.mic === true }))).sort((a, b) => a.hall - b.hall || a.nick.localeCompare(b.nick)); }
   list(): { hall: number; people: number }[] { return [...this.halls].map(([hall, l]) => ({ hall, people: l.size })).sort((a, b) => a.hall - b.hall); }
   of(uid: string): Member[] { return [...this.halls.values()].flatMap((l) => [...l.values()].filter((m) => m.uid === uid)); }
 }

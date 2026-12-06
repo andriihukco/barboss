@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Appearance } from '../models/look';
 import { Shot } from './Shot';
+import { TelegramButton } from './TelegramLink';
 
 const ABOUT: [string, string][] = [
   ['Твій герой', 'Одяг, зачіска й улюбленець. Ім’я бачать усі.'],
@@ -16,8 +17,8 @@ export interface Badge { /** The hero has no hobbies, character, age or city yet
  * The first screen. One column that scrolls when the window is short, so nothing is cut off.
  * Someone with a hero sees the badge first; someone new sees the way to make one. Both can come back by e-mail.
  */
-export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onSave, onLogout }: {
-  badge: Badge | null; busy?: boolean; error?: string; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
+export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
+  badge: Badge | null; busy?: boolean; error?: string; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
 }) {
   const [sure, setSure] = useState(false);
   return (
@@ -32,7 +33,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
             <div className="min-w-0 flex-1">
               <div className="truncate text-lg font-black">{badge.nick}</div>
               <div className="text-xs font-bold text-[#f1c86b]">✦ {badge.aura} аури</div>
-              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Герой збережений на пошті</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережений: прив’язати пошту</button>}
+              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Герой збережений: його можна повернути</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережений: прив’язати пошту</button>}
             </div>
           </section>
         )}
@@ -41,7 +42,11 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
           {badge
             ? <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onEnter}>{busy ? 'Заходимо…' : badge.incomplete ? `Завершити героя ${badge.nick}` : `Увійти як ${badge.nick}`}</button>
             : <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onCreate}>Створити героя й зайти</button>}
-          <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={onSignIn}>Увійти поштою</button>
+          <p className="mt-1 text-center text-xs font-extrabold uppercase tracking-wider text-cream/60">Вже є герой? Увійти через</p>
+          <div className={`grid gap-2 ${onTelegram ? 'grid-cols-2' : ''}`}>
+            {onTelegram && <TelegramButton label="Увійти через Telegram" busy={busy || telegramBusy} onClick={onTelegram}>Telegram</TelegramButton>}
+            <button className="btn btn-ghost !min-h-12" disabled={busy} aria-label="Увійти поштою" onClick={onSignIn}>Пошта</button>
+          </div>
           {badge && !sure && <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={() => (badge.saved ? onNewGuest() : setSure(true))}>Новий гість</button>}
           {badge && sure && (
             <div role="alertdialog" aria-label="Новий гість" className="rounded-2xl border border-cherry/60 bg-cherry/10 p-3 text-sm">

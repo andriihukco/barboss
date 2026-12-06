@@ -23,4 +23,6 @@ export const Sound: Story = { args: { mic: true, ear: true } };
 /** Microphone and speakers off: both buttons show a slash. */
 export const Muted: Story = { args: { mic: false, ear: false } };
 /** Unread lines show a dot on the chat button; a red one when somebody called the player by name. */
+/** An admin has a button for the staff panel. */
+export const Admin: Story = { args: { onAdmin: noop } };
 export const ChatUnread: Story = { args: { unread: 3, called: true } };

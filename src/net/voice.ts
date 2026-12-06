@@ -26,6 +26,7 @@ export class Voice {
   private timer = setInterval(() => this.tick(), 350);
   private ear = setInterval(() => this.listen(), 120);
   private heard = new Map<string, number>();
+  private level = 0;
   private meter: { ctx: AudioContext; read: () => number } | null = null;
   private wake = () => { for (const { audio } of this.ins.values()) if (audio.paused) void audio.play().catch(() => undefined); };
 
@@ -54,7 +55,7 @@ export class Voice {
   /** Who speaks right now, the player included. */
   private listen(): void {
     const now = performance.now(), hear = (id: string, level: number) => { if (level > LOUD) this.heard.set(id, now); this.talks(id, now - (this.heard.get(id) ?? -HOLD) < HOLD); };
-    if (this.meter) hear(ME, this.meter.read());
+    if (this.meter) { this.level = this.meter.read(); hear(ME, this.level); } else this.level = 0;
     for (const [id, i] of this.ins) hear(id, i.pc.getReceivers()[0]?.getSynchronizationSources?.()[0]?.audioLevel ?? 0);
   }
   stop(): void { void this.meter?.ctx.close(); this.meter = null; this.heard.delete(ME); this.talks(ME, false); for (const t of this.mic?.getTracks() ?? []) t.stop(); this.mic = null; for (const id of [...this.outs.keys()]) this.hang(id); }

@@ -13,6 +13,7 @@ const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if 
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
+import { verifyTelegram } from './telegram-login';
 import { nickProblem } from '../src/game/names';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
@@ -25,7 +26,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -35,7 +36,7 @@ export interface Options { adminPassword?: string; /** The code on the staff-roo
   salt?: string;
   /** Looks up the country and city of visitors (their address goes to a lookup service). */
   geo?: boolean;
-  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean }
+  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean; /** The bot the Login Widget belongs to. Without both, linking Telegram is switched off. */ telegram?: { token: string; bot: string } }
 export interface App {
   halls: Halls;
   /** @returns false when the address is not part of the game server. */
@@ -44,7 +45,7 @@ export interface App {
   close: () => void;
 }
 
-export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false }: Options = {}): App {
+export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
@@ -148,6 +149,17 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const name = String(who[0]?.name || 'Без імені'), times = Number(who[0]?.times ?? 1);
     if (times <= 1 && who[0]?.name) halls.notice(`Новий відвідувач у барі: ${who[0].name}. Привітайте!`);
     notify(`<b>${html(name)}</b> у барі\n${html(d.label)} · ${d.kind}${where ? `\n${html(where)}` : ''}\n${times <= 1 ? 'Перший візит гравця' : `Візит №${times}`} · ${first ? 'нова адреса (IP)' : `адреса вже бачена, гравців з неї: ${others}`}`);
+  }
+
+  /** What a guest did, for the admin's numbers: only acts the database has accepted. */
+  const COCKTAILS = new Set(['try-vyshni', 'kyivskyi-mul', 'karpatskyi-vechir', 'kozatska-vdacha', 'odeskyi-briz', 'lvivskyi-doshch']), DRINKS = new Set(['red-bull', 'zhyvchyk', 'kvas', 'soda']);
+  async function counted(me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
+    if (!me.uid) return;
+    const item = String(args.item ?? args.stock ?? args.kind ?? '');
+    const kind = fn === 'buy_item' ? (COCKTAILS.has(item) ? 'cocktail' : 'purchase') : fn === 'use_item' ? (item === 'cigarettes' ? 'cigarette' : item === 'coffee' ? 'coffee' : 'snack')
+      : fn === 'use_bag' ? (DRINKS.has(item) ? 'soft_drink' : 'bag_item') : fn === 'order_song' ? 'song_ordered' : fn === 'play_dice' ? 'dice'
+      : fn === 'claim_reward' ? (item === 'karaoke' ? 'song_sung' : item.endsWith('_win') ? 'game_won' : item.startsWith('piano') ? 'piano_played' : item === 'dishes' ? 'dishes_washed' : '') : '';
+    if (kind) await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [me.uid, kind, item.slice(0, 40)]);
   }
 
   /** Tells the owner about the moments that matter. */
@@ -311,13 +323,49 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (path === '/api/logout') {
       const me = await who(req);
       const given = JSON.parse((await body(req, 200)).toString() || '{}') as { force?: unknown };
-      if (me?.uid && given.force !== true && !(await db.query('select email from public.users where id = $1', [me.uid])).rows[0]?.email) throw new Refuse(409, 'save_first');
+      if (me?.uid && given.force !== true && !(await db.query('select u.email, p.tg_id from public.users u left join public.profiles p on p.user_id = u.id where u.id = $1', [me.uid])).rows.some((r) => r.email || r.tg_id)) throw new Refuse(409, 'save_first');
       const token = cookie(req, 'bb');
       if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
       res.setHeader('set-cookie', `bb=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
       return { ok: true };
     }
-    if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return iceServers(); }
+    // Linking Telegram: the page shows Telegram's own Login Widget; the server trusts only a payload whose signature checks out.
+    if (path === '/api/telegram/config') return { bot: telegram?.bot ?? null, id: telegram ? telegram.token.split(':')[0] : null };
+    // Signing in with a Telegram account that was linked to a hero earlier. A signature that checks out is the only proof taken.
+    if (path === '/api/telegram/signin') {
+      limit(req, 'tgin', 20, 3600);
+      if (!telegram) throw new Refuse(503, 'telegram_off');
+      const proved = verifyTelegram(JSON.parse((await body(req, 2048)).toString() || '{}'), telegram.token);
+      if (!proved) throw new Refuse(400, 'telegram_bad');
+      const owner = (await db.query('select user_id from public.profiles where tg_id = $1 and not blocked', [proved.id])).rows[0]?.user_id as string | undefined;
+      if (!owner) throw new Refuse(404, 'telegram_unknown');
+      const token = cookie(req, 'bb');
+      if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
+      await start(req, res, owner);
+      return { ok: true };
+    }
+    if (path === '/api/telegram/link' || path === '/api/telegram/unlink') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'tg', 10, 60);
+      const input = JSON.parse((await body(req, 2048)).toString() || '{}');
+      if (path.endsWith('/unlink')) {
+        await db.query(`update public.profiles set tg_id = null, tg_username = null, socials = (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') where user_id = $1`, [me.uid]);
+      } else {
+        if (!telegram) throw new Refuse(503, 'telegram_off');
+        const who2 = verifyTelegram(input, telegram.token);
+        if (!who2) throw new Refuse(400, 'telegram_bad');
+        const url = who2.username ? `https://t.me/${who2.username}` : null;
+        try {
+          await db.query(`update public.profiles set tg_id = $2, tg_username = $3,
+            socials = case when $4::text is null then socials else (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') || jsonb_build_array(jsonb_build_object('platform', 'telegram', 'url', $4::text)) end
+            where user_id = $1 and (jsonb_array_length(socials) < 4 or exists (select 1 from jsonb_array_elements(socials) s where s ->> 'platform' = 'telegram'))`, [me.uid, who2.id, who2.username || null, url]);
+        } catch (e) { if ((e as { code?: string }).code === '23505') throw new Refuse(409, 'telegram_taken'); throw e; }
+      }
+      return await db.call(me, 'my_profile', {});
+    }
+    if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return await iceServers(); }
     if (path === '/api/admin/login') {
       limit(req, 'login', 10, 900);
       const { password } = JSON.parse((await body(req, 1000)).toString()) as { password?: string };
@@ -408,9 +456,10 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
     }
     await tell(me, fn, args, out);
+    if (!admin) void counted(me, fn, args).catch((e: Error) => console.error('activity', e.message));
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
-    if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
+    if (fn === 'admin_overview') return { ...(out as object), halls: halls.list(), online: halls.online() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
     if (fn === 'admin_plan_set') { effective = EMPTY_PLAN; await refreshPlan(false); halls.broadcast({ t: 'plan' }); }
     if (fn === 'admin_plan_save' || fn === 'admin_growth_set') await refreshPlan(true);

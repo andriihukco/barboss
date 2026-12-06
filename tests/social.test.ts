@@ -60,8 +60,9 @@ test('clothes must be bought, and the browser cannot pretend', async () => {
   assert.deepEqual([seen.a.outfit, seen.a.extra, seen.a.name, seen.a.aura], ['suburban-mom', '', 'modnytsia', 0]);
   assert.equal((await a.rpc('save_appearance', { look })).appearance.outfit, 'suburban-mom');
   const p = await a.rpc('buy_wear', { item: 'outfit:power-suit-f', price: 1 });
-  assert.equal(p.wallet, 50); assert.deepEqual(p.owned, ['outfit:power-suit-f']);
-  assert.equal((await a.rpc('buy_wear', { item: 'outfit:power-suit-f' })).wallet, 50);
+  assert.equal(p.wallet, 550); assert.deepEqual(p.owned, ['outfit:power-suit-f']);
+  assert.equal((await a.rpc('buy_wear', { item: 'outfit:power-suit-f' })).wallet, 550);
+  await db.query('update profiles set wallet = 50 where user_id = $1', [a.id]);
   await assert.rejects(a.rpc('buy_wear', { item: 'hat:jazz-elder' }), /no_money/); await assert.rejects(a.rpc('buy_wear', { item: 'constructor' }), /no_item/);
   await db.query('update profiles set wallet = 5000 where user_id = $1', [a.id]);
   await assert.rejects(a.rpc('buy_wear', { item: 'extra:crown' }), /low_aura/);
@@ -127,4 +128,22 @@ test('the server remembers where a player stood when they left, and gives it bac
   await new Promise((r) => setTimeout(r, 100));
   b.ws.close(); await new Promise((r) => setTimeout(r, 200));
   assert.deepEqual((await a.rpc('my_profile')).last_spot, { x: 3.5, z: 7.25, yaw: 1.5 });
+});
+
+test('Cloudflare relay: credentials are asked for once, kept, and a failure falls back to STUN', async () => {
+  const { iceServers, forgetTurn } = await import('../server/social');
+  forgetTurn();
+  let calls = 0, ok = true;
+  const fake = async (url: string, init: { headers: Record<string, string>; body: string }) => {
+    calls++; assert.match(url, /\/turn\/keys\/KEY\/credentials\/generate-ice-servers$/); assert.equal(init.headers.authorization, 'Bearer SECRET'); assert.equal(JSON.parse(init.body).ttl, 43200);
+    return { ok, status: ok ? 201 : 500, json: async () => ({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' }, { urls: ['http://evil.example'], username: 'x', credential: 'y' }] }) };
+  };
+  const env = { CF_TURN_KEY_ID: 'KEY', CF_TURN_API_TOKEN: 'SECRET' }, t0 = 1_000_000;
+  const first = await iceServers(env, fake, t0) as { urls: unknown; username?: string }[];
+  assert.ok(first.some((s) => s.username === 'u'), 'a relay with credentials'); assert.ok(!JSON.stringify(first).includes('evil'), 'odd addresses are dropped');
+  await iceServers(env, fake, t0 + 3600_000); assert.equal(calls, 1, 'kept for hours');
+  await iceServers(env, fake, t0 + 7 * 3600_000); assert.equal(calls, 2, 'renewed after six hours');
+  forgetTurn(); ok = false;
+  assert.deepEqual(await iceServers(env, fake, t0), [{ urls: 'stun:stun.l.google.com:19302' }], 'Cloudflare down: STUN only');
+  forgetTurn(); assert.deepEqual(await iceServers({}, fake), [{ urls: 'stun:stun.l.google.com:19302' }]);
 });
