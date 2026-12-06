@@ -3,12 +3,12 @@ import type { Cocktail } from '../game/content';
 import { FLOOR_HEIGHT, type InteriorFloor } from '../game/interior';
 import type { Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
-import { Animator, sip, type Pose } from '../models/Animator';
+import { Animator, oneSip, sip, type Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
-import { glassMesh } from './glass';
+import { glassMesh, gripMesh } from './glass';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
@@ -144,14 +144,16 @@ export class Sim {
   sit(seat: Seat): void { this.seat = seat; this.animator.seated = true; this.animator.pose = 'idle'; this.yaw = seat.yaw; }
   act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
 
+  /** What is in the right hand now. */
+  holding: Cocktail | 'cig' | 'snow' | null = null;
   hold(what: Cocktail | 'cig' | 'snow' | null): void {
-    this.prop?.removeFromParent(); this.prop = null;
+    this.prop?.removeFromParent(); this.prop = null; this.holding = what;
     if (!what) return;
     if (what === 'cig') {
       const g = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), new THREE.MeshBasicMaterial({ color: '#f4efe4' })), e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), new THREE.MeshBasicMaterial({ color: '#ff6a1f' }));
       c.rotation.x = e.rotation.x = Math.PI / 2; c.position.z = 0.05; e.position.z = 0.1; g.add(c, e); this.prop = g;
     } else if (what === 'snow') { this.prop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' })); }
-    else { this.prop = glassMesh(what); this.prop.scale.setScalar(1.35); }
+    else { this.prop = glassMesh(what); this.prop.add(gripMesh(what, this.appearance.skin || '#eab38c', Math.PI)); this.prop.scale.setScalar(1.35); }
     this.prop.position.set(-0.1, -0.03, 0.03);
     this.person.bones.RightHand.add(this.prop);
   }
@@ -211,7 +213,7 @@ export class Sim {
     this.skipped += dt; if (this.bike) this.animator.seated = true;
     if (far < 9 || this.skipped > (far > 18 ? 0.12 : 0.05)) {
       this.animator.update(this.skipped, this.bike ? vehicle().seat : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
-      if (this.prop) { this.person.bones.RightHand.getWorldQuaternion(q).invert(); this.holder.getWorldQuaternion(this.prop.quaternion).premultiply(q); if (this.animator.pose === 'drink') this.prop.quaternion.multiply(q.setFromAxisAngle(AXIS, sip(this.animator.time) * 1.05)); }
+      if (this.prop) { this.person.bones.RightHand.getWorldQuaternion(q).invert(); this.holder.getWorldQuaternion(this.prop.quaternion).premultiply(q); if (this.animator.pose === 'drink' || this.animator.pose === 'sip') this.prop.quaternion.multiply(q.setFromAxisAngle(AXIS, (this.animator.pose === 'sip' ? oneSip(this.animator.began) : sip(this.animator.time)) * 1.05)); }
       if (this.petAt && this.animator.pose === 'stroke') {
         const w = Math.sin(this.animator.time * 5) * 0.13;
         this.reach(limb.set(this.petAt.x + Math.cos(this.yaw) * w, this.petAt.y, this.petAt.z - Math.sin(this.yaw) * w), 0.25);
