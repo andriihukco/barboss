@@ -169,7 +169,7 @@ export const caption = (text: string) => canvas(512, 128, (c) => {
   const words = text.split(' '), lines: string[] = [''];
   for (const w of words) { const next = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${w}` : w; if (c.measureText(next).width > 440 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = next; }
   const shown = lines.slice(0, 2); if (lines.length > 2) shown[1] = `${shown[1].slice(0, -1)}…`;
-  const w = Math.min(500, Math.max(...shown.map((l) => c.measureText(l).width)) + 36), h = shown.length * 38 + 22, y = 120 - h;
+  const w = Math.min(500, Math.max(...shown.map((l) => c.measureText(l).width)) + 36), h = shown.length * 38 + 22, y = 6;
   c.fillStyle = 'rgba(255,255,255,0.94)'; c.beginPath(); c.roundRect(256 - w / 2, y, w, h, 20); c.fill();
   c.fillStyle = '#26262a'; c.textAlign = 'center'; shown.forEach((l, i) => c.fillText(l, 256, y + 36 + i * 38));
 });

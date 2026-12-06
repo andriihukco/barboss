@@ -1,5 +1,5 @@
-/** One line of the bar's chat: said by a player, said aloud (transcribed), or a notice from the bar itself. */
-export interface ChatLine { id: number; at: number; kind: 'say' | 'voice' | 'sys'; from: string; text: string }
+/** One line of the bar's chat: said by a player or a notice from the bar itself. */
+export interface ChatLine { id: number; at: number; kind: 'say' | 'sys'; from: string; text: string }
 /** Longest line, and how many lines a newcomer sees. */
 export const CHAT_MAX = 240, CHAT_HISTORY = 40;
 
