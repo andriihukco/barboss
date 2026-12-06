@@ -11,7 +11,9 @@ type Options = readonly (readonly [string, string])[];
 const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці'] as const;
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
 
-export const Group = ({ title, children }: { title: string; children: ReactNode }) => <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className="flex flex-wrap gap-2">{children}</div></div>;
+/** `rail` keeps the options in one horizontal row that slides sideways, so the panel never grows taller. */
+export const Group = ({ title, children, rail = false }: { title: string; children: ReactNode; rail?: boolean }) => <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className={rail ? 'strip -mx-1 flex gap-2 overflow-x-auto px-1 py-1' : 'flex flex-wrap gap-2'}>{children}</div></div>;
+const RAIL = 'strip -mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [&>*]:!w-[6.75rem] [&>*]:shrink-0 [&>*]:snap-start';
 const Lock = () => <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
 
 /** One choice, shown on the player's own figure. A locked one is only shown: it has to be bought first. */
@@ -39,37 +41,39 @@ export function LookBar({ look, owned, onChange, onDetail, detail }: { look: App
 }
 
 /** The ready outfits, free first. Height never changes with an outfit: the rig fits every body to one size. */
-export function Suits({ look, owned, onChange, lockPaid }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean }) {
-  return <div className="grid grid-cols-3 gap-2" role="group" aria-label="Образи">{freeFirst('outfit', OUTFITS[look.gender], owned).map(([id, label]) => <Pick key={id} look={look} field="outfit" id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div>;
+export function Suits({ look, owned, onChange, lockPaid, rail = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; rail?: boolean }) {
+  return <div className={rail ? RAIL : 'grid grid-cols-3 gap-2'} role="group" aria-label="Образи">{freeFirst('outfit', OUTFITS[look.gender], owned).map(([id, label]) => <Pick key={id} look={look} field="outfit" id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div>;
 }
 
 /** Every look option in one place: tabs, paid things last, colours, pet. `extra` adds one more tab (the editor puts the profile there). */
-export function Builder({ look, owned, onChange, lockPaid = false, extra }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; extra?: { label: string; node: ReactNode } }) {
-  const [tab, setTab] = useState<string>('Людина');
+export function Builder({ look, owned, onChange, lockPaid = false, extra, rail = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; extra?: { label: string; node: ReactNode }; rail?: boolean }) {
+  const [tab, setTab] = useState<string>('Людина'), [part, setPart] = useState(0);
   const colours = (title: string, key: Colour, list: readonly string[]) => {
     const sorted = [...list].sort((a, b) => Number(!has(owned, `colour:${a}`)) - Number(!has(owned, `colour:${b}`)));
     return (
-      <Group title={title}>
+      <Group title={title} rail={rail}>
         {!['skin', 'hairColor'].includes(key) && <button className="chip" aria-pressed={!look[key]} onClick={() => onChange({ ...look, [key]: '' })}>Як є</button>}
         {sorted.map((c) => { const own = has(owned, `colour:${c}`), blocked = lockPaid && !own; return <button key={c} disabled={blocked} aria-label={`${title}: ${c}${own ? '' : `, ${WEAR[`colour:${c}`].price} ₴`}`} aria-pressed={look[key] === c} className="swatch" style={{ background: c, ...(own ? {} : { outline: '2px dashed #b3123d', outlineOffset: 1, opacity: blocked ? 0.55 : 1 }) }} title={own ? undefined : `${WEAR[`colour:${c}`].price} ₴`} onClick={() => onChange({ ...look, [key]: c })} />; })}
       </Group>
     );
   };
   const choices = (title: string, key: Choice, list: Options) => (
-    <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className="grid grid-cols-3 gap-2">{freeFirst(key, list.filter(([id]) => !NEW_YEAR.has(`${key}:${id}`) || THEME.christmas || owned.includes(`${key}:${id}`) || look[key] === id), owned).map(([id, label]) => <Pick key={id} look={look} field={key} id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div></div>
+    <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className={rail ? RAIL : 'grid grid-cols-3 gap-2'}>{freeFirst(key, list.filter(([id]) => !NEW_YEAR.has(`${key}:${id}`) || THEME.christmas || owned.includes(`${key}:${id}`) || look[key] === id), owned).map(([id, label]) => <Pick key={id} look={look} field={key} id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div></div>
   );
   const tabs = extra ? [...TABS, extra.label] : [...TABS];
+  const by: Record<string, [string, ReactNode][]> = {
+    'Людина': [['Шкіра', colours('Шкіра', 'skin', SKIN)]],
+    'Волосся': [['Зачіска', choices('Зачіска', 'hair', HAIR)], ['Колір', colours('Колір', 'hairColor', HAIR_COLORS)], ['Борода', choices('Борода й вуса', 'beard', BEARDS)]],
+    'Одяг': [['Вбрання', choices('Вбрання', 'outfit', OUTFITS[look.gender])], ['Верх', colours('Верх', 'topColor', CLOTHES)], ...(LAYERED.has(look.outfit) ? [['Шар', colours('Верхній шар', 'layerColor', CLOTHES)] as [string, ReactNode]] : []), ['Низ', colours('Низ', 'bottomColor', CLOTHES)], ['Взуття', colours('Взуття', 'shoeColor', CLOTHES)], ['Куртка', choices('Верхній одяг: куртка, плащ, пуховик', 'outer', OUTERS)], ...(look.outer ? [['Колір куртки', colours('Колір верхнього одягу', 'outerColor', CLOTHES)] as [string, ReactNode]] : [])],
+    'Дрібниці': [['Головний убір', choices('Головний убір', 'hat', HATS)], ['Окуляри', choices('Окуляри', 'glasses', GLASSES)], ['Прикраси', choices('Прикраси', 'extra', EXTRAS)]],
+  };
+  const sections = by[tab] ?? (extra ? [[extra.label, extra.node] as [string, ReactNode]] : []), at = Math.min(part, sections.length - 1);
   return (
     <>
       <LookBar look={look} owned={owned} onChange={onChange} />
-      <div className="strip -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === tab} aria-pressed={t === tab} className="chip shrink-0 whitespace-nowrap !px-3" onClick={() => setTab(t)}>{t}</button>)}</div>
-      <div className="space-y-4 pr-1">
-        {tab === 'Людина' && colours('Шкіра', 'skin', SKIN)}
-        {tab === 'Волосся' && <>{choices('Зачіска', 'hair', HAIR)}{colours('Колір', 'hairColor', HAIR_COLORS)}{choices('Борода й вуса', 'beard', BEARDS)}</>}
-        {tab === 'Одяг' && <>{choices('Вбрання', 'outfit', OUTFITS[look.gender])}{colours('Верх', 'topColor', CLOTHES)}{LAYERED.has(look.outfit) && colours('Верхній шар', 'layerColor', CLOTHES)}{colours('Низ', 'bottomColor', CLOTHES)}{colours('Взуття', 'shoeColor', CLOTHES)}{choices('Верхній одяг: куртка, плащ, пуховик', 'outer', OUTERS)}{look.outer && colours('Колір верхнього одягу', 'outerColor', CLOTHES)}</>}
-        {tab === 'Дрібниці' && <>{choices('Головний убір', 'hat', HATS)}{choices('Окуляри', 'glasses', GLASSES)}{choices('Прикраси', 'extra', EXTRAS)}</>}
-        {extra && tab === extra.label && extra.node}
-      </div>
+      <div className="strip -mx-1 flex gap-1.5 overflow-x-auto px-1 py-1" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === tab} aria-pressed={t === tab} className="chip shrink-0 whitespace-nowrap !px-3" onClick={() => { setTab(t); setPart(0); }}>{t}</button>)}</div>
+      {sections.length > 1 && rail && <div className="strip -mx-1 flex gap-1.5 overflow-x-auto px-1 py-1" role="tablist" aria-label="Частина">{sections.map(([t], i) => <button key={t} role="tab" aria-selected={i === at} aria-pressed={i === at} className="chip shrink-0 whitespace-nowrap !min-h-9 !px-3 text-sm" onClick={() => setPart(i)}>{t}</button>)}</div>}
+      <div className={rail ? 'min-w-0' : 'space-y-4 pr-1'}>{rail ? sections[at]?.[1] : sections.map(([t, node]) => <div key={t}>{node}</div>)}</div>
     </>
   );
 }

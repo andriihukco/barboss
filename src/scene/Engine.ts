@@ -46,6 +46,7 @@ import { buildDoors } from './doors';
 import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
+import { Ghost } from './ghost';
 import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
@@ -67,6 +68,7 @@ const gaze = new THREE.Vector3();
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  private ghost = new Ghost();
   private nav = createNav();
   private currentFloor: InteriorFloor = 'ground';
   private pack!: Pack;
@@ -911,6 +913,8 @@ export class Engine {
     this.led = this.player.moving && !this.walkingKeys ? 0.7 : this.walkingKeys ? 0 : this.led - dt; this.stage.led = this.led > 0;
     if (this.stage.eyes && this.stage.steered && !this.player.seat && !this.player.moving && !this.walkingKeys && !this.player.busy) this.player.yaw = this.stage.heading;
     this.stage.update(dt, this.player.pos, this.player.yaw, this.player.moving || this.walkingKeys, !!this.player.seat, this.crossing && Math.abs(this.player.pos.z - OUT_Z) < 2.4, this.el0.clientWidth, this.el0.clientHeight);
+    // Dressing the hero: whatever stands between the lens and the figure turns almost see-through.
+    this.ghost.update(dt, this.stage.mode === 'edit', this.camera, this.scene, this.player.holder, this.player.pos);
     this.camera.getWorldDirection(gaze); hear(this.player.pos.x, this.player.pos.z, Math.atan2(gaze.x, gaze.z));
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.
