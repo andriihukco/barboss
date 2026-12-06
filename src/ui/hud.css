@@ -40,6 +40,7 @@
 
 .hud-dot { position: absolute; right: -4px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #e0274f; border: 2px solid #fff; animation: hud-ping 1.2s ease-in-out infinite; }
 @keyframes hud-ping { 50% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .hud-dot { animation: none; } }
 
 .hud-tl .hud-stats { width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 90px); overflow-y: auto; }
 .hud-organ { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border-radius: 12px; background: #fff; font-size: 12px; line-height: 1.1; }

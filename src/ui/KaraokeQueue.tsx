@@ -31,13 +31,13 @@ export function KaraokeQueue({ line, busy, error, onMove }: { line: LineState | 
       {error && <p role="alert" className="dvd-notice">{error}</p>}
       {you === 'asking' && (
         <div className="dvd-actions">
-          <button className="dvd-btn dvd-go flex-1" disabled={busy} onClick={() => onMove('confirm')}>{busy ? '…' : `▶ Почати (${asked} с)`}</button>
-          <button className="dvd-btn" disabled={busy} onClick={() => onMove('decline')}>Пропустити</button>
+          <button className="dvd-btn dvd-go flex-1" disabled={busy} aria-busy={busy} onClick={() => onMove('confirm')}>{`Почати (${asked} с)`}</button>
+          <button className="dvd-btn" disabled={busy} aria-busy={busy} onClick={() => onMove('decline')}>Пропустити</button>
         </div>
       )}
       {you === 'asking' && <p className="dvd-fine">Не встигнете за {ASK_SECONDS} секунд: мікрофон піде далі, а ви вийдете з черги.</p>}
-      {you === 'singing' && <button className="dvd-btn w-full" disabled={busy} onClick={() => onMove('done')}>{busy ? '…' : 'Віддати мікрофон'}</button>}
-      {you === 'line' && <button className="dvd-btn w-full" disabled={busy} onClick={() => onMove('leave')}>{busy ? '…' : `Вийти з черги (ви ${line!.place}-й)`}</button>}
+      {you === 'singing' && <button className="dvd-btn w-full" disabled={busy} aria-busy={busy} onClick={() => onMove('done')}>Віддати мікрофон</button>}
+      {you === 'line' && <button className="dvd-btn w-full" disabled={busy} aria-busy={busy} onClick={() => onMove('leave')}>{`Вийти з черги (ви ${line!.place}-й)`}</button>}
     </section>
   );
 }
