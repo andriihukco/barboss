@@ -77,3 +77,24 @@
 .book-entry { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px dashed rgba(26,26,28,.2); }
 .book-entry:last-child { border-bottom: 0; }
 .book-me { margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: #b3123d; color: #fff; font-size: 11px; font-weight: 700; }
+
+/* Low-poly skin, as in the vending machine: the whole screen, cut corners instead of round ones, flat two-tone facets, no soft shadows. */
+.book, .book-x, .book-tabs button, .book-paper, .book-nav, .book-art, .book-step, .book-scales label, .book-rate label, .book-note, .book-me, .book-bar, .book-bar i {
+  border-radius: 0;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+}
+.book { --c: 0px; width: 100vw; height: 100dvh; padding: 10px 12px 12px; background: linear-gradient(135deg, #7d0b2a 0 50%, #6a0824 50%); box-shadow: inset 0 0 0 3px rgba(226,169,59,.55); }
+.book-x { --c: 10px; width: 48px; height: 48px; background: rgba(255,243,224,.12); box-shadow: inset 0 0 0 2px rgba(255,243,224,.35); }
+.book-tabs button { --c: 8px; min-height: 48px; background: linear-gradient(135deg, rgba(255,243,224,.14) 0 50%, rgba(255,243,224,.08) 50%); }
+.book-nav { --c: 10px; min-height: 52px; background: linear-gradient(135deg, rgba(255,243,224,.2) 0 50%, rgba(255,243,224,.12) 50%); box-shadow: inset 0 -4px 0 rgba(0,0,0,.25); }
+.book-nav:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.25); }
+.book-paper { --c: 14px; box-shadow: none; background: linear-gradient(135deg, #faf8f5 0 50%, #f4efe6 50%); }
+.book-art, .book-note, .book-scales label, .book-rate label { --c: 8px; }
+.book-step, .book-me, .book-bar, .book-bar i { --c: min(4px, 30%); }
+.book-scales label, .book-rate label { border-width: 0; box-shadow: inset 0 0 0 2px rgba(26,26,28,.18), inset 0 -4px 0 rgba(26,26,28,.14); }
+.book-note { border-width: 0; box-shadow: inset 0 0 0 2px rgba(26,26,28,.2); }
+.book-scales label[data-on] { background: #fdecef; color: #b3123d; box-shadow: inset 0 0 0 3px #b3123d, inset 0 -4px 0 #7d0b2a; }
+.book-next { background: linear-gradient(135deg, #f4c565 0 50%, #e2a93b 50%); color: #3a1a02; }
+.book-next:hover:not([disabled]), .book-next:focus-visible { background: linear-gradient(135deg, #f8d27c 0 50%, #f0bb52 50%); }
+/* Clipped corners would cut an outside outline, so focus is drawn inside. */
+.book-scales label:has(:focus-visible), .book-rate label:has(:focus-visible), .book-note:focus-visible, .book-nav:focus-visible, .book-tabs button:focus-visible, .book-x:focus-visible { outline: 3px solid #2f6fdc; outline-offset: -5px; }

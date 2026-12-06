@@ -16,8 +16,6 @@ export class SwingDoor {
   private grip = new THREE.Object3D();
   private open = 0;
   private swing = 1;
-  private opener: Sim | null = null;
-  private held = 0;
   private readonly c: number;
   private readonly w: number;
 
@@ -34,30 +32,19 @@ export class SwingDoor {
   /** Where a person is, along the wall from the middle of the doorway and across it (positive on the side the door opens towards when pulled from there). */
   private local(p: THREE.Vector3): [number, number] { return this.spec.axis === 'x' ? [p.x - this.c, p.z - this.spec.at] : [p.z - this.c, this.spec.at - p.x]; }
 
-  /** Marks the people who hold this door's handle (`held`) and swings the leaf. @returns true on the frame the door starts to open. */
+  /** Opens for anyone about to cross, without stopping them: the leaf is already swinging when they arrive. A hand reaches for the handle for show only. @returns true on the frame the door starts to open. */
   update(dt: number, people: Sim[]): boolean {
-    let next: Sim | null = null, busy = false, near = false;
+    let who: Sim | null = null, whoZ = 9, near = false;
     for (const s of people) {
       const [along, across] = this.local(s.pos), side = Math.abs(along), dz = Math.abs(across);
-      if (side < 1.6 && dz < 1.6) near = true;
-      const holds = this.open < 0.6 && side < 0.75 && dz < 0.9 && dz > 0.12 && s.crosses(this.spec.axis, this.spec.at);
-      if (holds) s.held = true;
-      if (holds && (!next || s === this.opener)) next = s;
-      if (side < 0.7 && dz < 0.6 && this.open > 0.3) busy = true;
+      if (side < 1.6 && dz < 1.8) near = true;
+      if (side < 0.9 && dz < 1.6 && (dz < 0.5 || s.crosses(this.spec.axis, this.spec.at)) && dz < whoZ) { who = s; whoZ = dz; }
     }
-    if (!near && this.open === 0 && !this.opener) return false;
-    if (next !== this.opener) { this.opener = next; this.held = 0; }
-    if (next) {
-      this.held += dt;
-      const front = this.local(next.pos)[1] > 0, x = this.spec.axis === 'x';
-      if (this.open < 0.02) this.swing = front ? 1 : -1;
-      next.yaw = x ? (front ? Math.PI : 0) : (front ? -Math.PI / 2 : Math.PI / 2);
-      const k = 1 - Math.exp(-dt * 6);
-      if (x) next.pos.x += (this.c + 0.12 - next.pos.x) * k; else next.pos.z += (this.c + 0.12 - next.pos.z) * k;
-      this.grip.getWorldPosition(handle); next.reach(handle, 0.12);
-    }
+    if (!near && this.open === 0) return false;
+    if (who && this.open < 0.02) this.swing = this.local(who.pos)[1] > 0 ? 1 : -1;
+    if (who && whoZ < 0.8 && this.open < 0.5) { this.grip.getWorldPosition(handle); who.reach(handle, 0.1); }
     const before = this.open;
-    this.open = this.held > 0.32 || busy ? Math.min(1, this.open + dt * 2.2) : Math.max(0, this.open - dt * 1.1);
+    this.open = who ? Math.min(1, this.open + dt * 3.6) : Math.max(0, this.open - dt * 1.2);
     this.hinge.rotation.y = this.swing * this.open * this.open * (3 - 2 * this.open) * 1.7;
     return before === 0 && this.open > 0;
   }
