@@ -365,7 +365,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       }
       return await db.call(me, 'my_profile', {});
     }
-    if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return iceServers(); }
+    if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return await iceServers(); }
     if (path === '/api/admin/login') {
       limit(req, 'login', 10, 900);
       const { password } = JSON.parse((await body(req, 1000)).toString()) as { password?: string };
