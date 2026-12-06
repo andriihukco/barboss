@@ -15,7 +15,7 @@ const PROFILE = [[0, 0], [0.022, 0], [0.03, 0.035], [0.035, 0.095], [0.039, 0.15
 const BANDS = PROFILE.length - 1, OUTER = (j: number) => j >= 1 && j <= 3;
 const PAL = {
   bg: '#2b1a14', tile: color.cream, tile2: color.cream2, wood: color.wood2, wood2: '#6b4430', steel: '#9aa4ad', steel2: '#6f7a84',
-  water: '#4f9fb3', stream: '#bfe6ef', glass: '#cfe8ec', glassIn: '#a9d2d9', smudge: '#cdb98f', grime: '#9a7650', dirt: '#6b4a2e',
+  water: '#4f9fb3', stream: '#bfe6ef', glass: '#cfe8ec', glassIn: '#a9d2d9', smudge: '#d9cfae', grime: '#bba27a', dirt: '#8f6e4c',
   lip: color.cherry, lip2: '#d97a92', sponge: color.gold, pad: color.leaf, bottle: color.leaf, label: color.cream, pump: color.cream2, foam: '#ffffff',
 };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -66,7 +66,7 @@ export class DishwashScene {
     const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.19, 0.19, 0.02), flat('#ffffff'), 15 * 8), m = new THREE.Matrix4(), c = new THREE.Color();
     let k = 0;
     for (let i = 0; i < 15; i++) for (let j = 0; j < 8; j++) { m.makeTranslation(-1.4 + i * 0.2, TOP + 0.08 + j * 0.2, -0.62); tiles.setMatrixAt(k, m); tiles.setColorAt(k++, c.set((i + j) % 2 ? PAL.tile : PAL.tile2)); }
-    this.scene.add(tiles);
+    const grout = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), flat('#cfc6b8')); grout.position.set(0, TOP + 0.75, -0.635); this.scene.add(tiles, grout);
     const hd = BASIN.d / 2, hw = BASIN.w / 2;
     const slab = (w: number, d: number, x: number, z: number, col: string) => { const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), flat(col)); s.position.set(x, TOP - 0.025, z); this.scene.add(s); };
     slab(2.4, 0.6, 0, BASIN.z - hd - 0.3, PAL.wood2); slab(1.0, BASIN.d, -hw - 0.5, BASIN.z, PAL.wood); slab(1.0, BASIN.d, hw + 0.5, BASIN.z, PAL.wood);
@@ -153,7 +153,7 @@ export class DishwashScene {
   /** A new dirty glass is handed over: most outer facets dirty to some degree, one lipstick print near the rim. */
   private newGlass(): void {
     this.dirtQ.fill(0); this.lipQ.fill(0); let sum = 0;
-    for (let q = 0; q < SEG * BANDS; q++) if (OUTER(q % BANDS) && Math.random() < 0.8) { this.dirtQ[q] = rnd(0.45, 1); sum += this.dirtQ[q]; }
+    for (let q = 0; q < SEG * BANDS; q++) if (OUTER(q % BANDS) && Math.random() < 0.55) { this.dirtQ[q] = rnd(0.35, 1); sum += this.dirtQ[q]; }
     const lip = Math.floor(rnd(0, SEG)) * BANDS + 3; this.lipQ[lip] = 1; this.lipQ[(lip + BANDS) % (SEG * BANDS)] = 1;
     for (const q of [lip, (lip + BANDS) % (SEG * BANDS)]) { sum += 1 - this.dirtQ[q]; this.dirtQ[q] = 1; }
     this.dirt0 = Math.max(sum, 1); this.dirt = 1; this.puffs = []; this.finishedAt = 0; this.spin.rotation.y = rnd(0, 6); this.paint();
@@ -188,9 +188,11 @@ export class DishwashScene {
 
   private size(): void {
     const w = Math.max(1, this.root.clientWidth), h = Math.max(1, this.root.clientHeight), tall = w / h < 0.8;
-    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = tall ? 64 : 50;
+    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = tall ? 62 : 50;
     // On a phone the glass sits higher, clear of the controls in the bottom third.
-    this.cam.position.set(0, tall ? 1.42 : 1.5, tall ? 0.6 : 0.52); this.cam.lookAt(0, tall ? 0.97 : 1.02, -0.18); this.cam.updateProjectionMatrix();
+    this.cam.position.set(0, tall ? 1.6 : 1.5, tall ? 0.95 : 0.52); this.cam.lookAt(0, tall ? 0.96 : 1.02, -0.2); this.cam.updateProjectionMatrix();
+    // Sponge and soap move in so they stay in a narrow view.
+    this.rest.x = tall ? 0.2 : 0.36; this.bottle.position.x = tall ? 0.3 : 0.5;
   }
 
   // Frame
@@ -216,7 +218,7 @@ export class DishwashScene {
     this.glass.rotation.x += ((this.tap ? 0.55 : 0.2) - this.glass.rotation.x) * (1 - Math.exp(-6 * dt));
     if (this.tap && !this.calm) this.spin.rotation.y += dt * 1.2; // turned in the stream
     this.shine = Math.max(0, this.shine - dt * 1.4); this.cupMat.emissiveIntensity = this.calm ? 0 : this.shine * 0.45;
-    if (this.finishedAt && t - this.finishedAt > 1.2) { this.finishedAt = 0; if (++this.count >= this.total) { this.over = true; this.tap = false; this.report(); ding(); setTimeout(ding, 400); } else this.newGlass(); }
+    if (this.finishedAt && t - this.finishedAt > 1.2) { this.finishedAt = 0; if (++this.count >= this.total) { this.over = true; this.tap = false; this.report(); ding(); setTimeout(ding, 400); } else { this.tap = false; this.newGlass(); this.report(); } } // the next glass comes back in front of the face
     if (!this.finishedAt && !this.over && this.dirt < 0.07 && this.puffs.filter((p) => !p.dying).length <= 1) {
       this.finishedAt = t; this.shine = 1; this.dirtQ.fill(0); this.dirt = 0; this.paint(); for (const p of this.puffs) p.dying ||= 0.01; ding();
       if (!this.calm) for (let i = 0; i < 14; i++) this.bubble(this.glass.position.clone().add(new THREE.Vector3(rnd(-0.05, 0.05), rnd(0, 0.2), rnd(-0.03, 0.05))), 0.6);
@@ -305,7 +307,7 @@ export class DishwashScene {
     // The pump goes down at once, then a blob arcs onto the sponge and soaks in.
     if (this.pumpT > 0) { this.pumpT -= dt; this.pump.position.y = 0.2 - Math.sin(clamp(1 - this.pumpT / 0.3, 0, 1) * Math.PI) * 0.025; if (this.pumpT <= 0) this.pump.position.y = 0.2; }
     if (this.blob.visible) {
-      this.blobT += dt * 2.2; const from = new THREE.Vector3(0.5 - 0.03, TOP + 0.2, -0.46), to = this.spongeNow.clone().add(new THREE.Vector3(0, 0.02, 0));
+      this.blobT += dt * 2.2; const from = new THREE.Vector3(this.bottle.position.x - 0.03, TOP + 0.2, -0.46), to = this.spongeNow.clone().add(new THREE.Vector3(0, 0.02, 0));
       this.blob.position.lerpVectors(from, to, clamp(this.blobT, 0, 1)); this.blob.position.y += Math.sin(clamp(this.blobT, 0, 1) * Math.PI) * 0.08;
       if (this.blobT >= 1) { this.blob.visible = false; this.soaked(); }
     }
