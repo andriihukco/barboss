@@ -11,7 +11,9 @@
 //                 --kind seat|table|game|music|decor|storage|wall  --y <metres> (height of things that hang)
 //                 --colourway <name>  --param key=value (repeatable)  --dry (show, change nothing)  --no-pack
 //
-// Only free-tier models are added: the game is public and the pro licence has not been checked for it.
+// Only low-poly files under the Poly Molly Free License are added. The catalogue marks some recipes "pro", but that is
+// about their HD editions: the low-poly file of every recipe comes with the Free License (checked 2026-12-06), so the
+// licence text decides, not the tier.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { call, download } from './polymolly.mjs';
@@ -91,8 +93,8 @@ async function add({ pos, opt }) {
   if (list.assets[key] || list.characters[key]) fail(`"${key}" is already in models.json: pick another name with --as`);
   if (new RegExp(`model: '${key}'`).test(catalogue)) fail(`"${key}" is already in the hall catalogue: pick another name with --as`);
 
-  const g = await call('get_asset', { id }), tier = g.licence?.tier;
-  if (tier !== 'free') fail(`${id} is ${tier ? `${tier}-tier` : 'of an unconfirmed tier'}: only free-tier models go into the public game`);
+  const g = await call('get_asset', { id }), licence = g.licence?.licence ?? '';
+  if (!/^Poly Molly Free License/.test(licence) || g.licence?.downloadable_now === false) fail(`${id} does not come with the Poly Molly Free License (${licence || 'no licence given'}): it stays out of the public game`);
 
   const item = { id };
   if (opt.param.length) {
