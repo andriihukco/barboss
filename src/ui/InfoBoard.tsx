@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BAR_NAME, NPC_NAMES, REWARDS, RULES, type Reward } from '../game/content';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
+import { BAR_NAME, NPC_NAMES, PET_FOOD, REWARDS, RULES, type Reward } from '../game/content';
 import { CONTACTS, SOCIALS, type Contact } from '../game/contacts';
+import { NOTE_MAX, SCALES, STEPS, isScale, reviewProblem, type Book, type Scale } from '../game/guestbook';
 import { MAX_STAGE, OPEN_AT, SEATS } from '../game/layout';
+import { CAT_COOLDOWN, FEED_NEEDS, PET_COOLDOWN } from '../game/feeding';
+import { SONG_PRICE } from '../game/queue';
+import { store } from '../net/store';
+import { ArtAura, ArtEarn, ArtFeed, ArtHall, ScaleIcon } from './BookArt';
 import { MARKS, drawPlan, edgeOf, hallSize, planSize, type Mark, type PlanState } from './plan';
 import './book.css';
 
@@ -9,7 +14,40 @@ const EARN: [Reward, string][] = [['serve_perfect', 'Коктейль точно
 const KEYS: [string, string][] = [['WASD', 'ходити'], ['Клік', 'підійти або обрати дію'], ['E', 'використати те, що поруч'], ['C', 'вид від першої чи третьої особи'], ['Q', 'жести й емоції'], ['V', 'мікрофон'], ['I', 'інвентар'], ['H', 'сховати інтерфейс']];
 /** How often the live pages are drawn again, in milliseconds. */
 const EVERY = 200;
-const TITLES = ['Про гру', 'Правила', 'План зали', 'Гості', 'Як грати', 'Контакти'];
+/** The leaf turns this far, in degrees; past 90 it is edge-on and hidden. */
+const FLAT = 100;
+const TURN_MS = 620;
+/** A drag this long (fraction of the page width) or this fast (px per ms) finishes the turn. */
+const FAR = 0.28, FAST = 0.45;
+
+/** Icons on a 24 grid, drawn as strokes. */
+const ICON = {
+  about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5h.01',
+  rules: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4',
+  how: 'M8 5l11 7-11 7z',
+  mech: 'M12 3l2 6 6 3-6 3-2 6-2-6-6-3 6-3z',
+  map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
+  guests: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M17 5a3 3 0 0 1 0 6M18 14c2.4.6 3.5 2.5 3.5 6',
+  book: 'M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14',
+  contacts: 'M4 5h16v11H9l-5 4z',
+  coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4',
+  food: 'M3 12h18a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8zM8 9c0-2 1.5-3 4-3s4 1 4 3',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  give: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M18 8v6M15 11h6',
+  crown: 'M4 18h16l1-10-5 4-4-7-4 7-5-4z',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  cat: 'M5 4l4 3h6l4-3v9a7 7 0 0 1-14 0zM9.5 12h.01M14.5 12h.01M11 15.5l1 .8 1-.8',
+} as const;
+type IconName = keyof typeof ICON;
+const Icon = ({ name, className = 'size-5' }: { name: IconName; className?: string }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false"><path d={ICON[name]} /></svg>;
+
+const PAGES: { id: string; title: string; icon: IconName }[] = [
+  { id: 'about', title: 'Про гру', icon: 'about' }, { id: 'rules', title: 'Правила', icon: 'rules' }, { id: 'how', title: 'Як грати', icon: 'how' }, { id: 'mech', title: 'Механіка', icon: 'mech' },
+  { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
+];
+const LAST = PAGES.length - 1;
+const GUESTBOOK = PAGES.findIndex((p) => p.id === 'book');
 
 const Unavailable = () => <p role="alert" className="text-sm text-cherry">Дані зараз недоступні. Спробуйте трохи згодом.</p>;
 
@@ -20,7 +58,7 @@ function About({ go }: { go: (i: number) => void }) {
     <p className="mt-2 text-[13px] text-wood/75">Гра для повнолітніх, 18+. Гроші в грі несправжні, алкоголь теж.</p>
     <h3 className="mt-5 font-black">Зміст</h3>
     <nav className="book-toc mt-1" aria-label="Зміст">
-      {TITLES.slice(1).map((t, i) => <button key={t} onClick={() => go(i + 1)}><span>{t}</span><span>{i + 2}</span></button>)}
+      {PAGES.slice(1).map((p, i) => <button key={p.id} onClick={() => go(i + 1)}><span className="flex items-center gap-2"><Icon name={p.icon} className="size-5 text-cherry" />{p.id === 'book' ? 'Книга відгуків' : p.title}</span><span>{i + 2}</span></button>)}
     </nav>
   </>;
 }
@@ -35,6 +73,57 @@ function Rules() {
       </li>)}
     </ul>
     <p className="mt-4 text-sm">Порушників можна поскаржитися через телефон у грі. Грубі порушення закінчуються блокуванням.</p>
+  </>;
+}
+
+function HowTo() {
+  return <>
+    <h2>Як грати</h2>
+    <h3 className="mt-3 font-black">Як заробити</h3>
+    <ul className="mt-1 text-sm">{EARN.map(([k, label]) => <li key={k} className="flex justify-between border-b border-wood/10 py-1 last:border-0"><span>{label}</span><b>{REWARDS[k]} ₴</b></li>)}</ul>
+    <h3 className="mt-4 font-black">Керування</h3>
+    <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">{KEYS.map(([k, label]) => <li key={k}><b>{k}</b>: {label}</li>)}</ul>
+  </>;
+}
+
+/** A row of steps: what the player does, and what comes of it. */
+const Flow = ({ steps }: { steps: [IconName, string][] }) => (
+  <ol className="book-flow" aria-label="Послідовність">
+    {steps.map(([icon, label], i) => <li key={label}>{i > 0 && <span className="book-arrow" aria-hidden>→</span>}<span className="book-step"><Icon name={icon} className="size-5" /><span>{label}</span></span></li>)}
+  </ol>
+);
+const Card = ({ art, title, children, flow }: { art: ReactNode; title: string; children: ReactNode; flow: [IconName, string][] }) => (
+  <article className="book-card">
+    <div className="book-card-art">{art}</div>
+    <div className="min-w-0"><h3 className="font-black">{title}</h3><div className="mt-1 text-sm">{children}</div><Flow steps={flow} /></div>
+  </article>
+);
+
+/** Every rule of the game that is not a prohibition: money, needs, friends, aura and the hall. All numbers come from the same code the game runs on. */
+function Mechanics({ go }: { go: (i: number) => void }) {
+  const food = PET_FOOD.map((f) => `${f.price} ₴ за ${f.qty}`).join(' або ');
+  return <>
+    <h2>Механіка гри</h2>
+    <p className="mt-1 text-sm">Усе, що можна робити в барі, і що з цього виходить.</p>
+    <div className="mt-3 grid gap-4">
+      <Card art={<ArtEarn />} title="Гроші" flow={[['how', 'Робота чи гра'], ['coin', 'Гривні'], ['food', 'Покупки']]}>
+        Гривні дають за коктейлі за рецептом, миття посуду, ігри, караоке й піаніно: до {REWARDS.serve_perfect} ₴ за один раз. Їх витрачають на пісні в автоматі ({SONG_PRICE} ₴), їжу, одяг і корм. Суми дивіться на сторінці «Як грати».
+      </Card>
+      <Card art={<ArtFeed />} title="Погодуй кота" flow={[['food', 'Корм'], ['cat', 'Кіт їсть'], ['heart', `Веселощі +${FEED_NEEDS.fun}`]]}>
+        Корм продають у зоомагазині біля парку: {food}. Натисніть на вуличного кота або свого друга і оберіть «Погодувати»: порція піде, тварина поїсть, а ви отримаєте веселощі +{FEED_NEEDS.fun} і спілкування +{FEED_NEEDS.social}. Кіт знову голодний через {CAT_COOLDOWN} с, ваш улюбленець через {PET_COOLDOWN} с. Без корму нічого не станеться.
+      </Card>
+      <Card art={<ArtAura />} title="Отримай ауру" flow={[['give', 'Гравець дає +1'], ['mech', 'Аура росте'], ['crown', 'Корона, німб']]}>
+        Аура — це оцінка від інших гравців. Біля людини в залі оберіть «+1 аура». Давати можна після 10 хвилин гри і з нікнеймом, не більше трьох разів на добу й не частіше разу на добу одній людині. Аура відкриває одяг: корона від 10, німб від 25.
+      </Card>
+      <Card art={<ArtHall />} title="Зала росте" flow={[['guests', 'Більше гравців'], ['up', 'Стіна відсувається'], ['map', 'Більше місць']]}>
+        Коли в барі {OPEN_AT.join(', ')} гравців, відкривається нова секція. Загалом їх {MAX_STAGE + 1}. План із місцями дивіться на сторінці «План зали».
+      </Card>
+    </div>
+    <section className="mt-4">
+      <h3 className="font-black">Шкали самопочуття</h3>
+      <p className="mt-1 text-sm">На телефоні в грі є п’ять шкал: спрага, енергія, веселощі, спілкування й здоров’я. Вони з часом спадають, а випити, присісти, потанцювати чи побалакати піднімає їх. Коли будь-яка впаде до 30, гра покаже тривогу.</p>
+      <button className="btn btn-primary mt-3" onClick={() => go(GUESTBOOK)}>Залишити відгук про бар</button>
+    </section>
   </>;
 }
 
@@ -58,8 +147,8 @@ function MapPage({ plan }: { plan: PlanState | null }) {
   return <>
     <h2>План зали</h2>
     {plan && size && hall ? <>
-      {/* A grown hall is wider than a phone: the plan scrolls sideways instead of shrinking. */}
-      <div className="mt-2 overflow-x-auto rounded-xl border border-wood/15 bg-cream-2" tabIndex={0} aria-label="План зали, можна гортати вбік">
+      {/* A grown hall is wider than a phone: the plan scrolls sideways instead of shrinking. Dragging here scrolls the plan, it does not turn the page. */}
+      <div data-noswipe className="overflow-x-auto rounded-xl border border-wood/15 bg-cream-2" tabIndex={0} aria-label="План зали, можна гортати вбік">
         <canvas ref={canvas} role="img" aria-label={`План зали згори: ${hall.w.toFixed(0)} на ${hall.d} метрів, людей: ${plan.people.length}`} className="mx-auto block" style={{ width: `max(min(100%, calc(44dvh * ${size[0] / size[1]})), ${Math.round(size[0] * 14)}px)`, aspectRatio: `${size[0]} / ${size[1]}` }} />
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold">
@@ -87,13 +176,92 @@ function Guests({ plan }: { plan: PlanState | null }) {
   </>;
 }
 
-function HowTo() {
+/** How the guest book talks to the server. Stories pass a stand-in. */
+export interface BookApi { load: () => Promise<Book>; save: (scale: Scale, rating: number, note: string) => Promise<Book>; remove: () => Promise<Book> }
+const LIVE: BookApi = { load: store.book, save: store.review, remove: store.withdrawReview };
+
+type Say = { ok: boolean; text: string } | null;
+interface Shelf { book: Book | null; failed: boolean; load: () => void; save: (s: Scale, r: number, n: string) => Promise<boolean>; remove: () => Promise<void>; busy: boolean; say: Say }
+/** The book is fetched once when the corner opens, so turning pages back and forth does not reload it. */
+function useShelf(api: BookApi): Shelf {
+  const [book, setBook] = useState<Book | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [say, setSay] = useState<Say>(null);
+  const alive = useRef(true);
+  const load = useCallback(() => { setFailed(false); api.load().then((b) => alive.current && setBook(b), () => alive.current && setFailed(true)); }, [api]);
+  useEffect(() => { alive.current = true; load(); return () => { alive.current = false; }; }, [load]);
+  const run = async (job: () => Promise<Book>, done: string): Promise<boolean> => {
+    setBusy(true); setSay(null);
+    try { const b = await job(); if (alive.current) { setBook(b); setSay({ ok: true, text: done }); } return true; }
+    catch (e) { if (alive.current) setSay({ ok: false, text: (e as Error).message }); return false; }
+    finally { if (alive.current) setBusy(false); }
+  };
+  return { book, failed, load, busy, say, save: (s, r, n) => run(() => api.save(s, r, n), 'Відгук збережено'), remove: async () => void (await run(() => api.remove(), 'Відгук прибрано')) };
+}
+
+/** Ukrainian plural: 1 відгук, 2 відгуки, 5 відгуків. */
+const reviews = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'відгук' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'відгуки' : 'відгуків'}`;
+const mean = (n: number) => n.toFixed(1).replace('.', ',');
+const day = (iso: string) => new Date(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
+
+/** A row of marks on one scale: `n` filled, the rest pale. */
+const Marks = ({ scale, n, size = 18 }: { scale: Scale; n: number; size?: number }) => <span className="inline-flex" role="img" aria-label={`${n} з 5, ${SCALES.find((s) => s.id === scale)?.name.toLowerCase()}`}>{[1, 2, 3, 4, 5].map((i) => <ScaleIcon key={i} scale={scale} on={i <= n} size={size} />)}</span>;
+
+function Guestbook({ shelf }: { shelf: Shelf }) {
+  const { book, failed, busy, say } = shelf, mine = book?.mine ?? null;
+  const [scale, setScale] = useState<Scale>('glass'), [rating, setRating] = useState(0), [hover, setHover] = useState(0), [note, setNote] = useState(''), [touched, setTouched] = useState(false);
+  // My earlier entry fills the form once, so it can be changed.
+  useEffect(() => { if (mine && !touched) { setScale(isScale(mine.scale) ? mine.scale : 'glass'); setRating(mine.rating); setNote(mine.note); } }, [mine, touched]);
+  const problem = reviewProblem(note), shown = hover || rating;
+  const edit = <T,>(f: (v: T) => void) => (v: T) => { setTouched(true); f(v); };
+  const submit = () => { if (rating && !problem && !busy) void shelf.save(scale, rating, note.trim()).then((ok) => ok && setTouched(false)); };
   return <>
-    <h2>Як грати</h2>
-    <h3 className="mt-3 font-black">Як заробити</h3>
-    <ul className="mt-1 text-sm">{EARN.map(([k, label]) => <li key={k} className="flex justify-between border-b border-wood/10 py-1 last:border-0"><span>{label}</span><b>{REWARDS[k]} ₴</b></li>)}</ul>
-    <h3 className="mt-4 font-black">Керування</h3>
-    <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">{KEYS.map(([k, label]) => <li key={k}><b>{k}</b>: {label}</li>)}</ul>
+    <h2>Книга відгуків</h2>
+    <p className="mt-1 text-sm">Оцініть бар за шкалою, яка вам до смаку. Одна думка від людини: новий відгук замінює попередній.</p>
+    {failed ? <div role="alert" className="mt-3 rounded-xl border border-cherry/30 bg-cherry/5 p-3 text-sm"><p>Книга відгуків зараз недоступна.</p><button className="btn btn-primary mt-2" onClick={shelf.load}>Спробувати ще раз</button></div>
+      : !book ? <p className="mt-3 text-sm text-wood/70" role="status">Відкриваємо книгу…</p>
+      : <div className="mt-3 flex items-center gap-3 rounded-xl bg-cream-2 p-3">
+        <b className="text-3xl font-black text-cherry" aria-label={book.count ? `Середня оцінка ${mean(book.avg)} з 5` : 'Оцінок ще немає'}>{book.count ? mean(book.avg) : '–'}</b>
+        <div className="text-sm"><b>Середня оцінка</b><div className="text-wood/75">{book.count ? `${reviews(book.count)}, шкала від 1 до 5` : 'Відгуків ще немає. Залиште перший.'}</div></div>
+      </div>}
+
+    <form className="book-form mt-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <fieldset>
+        <legend className="font-black">1. Чим оцінюєте</legend>
+        <div className="book-scales">
+          {SCALES.map((s) => <label key={s.id} data-on={s.id === scale ? '' : undefined}><input type="radio" name="scale" className="sr-only" checked={s.id === scale} onChange={() => edit(setScale)(s.id)} /><ScaleIcon scale={s.id} size={30} /><span>{s.name}</span></label>)}
+        </div>
+      </fieldset>
+      <fieldset className="mt-3">
+        <legend className="font-black">2. Скільки з 5</legend>
+        <div className="book-rate" onPointerLeave={() => setHover(0)}>
+          {[1, 2, 3, 4, 5].map((i) => <label key={i} data-hot={i <= shown ? '' : undefined} onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(i)}>
+            <input type="radio" name="rating" className="sr-only" checked={rating === i} onChange={() => edit(setRating)(i)} aria-label={`${i} з 5: ${STEPS[i - 1]}`} />
+            <ScaleIcon scale={scale} on={i <= shown} size={40} />
+          </label>)}
+        </div>
+        <p className="book-step-name" aria-live="polite">{shown ? `${shown} з 5: ${STEPS[shown - 1]}` : 'Оберіть оцінку'}</p>
+      </fieldset>
+      <label className="mt-3 block"><span className="font-black">3. Кілька слів <span className="font-normal text-wood/60">(можна пропустити)</span></span>
+        <textarea className="book-note" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => edit(setNote)(e.target.value)} placeholder="Що сподобалось у барі?" aria-invalid={!!problem} aria-describedby="book-note-help" />
+      </label>
+      <p id="book-note-help" className={`mt-1 text-[13px] ${problem ? 'font-semibold text-cherry' : 'text-wood/70'}`}>{problem === 'review_rude' ? 'Приберіть грубі слова.' : problem === 'review_link' ? 'Посилання й контакти не можна.' : problem ? 'Занадто довго.' : `${note.length} з ${NOTE_MAX}`}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="submit" className="btn btn-primary" disabled={!rating || !!problem || busy} aria-disabled={!rating || !!problem || busy}>{busy ? 'Зберігаємо…' : mine ? 'Оновити відгук' : 'Залишити відгук'}</button>
+        {mine && <button type="button" className="chip" disabled={busy} onClick={() => { void shelf.remove().then(() => { setTouched(true); setRating(0); setNote(''); }); }}>Прибрати мій відгук</button>}
+        {!rating && <span className="text-[13px] text-wood/70">Спершу оберіть оцінку</span>}
+      </div>
+      <p role={say && !say.ok ? 'alert' : 'status'} className={`mt-2 min-h-5 text-sm font-semibold ${say?.ok ? 'text-[#3d7a12]' : 'text-cherry'}`}>{say?.text}</p>
+    </form>
+
+    {book && book.entries.length > 0 && <section className="mt-3">
+      <h3 className="font-black">Останні відгуки</h3>
+      <ul className="mt-1">
+        {book.entries.map((r) => <li key={`${r.nick}${r.at}`} className="book-entry">
+          <div className="flex flex-wrap items-center justify-between gap-x-3"><b>{r.nick}{r.me && <span className="book-me">ви</span>}</b><span className="text-[12px] text-wood/60">{day(r.at)}</span></div>
+          <Marks scale={r.scale} n={r.rating} />
+          {r.note && <p className="mt-0.5 text-sm">{r.note}</p>}
+        </li>)}
+      </ul>
+    </section>}
   </>;
 }
 
@@ -112,27 +280,114 @@ function Contacts() {
   </>;
 }
 
-/** «Куточок споживача»: a book about the bar. Pages: about, rules, hall map, guests, how to play, contacts. The map and guests are live. */
-export function InfoBoard({ read, onClose }: { read: () => PlanState | null; onClose: () => void }) {
-  const [plan, setPlan] = useState(read), reader = useRef(read), [page, setPage] = useState(0), [dir, setDir] = useState<'fwd' | 'back'>('fwd'), leaf = useRef<HTMLDivElement>(null);
+/** One leaf being turned. Forward: `flap` (the page being left) swings away from over `base` (the next one). Back: `flap` (the earlier page) swings down over `base` (the current one). */
+interface Turn { base: number; flap: number; angle: number; land: number; smooth: boolean }
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 0 when the flap lies flat on the page, 1 when it has been turned away. */
+const progress = (t: Turn) => Math.min(1, Math.max(0, -t.angle / FLAT));
+
+/** «Куточок споживача»: a book about the bar. Pages: about, rules, how to play, mechanics, hall map, guests, guest book, contacts. The map and guests are live; pages turn like paper and can be dragged. */
+export function InfoBoard({ read, onClose, api = LIVE }: { read: () => PlanState | null; onClose: () => void; api?: BookApi }) {
+  const [plan, setPlan] = useState(read), reader = useRef(read), [page, setPage] = useState(0), [turn, setTurn] = useState<Turn | null>(null), [turned, setTurned] = useState(false);
+  const paper = useRef<HTMLDivElement>(null), tabs = useRef<HTMLElement>(null), drag = useRef<{ id: number; x: number; y: number; t: number; live: boolean; dir: 1 | -1 } | null>(null), timer = useRef<number>(0), shelf = useShelf(api);
   reader.current = read;
   useEffect(() => { const t = setInterval(() => setPlan(reader.current()), EVERY); return () => clearInterval(t); }, []);
-  const go = (i: number) => { const n = Math.max(0, Math.min(TITLES.length - 1, i)); if (n === page) return; setDir(n > page ? 'fwd' : 'back'); setPage(n); leaf.current?.scrollTo(0, 0); };
+
+  const land = useCallback((t: Turn) => { clearTimeout(timer.current); setPage(t.land); setTurn(null); setTurned(true); }, []);
+  /** Lets the leaf travel to `angle`, then settles on `to`. */
+  const settle = useCallback((t: Turn, angle: number, to: number) => {
+    const next = { ...t, angle, land: to, smooth: true };
+    setTurn(next); clearTimeout(timer.current); timer.current = window.setTimeout(() => land(next), TURN_MS + 80);
+  }, [land]);
+  const go = useCallback((i: number) => {
+    const to = Math.max(0, Math.min(LAST, i));
+    if (to === page || turn) return;
+    if (reduced()) { setPage(to); setTurned(true); return; }
+    const fwd = to > page, t: Turn = fwd ? { base: to, flap: page, angle: 0, land: to, smooth: false } : { base: page, flap: to, angle: -FLAT, land: to, smooth: false };
+    setTurn(t);
+    // The leaf must be drawn in its first position once, or the browser skips the movement. A timer, not a frame callback: it also runs when the tab is in the background, so the leaf can never stay stuck.
+    clearTimeout(timer.current); timer.current = window.setTimeout(() => settle(t, fwd ? -FLAT : 0, to), 50);
+  }, [page, turn, settle]);
+  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); else if (e.key === 'ArrowRight') go(page + 1); else if (e.key === 'ArrowLeft') go(page - 1); };
+    const f = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement | null)?.closest('textarea, input, select');
+      if (e.key === 'Escape') onClose();
+      else if (typing) return;
+      else if (e.key === 'ArrowRight' || e.key === 'PageDown') go(page + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(page - 1);
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(LAST);
+    };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   });
-  const body: ReactNode = [<About key="a" go={go} />, <Rules key="r" />, <MapPage key="m" plan={plan} />, <Guests key="g" plan={plan} />, <HowTo key="h" />, <Contacts key="c" />][page];
+  // The tab of the open page stays in view in the strip.
+  useEffect(() => { const strip = tabs.current, el = strip?.querySelector<HTMLElement>('[aria-current="page"]'); if (strip && el) strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' }); }, [page]);
+
+  // Dragging a page with a finger or the mouse: the leaf follows, and lets go to either side of halfway.
+  const down = (e: ReactPointer) => {
+    if (turn || (e.pointerType === 'mouse' && e.button !== 0) || (e.target as Element).closest('[data-noswipe], input, textarea, select, a, button')) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, live: false, dir: 1 };
+  };
+  const move = (e: ReactPointer) => {
+    const d = drag.current; if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y, w = paper.current?.clientWidth || 1;
+    if (!d.live) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      const dir = dx < 0 ? 1 : -1;
+      if (page + dir < 0 || page + dir > LAST) { drag.current = null; return; }
+      d.live = true; d.dir = dir; try { paper.current?.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone: the drag simply ends */ }
+      if (reduced()) return;
+      setTurn(dir === 1 ? { base: page + 1, flap: page, angle: 0, land: page, smooth: false } : { base: page, flap: page - 1, angle: -FLAT, land: page, smooth: false });
+      return;
+    }
+    const k = Math.min(1, Math.abs(dx) / (w * 0.75));
+    setTurn((t) => (t ? { ...t, smooth: false, angle: d.dir === 1 ? -k * FLAT : -(1 - k) * FLAT } : t));
+  };
+  const up = (e: ReactPointer) => {
+    const d = drag.current; drag.current = null;
+    if (!d || d.id !== e.pointerId || !d.live) return;
+    const dx = e.clientX - d.x, w = paper.current?.clientWidth || 1, fast = Math.abs(dx) / Math.max(1, e.timeStamp - d.t) > FAST, done = Math.abs(dx) > w * FAR || fast;
+    if (!turn) { if (done) go(page + d.dir); return; }
+    const to = done ? page + d.dir : page;
+    // Turned away is -FLAT when going on, 0 when coming back; kept is the opposite.
+    settle(turn, (d.dir === 1) === done ? -FLAT : 0, to);
+  };
+
+  const view = useMemo(() => (i: number): ReactNode => {
+    const id = PAGES[i].id;
+    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'guests' ? <Guests plan={plan} /> : id === 'book' ? <Guestbook shelf={shelf} /> : <Contacts />;
+  }, [go, plan, shelf]);
+  const p = turn ? progress(turn) : 0;
+  const shown = turn ? turn.land : page;
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section role="dialog" aria-label="Куточок споживача" className="book">
-        <div className="book-paper">
-          <div ref={leaf} key={page} className="book-leaf" data-dir={dir}>{body}</div>
+        <header className="book-head">
+          <h1>Куточок споживача</h1>
+          <button className="book-x" onClick={onClose} aria-label="Закрити книгу"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        </header>
+        <nav ref={tabs} className="book-tabs" aria-label="Сторінки книги">
+          {PAGES.map((t, i) => <button key={t.id} aria-label={t.title} aria-current={i === shown ? 'page' : undefined} onClick={() => go(i)}><Icon name={t.icon} className="size-[18px]" /><span>{t.title}</span></button>)}
+        </nav>
+        <div ref={paper} className="book-paper" data-turning={turn ? '' : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <div key={`p${turn ? turn.base : page}`} className="book-leaf" tabIndex={-1}>
+            {view(turn ? turn.base : page)}
+            {turn && <i className="book-cast" style={{ opacity: (1 - p) * 0.4, transition: turn.smooth ? `opacity ${TURN_MS}ms ease` : 'none' }} />}
+          </div>
+          {turn && <div key={`f${turn.flap}`} className="book-leaf book-flap" style={{ transform: `rotateY(${turn.angle}deg)`, transition: turn.smooth ? `transform ${TURN_MS}ms cubic-bezier(.45,.05,.3,1)` : 'none', '--lift': `${Math.sin(p * Math.PI) * 30}px` } as CSSProperties} onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === 'transform' && turn.smooth) land(turn); }} aria-hidden>
+            {view(turn.flap)}
+            <i className="book-gloss" style={{ opacity: p * 0.55, transition: turn.smooth ? `opacity ${TURN_MS}ms ease` : 'none' }} />
+          </div>}
         </div>
         <footer className="book-foot">
-          <button className="chip" disabled={page === 0} onClick={() => go(page - 1)}>← Назад</button>
-          <div className="flex flex-col items-center gap-1 text-[13px] font-semibold"><span className="label"><b className="font-semibold">{TITLES[page]} · </b>{page + 1} з {TITLES.length}</span><div className="book-dots" aria-hidden>{TITLES.map((t, i) => <i key={t} data-on={i === page ? '' : undefined} />)}</div></div>
-          <span className="flex gap-2"><button className="chip" disabled={page === TITLES.length - 1} onClick={() => go(page + 1)}>Далі →</button><button className="chip" onClick={onClose}>Закрити</button></span>
+          <button className="book-nav" disabled={shown === 0 || !!turn} onClick={() => go(page - 1)} aria-label="Попередня сторінка"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg><span>Назад</span></button>
+          <div className="book-where" aria-live="polite">
+            <span><b>{PAGES[shown].title}</b> · {shown + 1} з {PAGES.length}</span>
+            <div className="book-bar" aria-hidden><i style={{ width: `${((shown + 1) / PAGES.length) * 100}%` }} /></div>
+            {!turned && <small>Гортайте пальцем або стрілками</small>}
+          </div>
+          <button className="book-nav book-next" disabled={shown === LAST || !!turn} onClick={() => go(page + 1)} aria-label="Наступна сторінка"><span>Далі</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 5l7 7-7 7" /></svg></button>
         </footer>
       </section>
     </div>
