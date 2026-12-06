@@ -1,6 +1,7 @@
 import { POSES, type Pose } from '../models/Animator';
 import { sanitizeAppearance, type Appearance } from '../models/look';
 import { match, type MatchMessage } from './match';
+import { party, type PartyMessage } from './party';
 import type { BikeState } from '../game/layout';
 import type { VoiceMessage } from './voice';
 import type { JukeboxState, LineState } from '../game/queue';
@@ -14,7 +15,7 @@ export interface Karaoke { id: string; on: boolean; title: string; artist: strin
 export type LineMove = 'join' | 'leave' | 'confirm' | 'decline' | 'done';
 export interface Hall { /** A line for the chat of the whole bar. */ chat: (text: string) => void; /** What this player just said aloud, for the hall to see above their head. */ say: (text: string, final: boolean) => void; /** A song played for pay starts (its id) or stops (null); the server follows the notes and pays at the end. */ piano: (song: string | null) => void; line: (move: LineMove, song?: string) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; av: (mic: boolean, ear: boolean) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; /** A piano key went down or up. */ note: (midi: number, velocity: number, on: boolean) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
-type Message = ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: 'say'; id: string; text: string; final: boolean } | { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage;
+type Message = ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: 'say'; id: string; text: string; final: boolean } | { t: 'hall'; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage | PartyMessage;
 
 /** At least this long between two messages of one player; nothing is sent while they do nothing new. */
 const PAUSE = 300;
@@ -56,14 +57,15 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     else if (m.t === 'j') onJukebox(m);
     else if (m.t === 'q') onLine(m);
     else if (m.t === 'g') match.receive(m);
+    else if (m.t === 'p') party.receive(m);
   };
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => { send({ a: look() }); match.ready(); };
+    ws.onopen = () => { send({ a: look() }); match.ready(); party.ready(); };
     ws.onmessage = (e) => read(JSON.parse(e.data as string) as Message);
     ws.onclose = (e) => {
       if (gone) return;
-      match.lost();
+      match.lost(); party.lost();
       for (const id of looks.keys()) engine.leave(id);
       looks.clear(); engine.population = 1;
       // Blocked, or the game is open in another tab: do not fight over the place.
@@ -72,7 +74,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
       if (e.code < 4000) again = window.setTimeout(open, Math.min(15000, 600 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
     };
   };
-  open(); match.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m });
+  open(); match.link = send; party.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m });
   const timer = setInterval(() => {
     const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.floor},${s.tx},${s.tz},${s.pose},${s.h}`;
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
@@ -80,6 +82,6 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
   return {
     chat: (text) => send({ t: 'c', text }), say: (text, final) => send({ t: 'say', text, final }),
     piano: (song) => send(song ? { t: 'ps', song } : { t: 'pe' }), line: (move, song) => send({ t: 'q', do: move, ...(song ? { song } : {}) }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), av: (mic, ear) => { mine = { mic, ear }; send({ t: 'av', mic, ear }); }, voice: (m) => send({ t: 'v', ...m }), note: (midi, v, on) => send({ t: 'n', m: midi, v: Math.round(v * 100) / 100, on }),
-    leave: () => { gone = true; match.leave(); match.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
+    leave: () => { gone = true; match.leave(); match.link = null; party.leave(); party.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
   };
 }
