@@ -163,6 +163,9 @@ export class Engine {
   private snow = new Snowballs();
   private armed = false;
   askBike: (m: { on: number } | { x: number; z: number; yaw: number }) => void = () => undefined;
+  /** Asks the server for the number of a computer guest's order; it comes back to `orderId`. */
+  askOrder: (m: { sim: string; drink: string }) => void = () => undefined;
+  orderId(sim: string, id: string): void { const o = this.crowd.orders.find((x) => x.simId === sim && !x.id); if (o) o.id = id; }
 
   constructor(private el0: HTMLElement, private cb: Callbacks) {
     addEventListener('pagehide', () => this.rememberSpot(0, true));
@@ -222,6 +225,7 @@ export class Engine {
     this.spawnAt(START_OUT, 0.3);
     this.scene.add(this.player.holder, this.pianoKeys.group); this.player.keyboard = this.pianoKeys;
     this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
+    this.crowd.onOrder = (o) => this.askOrder({ sim: o.simId, drink: o.drink.id });
     this.crowd.gate = () => this.stage.street.traffic.gate;
     
     this.cat = new Stray(this.scene, this.pack, 'cat-ginger', CAT_HOLE_POS, CAT_ROAM);

@@ -168,6 +168,8 @@ export default function App() {
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
   useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); reload(); } }; addEventListener('bb-piano-pay', f); return () => removeEventListener('bb-piano-pay', f); }, [reload]);
+  /** The server paid for a drink served or a song sung. */
+  useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); say(`+${pay} ₴`); reload(); } }; addEventListener('bb-paid', f); return () => removeEventListener('bb-paid', f); }, [reload, say]);
   const prize = useCallback((n: number) => { engine.current?.feed({ fun: 25 }); ding(); track.earn(n); reload(); }, [reload]);
   const quitGame = useCallback(() => { match.leave(); engine.current?.stopPlaying(); }, []);
   const puck = useCallback(() => match.puck, []);
@@ -322,7 +324,9 @@ export default function App() {
   useEffect(() => { if (line?.you === 'asking') { ding(); say('Ваша черга на караоке! Натисніть «Почати» за 10 секунд'); setOpen((o) => o ?? ({ type: 'karaoke' } as Open)); } }, [line?.you]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music, THEME.christmas); setMusicOn(!music); };
   const order = (n: number) => { setOrdering(n); setOrderError(''); void store.orderSong(n).then((p) => { setProfile(p); ding(); if (jukebox.muted) jukebox.toggle(); }, (e: Error) => setOrderError(e.message)).finally(() => setOrdering(null)); };
-  const move = (m: LineMove, song?: string) => { setLineError(''); setLineBusy(true); hall.current?.line(m, song); setTimeout(() => setLineBusy(false), 400); };
+  /** The song was sung well enough: said with the end of the turn, which the server pays only if the hall heard the song. */
+  const sungWell = useRef(false);
+  const move = (m: LineMove, song?: string) => { setLineError(''); setLineBusy(true); hall.current?.line(m, song, m === 'done' && sungWell.current); if (m !== 'confirm') sungWell.current = false; setTimeout(() => setLineBusy(false), 400); };
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);
   useEffect(() => () => jukebox.dispose(), []);
   // The title screen is the bar on a busy night.
@@ -445,7 +449,12 @@ export default function App() {
       {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} onPhone={() => { close(); setPhone(true); }} />}
       {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
-      {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, r) => { engine.current?.serve(o); if (r) void reward(r); else say('Гість не заплатив: рецепт не той'); }} />}
+      {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, mix, r) => {
+          if (!o.id) return say('Замовлення ще не дійшло до бару. Зачекайте секунду');
+          // The server judges the mix against the order it handed out, and pays.
+          engine.current?.serve(o); hall.current?.serve(o.id, mix);
+          if (!r) say('Гість не заплатив: рецепт не той');
+        }} />}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} />}
@@ -454,7 +463,7 @@ export default function App() {
       {inGame && <Match state={game} me={profile?.nick ?? ''} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
       {playing && invite && game.phase !== 'play' && <CallCard call={invite} onYes={() => match.accept()} onNo={() => match.decline()} />}
       {watching && !hud?.over && open?.type !== 'karaoke' && engine.current && <Watch song={watching} name={engine.current.nameOf(watching.id)} tv={(c) => engine.current?.tv(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} />}
-      {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
+      {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); sungWell.current = true; }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {onBus !== null && playing && <BusRide to={onBus} onLeave={() => engine.current?.endRide()} />}
@@ -466,7 +475,7 @@ export default function App() {
         ))}</div>
       </Modal>}
       {rival && <Duel key={rival.id + (rival.game ?? '')} rival={rival} inbox={inbox} onClose={() => { setRival(null); setInbox([]); }} send={(m) => hall.current?.duel({ ...m, to: rival.id })}
-        onWin={() => { engine.current?.feed({ fun: 18, social: 12 }); void reward('duel_win'); }} />}
+        onWin={(prize) => { engine.current?.feed({ fun: 18, social: 12 }); if (prize > 0) { ding(); track.earn(prize); reload(); } }} />}
       {call && !rival && <Modal title="Виклик на дуель" onClose={() => { hall.current?.duel({ to: call.from, kind: 'no', game: call.game }); setCall(null); }}>
         <p className="mb-4 font-bold">{engine.current?.nameOf(call.from)} пропонує: {DUELS.find(([g]) => g === call.game)![1]}</p>
         <button className="btn btn-primary w-full" onClick={() => { hall.current?.duel({ to: call.from, kind: 'yes', game: call.game }); setInbox([]); setRival({ id: call.from, name: engine.current?.nameOf(call.from) ?? 'Гість', real: true, game: call.game }); setCall(null); }}>Прийняти</button>
@@ -484,7 +493,7 @@ export default function App() {
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
-      {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} />}
+      {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} onRefresh={reload} />}
     </main>
   );
 }

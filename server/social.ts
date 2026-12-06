@@ -13,7 +13,8 @@ import type { Card, Halls } from './halls';
 import { LIB_BASE, asHit } from './library';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, admin: !!is_admin, vip: !!vip }; };
-const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
+/** Everything the browser may not claim by itself: the server has seen the act (a match, a duel, an order served, a song sung, a tune played) and pays it. */
+export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'duel_win', 'serve_perfect', 'serve_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 
@@ -22,6 +23,11 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
   // These are paid by the server itself, when it has seen the game end.
   if (fn === 'claim_reward' && SERVER_PAID.has(String(args.kind))) throw refuse('no_reward');
+  if (fn === 'buy_cart') {
+    // No more kinds of thing in one cart than the shop has.
+    const cart = args.cart, kinds = Number((await db.query('select count(*)::int n from public.catalog')).rows[0]?.n ?? 0);
+    if (!cart || typeof cart !== 'object' || Array.isArray(cart) || Object.keys(cart).length > kinds) throw refuse('no_item');
+  }
   if (fn === 'buy_wear') {
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');

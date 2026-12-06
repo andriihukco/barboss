@@ -37,6 +37,28 @@ const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest()
 
 class Refuse extends Error { constructor(readonly status: number, code: string) { super(code); } }
 
+/** Where a request came from, read the same way everywhere (rate limits, visits, the city lookup). Behind a proxy the address comes in a header:
+ * `x-real-ip` when the proxy sets it, else the first address of `x-forwarded-for`. Without a proxy it is the socket's own address. */
+export function clientAddress(req: Pick<IncomingMessage, 'headers' | 'socket'>): string {
+  const real = req.headers['x-real-ip'], forwarded = req.headers['x-forwarded-for'];
+  const pick = (v: string | string[] | undefined) => String(Array.isArray(v) ? v[0] : v ?? '').split(',')[0].trim();
+  const found = pick(real) ? 'x-real-ip' : pick(forwarded) ? 'x-forwarded-for' : 'socket';
+  // Said once per process and per source (never the address itself), so the logs show which header the host's proxy really sends.
+  if (!heardFrom.has(found)) { heardFrom.add(found); console.log(`client address read from ${found}`); }
+  return pick(real) || pick(forwarded) || req.socket.remoteAddress || 'unknown';
+}
+const heardFrom = new Set<string>();
+/** A bucket of `burst` that fills at `rate` a second; `take` says whether one more is allowed. */
+export function takeFrom(buckets: Map<string, { n: number; at: number }>, key: string, rate: number, burst: number, now = Date.now()): boolean {
+  const b = buckets.get(key) ?? { n: burst, at: now };
+  b.n = Math.min(burst, b.n + ((now - b.at) / 1000) * rate); b.at = now; buckets.set(key, b);
+  if (b.n < 1) return false;
+  b.n--;
+  return true;
+}
+/** A player's calls to the database functions: 20 a second, 40 in a burst. */
+export const RPC_RATE = 20, RPC_BURST = 40;
+
 export interface Options { adminPassword?: string; /** The code on the staff-room door: two letters and two digits. */ adminPin?: string; limits?: boolean; /** Mixed into the stored form of an address, so the database never holds the address itself. */
   salt?: string;
   /** Looks up the country and city of visitors (their address goes to a lookup service). */
@@ -53,10 +75,12 @@ export interface App {
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
   const say = (a: Alert) => notify(a.text, a.keys);
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
-  const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
+  const matches = new Matches((uid, game, rival) => db.call<number>({ uid }, 'match_won', { game, rival }), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
   const halls = new Halls();
   halls.anySeason = testMoney;
   halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
+  halls.karaokePay = async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'karaoke' }); if (n > 0) await act(uid, 'song_sung', 'karaoke'); return n; };
+  halls.servePay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
@@ -78,12 +102,14 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   void refreshLibrary().catch((e: Error) => console.error('library', e.message));
   // A paid song that never got to play (its hall emptied): the money comes back once.
   halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
+  /** Records an act for the admin's numbers, once the server itself has paid for it. */
+  async function act(uid: string, kind: string, item: string): Promise<void> { await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [uid, kind, item]).catch((e: Error) => console.error('activity', e.message)); }
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>(), rpcBuckets = new Map<string, { n: number; at: number }>();
 
   /** At most `n` of something per address in `seconds`. */
   const limit = (req: IncomingMessage, what: string, n: number, seconds: number) => {
     if (!limits) return;
-    const ip = String(req.headers['x-real-ip'] ?? req.socket.remoteAddress), key = `${what} ${ip}`, now = Date.now(), list = (tries.get(key) ?? []).filter((t) => t > now - seconds * 1000);
+    const ip = clientAddress(req), key = `${what} ${ip}`, now = Date.now(), list = (tries.get(key) ?? []).filter((t) => t > now - seconds * 1000);
     if (list.length >= n) throw new Refuse(429, 'too_fast');
     tries.set(key, [...list, now]);
   };
@@ -138,7 +164,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const c = card(await db.call(me, 'my_profile', {}));
     for (const m of halls.of(me.uid)) halls.renew(m, c);
   }
-  const address = (req: IncomingMessage) => String(req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? req.socket.remoteAddress).split(',')[0].trim();
+  const address = clientAddress;
   const ipHash = (req: IncomingMessage) => createHash('sha256').update(`${salt}|${address(req)}`).digest('hex').slice(0, 32);
   /** Records a visit (at most one per player per half hour) and tells the owner who came, on what, and whether this address is new. */
   /** Remembers where a player was standing when they left (on the street level only), for their next visit. */
@@ -501,6 +527,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (!names) throw new Refuse(404, 'not_found');
     const me = await who(req, admin);
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
+    // One door for every database call: a player may make 20 a second (40 in a burst), whatever the call.
+    if (limits && !admin && !takeFrom(rpcBuckets, me.uid!, RPC_RATE, RPC_BURST)) throw new Refuse(429, 'too_fast');
     const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' || fn === 'admin_interior_set' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (fn === 'admin_interior_set') {
       try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
@@ -589,6 +617,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }
     for (const [k, l] of tries) if (l[l.length - 1] < Date.now() - DAY * 1000) tries.delete(k);
+    for (const [k, b] of rpcBuckets) if (b.at < Date.now() - 60_000) rpcBuckets.delete(k);
   }, 30000);
   beat.unref();
   const grow = setInterval(() => void refreshPlan(true).catch((e: Error) => console.error('plan', e.message)), 60000);
