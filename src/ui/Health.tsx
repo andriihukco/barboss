@@ -1,5 +1,4 @@
 import { overall, type Body } from '../game/body';
-import type { CigState } from '../scene/cigarette';
 
 const mix = (from: number[], to: number[], k: number) => `rgb(${from.map((f, i) => Math.round(f + (to[i] - f) * k)).join(' ')})`;
 const word = (v: number) => (v > 80 ? 'добре' : v > 50 ? 'терпимо' : v > 25 ? 'погано' : 'критично');
@@ -32,21 +31,6 @@ export function Health({ body }: { body: Body }) {
       <div className="flex justify-center gap-2">{organ('Легені', body.lungs, <Lungs v={body.lungs} />)}{organ('Печінка', body.liver, <Liver v={body.liver} />)}</div>
       <div className="mt-1.5 flex justify-between text-xs font-extrabold"><span>Здоров’я</span><span>{all}%</span></div>
       <div className="mt-0.5 h-2 overflow-hidden rounded-full bg-cream-2" role="meter" aria-label="Загальне здоров’я" aria-valuenow={all} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full transition-[width]" style={{ width: `${all}%`, background: all > 60 ? '#3f9a45' : all > 30 ? '#e2a93b' : '#c8324f' }} /></div>
-    </section>
-  );
-}
-
-/** What the player can do with the cigarette in hand. */
-export function SmokeBar({ cig, onPuff, onTap, onToss }: { cig: CigState; onPuff: () => void; onTap: () => void; onToss: () => void }) {
-  const out = cig.left <= 0.01;
-  return (
-    <section className="panel smoke-bar" aria-label="Цигарка">
-      <div className="cig" aria-hidden="true"><i /><b style={{ width: `${cig.left * 72}%` }} />{!out && <em />}<s style={{ width: `${cig.ash * 72}%` }} /></div>
-      <div className="flex flex-wrap justify-center gap-2">
-        <button className="btn btn-primary" disabled={cig.busy || out} onClick={onPuff}>{out ? 'Лишився фільтр' : 'Затягнутися'}</button>
-        <button className="btn btn-ghost disabled:opacity-50" disabled={cig.busy || cig.ash < 0.02} onClick={onTap}>Струсити попіл</button>
-        <button className="btn btn-ghost disabled:opacity-50" disabled={cig.busy} onClick={onToss}>Кинути бичок</button>
-      </div>
     </section>
   );
 }
