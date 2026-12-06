@@ -13,7 +13,7 @@ export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 
 const MESSAGES: Record<string, string> = {
   telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.', telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й прив’яжи його в кроці «Про тебе».',
-  nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на 60 днів', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
+  nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на добу', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
   bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
   profile_unavailable: 'Цей гравець уже не в залі.',
   review_new: 'Відгук можна залишити після 10 хвилин гри і з нікнеймом', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
