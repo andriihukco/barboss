@@ -19,6 +19,8 @@ export interface Appearance {
   aura?: number;
   /** Set by the server for admins; shows a diamond by the name. */
   admin?: boolean;
+  /** Set by the server for VIP players; shows a gold gem by the name. */
+  vip?: boolean;
 }
 type Options = readonly (readonly [id: string, label: string])[];
 
@@ -77,6 +79,7 @@ export function sanitizeAppearance(raw: unknown): Appearance {
     hat: one('hat', HATS, ''), glasses: one('glasses', GLASSES, ''), beard: one('beard', BEARDS, ''), extra: one('extra', EXTRAS, ''), outer: one('outer', OUTERS, ''), skin: hex('skin', d.skin), hairColor: hex('hairColor', d.hairColor),
     topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), outerColor: hex('outerColor'), pet: isPet(r.pet) ? r.pet : '', ...petNameOf(r), petHat: one('petHat', PET_HATS, ''), petScarf: one('petScarf', PET_SCARVES, ''), petCoat: one('petCoat', PET_COATS, ''),
     ...(r.admin === true ? { admin: true } : {}),
+    ...(r.vip === true ? { vip: true } : {}),
     ...(Number.isInteger(r.aura) && (r.aura as number) > 0 ? { aura: r.aura as number } : {}),
   };
 }

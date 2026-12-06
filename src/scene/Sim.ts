@@ -157,10 +157,10 @@ export class Sim {
   }
   /** Shows who this is above the head; only real players have it. */
   label(talks: boolean, av?: Av): void {
-    const a = this.appearance, text = `${talks} ${av?.mic} ${av?.ear} ${a.aura ?? 0} ${a.admin ? 'A' : ''} ${a.name}`;
+    const a = this.appearance, text = `${talks} ${av?.mic} ${av?.ear} ${a.aura ?? 0} ${a.admin ? 'A' : ''}${a.vip ? 'V' : ''} ${a.name}`;
     if (text === this.tagText) return;
     this.hush(); this.tagText = text;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(a.name, a.aura ?? 0, talks, !!a.admin, av), transparent: true, depthWrite: false, fog: false }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(a.name, a.aura ?? 0, talks, !!a.admin, av, !!a.vip), transparent: true, depthWrite: false, fog: false }));
     s.scale.set(1.2, 0.225, 1); s.renderOrder = 10;
     this.holder.add(s); this.tag = s;
   }

@@ -8,6 +8,7 @@ import { place } from './geo';
 import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
 import * as lib from './library';
+import { classify } from './source';
 
 /** A Christmas song ordered like a hit (numbers 101 and up): the same price, the same queue. */
 const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if (!c) throw new Refuse(400, 'bad_song'); return { n: c.n, title: c.title, artist: c.artist, apple: 0, carol: c.id }; };
@@ -27,7 +28,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place'], fine_crossing: [],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -250,7 +251,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (typeof input.target !== 'string') throw new Refuse(400, 'bad_profile_target');
       const uid = halls.beside(me.uid, input.target);
       if (!uid) throw new Refuse(404, 'profile_unavailable');
-      const { rows } = await db.query('select nick, aura, owned, is_admin, appearance, bio, hobbies, socials, share_socials, city, trait from public.profiles where user_id = $1 and not blocked', [uid]);
+      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, socials, share_socials, city, trait from public.profiles where user_id = $1 and not blocked', [uid]);
       if (!rows.length) throw new Refuse(404, 'profile_unavailable');
       const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
       return {
@@ -277,10 +278,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (path === '/api/session') {
       if (await who(req)) return { testMoney };
       limit(req, 'session', 60, 3600);
-      const { rows } = await db.query('insert into public.users default values returning id');
+      // The page tells where the visitor came from; only the kind of source and a host are kept.
+      const seen = JSON.parse((await body(req, 2000)).toString() || '{}') as Record<string, unknown>, from = classify({ ...seen, agent: req.headers['user-agent'] }, String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(':')[0]);
+      const { rows } = await db.query('insert into public.users (source, source_detail) values ($1, $2) returning id', [from.source, from.detail]);
       await start(req, res, String(rows[0].id));
       const dv = describe(String(req.headers['user-agent'] ?? '')), known = Number((await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ipHash(req)])).rows[0].n) > 0;
-      notify(`Новий відвідувач: ${html(dv.label)} · ${dv.kind}\n${known ? 'Ця адреса (IP) вже бувала' : 'Нова адреса (IP)'}`);
+      notify(`Новий відвідувач: ${html(dv.label)} · ${dv.kind} · ${from.source}${from.detail ? ` (${html(from.detail)})` : ''}\n${known ? 'Ця адреса (IP) вже бувала' : 'Нова адреса (IP)'}`);
       return { testMoney };
     }
     if (path === '/api/email/state') {
@@ -510,12 +513,19 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'admin_theme_set') { halls.winter = args.christmas === true || args.christmas === 'true'; halls.broadcast({ t: 'theme' }); }
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
+    if (fn === 'admin_set_vip') for (const m of halls.of(String(args.id))) halls.renew(m, { ...m.card, vip: args.vip === true || args.vip === 'true' });
+    if (fn === 'admin_people_bulk' && (args.action === 'vip' || args.action === 'unvip')) for (const id of Array.isArray(args.ids) ? args.ids : []) for (const m of halls.of(String(id))) halls.renew(m, { ...m.card, vip: args.action === 'vip' });
     if (fn === 'admin_people_bulk' && (args.action === 'block' || args.action === 'remove')) for (const id of Array.isArray(args.ids) ? args.ids : []) for (const m of halls.of(String(id))) sockets.get(m)?.close(args.action === 'block' ? 4003 : 4005, args.action === 'block' ? 'blocked' : 'reset');
     if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');
     return out;
   }
 
   const sockets = new Map<Member, WebSocket>();
+  /** How long one stay in the hall lasted, for the admin's numbers. Stays under five seconds are reloads, not visits. */
+  const playTime = async (uid: string, since: number): Promise<void> => {
+    const seconds = Math.min(86400, Math.round((Date.now() - since) / 1000));
+    if (seconds >= 5) await db.query('insert into public.play_sessions (user_id, seconds) values ($1, $2)', [uid, seconds]);
+  };
   async function connect(ws: WebSocket, req: IncomingMessage): Promise<void> {
     // The first message says what the player looks like; it may come before we know who this is.
     const first = new Promise<string>((ok) => ws.once('message', (d) => ok(String(d))));
@@ -529,13 +539,14 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const m: Member = { id: randomUUID(), uid: me.uid, look: clothe(look, mine), card: mine, last: null, hall: 0, send: (t) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 200_000) ws.send(t); }, budget: 12, at: Date.now() };
     for (const old of halls.of(me.uid)) sockets.get(old)?.close(4002, 'other_tab');
     sockets.set(m, ws); halls.join(m); matches.join(m);
+    const joined = Date.now();
     void visited(req, me.uid).catch((e: Error) => console.error('visit', e.message));
     ws.on('message', (d) => {
       const text = String(d);
       if (!text.startsWith('{"t":"g"')) return halls.receive(m, text);
       try { matches.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
     });
-    ws.on('close', () => { sockets.delete(m); matches.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
+    ws.on('close', () => { void playTime(me.uid!, joined).catch((e: Error) => console.error('time', e.message)); sockets.delete(m); matches.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
   }
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }
