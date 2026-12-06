@@ -6,7 +6,7 @@ import { Modal } from './Modals';
 export function Invite({ nick, onClose, say }: { nick: string; onClose: () => void; say: (t: string) => void }) {
   const [info, setInfo] = useState<{ code: string; joined: number } | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => { void myInvite().then(setInfo, () => setFailed(true)); }, []);
-  const url = info ? inviteUrl(info.code) : '', text = `${nick || 'Друг'} кличе тебе у BarBoss: онлайн-бар з караоке й іграми. Заходь!`;
+  const url = info ? inviteUrl(info.code) : '', text = `${nick || 'Друг'} кличе тебе у BarBoss. Це онлайн-бар з караоке й іграми.`;
   const copy = () => navigator.clipboard.writeText(url).then(() => say('Посилання скопійовано'), () => say('Не вдалося скопіювати'));
   const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text, url }).catch(() => undefined); else void copy(); };
   const tg = `https://t.me/share/url?${new URLSearchParams({ url, text })}`;

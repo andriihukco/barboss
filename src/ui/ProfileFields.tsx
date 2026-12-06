@@ -89,7 +89,7 @@ export function PassportFields({ passport, onChange }: { passport: Passport; onC
   const empty = passport.age === null && !passport.city && !passport.trait, ready = passportReady(passport);
   return (
     <div className="grid gap-3">
-      <p className={`rounded-xl p-2.5 text-sm font-bold ${ready ? 'bg-[#2f7a3d]/10 text-[#2f7a3d]' : 'bg-gold/20 text-wood'}`} role="status">{ready ? 'Паспорт заповнено. Натисни «Зберегти».' : empty ? 'Паспорт ще порожній. Додай вік (обов’язково), а місто й характер за бажанням: це видно в посвідченні.' : 'Щоб зберегти паспорт, потрібен вік від 18 років.'}</p>
+      <p className={`rounded-xl p-2.5 text-sm font-bold ${ready ? 'bg-[#2f7a3d]/10 text-[#2f7a3d]' : 'bg-gold/20 text-wood'}`} role="status">{ready ? 'Паспорт заповнено. Натисни «Зберегти».' : empty ? 'Паспорт порожній. Додай вік. Місто й характер за бажанням.' : 'Щоб зберегти паспорт, потрібен вік від 18 років.'}</p>
       <div className="grid grid-cols-[auto_1fr] items-end gap-3">
         <label className="grid gap-1 text-sm font-bold">Вік
           <span className="flex items-center gap-1.5">

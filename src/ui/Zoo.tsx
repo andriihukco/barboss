@@ -13,7 +13,7 @@ export function Zoo({ profile, onBuy, onClose, start = 'idle' }: { profile: Prof
   };
   return (
     <Modal title="Зоомагазин" onClose={onClose}>
-      <p className="mb-2 text-[13px] text-wood/75">Корм для вуличного кота і вашого друга. Одна порція — одне годування.</p>
+      <p className="mb-2 text-[13px] text-wood/75">Корм для вуличного кота і вашого друга. Одна порція на одне годування.</p>
       {PET_FOOD.map((f) => (
         <div key={f.id} className="flex items-center gap-3 border-b border-wood/10 py-2 last:border-0">
           <Shot of={{ goods: f.id }} className="size-18 shrink-0" />

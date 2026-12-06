@@ -2,7 +2,7 @@ import { signalAt, type Signal } from '../game/lights';
 import { serverNow } from '../net/clock';
 import { Crossing } from './crossing';
 import * as THREE from 'three';
-import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, START_OUT, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
@@ -54,7 +54,8 @@ export class Street {
     if (X) {
       snowman(b, 6.4, 24.1 + FAR); snowman(b, 11.1, 24.1 + FAR);
       // Drifts: along both kerbs and the foot of the bar's wall far from the door, plus big ones in the park's corners and at the street's ends.
-      drifts(b, [8.0, 15.0 + FAR], -58, 58, [[4.7, 24.0 + FAR], [12.9, 24.0 + FAR], [3.4, 17.0 + FAR], [14.1, 17.0 + FAR]]);
+      // The kerb in front of the door stays clear: the hero is dressed standing there and a drift would cover the shoes.
+      drifts(b, [8.0, 15.0 + FAR], -58, 58, [[4.7, 24.0 + FAR], [12.9, 24.0 + FAR], [3.4, 17.0 + FAR], [14.1, 17.0 + FAR]], [START_OUT.x - 5, START_OUT.x + 5, START_OUT.z - 1, START_OUT.z + 1.6]);
       drifts(b, [5.45], -58, -30, []); drifts(b, [5.45], 14, 58, []);
     }
     // The bar's front: stone base, windows, red door.

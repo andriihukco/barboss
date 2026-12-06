@@ -21,7 +21,7 @@ export function useTelegram(botId: string | null, onAuth: (user: object) => void
 
 /** The same button everywhere Telegram is asked for: on the first screen and in the sign-up. */
 export function TelegramButton({ children, busy = false, onClick, className = '', label }: { children: string; busy?: boolean; onClick: () => void; className?: string; label?: string }) {
-  return <button type="button" aria-label={label} className={`btn btn-ghost !min-h-12 !inline-flex items-center justify-center gap-2 leading-none ${className}`} disabled={busy} aria-busy={busy} onClick={onClick}><span className="inline-flex text-[#2a8fc9]"><PlaneIcon /></span>{busy ? 'Чекаємо Telegram…' : children}</button>;
+  return <button type="button" aria-label={label} className={`btn btn-ghost !min-h-12 !inline-flex items-center justify-center gap-2 leading-none ${className}`} disabled={busy} aria-busy={busy} onClick={onClick}><span className="inline-flex text-[#2a8fc9]"><PlaneIcon /></span>{busy ? 'Чекаємо Telegram' : children}</button>;
 }
 
 /** One line of "where I can be found": a name, whether it is connected, and what to do about it. */

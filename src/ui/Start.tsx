@@ -33,7 +33,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
             <div className="min-w-0 flex-1">
               <div className="truncate text-lg font-black">{badge.nick}</div>
               <div className="text-xs font-bold text-[#f1c86b]">✦ {badge.aura} аури</div>
-              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Герой збережений: його можна повернути</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережений: прив’язати пошту</button>}
+              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Героя збережено. Його можна повернути</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережено. Прив’язати пошту</button>}
             </div>
           </section>
         )}
@@ -61,7 +61,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
         <ul className="grid grid-cols-2 gap-2 max-[900px]:hidden [@media(max-height:760px)]:hidden" aria-label="Про бар">
           {ABOUT.map(([title, detail]) => <li key={title} className="rounded-xl border border-white/10 bg-white/[0.05] p-2.5"><h2 className="text-sm font-extrabold">{title}</h2><p className="mt-0.5 text-xs leading-snug text-cream/70">{detail}</p></li>)}
         </ul>
-        <p className="text-center text-xs leading-relaxed text-cream/55">18+ · Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш у барі. Гроші в грі вигадані.</p>
+        <p className="text-center text-xs leading-relaxed text-cream/55">18+. Мікрофон не потрібен. Без нього ти слухаєш, а говорити можна вже в барі. Гроші в грі вигадані.</p>
       </div>
     </aside>
   );

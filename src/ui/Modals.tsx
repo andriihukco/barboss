@@ -43,7 +43,7 @@ export function Modal({ title, onClose, children, side, screen, max, bare }: { t
 const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string; name: string; note: string; price: number; disabled: boolean; have?: number; onBuy: () => void }) => (
   <div className="flex items-center gap-3 border-b border-wood/10 py-2 last:border-0">
     <Shot of={{ goods: id }} className="size-18 shrink-0" />
-    <div className="min-w-0 flex-1"><b>{name}</b><div className="text-[13px] text-wood/75">{note}</div>{have > 0 && <div className="text-[13px] font-bold">В інвентарі: {have}</div>}</div>
+    <div className="min-w-0 flex-1"><b>{name}</b><div className="text-[13px] text-wood/75">{note}</div>{have > 0 && <div className="text-[13px] font-bold">В інвентарі {have}</div>}</div>
     <button className="btn btn-primary shrink-0" disabled={disabled} onClick={onBuy}>{price} ₴</button>
   </div>
 );
@@ -53,7 +53,7 @@ export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, on
   const [round, setRound] = useState(false), n = round ? guests + 1 : 1;
   return (
     <Modal title={title} onClose={onClose}>
-      {guests > 0 && onRound && <button className="chip mb-2" aria-pressed={round} onClick={() => setRound((r) => !r)}>Раунд для всіх поруч: {guests + 1} {guests + 1 < 5 ? 'напої' : 'напоїв'}</button>}
+      {guests > 0 && onRound && <button className="chip mb-2" aria-pressed={round} onClick={() => setRound((r) => !r)}>Раунд для всіх поруч ({guests + 1} {guests + 1 < 5 ? 'напої' : 'напоїв'})</button>}
       {COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price * n} disabled={busy || profile.wallet < c.price * n} onBuy={() => (round && onRound ? onRound(c, n) : onBuy(c))} />)}
     </Modal>
   );
@@ -71,7 +71,7 @@ export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; 
   );
   return (
     <Modal title="Ваша зміна" onClose={onClose} side>
-      {!order ? <p className="py-6 text-center font-bold">Поки що замовлень немає. Гості думають…</p> : <>
+      {!order ? <p className="py-6 text-center font-bold">Замовлень поки немає</p> : <>
         <div className="mb-3 flex flex-wrap gap-1.5">{orders.map((o) => <button key={o.simId} className="chip" aria-pressed={o === order} onClick={() => setId(o.simId)}>{o.name}</button>)}</div>
         <div className="mb-3 rounded-xl bg-cream-2 p-3"><b>«{order.drink.name}»</b>
           {recipe ? <div className="text-sm">{order.drink.base}, {order.drink.mixer.toLowerCase()}, {order.drink.garnish.toLowerCase()}</div> : <button className="ml-3 font-bold text-cherry underline" onClick={() => setRecipe(true)}>Рецепт</button>}

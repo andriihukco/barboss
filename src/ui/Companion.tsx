@@ -48,7 +48,7 @@ export function PetName({ look, onChange }: { look: Appearance; onChange: (a: Ap
   return (
     <label className="grid gap-1 text-sm font-extrabold">Як звати друга?
       <input className="field" value={name} maxLength={16} autoComplete="off" placeholder="Наприклад, Рекс" aria-invalid={bad} onChange={(e) => onChange({ ...look, petName: e.target.value })} />
-      <span className={`text-xs font-semibold ${bad ? 'text-cherry' : 'text-wood/60'}`}>{bad ? 'Лише літери, пробіл, дефіс. До 16 знаків.' : 'До 16 літер. Це ім’я бачать усі гості.'}</span>
+      <span className={`text-xs font-semibold ${bad ? 'text-cherry' : 'text-wood/60'}`}>{bad ? 'Тільки літери, пробіл і дефіс, до 16 знаків.' : 'До 16 літер. Це ім’я бачать усі гості.'}</span>
     </label>
   );
 }

@@ -692,6 +692,8 @@ export class Engine {
   press(): void { this.player.reach(this.ahead(this.player.yaw, 0.48, 1.25), 0.5); }
   feed(d: Partial<Needs>): void { this.needs = addNeeds(this.needs, d); if (d.health) { this.body = heal(this.body, d.health); saveBody(this.body); } }
   setAppearance(a: Appearance): void { this.player?.setAppearance(a); }
+  /** How much of the screen height the bottom sheet covers (0 to 1), so the hero is framed in what is left. */
+  setSheet(share: number): void { this.stage.sheet = Math.min(0.9, Math.max(0, share)); }
   /** Floating pointer towards the next thing to learn. */
   guide(goal: Goal | null): void { this.goal = goal; }
   setMode(mode: Mode): void {
