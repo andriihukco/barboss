@@ -4,7 +4,7 @@ import { BACKROOMS, DOOR_X, HALF_D, LOOP, MAX_STAGE, RIGHT, ZONES, leftEdge, wal
 import type { Point } from '../game/logic';
 import { CATALOG_BY_MODEL, type DoorMaterial } from '../game/plan-types';
 import type { Pack } from '../models/pack';
-import { buildDoors } from '../scene/doors';
+import { buildDoors } from '../scene/swingdoor';
 
 export interface Pose { x: number; z: number; yaw: number }
 export interface Hooks { onSelect: (id: string | null) => void; onMove: (id: string, pose: Pose) => void; onPlace: (pose: Pose) => void }
@@ -118,7 +118,7 @@ export class PlanView {
     for (const p of blocked) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3b3b' })); ring.position.set(p.x, 0.06, p.z); this.marks.add(ring);
     }
-    this.doors.add(buildDoors(doors));
+    this.doors.add(buildDoors(doors).root);
     this.draw();
   }
 

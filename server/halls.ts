@@ -56,6 +56,8 @@ export class Halls {
   private log: ChatLine[] = []; private lines = 0;
   /** The Christmas theme is on: only then do snowballs fly. Set by the app from the database. */
   winter = false;
+  /** Development and staging: Christmas songs can be ordered at any time, as the ?xmas address already shows them. */
+  anySeason = false;
   /** The bar's uploaded songs for the music machine; the server refreshes it when the admin changes the library. */
   library: LibTrack[] = [];
 
