@@ -3,25 +3,36 @@ import type { CigState } from '../scene/cigarette';
 
 const mix = (from: number[], to: number[], k: number) => `rgb(${from.map((f, i) => Math.round(f + (to[i] - f) * k)).join(' ')})`;
 const word = (v: number) => (v > 80 ? 'добре' : v > 50 ? 'терпимо' : v > 25 ? 'погано' : 'критично');
+/** Low-poly organs: each is a fan of flat triangles around a centre, alternately lit and shaded. */
+const shade = (c: string, k: number) => c.replace(/\d+/g, (n) => String(Math.round(Math.min(255, Number(n) * k))));
+type Pt = [number, number];
+const fan = (c: Pt, ring: Pt[], base: string, stroke: string) => ring.map((p, i) => {
+  const q = ring[(i + 1) % ring.length], fill = shade(base, [1.12, 0.9, 1.02, 0.8][i % 4]);
+  return <polygon key={i} points={`${c} ${p} ${q}`} fill={fill} stroke={stroke} strokeWidth="0.8" strokeLinejoin="miter" />;
+});
+const spot = ([x, y]: Pt) => <polygon key={x + y * 99} points={`${x},${y - 3.2} ${x + 3.2},${y} ${x},${y + 3.2} ${x - 3.2},${y}`} opacity={0.75} />;
+const flip = (ring: Pt[]): Pt[] => ring.map(([x, y]) => [64 - x, y] as Pt).reverse();
 /** Healthy organs are pink and red; damaged ones turn grey and spotted. */
-export const Lungs = ({ v }: { v: number }) => (
-  <svg viewBox="0 0 64 56" aria-hidden="true">
-    <path d="M32 4v18M32 22l-8 8M32 22l8 8" fill="none" stroke="#c9a28f" strokeWidth="4" strokeLinecap="round" />
-    <g fill={mix([62, 54, 52], [238, 132, 138], v / 100)} stroke="#5b2a2c" strokeWidth="1.500"><path d="M27 18c-3-9-11-9-16 3C6 32 4 44 8 50c4 4 14 0 18-4 3-4 2-18 1-28z" /><path d="M37 18c3-9 11-9 16 3 5 11 7 23 3 29-4 4-14 0-18-4-3-4-2-18-1-28z" /></g>
-    <g fill="#231c1b">{[[15, 30], [49, 34], [20, 41], [44, 25], [12, 43], [51, 45], [20, 23], [43, 42]].slice(0, Math.round((100 - v) / 11)).map(([x, y]) => <circle key={x + y * 99} cx={x} cy={y} r={2.8} opacity={0.75} />)}</g>
-  </svg>
-);
+export const Lungs = ({ v }: { v: number }) => {
+  const left: Pt[] = [[27, 18], [20, 10], [11, 14], [6, 28], [6, 44], [12, 50], [22, 48], [27, 40]], base = mix([62, 54, 52], [238, 132, 138], v / 100);
+  return (
+    <svg viewBox="0 0 64 56" aria-hidden="true">
+      <polyline points="24,30 32,22 40,30" fill="none" stroke="#c9a28f" strokeWidth="4" strokeLinejoin="miter" /><line x1="32" y1="3" x2="32" y2="22" stroke="#c9a28f" strokeWidth="4" />
+      {fan([17, 31], left, base, '#5b2a2c')}{fan([47, 31], flip(left), base, '#5b2a2c')}
+      <g fill="#231c1b">{([[15, 30], [49, 34], [20, 41], [44, 25], [12, 43], [51, 45], [20, 23], [43, 42]] as Pt[]).slice(0, Math.round((100 - v) / 11)).map(spot)}</g>
+    </svg>
+  );
+};
 export const Liver = ({ v }: { v: number }) => (
-  <svg viewBox="0 0 64 56" aria-hidden="true"><path d="M5 24C8 10 26 8 40 10c12 2 20 6 20 12 0 7-12 9-20 13-7 4-9 13-19 13C9 48 3 36 5 24z" fill={mix([126, 112, 62], [168, 58, 48], v / 100)} stroke="#4f1d18" strokeWidth="1.500" /><path d="M36 11c1 8 0 15-5 24" fill="none" stroke="#4f1d18" strokeWidth="1.500" opacity="0.6" /></svg>
+  <svg viewBox="0 0 64 56" aria-hidden="true">{fan([32, 28], [[5, 24], [14, 13], [30, 9], [46, 11], [60, 21], [52, 31], [40, 36], [30, 46], [18, 48], [8, 40]], mix([126, 112, 62], [168, 58, 48], v / 100), '#4f1d18')}</svg>
 );
 
 /** The heart tires with smoke and with no rest: it is the lungs and the energy together. */
 export const heartOf = (lungs: number, energy: number) => Math.round((lungs * 2 + energy) / 3);
 export const Heart = ({ v }: { v: number }) => (
   <svg viewBox="0 0 64 56" aria-hidden="true">
-    <path d="M32 50C10 36 4 26 6 17 8 8 18 5 25 10c3 2 5 5 7 8 2-3 4-6 7-8 7-5 17-2 19 7 2 9-4 19-26 33z" fill={mix([70, 58, 60], [226, 52, 84], v / 100)} stroke="#5b1a28" strokeWidth="1.500" />
-    <path d="M16 18c1-4 5-6 8-4" fill="none" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" opacity={0.55} />
-    <path d="M8 31h13l4-7 6 12 5-9 4 4h16" fill="none" stroke="#fff" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" opacity={0.85} />
+    {fan([32, 30], [[32, 52], [5, 26], [7, 14], [17, 7], [27, 10], [32, 18], [37, 10], [47, 7], [57, 14], [59, 26]], mix([70, 58, 60], [226, 52, 84], v / 100), '#5b1a28')}
+    <polyline points="8,31 21,31 25,24 31,36 36,27 40,31 56,31" fill="none" stroke="#fff" strokeWidth="2.200" strokeLinejoin="miter" opacity={0.85} />
   </svg>
 );
 

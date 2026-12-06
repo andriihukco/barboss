@@ -43,7 +43,8 @@ import { match } from './net/match';
 import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
-import { DrinkMenu, Modal, Pharmacy, Shift } from './ui/Modals';
+import { DrinkMenu, Modal, Shift } from './ui/Modals';
+import { Pharmacy } from './ui/Pharmacy';
 import { Vending } from './ui/Vending';
 import { Zoo } from './ui/Zoo';
 import { feedRefusal } from './game/feeding';
@@ -420,9 +421,9 @@ export default function App() {
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
       {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onClose={close} />}
-      {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(id) => { engine.current?.press(); return run(() => store.buy(id)).then((p) => { if (p) { ding(); track.buy(id); say('У інвентарі') } return !!p; }); }} />}
+      {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'petfood' && <Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} />}
-      {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.press(); say(`${m.name}: у інвентарі`); } })} />}
+      {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} onPhone={() => { close(); setPhone(true); }} />}
       {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
       {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, r) => { engine.current?.serve(o); if (r) void reward(r); else say('Гість не заплатив: рецепт не той'); }} />}

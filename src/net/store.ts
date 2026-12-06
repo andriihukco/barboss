@@ -37,6 +37,8 @@ export const store = {
     return rpc('my_profile');
   },
   buy: (item: string) => rpc('buy_item', { item }),
+  /** A cart: item id -> how many (1 to 9). One transaction on the server. */
+  buyCart: (cart: Record<string, number>) => rpc('buy_cart', { cart }),
   /** Play money. With real players only a confirmed payment may add money, and no payment service is connected yet. */
   topUp: (amount: number) => rpc('top_up', { amount }),
   use: (stock: Stock) => rpc('use_item', { stock }),
