@@ -63,13 +63,37 @@ export const CATALOG: CatalogItem[] = [
   { model: 'carpet-blue', label: 'Синій килим', kind: 'wall', size: [2, 3.11] },
   { model: 'framed-art', label: 'Картина на стіну', kind: 'wall', size: [0.9, 0.1], y: 1.75 },
   { model: 'doghouse', label: 'Будка', kind: 'decor', size: [1.04, 1.22] },
+  // From the Poly Molly packs «70s Disco Club» and «2000s Internet Cafe» (scripts/models.json).
+  { model: 'tub-chair', label: 'Оксамитове крісло', kind: 'seat', size: [0.73, 0.73] },
+  { model: 'disco-bar-stool', label: 'Диско-стілець', kind: 'seat', size: [0.51, 0.49] },
+  { model: 'velvet-pouf', label: 'Круглий пуф', kind: 'seat', size: [0.52, 0.52] },
+  { model: 'velvet-pouf-cube', label: 'Квадратний пуф', kind: 'seat', size: [0.47, 0.47] },
+  { model: 'velvet-pouf-mushroom', label: 'Пуф-грибок', kind: 'seat', size: [0.51, 0.51] },
+  { model: 'cube-stool', label: 'Табурет-куб', kind: 'seat', size: [0.45, 0.45] },
+  { model: 'lounge-table', label: 'Лаунж-столик', kind: 'table', size: [0.78, 0.78] },
+  { model: 'dj-booth', label: 'Діджейський пульт', kind: 'music', size: [2.4, 1.49] },
+  { model: 'tower-speaker', label: 'Колонка-стовпчик', kind: 'music', size: [0.28, 0.33] },
+  { model: 'tulip-planter', label: 'Рослина у вазі', kind: 'decor', size: [0.85, 0.94] },
+  { model: 'a-board', label: 'Дошка меню', kind: 'decor', size: [0.64, 0.54] },
+  { model: 'lan-snacks', label: 'Піца й напої', kind: 'decor', size: [0.4, 0.4] },
+  { model: 'mirror-ball', label: 'Дзеркальна куля', kind: 'decor', size: [0.45, 0.45], y: 2.7 },
+  { model: 'carpet-swirl', label: 'Килим із завитками', kind: 'wall', size: [2, 2] },
+  { model: 'carpet-checker', label: 'Шахова підлога', kind: 'wall', size: [2, 2] },
+  { model: 'poster-frame', label: 'Постер у рамці', kind: 'wall', size: [0.62, 0.03], y: 1.3 },
+  { model: 'poster-pinned', label: 'Постер на кнопках', kind: 'wall', size: [0.6, 0.02], y: 1.3 },
+  { model: 'poster-banner', label: 'Банер', kind: 'wall', size: [0.63, 0.04], y: 1.2 },
+  { model: 'globe-sconce', label: 'Бра з трьома кулями', kind: 'wall', size: [0.44, 0.25], y: 1.8 },
+  { model: 'globe-sconce-single', label: 'Бра з кулею', kind: 'wall', size: [0.21, 0.3], y: 1.8 },
+  { model: 'globe-sconce-sunburst', label: 'Бра-сонце', kind: 'wall', size: [0.4, 0.15], y: 1.8 },
 ];
 export const CATALOG_BY_MODEL = new Map(CATALOG.map((c) => [c.model, c]));
 /** Models that may replace one another: same kind. */
 export const sameKind = (a: string, b: string): boolean => !!CATALOG_BY_MODEL.get(a) && CATALOG_BY_MODEL.get(a)!.kind === CATALOG_BY_MODEL.get(b)?.kind;
-export const TABLE_MODELS = new Set(['bistro-table', 'lobby-table']);
+export const TABLE_MODELS = new Set(['bistro-table', 'lobby-table', 'lounge-table']);
 /** What a guest can sit on, and where (across, along, height of the seat). */
 export const SEATS_OF: Record<string, [number, number, number][]> = {
   'bistro-chair': [[0, 0.02, 0.46]], 'bar-stool': [[0, 0, 0.76]], armchair: [[0, 0.06, 0.52]], 'retro-chair': [[0, 0.08, 0.44]],
   'lobby-sofa': [[-0.4, 0.06, 0.52], [0.4, 0.06, 0.52]], 'lobby-sofa-3': [[-0.75, 0.06, 0.52], [0, 0.06, 0.52], [0.75, 0.06, 0.52]],
+  // Heights from the models' seat sockets.
+  'tub-chair': [[0, 0.04, 0.42]], 'disco-bar-stool': [[0, 0, 0.76]], 'velvet-pouf': [[0, 0, 0.42]], 'velvet-pouf-cube': [[0, 0, 0.42]], 'velvet-pouf-mushroom': [[0, 0, 0.42]], 'cube-stool': [[0, 0, 0.46]],
 };

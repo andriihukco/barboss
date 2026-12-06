@@ -554,6 +554,170 @@
   },
   "doghouse": {
    "id": "doghouse"
+  },
+  "tub-chair": {
+   "id": "tub-chair",
+   "colourway": "Burnt Sunset"
+  },
+  "disco-bar-stool": {
+   "id": "disco-bar-stool",
+   "colourway": "Burnt Sunset"
+  },
+  "velvet-pouf": {
+   "id": "velvet-pouf",
+   "colourway": "Burnt Sunset"
+  },
+  "velvet-pouf-cube": {
+   "id": "velvet-pouf",
+   "params": {
+    "shape": "cube"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "velvet-pouf-mushroom": {
+   "id": "velvet-pouf",
+   "params": {
+    "shape": "mushroom"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "lounge-table": {
+   "id": "lounge-table",
+   "colourway": "Burnt Sunset"
+  },
+  "lounge-lamp": {
+   "id": "lounge-lamp",
+   "colourway": "Burnt Sunset"
+  },
+  "globe-sconce": {
+   "id": "globe-sconce",
+   "colourway": "Burnt Sunset"
+  },
+  "globe-sconce-single": {
+   "id": "globe-sconce",
+   "params": {
+    "kind": "single"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "globe-sconce-sunburst": {
+   "id": "globe-sconce",
+   "params": {
+    "kind": "sunburst"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "tulip-planter": {
+   "id": "tulip-planter",
+   "colourway": "Burnt Sunset"
+  },
+  "cocktail-tray": {
+   "id": "bar-glassware",
+   "colourway": "Burnt Sunset"
+  },
+  "champagne-bucket": {
+   "id": "bar-glassware",
+   "params": {
+    "kind": "champagne"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "bottle-row": {
+   "id": "bar-glassware",
+   "params": {
+    "kind": "bottle-row"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "ice-bucket": {
+   "id": "bar-glassware",
+   "params": {
+    "kind": "ice-bucket"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "cash-register": {
+   "id": "cash-register",
+   "colourway": "Burnt Sunset"
+  },
+  "dj-mixer": {
+   "id": "dj-mixer",
+   "colourway": "Burnt Sunset"
+  },
+  "fog-machine": {
+   "id": "fog-machine",
+   "colourway": "Burnt Sunset"
+  },
+  "carpet-swirl": {
+   "id": "club-floor",
+   "colourway": "Burnt Sunset"
+  },
+  "carpet-checker": {
+   "id": "club-floor",
+   "params": {
+    "finish": "checker"
+   },
+   "colourway": "Burnt Sunset"
+  },
+  "dj-booth": {
+   "id": "dj-booth",
+   "colourway": "Burnt Sunset"
+  },
+  "mirror-ball": {
+   "id": "mirror-ball",
+   "colourway": "Burnt Sunset"
+  },
+  "turntable": {
+   "id": "turntable-deck",
+   "colourway": "Burnt Sunset"
+  },
+  "tower-speaker": {
+   "id": "satellite-speakers",
+   "params": {
+    "kind": "tower"
+   }
+  },
+  "lcd-monitor": {
+   "id": "lcd-monitor"
+  },
+  "pc-keyboard": {
+   "id": "multimedia-keyboard",
+   "params": {
+    "kind": "compact"
+   }
+  },
+  "optical-mouse": {
+   "id": "optical-mouse"
+  },
+  "cube-stool": {
+   "id": "gaming-chair",
+   "params": {
+    "style": "cube"
+   }
+  },
+  "poster-frame": {
+   "id": "wall-poster"
+  },
+  "poster-pinned": {
+   "id": "wall-poster",
+   "params": {
+    "mount": "pinned"
+   }
+  },
+  "poster-banner": {
+   "id": "wall-poster",
+   "params": {
+    "mount": "banner"
+   }
+  },
+  "lan-snacks": {
+   "id": "lan-snacks"
+  },
+  "pos-terminal": {
+   "id": "pos-terminal"
+  },
+  "a-board": {
+   "id": "pavement-sign"
   }
  }
 }
