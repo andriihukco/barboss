@@ -1,4 +1,5 @@
 import { frequency } from '../game/piano';
+import { audioContext, isDeaf } from './sound';
 
 /** A piano made of sound waves: a note is a few sine and triangle waves with a soft knock at the start, and low notes ring longer than high ones. Nothing to download or license. */
 let ctx: AudioContext | null = null, master: GainNode | null = null;
@@ -6,18 +7,17 @@ const voices = new Set<() => void>();
 
 /** Starts the sound. Browsers allow it only after a tap or a key, so the first key press calls this. Throws when the browser has no Web Audio. */
 export function unlock(): AudioContext {
-  if (!ctx) {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) throw new Error('no_audio');
-    ctx = new Ctor(); master = ctx.createGain(); master.gain.value = 0.9;
-    const room = ctx.createDynamicsCompressor(); master.connect(room).connect(ctx.destination);
+  const c = audioContext();
+  if (c !== ctx) {
+    ctx = c; master = c.createGain(); master.gain.value = 0.9;
+    const room = c.createDynamicsCompressor(); master.connect(room).connect(c.destination);
   }
-  void ctx.resume();
-  return ctx;
+  return c;
 }
 
 /** Plays a note until `off` is called (or it fades out by itself). @param velocity 0..1, how hard the key was hit. */
 export function noteOn(midi: number, velocity = 0.8, when = 0): () => void {
+  if (isDeaf()) return () => {};
   const c = unlock(), t = c.currentTime + when, f = frequency(midi), ring = Math.max(0.9, 3.4 - (midi - 36) * 0.045), peak = 0.22 * velocity * Math.min(1.3, 1.6 - midi / 120);
   const out = c.createGain(), tone = c.createBiquadFilter();
   tone.type = 'lowpass'; tone.frequency.value = Math.min(9000, f * 6 + 800 * velocity);

@@ -1,5 +1,5 @@
-
 import { type RoomType, ALL_ROOMS } from '../game/rooms';
+import { layer } from './tokens';
 
 interface RoomNavProps {
   currentRoom: RoomType | null;
@@ -7,95 +7,48 @@ interface RoomNavProps {
   onClose: () => void;
 }
 
-/**
- * Room navigation UI
- * Displays available rooms and allows quick navigation
- */
-export function RoomNav({ currentRoom, onRoomSelect, onClose }: RoomNavProps) {
-  const roomsList: Array<{ id: RoomType; name: string; description: string }> = [
-    {
-      id: 'kitchen',
-      name: ALL_ROOMS.kitchen.name,
-      description: 'Fully equipped kitchen with dining area',
-    },
-    {
-      id: 'playroom',
-      name: ALL_ROOMS.playroom.name,
-      description: 'Recreation room with billiards, air hockey, and arcade games',
-    },
-    {
-      id: 'billiards',
-      name: ALL_ROOMS.billiards.name,
-      description: 'Dedicated billiards room with premium tables',
-    },
-    {
-      id: 'arcade',
-      name: ALL_ROOMS.arcade.name,
-      description: 'Retro 80s arcade with classic games and prizes',
-    },
-  ];
+const ORDER: RoomType[] = ['kitchen', 'playroom', 'billiards', 'arcade'];
 
+/** The list of rooms; picking one walks the player there. */
+export function RoomNav({ currentRoom, onRoomSelect, onClose }: RoomNavProps) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50">
-      <div className="bg-gradient-to-b from-[#2a1712] to-[#1a0f0a] rounded-lg shadow-2xl p-6 max-w-md w-full mx-4">
+    <div className="fixed inset-0 grid place-items-center bg-black/50" style={{ zIndex: layer.modal, padding: 'max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))' }} role="dialog" aria-modal="true" aria-label="Кімнати">
+      <div className="bg-gradient-to-b from-[#2a1712] to-[#1a0f0a] rounded-lg shadow-2xl p-6 max-w-md w-full">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl font-black text-cream">Кімнати</h2>
-          <button
-            onClick={onClose}
-            className="text-cream hover:text-primary transition-colors"
-            aria-label="Close"
-          >
-            ✕
-          </button>
+          <button onClick={onClose} className="text-cream hover:text-primary transition-colors min-w-11 min-h-11" aria-label="Закрити">✕</button>
         </div>
 
         <div className="space-y-3">
-          {roomsList.map((room) => (
+          {ORDER.map((id) => (
             <button
-              key={room.id}
-              onClick={() => {
-                onRoomSelect(room.id);
-                onClose();
-              }}
-              className={`w-full text-left p-4 rounded-lg transition-all border-2 ${
-                currentRoom === room.id
-                  ? 'border-primary bg-primary/10'
-                  : 'border-primary/30 hover:border-primary/60 hover:bg-primary/5'
-              }`}
+              key={id}
+              onClick={() => { onRoomSelect(id); onClose(); }}
+              aria-current={currentRoom === id ? 'true' : undefined}
+              className={`w-full text-left p-4 rounded-lg transition-all border-2 ${currentRoom === id ? 'border-primary bg-primary/10' : 'border-primary/30 hover:border-primary/60 hover:bg-primary/5'}`}
             >
-              <div className="font-bold text-lg text-cream">{room.name}</div>
-              <div className="text-sm text-cream/70 mt-1">{room.description}</div>
-              {currentRoom === room.id && (
-                <div className="text-xs text-primary mt-2 font-semibold">✓ Поточна кімната</div>
-              )}
+              <div className="font-bold text-lg text-cream">{ALL_ROOMS[id].name}</div>
+              <div className="text-sm text-cream/70 mt-1">{ALL_ROOMS[id].description}</div>
+              {currentRoom === id && <div className="text-xs text-primary mt-2 font-semibold">Ви тут</div>}
             </button>
           ))}
-        </div>
-
-        <div className="mt-6 p-4 bg-primary/10 rounded-lg border border-primary/30">
-          <p className="text-sm text-cream/80">
-            💡 Вуаліші в дверях кімнат для швидкої навігації. Ви можете виконувати дії й грати в ігри в кожній кімнаті.
-          </p>
         </div>
       </div>
     </div>
   );
 }
 
-/**
- * Quick room status bar for HUD
- */
 interface RoomStatusProps {
   currentRoom: RoomType | null;
   onOpenNav: () => void;
 }
 
+/** Where the player is now; a tap opens the list of rooms. */
 export function RoomStatus({ currentRoom, onOpenNav }: RoomStatusProps) {
   const roomName = currentRoom ? ALL_ROOMS[currentRoom].name : 'Вулиця';
-
   return (
-    <div className="absolute top-4 left-4 flex items-center gap-2 bg-black/60 px-4 py-2 rounded-lg border border-primary/30 cursor-pointer hover:border-primary/60 transition-colors" onClick={onOpenNav}>
-      <div className="text-sm font-semibold text-cream">📍 {roomName}</div>
-    </div>
+    <button type="button" className="absolute top-4 left-4 flex items-center gap-2 bg-black/60 px-4 py-2 min-h-11 rounded-lg border border-primary/30 hover:border-primary/60 transition-colors text-sm font-semibold text-cream" onClick={onOpenNav} aria-label={`${roomName}. Відкрити список кімнат`}>
+      {roomName}
+    </button>
   );
 }
