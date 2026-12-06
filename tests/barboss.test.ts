@@ -350,12 +350,14 @@ for (const total of [10, 100, 1000]) test(`${total} players at once`, async (t) 
   const joined = performance.now() - start, halls = app.halls.list();
   assert.equal(halls.reduce((a, h) => a + h.people, 0), total); assert.equal(halls.length, Math.ceil(total / HALL_TARGET)); assert.ok(halls.every((h) => h.people <= HALL_TARGET));
   // Everybody moves once, which is far busier than real players are.
+  // Only the moves are counted: a chat line (such as the notice of who came in, told a moment later) may arrive meanwhile.
+  const moves = (p: { got: Any[] }) => p.got.filter((m) => m.t === 's').length;
   const sent = app.halls.sent, go = performance.now(), expect = halls.reduce((a, h) => a + h.people * (h.people - 1), 0);
   for (const p of all) { p.got.length = 0; p.ws.send(JSON.stringify({ t: 's', x: 1, z: 1, tx: 2, tz: 2, yaw: 0, h: 0, pose: 'idle' })); }
-  while (all.reduce((a, p) => a + p.got.length, 0) < expect && performance.now() - go < 15000) await new Promise((r) => setTimeout(r, 5));
+  while (all.reduce((a, p) => a + moves(p), 0) < expect && performance.now() - go < 15000) await new Promise((r) => setTimeout(r, 5));
   const ms = performance.now() - go;
   assert.equal(app.halls.sent - sent, expect);
-  assert.equal(all.reduce((a, p) => a + p.got.length, 0), expect);
+  assert.equal(all.reduce((a, p) => a + moves(p), 0), expect);
   t.diagnostic(`${halls.length} halls; ${(joined / total).toFixed(1)} ms per join; ${expect} messages delivered in ${ms.toFixed(0)} ms`);
   await Promise.all(all.map((p) => new Promise((ok) => { p.ws.once('close', ok); p.ws.close(); })));
   for (let i = 0; i < 200 && app.halls.list().length; i++) await new Promise((r) => setTimeout(r, 10));
