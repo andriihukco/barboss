@@ -25,6 +25,17 @@ export const lift = (t: number, period: number, start: number, up: number, hold:
 const mix = (a: Rot, b: Rot, k: number): Rot => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 /** How far a glass is raised and tipped, 0 to 1: a sip every 6 seconds. */
 export const sip = (t: number) => lift(t, 6, 0.3, 0.14, 0.12, 0.16);
+/** Seats below this (chairs, sofas, benches) get legs posed from the body's own measurements; higher ones (stools, saddles) keep the clip, which was made for a bar stool. */
+export const LOW_SEAT = 0.62;
+/**
+ * How to sit on a low seat with the feet flat on the floor and the shins upright. With level thighs the hips stand one thigh-length lower
+ * than when standing; a higher seat lifts them, and the thighs then slope down by `angle` from level so the feet still reach the floor.
+ * Never lower than `pad` above the seat: that is the flesh under the hip bone. All lengths in metres in the world.
+ */
+export function lowSit(seatY: number, standHip: number, thigh: number, pad = 0.12): { hips: number; angle: number } {
+  const hips = Math.max(seatY + pad, standHip - thigh), drop = Math.min(1, Math.max(0, (hips - (standHip - thigh)) / thigh));
+  return { hips, angle: Math.asin(drop) };
+}
 
 /** Movements drawn on top of the base clip. */
 export function overlay(pose: Pose, t: number, seated: boolean): Record<string, Rot> {
@@ -112,7 +123,17 @@ export class Animator {
       else continue;
       this.p.bones[name].quaternion.slerp(q, k);
     }
-    const hips = this.p.bones.Hips.position, h = clip.hips, y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? (seatY - 0.46) / this.p.fit : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0) - (pose === 'stroke' ? 0.26 : 0);
+    const hips = this.p.bones.Hips.position, h = clip.hips;
+    let y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? (seatY - 0.46) / this.p.fit : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0) - (pose === 'stroke' ? 0.26 : 0);
+    if (seated && seatY < LOW_SEAT) {
+      // The clip keeps the hips at bar-stool height: on a chair that leaves a body floating a hand's width above the seat.
+      const fit = this.p.fit, sit = lowSit(seatY, this.p.hip * fit, this.p.bones.LeftLeg.position.length() * fit), up = Math.PI / 2 - sit.angle;
+      y = sit.hips / fit;
+      for (const [name, rot] of [['LeftUpLeg', [-up, -0.07, 0]], ['RightUpLeg', [-up, 0.07, 0]], ['LeftLeg', [up, 0, 0]], ['RightLeg', [up, 0, 0]], ['LeftFoot', [0, 0, 0]], ['RightFoot', [0, 0, 0]]] as const) {
+        if (top[name]) continue; // a pose that moves the legs itself wins
+        this.p.bones[name].quaternion.slerp(q.setFromEuler(e.set(rot[0], rot[1], rot[2])), k);
+      }
+    }
     hips.y += (y - hips.y) * k;
   }
 }
