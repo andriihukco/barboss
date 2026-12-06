@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COP, CROSSING, ROAD, FAR, onZebra } from '../game/layout';
+import { COP, CROSSING, ROAD, onZebra } from '../game/layout';
 import type { Signal } from '../game/lights';
 import { DEFAULT_APPEARANCE, type Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
@@ -25,12 +25,8 @@ export class Crossing {
 
   constructor(pack: Pack) {
     const b = new Builder(pack, streetMaterial), X = THEME.christmas, paint = X ? '#ffffff' : '#f2efe6';
-    // Stripes run along the road, one after another across it, from pavement to pavement. Where one crosses a kerb it rides on top of it.
-    const kerbs = [8.35, 14.65 + FAR];
-    for (let z = CROSSING.z0 + 0.25; z < CROSSING.z1 - 0.1; z += 0.95) {
-      const road = z > ROAD.z0 + 0.1 && z < ROAD.z1 - 0.1, kerb = kerbs.some((k) => Math.abs(z - k) < 0.4);
-      b.box(paint, CROSSING.w, 0.02, 0.5, CROSSING.x, kerb ? 0.03 : road ? -0.085 : 0.012, z);
-    }
+    // Stripes run along the road, one after another across it, kerb to kerb. The pavement stays bare: paint there looked like slabs lying on the slabs.
+    for (let z = ROAD.z0 + 0.3; z < ROAD.z1 - 0.2; z += 0.95) b.box(paint, CROSSING.w, 0.02, 0.5, CROSSING.x, -0.085, z);
     // Two posts for people on foot, one on each pavement, and one for each direction of cars. Every head shows on both faces.
     const pole = (x: number, z: number, h: number) => { b.cyl('#3b3f45', 0.05, 0.06, h, x, h / 2, z, 8); b.box('#23262b', 0.34, h > 2.5 ? 0.9 : 0.58, 0.3, x, h - (h > 2.5 ? 0.45 : 0.29), z); };
     const east = CROSSING.x + CROSSING.w / 2 + 0.55, west = CROSSING.x - CROSSING.w / 2 - 1.4, near = ROAD.z0 - 0.45, far = ROAD.z1 + 0.5;
