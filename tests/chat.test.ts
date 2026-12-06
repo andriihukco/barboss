@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanChat, mentions, typing, CHAT_MAX } from '../src/game/chat';
-import { Halls, type Member } from '../server/halls';
+import { COMING_GAP, Halls, type Member } from '../server/halls';
 
 const member = (id: string, nick: string, got: string[] = []): Member => ({ card: { nick, aura: 0, owned: [] }, id, uid: id, look: {}, last: null, hall: 0, send: (t) => void got.push(t), budget: 12, at: Date.now() });
 const types = (got: string[], t: string) => got.map((g) => JSON.parse(g) as Record<string, unknown>).filter((m) => m.t === t);
@@ -51,4 +51,18 @@ test('words still being recognised are passed on as not final, and the bar knows
   halls.receive(pa, JSON.stringify({ t: 'say', text: 'слава', final: false }));
   assert.equal(types(b, 'say')[0]?.final, false);
   assert.deepEqual(halls.online().map((o) => o.nick).sort(), ['Оксана', 'Тарас']);
+});
+
+test('a crowd arriving together is announced in one line, not one line each', () => {
+  const halls = new Halls(), a: string[] = [], t0 = Date.now();
+  halls.join(member('a', 'Оксана', a));
+  for (let i = 0; i < 6; i++) halls.join(member(`g${i}`, `Гість${i}`, []));
+  const sys = () => types(a, 'c').filter((m) => m.kind === 'sys').map((m) => String(m.text));
+  assert.equal(sys().length, 1, 'only the first arrival is told at once');
+  halls.tick(t0 + COMING_GAP + 500);
+  const line = sys()[1];
+  assert.ok(line?.startsWith('Зайшли у бар: Гість0, Гість1, Гість2'), line);
+  assert.ok(line.endsWith('і ще 3'), line);
+  halls.tick(t0 + COMING_GAP * 3);
+  assert.equal(sys().length, 2, 'nothing more to tell');
 });
