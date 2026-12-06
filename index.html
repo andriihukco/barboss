@@ -32,49 +32,49 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap&subset=cyrillic" rel="stylesheet" /></noscript>
     <style>
       html,body{margin:0;background:#1a1a1c;color:#faf8f5}
-      #poster{font-family:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:fixed;inset:0;z-index:50;overflow:hidden;background:#1a1a1c;color:#faf8f5;transition:opacity .45s ease}
+      /* The game's own values, ported by hand because this screen shows before React: src/index.css (.panel, .btn) and src/ui/tokens.ts. */
+      #poster{--cream:#faf8f5;--cream-2:#efebe4;--cherry:#b3123d;--cherry-dark:#7d0b2a;--wood:#1a1a1c;--line:#3a2a20;--gold:#e2a93b;--edge:#d6cdbf;
+        font-family:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:fixed;inset:0;z-index:50;overflow:hidden;background:#1a1a1c;color:var(--wood);transition:opacity .45s ease}
       #poster.out{opacity:0;pointer-events:none}
       #poster>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:filter .6s ease}
-      #poster .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(20,20,22,.94),rgba(20,20,22,.5) 45%,transparent 80%)}
-      #poster main{position:absolute;left:0;right:0;bottom:0;padding:0 24px max(32px,env(safe-area-inset-bottom));max-width:760px}
-      #poster h1{margin:0;line-height:0;font-size:clamp(3rem,10vw,4.5rem);line-height:1;font-weight:700;letter-spacing:-.02em;color:#fff}
-      #poster p{margin:8px 0 0;font-size:1.1rem;font-weight:500;color:#faf8f5}
-      #poster .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:20px}
-      #poster button,#poster summary{min-height:52px;padding:0 28px;border-radius:14px;font:inherit;font-size:1.1rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;border:0;color:#fff}
-      #poster button{background:#b3123d}
-      #poster button:hover{background:#7d0b2a}
-      #poster button:focus-visible,#poster summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
-      #poster summary{background:rgba(250,248,245,.18);list-style:none}
-      #poster summary::-webkit-details-marker{display:none}
-      #poster details[open] summary{background:rgba(250,248,245,.3)}
-      #poster details div{margin-top:10px;max-width:420px;padding:14px 16px;border-radius:14px;background:rgba(20,20,22,.86);line-height:1.45}
-      #poster details div p{font-size:.95rem}
+      #poster .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(20,16,12,.7),rgba(20,16,12,.12) 55%,transparent 85%)}
+      /* The card is the game's .panel: cream, a dark wood outline, a hard shelf under it. */
+      #poster main{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));margin:0 auto;max-width:440px;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border:2px solid var(--line);border-radius:20px;background:linear-gradient(#fffaf2,var(--cream));box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--line),0 22px 44px rgba(20,12,8,.38)}
+      /* The sign: the neon logo needs a dark ground, cut in flat facets like the low-poly scene. */
+      #poster .sign{margin:10px;border-radius:14px;background:linear-gradient(160deg,#2c2c31 0 36%,#212125 36% 68%,#29292e 68%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);padding:14px 16px 10px}
+      #poster h1{margin:0;line-height:0}
+      #poster .body{padding:4px 18px 18px}
+      #poster p{margin:8px 0 0;font-size:1rem;font-weight:600;line-height:1.4;color:var(--wood)}
+      #poster .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:16px}
+      #poster button{min-height:52px;width:100%;padding:0 24px;border-radius:14px;border:0;font:inherit;font-size:1.1rem;font-weight:700;letter-spacing:.01em;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(#d3224f,var(--cherry));text-shadow:0 1px 0 rgba(0,0,0,.25);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),0 4px 0 #6e0a26;transition:transform .07s ease,box-shadow .07s ease,filter .15s}
+      #poster button:hover{filter:brightness(.94)}
+      #poster button:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 1px 0 #6e0a26}
+      #poster button:focus-visible{outline:3px solid var(--wood);outline-offset:3px}
       #poster .load,#poster .fail{display:none}
-      #poster .load-title{margin:18px 0 0;font-size:1.15rem;font-weight:700}
+      #poster .load-title{margin:6px 0 0;font-size:1.15rem;font-weight:800;text-align:center}
       #poster .about{display:none}
-      #poster .logo{display:block;width:min(560px,86vw);height:auto;margin-left:-6%;filter:drop-shadow(0 0 24px rgba(28,140,255,.35));animation:flick 5s steps(1) infinite}
-      #poster:not([data-state=start]) .logo{width:min(620px,92vw);margin:0}
+      #poster .logo{display:block;width:100%;max-width:340px;height:auto;margin:0 auto;filter:drop-shadow(0 0 18px rgba(28,140,255,.4));animation:flick 5s steps(1) infinite}
       @keyframes flick{0%,93%,96%,100%{opacity:1}94%{opacity:.78}95%{opacity:.95}}
-      /* Loading and failed: the art steps back, the name of the game moves to the middle. */
+      #poster .tag{text-align:center}
+      /* Loading and failed: the art steps back, the card moves to the middle. */
       #poster:not([data-state=start])>img{filter:blur(14px) brightness(.6);transform:scale(1.06)}
       #poster:not([data-state=start]) .row,#poster:not([data-state=start]) .tag{display:none}
-      #poster:not([data-state=start]) .about{display:none}
-      #poster:not([data-state=start]) .shade{background:rgba(20,20,22,.5)}
-      #poster:not([data-state=start]) main{inset:0;max-width:none;padding:24px;display:grid;place-content:center;justify-items:center;text-align:center}
-      #poster[data-state=load] .load,#poster[data-state=fail] .fail{display:grid;justify-items:center}
-      #bar{width:min(260px,70vw);height:5px;margin-top:26px;border-radius:9px;overflow:hidden;background:rgba(255,255,255,.24)}
-      #bar i{display:block;height:100%;border-radius:9px;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .5s ease-out}
-      #poster #tip{min-height:3em;margin-top:18px;max-width:300px;font-size:1rem;line-height:1.5;animation:tip .5s ease both}
-      #poster .fail button{margin-top:20px}
+      #poster:not([data-state=start]) .shade{background:rgba(20,16,12,.45)}
+      #poster:not([data-state=start]) main{bottom:auto;top:50%;transform:translateY(-50%);max-width:360px}
+      #poster[data-state=load] .load,#poster[data-state=fail] .fail{display:grid;justify-items:stretch}
+      #poster .fail p{text-align:center}
+      #bar{height:12px;margin-top:16px;border:2px solid var(--line);border-radius:9px;overflow:hidden;background:var(--cream-2);box-shadow:inset 0 2px 0 rgba(0,0,0,.12)}
+      #bar i{display:block;height:100%;background:linear-gradient(#d3224f,var(--cherry));transform:scaleX(0);transform-origin:left;transition:transform .5s ease-out}
+      #poster #tip{min-height:3em;margin-top:14px;font-size:.95rem;font-weight:600;line-height:1.45;text-align:center;color:#5a3624;animation:tip .5s ease both}
+      #poster .fail button{margin-top:16px}
       @keyframes tip{from{opacity:0;transform:translateY(6px)}}
       @media (min-width:860px) and (min-height:600px){
-        #poster .shade{background:linear-gradient(90deg,transparent 30%,rgba(20,20,22,.16) 64%,rgba(20,20,22,.34))}
-        #poster main{inset:0 0 0 auto;display:flex;width:min(400px,34vw);max-width:none;flex-direction:column;justify-content:center;padding:36px 32px;background:rgba(20,20,22,.9);border-left:1px solid rgba(255,255,255,.15);backdrop-filter:blur(16px)}
-        #poster .logo{width:100%;margin:0}
-        #poster .tag{font-size:1rem}
-        #poster .about{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid rgba(255,255,255,.14);font-size:.92rem;line-height:1.45}
-        #poster .about b{color:#f1c86b}
-        #poster .row{display:grid}
+        #poster .shade{background:linear-gradient(90deg,transparent 30%,rgba(20,16,12,.18) 64%,rgba(20,16,12,.4))}
+        #poster[data-state=start] main{left:auto;right:32px;top:50%;bottom:auto;transform:translateY(-50%);width:400px;max-width:calc(100vw - 64px)}
+        #poster:not([data-state=start]) main{left:12px;right:12px}
+        #poster[data-state=start] .about{display:grid;gap:10px;margin-top:16px;padding-top:14px;border-top:2px solid var(--edge);font-size:.9rem;line-height:1.45}
+        #poster .about p{margin:0;font-size:.9rem;font-weight:500}
+        #poster .about b{color:var(--cherry)}
       }
       @media (prefers-reduced-motion:reduce){#poster,#poster *{animation:none!important;transition:none!important}}
     </style>
@@ -86,18 +86,20 @@
       <img src="/poster.webp" width="1280" height="720" alt="Людний бар BarBoss: гості за стійкою, на дивані й біля музичного автомата" fetchpriority="high" decoding="async" />
       <div class="shade"></div>
       <main>
-        <h1><img class="logo" src="/logo-barboss.webp" width="1000" height="352" alt="BarBoss" /></h1>
+        <div class="sign"><h1><img class="logo" src="/logo-barboss.webp" width="1000" height="352" alt="BarBoss" /></h1></div>
+        <div class="body">
         <p class="tag">Вечір із друзями: коктейлі, караоке та ігри.</p>
         <div class="load"><p class="load-title">Відчиняємо бар</p><div id="bar" role="progressbar" aria-label="Завантаження гри" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="tip"></p></div>
         <div class="fail" role="alert"><p>Не вдалося відчинити бар.<br />Перевір інтернет і спробуй ще раз.</p><button type="button" onclick="location.reload()">Спробувати ще раз</button></div>
         <div class="about">
-          <p><b>Твій герой.</b> Створи образ, додай захоплення й коротке bio.</p>
+          <p><b>Твій герой.</b> Створи образ за хвилину, решту допишеш пізніше.</p>
           <p><b>Живий бар.</b> Знайомся, замовляй коктейлі, танцюй і говори з друзями.</p>
           <p><b>Караоке та ігри.</b> Співай разом, грай у кубики й автомати.</p>
           <p>18+ · Гроші в грі вигадані. Особисті дані не потрібні.</p>
         </div>
         <div class="row">
           <button id="go" type="button">Увійти в бар</button>
+        </div>
         </div>
       </main>
     </div>

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { ROAD, FAR, OUTSEATS, parkAt, BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, PHARMACY_X, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
+import { HOUSE_ADS } from '../src/game/content';
+import { AD_SLOTS, ROAD, FAR, OUTSEATS, parkAt, BACKROOMS, LOOP, CAT_HOLE_POS, CAT_ROAM, HALF_D, PARK_BENCHES, PHARMACY_X, START_OUT, KEEPER, PROPS, SEATS, SINKS, STAFF_DOOR, START_IN, createNav, leftEdge, MAX_STAGE, STATIONS, GAMES_PROPS } from '../src/game/layout';
 import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
@@ -14,6 +15,19 @@ const models = new Set(Object.keys({ ...list.characters, ...list.assets }));
 test('everything in the bar has a model to show', () => {
   for (const p of PROPS) assert.ok(models.has(p.model), p.model);
   for (const [id] of PETS) if (id) assert.ok(models.has(id), id);
+});
+
+test('ad places: unique, sized, and the street ones stand outside the hall', () => {
+  assert.deepEqual(AD_SLOTS.map((s) => s.id), AD_SLOTS.map((_, i) => i + 1));
+  assert.deepEqual(HOUSE_ADS.map((a) => a.slot), AD_SLOTS.map((s) => s.id), 'every place has a house ad to show until somebody pays');
+  for (const s of AD_SLOTS) { assert.ok(s.at[4] > 0 && s.at[5] > 0, s.name); assert.ok(s.name.length > 3); }
+  for (const id of [7, 8]) {
+    const s = AD_SLOTS.find((x) => x.id === id)!;
+    assert.ok(s.street && s.at[2] > HALF_D, s.name);
+    for (const [, y, z] of [s.at, ...(s.also ?? [])]) { assert.ok(y > 0.4 && y < 3 && z > HALF_D); }
+  }
+  // The shelter's poster box is 1.2 x 1.7 m, the pillar's panel runs 0.55 to 2.45 m round a column of 0.6 m.
+  assert.ok(AD_SLOTS[7].wrap! >= 0.6 && AD_SLOTS[7].at[1] + AD_SLOTS[7].at[5] / 2 <= 2.45 + 1e-9 && AD_SLOTS[7].at[1] - AD_SLOTS[7].at[5] / 2 >= 0.55 - 1e-9);
 });
 
 test('two people never share a seat', () => {

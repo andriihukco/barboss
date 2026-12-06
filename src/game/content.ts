@@ -78,4 +78,6 @@ export const HOUSE_ADS: Ad[] = [
   { slot: 4, title: 'Тут може бути ваша реклама', subtitle: 'Місце №4', color: '#2f4a3d' },
   { slot: 5, title: 'Караоке щовечора', subtitle: 'Підійдіть до мікрофона', color: '#5a2348' },
   { slot: 6, title: 'Зал росте разом із гостями', subtitle: 'За цією стіною ще столики', color: '#2f5f86' },
+  { slot: 7, title: 'Тут може бути ваша реклама', subtitle: 'Автобусна зупинка', color: '#7a2b35' },
+  { slot: 8, title: 'Тут може бути ваша реклама', subtitle: 'Інформаційна тумба', color: '#37614a' },
 ];

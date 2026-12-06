@@ -383,6 +383,19 @@ test('ads: bundles of up to five places, frames, details, house rules', async ()
   assert.equal((await admin.rpc('admin_bids')).find((b: Any) => b.id === first.id).frames.length, 1);
 });
 
+test('ads: the bus shelter (7) and the info pillar (8) are sold like the six in the hall', async () => {
+  const a = await Browser.open(), admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  const ads = await a.rpc('current_ads');
+  assert.deepEqual(ads.map((x: Any) => x.slot), [1, 2, 3, 4, 5, 6, 7, 8]);
+  for (const n of [7, 8]) assert.equal(ads.find((x: Any) => x.slot === n).next_bid, 200);
+  await assert.rejects(a.rpc('place_bid', { slot: 9, title: 'Нема', subtitle: '', link_url: null, image: null, contact: 'u@e.co', amount: 200 }), /no_slot/);
+  for (const n of [7, 8]) {
+    const mine = (await a.rpc('place_bid', { slot: n, title: `Вулиця ${n}`, subtitle: '', link_url: 'https://example.com', image: null, contact: 'u@e.co', amount: 200 }))[0];
+    await admin.rpc('admin_set_bid', { id: mine.id, status: 'approved', note: '' }); await admin.rpc('admin_set_bid', { id: mine.id, status: 'paid', note: '' });
+    assert.equal((await a.rpc('current_ads')).find((x: Any) => x.slot === n).title, `Вулиця ${n}`);
+  }
+});
+
 test('an e-mail saves the hero and brings it back on another device', async () => {
   const lines: string[] = [], log = console.log; console.log = (...a: unknown[]) => { lines.push(a.join(' ')); };
   const codeFor = (email: string) => { const m = lines.filter((l) => l.includes(email)).at(-1)?.match(/: (\d{6})$/); assert.ok(m, 'a code was written'); return m[1]; };
@@ -432,6 +445,17 @@ test('a saved hero signs in on a device with no session, and leaving needs an ad
     await g.post('logout', { force: true });
     await assert.rejects(g.rpc('my_profile'));
   } finally { console.log = log; }
+});
+
+test('a new player can come in with only the 18+ confirmation; a saved passport counts too', async () => {
+  const a = await Browser.open();
+  assert.equal((await a.rpc('my_profile')).adult, false);
+  assert.equal((await a.rpc('confirm_adult')).adult, true);
+  assert.equal((await a.rpc('my_profile')).age, null);
+  const b = await Browser.open();
+  await assert.rejects(b.rpc('save_passport', { age: 17, city: 'Київ', trait: 'soul' }), /bad_passport_age/);
+  assert.equal((await b.rpc('save_passport', { age: 30, city: 'Київ', trait: 'soul' })).adult, true);
+  await assert.rejects(new Browser().rpc('confirm_adult'), /no_auth/);
 });
 
 test('the Christmas switch is public to read, admin-only to change, and halls are told', async () => {

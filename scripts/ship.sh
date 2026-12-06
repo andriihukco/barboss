@@ -11,7 +11,8 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 STAGING_URL=https://barboss-staging.up.railway.app PROD_URL=https://www.barboss.bar
 
 latest_deploy() { # latest_deploy <environment>: "<id> <status>" of the newest Railway deployment
-  npx -y @railway/cli@5.77.1 deployment list --environment "$1" --service barboss 2>/dev/null | awk -F'|' '/\|/{gsub(/ /,"",$1); gsub(/ /,"",$2); print $1, $2; exit}'
+  local out; out=$(npx -y @railway/cli@5.77.1 deployment list --environment "$1" --service barboss 2>&1) || { echo "Railway CLI failed (is this folder linked? run: npx @railway/cli link):" >&2; echo "$out" >&2; return 1; }
+  awk -F'|' '/\|/{gsub(/ /,"",$1); gsub(/ /,"",$2); print $1, $2; exit}' <<<"$out"
 }
 wait_deploy() { # wait_deploy <environment> <id before the upload>: block until a NEWER deployment succeeds or fails
   for i in $(seq 1 60); do

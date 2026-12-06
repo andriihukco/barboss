@@ -2,18 +2,16 @@ import { useEffect, useState } from 'react';
 import { randomNick } from '../game/nickname';
 import { CITIES, CITY_FORM, HOBBIES, MAX_AGE, MAX_BIO_LENGTH, MAX_HOBBIES, MIN_AGE, TRAITS, passportReady, type Passport as Details, type ProfileDetails } from '../models/profile';
 import type { Appearance } from '../models/look';
-import { askMic, type MicProblem } from '../net/mic';
-import { MailLink } from './Account';
 import { Builder, LookBar, Suits } from './Builder';
 import { Nick } from './Nick';
-import { Passport } from './Passport';
+import { Shot } from './Shot';
 import { useNickCheck } from './useNickCheck';
 
-export const STEPS = ['Нікнейм', 'Образ', 'Захоплення', 'Характер', 'Вік і місто', 'Про тебе', 'Голос', 'Пошта', 'Паспорт'] as const;
-export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-/** The first step that still has a gap, for a hero that was made before these questions existed. */
-export const firstGap = (d: Pick<ProfileDetails, 'hobbies'>, p: Details): Step => (!d.hobbies.length ? 2 : !p.trait ? 3 : !passportReady(p) ? 4 : 8);
-const MIC_WORDS: Record<MicProblem, string> = { denied: 'Доступ не надано. Дозволь мікрофон у налаштуваннях сайту (значок біля адреси) і спробуй ще.', missing: 'Мікрофон не знайдено. Підключи його й спробуй ще.', busy: 'Мікрофон зайнятий іншою програмою. Закрий її й спробуй ще.', insecure: 'Цей браузер не дає мікрофон. Відкрий бар у Chrome, Safari або Firefox.' };
+export const STEPS = ['Нікнейм', 'Образ', 'Захоплення', 'Характер', 'Вік і місто', 'Про тебе', 'Вхід'] as const;
+export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export const LAST = 6;
+/** The first step that still has a gap, for a hero made before these questions existed. */
+export const firstGap = (d: Pick<ProfileDetails, 'hobbies'>, p: Details): Step => (!d.hobbies.length ? 2 : !p.trait ? 3 : !passportReady(p) ? 4 : LAST);
 const STARTERS = ['Люблю караоке', 'Тут заради компанії', 'Шукаю, з ким зіграти в кубики', 'Приходжу по настрій'];
 
 const Back = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>;
@@ -24,22 +22,21 @@ const Title = ({ children, hint }: { children: string; hint: string }) => <div><
  * A full-height sheet on a phone (the hero is a small preview above it), a full-height card at the side on a computer.
  * Every step fits without vertical scrolling: long lists slide sideways, long forms are split in two.
  */
-export function Onboard({ look, owned, ownNick, details, passport, busy = false, step: first = 0, say = () => undefined, onChange, onDetails, onPassport, onStep, onDone }: {
-  look: Appearance; owned: string[]; ownNick: string | null; details: ProfileDetails; passport: Details; busy?: boolean; step?: Step; say?: (t: string) => void;
+export function Onboard({ look, owned, ownNick, adult: known = false, details, passport, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onDone }: {
+  look: Appearance; owned: string[]; ownNick: string | null; /** Already confirmed on this account. */ adult?: boolean; details: ProfileDetails; passport: Details; busy?: boolean; step?: Step;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onDone: () => void;
 }) {
-  const [step, setStep] = useState<Step>(first), [detail, setDetail] = useState(false), nick = useNickCheck(look.name, ownNick);
-  const [mic, setMic] = useState<'idle' | 'asking' | 'on' | MicProblem>('idle'), [mailed, setMailed] = useState(false);
-  /** Voice is part of the bar, so the player cannot go on until the browser has allowed the microphone. */
-  const allowMic = async () => { setMic('asking'); setMic((await askMic()) ?? 'on'); };
+  const [step, setStep] = useState<Step>(first), [detail, setDetail] = useState(false), [adult, setAdult] = useState(known), nick = useNickCheck(look.name, ownNick);
   const go = (s: Step) => { setStep(s); onStep?.(s); };
   // A new player starts with a ready name; the dice gives another one.
   useEffect(() => { if (!look.name) onChange({ ...look, name: randomNick() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const ok = [nick === 'free' || nick === 'offline', true, details.hobbies.length > 0, !!passport.trait, passportReady(passport), true, mic !== 'asking', true, passportReady(passport) && nick !== 'taken'][step];
-  const next = () => (step === 8 ? onDone() : step === 6 && mic !== 'on' ? void allowMic() : go((step + 1) as Step));
+  const taken = nick === 'taken';
+  // Only "free", "checking" and "offline" let the name pass: the server asks once more when the hero is saved.
+  const ok = [nick !== 'short' && nick !== 'bad' && !taken, true, details.hobbies.length > 0, !!passport.trait, passportReady(passport), true, adult && !taken][step];
+  const next = () => (step === LAST ? onDone() : go((step + 1) as Step));
   const patch = (p: Partial<Details>) => onPassport({ ...passport, ...p });
   const picked = new Set(details.hobbies), q = passport.city.trim().toLowerCase(), cities = CITIES.filter((c) => !q || c.toLowerCase().startsWith(q)).slice(0, 8);
-  const label = step === 8 ? 'Усе гаразд, заходжу' : step === 6 ? (mic === 'on' ? 'Далі' : mic === 'asking' ? 'Чекаємо на відповідь браузера…' : mic === 'idle' ? 'Дозволити мікрофон' : 'Спробувати ще') : step === 7 ? (mailed ? 'Далі' : 'Пізніше') : step === 5 ? (details.bio.trim() ? 'До голосу' : 'Пропустити') : 'Далі';
+  const label = step === LAST ? 'Зайти в бар' : step === 5 ? (details.bio.trim() ? 'Далі' : 'Пропустити') : 'Далі';
   return (
     <section role="dialog" aria-label={`Створення героя: ${STEPS[step]}`} className="panel absolute inset-x-0 bottom-0 top-[24dvh] z-10 flex flex-col !rounded-b-none !rounded-t-3xl pt-3 md:inset-x-auto md:bottom-4 md:right-4 md:top-4 md:w-[420px] md:!rounded-3xl md:pt-4">
       <header className="flex items-center gap-2 px-4 pb-2 md:px-5">
@@ -48,6 +45,7 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
           <div className="mt-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }} aria-hidden>{STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-cherry' : 'bg-cream-2'}`} />)}</div></div>
       </header>
       <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain px-4 pb-3 [scrollbar-width:none] md:px-5 [&::-webkit-scrollbar]:hidden">
+        {taken && step > 0 && <p role="alert" className="rounded-xl bg-cherry/10 p-2.5 text-sm font-bold text-cherry">Нікнейм «{look.name}» уже зайнятий. <button className="underline" onClick={() => go(0)}>Обрати інший</button></p>}
         {step === 0 && <>
           <Title hint="Його бачитимуть усі в барі. Змінити можна раз на 60 днів.">Як тебе називати?</Title>
           <Nick value={look.name} status={nick} onChange={(name) => onChange({ ...look, name })} dice={() => onChange({ ...look, name: randomNick() })} onEnter={ok ? next : undefined} />
@@ -93,23 +91,17 @@ export function Onboard({ look, owned, ownNick, details, passport, busy = false,
           </label>
           <div className="flex flex-wrap gap-1.5" aria-label="Підказки">{STARTERS.filter((s) => !details.bio.includes(s)).map((s) => <button key={s} type="button" className="chip !min-h-9 !px-3 text-sm" disabled={details.bio.length + s.length + 2 > MAX_BIO_LENGTH} onClick={() => onDetails({ ...details, bio: `${details.bio ? `${details.bio}. ` : ''}${s}` })}>+ {s}</button>)}</div>
         </>}
-        {step === 6 && <>
-          <Title hint="Без голосу в бар не пускають: тут люди розмовляють.">Голосовий чат</Title>
-          <div className="rounded-2xl border border-[var(--edge)] bg-white/60 p-3 text-sm font-semibold">
-            <p>Мікрофон потрібен для голосу в барі: тебе чують гості, що стоять поруч. Звук нікуди не записується і не зберігається.</p>
-            <p className="mt-1.5 text-wood/70">Усередині бару мікрофон можна вимкнути й увімкнути будь-коли кнопкою вгорі екрана.</p>
+        {step === LAST && <>
+          <Title hint="Бармен питає лише одне.">Тобі є 18?</Title>
+          <div className="flex items-center gap-3 rounded-2xl border border-[var(--edge)] bg-white/60 p-3">
+            <Shot of={{ look, frame: 'face' }} className="size-16 shrink-0 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/20 p-1" />
+            <div className="min-w-0"><div className="truncate text-lg font-black">{look.name || '—'}</div><div className="text-xs font-bold text-wood/65">Гість бару BarBoss</div></div>
           </div>
-          {mic === 'on' && <p role="status" className="text-sm font-black text-[#2f7a3d]">Мікрофон дозволено</p>}
-          {mic !== 'on' && mic !== 'idle' && mic !== 'asking' && <p role="alert" className="text-sm font-bold text-cherry">{MIC_WORDS[mic]}</p>}
-        </>}
-        {step === 7 && <>
-          <Title hint="Це можна зробити й пізніше, у меню гри.">Зберегти героя</Title>
-          <MailLink say={say} onSaved={() => setMailed(true)} />
-        </>}
-        {step === 8 && <>
-          <Title hint="Саме це покаже бармен на вході. Усе гаразд?">Твоє посвідчення</Title>
-          <Passport look={look} passport={passport} details={details} loading={busy} />
-          <div className="grid grid-cols-2 gap-2"><button className="btn btn-ghost !min-h-11" onClick={() => go(1)}>Змінити вигляд</button><button className="btn btn-ghost !min-h-11" onClick={() => go(4)}>Змінити дані</button></div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[var(--edge)] bg-white/60 p-3">
+            <input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-[#b3123d]" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
+            <span><b className="block">Так, мені є 18 років</b><span className="text-xs font-semibold text-wood/70">Гроші в грі вигадані.</span></span>
+          </label>
+          <p className="text-xs font-semibold text-wood/65">Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш будь-коли кнопкою вгорі екрана. Пошту для збереження героя можна додати в барі.</p>
         </>}
       </div>
       <footer className="border-t border-[var(--edge)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">

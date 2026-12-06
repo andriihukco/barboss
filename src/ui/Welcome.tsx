@@ -26,7 +26,7 @@ export function Welcome({ look, passport, details, beat = 'lore', drinking = fal
         <button className="btn btn-primary !min-h-12" onClick={() => (last ? setNow('id') : setLine(line + 1))}>{last ? 'Показати посвідчення' : 'Далі'}</button>
       </>}
       {now === 'id' && <>
-        <p className="text-base font-bold leading-snug">Так-так, {look.name}… {passport.age} років, {passport.city}. Усе чесно, тобі є 18.</p>
+        <p className="text-base font-bold leading-snug">{passport.age && passport.city ? `Так-так, ${look.name}… ${passport.age} років, ${passport.city}. Усе чесно, тобі є 18.` : `Так-так, ${look.name}… Тобі є 18, це головне. Решту посвідчення допишеш, коли буде час.`}</p>
         <Passport look={look} passport={passport} details={details} />
         <button className="btn btn-primary !min-h-12" onClick={() => { setNow('drink'); onDrink(); }}>Дякую, Панасе</button>
       </>}

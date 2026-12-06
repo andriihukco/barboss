@@ -32,7 +32,7 @@ export interface SocialLink { platform: SocialPlatform; url: string }
 export interface ProfileDetails { bio: string; hobbies: Hobby[]; socials: SocialLink[]; share_socials: boolean }
 
 /** Also the starting value of a whole profile in stories and before the server answers. */
-export const EMPTY_PROFILE_DETAILS: ProfileDetails & Passport & { welcomed: boolean } = { bio: '', hobbies: [], socials: [], share_socials: false, age: null, city: '', trait: '', welcomed: true };
+export const EMPTY_PROFILE_DETAILS: ProfileDetails & Passport & { welcomed: boolean; adult: boolean } = { bio: '', hobbies: [], socials: [], share_socials: false, age: null, city: '', trait: '', welcomed: true, adult: false};
 
 export function isSafeSocialUrl(value: string): boolean {
   try {

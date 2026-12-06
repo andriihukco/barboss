@@ -22,7 +22,7 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
   busy: number | null; error: string; onOrder: (hit: number) => void; onMute: () => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>(THEME.christmas ? 'xmas' : 'all'), [q, setQ] = useState(''), [sel, setSel] = useState<number | null>(null);
-  const tabs: [Tab, string][] = [...(THEME.christmas ? [['xmas', '❄ Різдво'] as [Tab, string]] : []), ...TABS.map(([t, name]) => [t, name] as [Tab, string])];
+  const tabs: [Tab, string][] = [...(THEME.christmas ? [['xmas', 'Різдво'] as [Tab, string]] : []), ...TABS.map(([t, name]) => [t, name] as [Tab, string])];
   const rows = useMemo<Row[]>(() => {
     if (tab === 'xmas') return CAROLS.map((c) => ({ n: c.n, title: c.title, sub: c.artist }));
     const [, , from, to] = TABS.find((t) => t[0] === tab)!;
@@ -47,7 +47,7 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
           <div className="dvd-list" role="listbox" aria-label="Пісні">
             {rows.map((r) => (
               <button key={r.n} role="option" aria-selected={r.n === sel} className="dvd-item" onClick={() => setSel(r.n)} onDoubleClick={() => !busy && !full && !poor && onOrder(r.n)}>
-                <span className="num">{tab === 'xmas' ? '❄' : String(r.n).padStart(2, '0')}</span><span className="t">{r.title}<small>{r.sub}</small></span>
+                <span className="num">{tab === 'xmas' ? '•' : String(r.n).padStart(2, '0')}</span><span className="t">{r.title}<small>{r.sub}</small></span>
               </button>
             ))}
             {!rows.length && <p className="p-3 text-sm font-bold">Нічого не знайдено</p>}
@@ -60,7 +60,7 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
               <h3 className="dvd-h">Зараз грає</h3>
               <b className="block truncate text-lg">{now ? now.title : 'Тиша'}</b>
               <span className="block truncate text-sm font-semibold">{now ? `${now.artist}${now.src === 'paid' ? ` · замовив(ла) ${now.by}` : ' · музика бару'}` : 'Автомат чекає'}</span>
-              <button className="dvd-btn mt-2" aria-pressed={!muted} onClick={onMute}>{muted ? '🔇 Увімкнути звук' : '🔊 Вимкнути звук'}</button>
+              <button className="dvd-btn mt-2" aria-pressed={!muted} onClick={onMute}>{muted ? 'Увімкнути звук' : 'Вимкнути звук'}</button>
             </div>
           </section>
           <section className="dvd-card" style={{ display: 'block' }} aria-label="Замовлення">
