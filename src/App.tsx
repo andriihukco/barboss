@@ -95,7 +95,7 @@ export default function App() {
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
   const [chatOpen, setChatOpen] = useState(false), [chatLines, setChatLines] = useState<ChatLine[]>([]), [unread, setUnread] = useState(0), [called, setCalled] = useState(false);
-  const chatOpenRef = useRef(false), nickRef = useRef<string | null>(null), voiceLine = useRef(0);
+  const chatOpenRef = useRef(false), nickRef = useRef<string | null>(null);
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
   const [mic, setMic] = useState(false), [ear, setEar] = useState(true), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
@@ -242,7 +242,7 @@ export default function App() {
       const mine = nickRef.current, news = lines.filter((l) => l.kind === 'say' && l.from !== mine);
       if (news.length) setUnread((n) => n + news.length);
       if (news.some((l) => mentions(l.text, mine))) { setCalled(true); ding(); }
-    }, (id, text) => setChatLines((old) => [...old, { id: --voiceLine.current, at: Date.now(), kind: 'voice' as const, from: engine.current?.nameOf(id) ?? 'Гість', text }].slice(-150)));
+    }, );
     const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on));
     hall.current = h; voice.current = v;
     // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
@@ -276,12 +276,11 @@ export default function App() {
   };
   /** Tell the hall whether this player can be heard and can hear: it shows on the name tag. */
   useEffect(() => { hall.current?.av(mic, ear); }, [mic, ear, playing]);
-  /** While the microphone is on, what the player says is written down by the browser, shown over their head and in the chat. */
+  /** While the microphone is on, what the player says is written down by the browser and shown under their name tag. */
   useEffect(() => {
     if (!mic || !playing || !Listener.available) return;
     const l = new Listener((text) => {
       hall.current?.say(text); engine.current?.say(ME, text);
-      setChatLines((old) => [...old, { id: --voiceLine.current, at: Date.now(), kind: 'voice' as const, from: nickRef.current ?? 'Ви', text }].slice(-150));
     });
     l.start(); return () => l.stop();
   }, [mic, playing]);

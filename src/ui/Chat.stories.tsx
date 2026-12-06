@@ -5,7 +5,6 @@ const now = Date.now();
 const lines = [
   { id: 1, at: now - 90000, kind: 'sys' as const, from: '', text: 'Оксана зайшов(-ла) у бар' },
   { id: 2, at: now - 60000, kind: 'say' as const, from: 'Оксана', text: 'Привіт усім! Хто на караоке?' },
-  { id: 3, at: now - 40000, kind: 'voice' as const, from: 'Тарас', text: 'Я вже йду до сцени' },
   { id: 4, at: now - 20000, kind: 'say' as const, from: 'Тарас', text: '@Мирон, тримай місце біля бару' },
   { id: 5, at: now - 5000, kind: 'sys' as const, from: '', text: 'Новий відвідувач у барі: Мирон. Привітайте!' },
 ];

@@ -169,7 +169,7 @@ export class Sim {
     this.bubble.visible = true; this.bubble.material = waves[Math.floor(performance.now() / 140) % waves.length];
     this.bubble.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.5 : 0.26);
   }
-  /** What this person just said aloud, shown above the head for a few seconds. */
+  /** What this person just said aloud, shown under the name tag for a few seconds. */
   say(text: string): void {
     this.unsay();
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: caption(text), transparent: true, depthWrite: false, fog: false }));
@@ -181,7 +181,7 @@ export class Sim {
 
   /** People far from the camera move their limbs less often. */
   update(dt: number, far = 0): void {
-    if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.95 : 0.6); }
+    if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.03 : 0.3); }
     this.pushing -= dt;
     if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
