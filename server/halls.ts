@@ -12,6 +12,8 @@ import { Playlist, SingLine, type Song } from './songs';
 export const HALL_SIZE = 24;
 /** Players are spread so that every hall stays near this many: a new hall opens only when all others have reached it. */
 export const HALL_TARGET = 10;
+/** Milliseconds between two notices of who came in (or went out): more arrivals in between are told in one line. */
+export const COMING_GAP = 2000;
 /** What the database knows about a player and others may see. */
 export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
@@ -66,6 +68,22 @@ export class Halls {
   }
   /** A notice from the bar itself: somebody came in, a new visitor, somebody left. */
   notice(text: string): void { this.say('sys', '', text); }
+  /** Who came in and went out since the last notice of that kind, and when that notice went out. A quiet bar hears each one at once;
+   * a crowd arriving together gets one line a couple of seconds later instead of a flood that pushes the conversation off screen. */
+  private comings = { in: { names: [] as string[], at: 0 }, out: { names: [] as string[], at: 0 } };
+  private come(kind: 'in' | 'out', nick: string, at = Date.now()): void {
+    const c = this.comings[kind];
+    if (!c.names.length && at - c.at >= COMING_GAP) { c.at = at; this.notice(kind === 'in' ? `${nick} зайшов(-ла) у бар` : `${nick} вийшов(-ла) з бару`); } else c.names.push(nick);
+  }
+  private flushComings(at: number): void {
+    for (const kind of ['in', 'out'] as const) {
+      const c = this.comings[kind];
+      if (!c.names.length || at - c.at < COMING_GAP) continue;
+      const shown = c.names.slice(0, 3).join(', '), more = c.names.length > 3 ? ` і ще ${c.names.length - 3}` : '';
+      this.notice(c.names.length === 1 ? (kind === 'in' ? `${shown} зайшов(-ла) у бар` : `${shown} вийшов(-ла) з бару`) : `${kind === 'in' ? 'Зайшли у бар' : 'Вийшли з бару'}: ${shown}${more}`);
+      c.names = []; c.at = at;
+    }
+  }
   /** Once a second the music and the karaoke line move on by themselves. */
   start(): void { this.timer ??= setInterval(() => this.tick(), 1000); this.timer.unref(); }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
@@ -76,6 +94,7 @@ export class Halls {
   /** Time passes in every hall; whoever's turn is over loses the microphone. */
   tick(at = Date.now()): void {
     const began = performance.now();
+    this.flushComings(at);
     for (const [h, room] of this.rooms) {
       const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
       if (moved) this.mute(h, singer, room);
@@ -126,7 +145,7 @@ export class Halls {
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     m.send(JSON.stringify({ t: 'ch', lines: this.log }));
-    this.notice(`${m.card.nick ?? 'Гість'} зайшов(-ла) у бар`);
+    this.come('in', m.card.nick ?? 'Гість');
     for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < 31000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
   }
   leave(m: Member): void {
@@ -135,7 +154,7 @@ export class Halls {
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
     const b = this.bikes.get(m.hall)?.find((o) => o.by === m.id); if (b) this.park(m, b, m.last as Place | null);
     this.tell(m, { t: 'out', id: m.id, people: list.size });
-    this.notice(`${m.card.nick ?? 'Гість'} вийшов(-ла) з бару`);
+    this.come('out', m.card.nick ?? 'Гість');
     const room = this.rooms.get(m.hall);
     if (!list.size) {
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
