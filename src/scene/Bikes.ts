@@ -1,19 +1,21 @@
 import * as THREE from 'three';
 import { BIKES, type BikeState } from '../game/layout';
+import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
 import { streetMaterial } from './build';
 import type { Sim } from './Sim';
+import { snowmobileShape, vehicle } from './snowmobile';
 
 export interface Bike extends BikeState { root: THREE.Mesh; pick: THREE.Mesh }
 
-/** A little smaller than life: people here have short arms and legs. */
-export const bikeShape = (pack: Pack): THREE.BufferGeometry => pack.asset('bicycle').scale(0.88, 0.88, 0.88);
+/** The shared ride: a bicycle, a little smaller than life because people here have short arms and legs, or a snowmobile at Christmas. */
+export const bikeShape = (pack: Pack): THREE.BufferGeometry => (THEME.christmas ? snowmobileShape(pack) : pack.asset('bicycle').scale(0.88, 0.88, 0.88));
 
-/** Bicycles everybody shares. A free one stands where it was left; a taken one moves with its rider. */
+/** Bicycles (snowmobiles at Christmas) everybody shares. A free one stands where it was left; a taken one moves with its rider. */
 export class Bikes {
   readonly list: Bike[];
   constructor(private scene: THREE.Scene, pack: Pack) {
-    const g = bikeShape(pack), box = new THREE.BoxGeometry(0.7, 1, 1.7).translate(0, 0.5, 0), clear = new THREE.MeshBasicMaterial({ visible: false });
+    const g = bikeShape(pack), [w, h, l] = vehicle().hit, box = new THREE.BoxGeometry(w, h, l).translate(0, h / 2, 0), clear = new THREE.MeshBasicMaterial({ visible: false });
     this.list = BIKES.map((at, id) => {
       const root = new THREE.Mesh(g, streetMaterial), pick = new THREE.Mesh(box, clear);
       pick.userData.bike = id; root.add(pick); scene.add(root);

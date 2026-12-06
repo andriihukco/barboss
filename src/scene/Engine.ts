@@ -15,6 +15,7 @@ import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
 import { InteriorWorld } from './InteriorWorld';
 import { Bikes, type Bike } from './Bikes';
+import { vehicle } from './snowmobile';
 import { Barrier } from './barrier';
 import { Cigarette, type CigState } from './cigarette';
 import { Crowd, type Order } from './crowd';
@@ -268,7 +269,7 @@ export class Engine {
     if (d.floorPortal) this.useStairs(menu);
     else if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
-    else if (d.bike !== undefined) menu('Велосипед', [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
+    else if (d.bike !== undefined) menu(vehicle().name, [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
     else if (d.seat) { const s = d.seat as Seat; if (!this.crowd.occupied(s)) menu('Вільне місце', [['sit', 'Сісти']], () => this.sitDown(s)); }
     else if (d.station) {
@@ -278,7 +279,7 @@ export class Engine {
     else if (d.pet === 'stray') this.meetCat();
     else if (d.pet) {
       const pet = [this.player, ...all].find((s) => s.id === d.pet)!.pet!, mine = d.pet === this.player.id;
-      menu(petName(pet.kind), mine ? [['stroke', 'Погладити'], ['feed', 'Погодувати']] : [['stroke', 'Погладити']], (id) => id === 'feed' ? this.cb.onEvent({ type: 'feed', target: d.pet }) : this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.reach(pet.pos.clone().setY(pet.pos.y + 0.55), 2.4); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
+      menu(petName(pet.kind), mine ? [['stroke', 'Погладити'], ['feed', 'Погодувати']] : [['stroke', 'Погладити']], (id) => id === 'feed' ? this.cb.onEvent({ type: 'feed', target: d.pet }) : this.go(pet.pos, () => { this.player.yaw = Math.atan2(pet.pos.x - this.player.pos.x, pet.pos.z - this.player.pos.z); this.player.stroke(pet.pos.clone().setY(pet.pos.y + 0.32), 2.8); pet.cuddle(); this.needs = addNeeds(this.needs, { fun: 12, social: 4 }); }));
     } else if (d.sim) this.meet(all.find((s) => s.id === d.sim)!, menu);
     else if (THEME.christmas && out && !this.riding && d.floorPick) menu('Сніг', [['go', 'Іти сюди'], ['ball', 'Зліпити сніжку']], (id) => { if (id === 'ball') this.scoop(); else this.go(hit.point); });
     else { this.marker.position.set(hit.point.x, FLOOR_HEIGHT[this.currentFloor] + 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
@@ -370,7 +371,7 @@ export class Engine {
     if (target === 'stray') this.cat.cuddle();
     const c = pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
     this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
-      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.reach(c.clone().setY(c.y + 0.15), 2.6);
+      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.stroke(c.clone().setY(c.y + 0.12), 2.8);
       pet.eat(); this.needs = addNeeds(this.needs, FEED_NEEDS);
     });
   }
@@ -378,7 +379,7 @@ export class Engine {
     const c = this.cat.pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
     this.cat.cuddle();
     this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
-      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.reach(c.clone().setY(0.35), 2.4);
+      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.stroke(c.clone().setY(0.28), 2.8);
       this.cat.cuddle(); this.needs = addNeeds(this.needs, { fun: 15, social: 5 });
     });
   }
@@ -413,7 +414,7 @@ export class Engine {
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
     const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
     this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
-    const f = this.hints.focus, text = this.armed ? 'Торкнись, куди кинути сніжку' : free && this.riding ? 'Злізти з велосипеда' : !f ? '' : 'bike' in f ? 'Поїхати на велосипеді' : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const f = this.hints.focus, text = this.armed ? 'Торкнись, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;

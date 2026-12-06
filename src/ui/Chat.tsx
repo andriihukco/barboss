@@ -6,7 +6,7 @@ import './hud.css';
 interface ChatProps { lines: ChatLine[]; me: string; names: string[]; busy?: boolean; error?: string; onSend: (text: string) => void; onClose: () => void }
 const hhmm = (at: number) => new Date(at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
 
-/** The chat of the whole bar: players' lines, what people say aloud, and the bar's own notices. */
+/** The chat of the whole bar: players' lines and the bar's own notices. */
 export function Chat({ lines, me, names, busy, error, onSend, onClose }: ChatProps) {
   const [draft, setDraft] = useState(''), end = useRef<HTMLDivElement>(null), box = useRef<HTMLInputElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [lines.length]);
@@ -21,7 +21,7 @@ export function Chat({ lines, me, names, busy, error, onSend, onClose }: ChatPro
         {lines.length === 0 && <p className="chat-empty">Тут поки тихо. Напишіть першим.</p>}
         {lines.map((l) => (
           <p key={l.id} className={`chat-line ${l.kind}${mentions(l.text, me) ? ' me' : ''}`}>
-            {l.kind === 'sys' ? <span>{l.text}</span> : <><time>{hhmm(l.at)}</time> <b>{l.kind === 'voice' ? '🎤 ' : ''}{l.from}</b> <span>{l.text}</span></>}
+            {l.kind === 'sys' ? <span>{l.text}</span> : <><time>{hhmm(l.at)}</time> <b>{l.from}</b> <span>{l.text}</span></>}
           </p>
         ))}
         <div ref={end} />
