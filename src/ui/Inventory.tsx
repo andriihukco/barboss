@@ -15,7 +15,8 @@ export function Inventory({ profile, busy, onUse, onPhone, onClose }: { profile:
         <button className="flex items-center gap-2 rounded-2xl border border-black/20 bg-white/60 p-3 text-left enabled:hover:bg-white" onClick={onPhone} aria-label="Телефон"><Poly name="phone" size={34} /><span><b className="block">Телефон</b><span className="text-xs opacity-70">Здоров’я, звук, друзі</span></span></button>
       </div>
       {items.length === 0
-        ? <p className="rounded-2xl bg-black/5 p-4 text-center font-semibold">Порожньо. Напої й снеки є в автоматі надворі, ліки в аптеці, корм у зоомагазині біля парку. Все куплене лежить тут, поки не знадобиться.</p>
+        ? <div className="inv-empty"><Poly name="bag" size={96} /><b className="text-lg">Інвентар порожній</b><p className="text-sm opacity-75">Усе куплене лежить тут, поки не знадобиться.</p>
+          <ul><li><Poly name="glass" size={28} />Автомат надворі: напої й снеки</li><li><Poly name="heart" size={28} />Аптека: ліки</li><li><Poly name="person" size={28} />Зоомагазин біля парку: корм</li></ul></div>
         : <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {items.map((c) => (
             <li key={c.id}>

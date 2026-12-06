@@ -58,7 +58,7 @@ export const jukebox = {
     if (!t) return jukebox.stop();
     if (now?.track.key === t.key) return;
     if (t.carol) return jukebox.carol(t);
-    const mine = ++ticket, found = t.src === 'paid' && t.apple ? await lookup(t.apple) : null, url = t.src === 'paid' ? found?.url : t.url;
+    const mine = ++ticket, found = t.src === 'paid' && t.apple ? await lookup(t.apple) : null, url = t.url ?? found?.url;
     if (mine !== ticket) return;
     now = { track: t, found }; emit();
     const a = element();

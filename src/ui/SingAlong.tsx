@@ -7,16 +7,18 @@ import { KaraokeQueue } from './KaraokeQueue';
 import { SongRibbon } from './SongRibbon';
 import { LEAD, RIBBON_AFTER, drawCard } from './intro';
 import { REWARDS } from '../game/content';
+import { audioUrl, library, libraryLyrics, sub as libSub, type LibSong } from '../net/library';
 import type { LineState } from '../game/queue';
 import './dvd.css';
 
-interface Pick { title: string; artist: string; apple?: number; chart?: number; found?: Preview; region?: Region }
+interface Pick { title: string; artist: string; apple?: number; chart?: number; found?: Preview; region?: Region; /** A song of the bar's own library: the whole file, with its own words. */ lib?: LibSong }
 type Phase = 'pick' | 'loading' | 'sing' | 'outro';
-type Tab = 'ua' | 'world' | 'top' | 'rhythm';
+type Tab = 'lib' | 'ua' | 'world' | 'top' | 'rhythm';
 interface Item { key: string | number; title: string; sub: string; go: () => void; art?: string }
 
 /** Sing along to any song: its real 30-second preview plays, the real lyrics run on the screen, and the microphone says how much you sing.
  *  The menu is a full-screen DVD disc menu: arrows choose, Enter plays. */
+const LIB_TAB: [Tab, string] = ['lib', 'Бібліотека бару'];
 const TABS: [Tab, string][] = [['ua', 'Хіти України'], ['world', 'Світові хіти'], ['top', 'Топ зараз'], ['rhythm', 'Ритм']];
 const speed = (s: Song) => (s.beat < 0.37 ? 'швидка' : s.beat < 0.42 ? 'середня' : 'повільна');
 /** The last seconds of the preview fade out, and the outro screen stays this long before the karaoke closes. */
@@ -38,6 +40,9 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   voice: { on: boolean; toggle: () => void }; onShare: (k: { title: string; artist: string; url: string; off: number; sec: number; lead?: number } | null) => void;
 }) {
   const [phase, setPhase] = useState<Phase>('pick'), [tab, setTab] = useState<Tab>('ua'), [sel, setSel] = useState(0), [notice, setNotice] = useState(''), [chart, setChart] = useState<Charted[] | null>(null);
+  const [mine, setMine] = useState<LibSong[]>([]);
+  useEffect(() => { let on = true; void library().then((l) => on && setMine(l.filter((s) => s.for_karaoke))); return () => { on = false; }; }, []);
+  const tabs = useMemo<[Tab, string][]>(() => (mine.length ? [LIB_TAB, ...TABS] : TABS), [mine.length]);
   const [query, setQuery] = useState(''), [found, setFound] = useState<Preview[]>([]), [busy, setBusy] = useState(false);
   const [now, setNow] = useState<{ pick: Preview; lyrics: Lyrics | null } | null>(null);
   const [, setMic] = useState<'wait' | 'on' | 'off'>('wait'), [leaving, setLeaving] = useState(false);
@@ -76,6 +81,12 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
 
   const choose = async (p: Pick) => {
     setPhase('loading'); setPct(null);
+    if (p.lib) {
+      // Our own file: it plays from the start, and its words are timed to the whole song.
+      const s = p.lib, lyrics = s.has_lyrics ? await libraryLyrics(s.id) : null;
+      setOffset(0); setNow({ pick: { title: s.title, artist: s.artist, url: audioUrl(s), art: '', seconds: s.duration }, lyrics }); setPhase('sing');
+      return;
+    }
     const q = `${p.title} ${p.artist}`, order: Region[] = p.region === 'world' ? ['world', 'ua'] : ['ua', 'world'];
     const pre = p.found ?? (p.chart ? await previewById(p.chart, 'us') : p.apple ? await previewById(p.apple) : null) ?? (await searchSongs(q, order[0]))[0] ?? (await searchSongs(q, order[1]))[0] ?? null;
     if (!pre) { setPhase('pick'); setBusy(false); setNotice('Не вдалося знайти фрагмент цієї пісні. Оберіть іншу.'); return; }
@@ -97,12 +108,13 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   };
   const items: Item[] = useMemo(() => {
     const song = (title: string, artist: string, extra: Partial<Pick>) => lock({ kind: 'song', pick: { title, artist, region, ...extra } }, `${title} — ${artist}`);
+    if (tab === 'lib') return mine.filter((s) => !query.trim() || `${s.title} ${s.artist}`.toLocaleLowerCase('uk').includes(query.trim().toLocaleLowerCase('uk'))).map((s) => ({ key: s.id, title: s.title, sub: [libSub(s), s.category].filter(Boolean).join(' · '), go: song(s.title, s.artist, { lib: s }) }));
     if (tab === 'rhythm') return SONGS.map((s) => ({ key: s.id, title: s.title, sub: `Ритм · ${speed(s)}`, go: lock({ kind: 'rhythm', song: s }, `${s.title} — ритм`) }));
     if (searching) return found.map((p, i) => ({ key: i, title: p.title, sub: p.artist, art: p.art, go: song(p.title, p.artist, { found: p }) }));
     if (tab === 'top') return (chart ?? []).map((c) => ({ key: c.id, title: c.title, sub: c.artist, art: c.art, go: song(c.title, c.artist, { chart: c.id }) }));
     if (tab === 'ua') return HITS.map((h) => ({ key: h.n, title: h.title, sub: `${h.artist} · ${h.year}`, go: song(h.title, h.artist, { apple: h.apple || undefined }) }));
     return WORLD.map((w) => ({ key: `${w.artist}-${w.title}`, title: w.title, sub: `${w.artist} · ${w.year}`, go: song(w.title, w.artist, {}) }));
-  }, [tab, searching, found, chart, region, you, canSing, micFree]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, searching, found, chart, region, you, canSing, micFree, mine, query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSel(0); }, [tab, query]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [sel, items]);
 
@@ -114,11 +126,11 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
       if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(items.length - 1, s + 1)); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
       else if (e.key === 'Enter') { e.preventDefault(); items[sel]?.go(); }
-      else if (!typing && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const at = TABS.findIndex(([t]) => t === tab); setTab(TABS[(at + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0]); }
+      else if (!typing && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const at = tabs.findIndex(([t]) => t === tab); setTab(tabs[(at + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length][0]); }
       else if (e.key === 'Escape') onClose();
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
-  }, [phase, items, sel, tab, onClose]);
+  }, [phase, items, sel, tab, tabs, onClose]);
 
   useEffect(() => {
     if (phase !== 'sing' || !now) return;
@@ -245,11 +257,11 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   return (
     <>
       <div className="dvd-tabs" role="tablist" aria-label="Звідки музика">
-        {TABS.map(([t, name]) => <button key={t} role="tab" aria-selected={tab === t} className="dvd-btn" onClick={() => { setTab(t); setQuery(''); }}>{name}</button>)}
+        {tabs.map(([t, name]) => <button key={t} role="tab" aria-selected={tab === t} className="dvd-btn" onClick={() => { setTab(t); setQuery(''); }}>{name}</button>)}
       </div>
       <div className="dvd-main">
         <div className="dvd-col">
-          {searchable && <input className="dvd-search mb-3" placeholder={region === 'ua' ? 'Пісня або виконавець' : 'Song or artist'} aria-label="Пошук пісні" value={query} onChange={(e) => setQuery(e.target.value)} />}
+          {(searchable || tab === 'lib') && <input className="dvd-search mb-3" placeholder={region === 'ua' ? 'Пісня або виконавець' : 'Song or artist'} aria-label="Пошук пісні" value={query} onChange={(e) => setQuery(e.target.value)} />}
           <div className="dvd-list" role="listbox" aria-label="Пісні" ref={listRef}>
             {notice && <p className="dvd-notice" role="status">{notice}</p>}
             {(busy || (tab === 'top' && chart === null)) && <p className="p-3 text-sm font-bold">Шукаю…</p>}

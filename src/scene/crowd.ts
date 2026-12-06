@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COCKTAILS, NPC_NAMES, type Cocktail } from '../game/content';
-import { DANCE, KEEPER, leftEdge, MAX_STAGE, SEATS, SMOKE, STATIONS, STREET_ENDS, keeperAt, type Seat, type Station } from '../game/layout';
+import { DANCE, KEEPER, PHARMACIST, leftEdge, MAX_STAGE, SEATS, SMOKE, STATIONS, STREET_ENDS, keeperAt, type Seat, type Station } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
 import { randomAppearance, seededRandom, type Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
@@ -10,6 +10,8 @@ import { Sim } from './Sim';
 export interface Order { simId: string; name: string; drink: Cocktail }
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'trucker', outer: '', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
+/** The pharmacist wears a white coat over a shirt. She is not a guest and not a keeper, so she stays out of the crowd's lists. */
+const PHARMACIST_LOOK = keeper('Аптекарка', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '', outer: 'coat', outerColor: '#f4f6f4' });
 const KEEPERS = [keeper('Панас', {}), keeper('Мирон', { beard: 'metalhead', hairColor: '#5a3a22' }), keeper('Ганна', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '' }), keeper('Іван', { beard: '', hairColor: '#b8b2a8' })];
 /** Machines the computer guests play; one the admin deleted is hidden (stage 99). */
 const machines = () => STATIONS.filter((s) => s.stage < 99 && ['catch', 'snake', 'pinball'].includes(s.actions[0][0]));
@@ -22,6 +24,8 @@ export class Crowd {
   private spawnIn = 0;
   private n = 0;
   readonly keepers: Sim[] = [];
+  /** Stands behind the pharmacy counter all day, visible through the street window. */
+  readonly pharmacist: Sim;
   stage = 0;
   /** How many computer guests there should be. */
   /** How many guests the room keeps: none unless a test asks for them. */
@@ -30,6 +34,7 @@ export class Crowd {
 
   constructor(private scene: THREE.Scene, private pack: Pack, public nav: NavGrid, private taken: () => (Seat | null)[]) {
     KEEPERS.forEach((look, i) => { const s = new Sim(pack, look, `keeper${i}`); s.place(i ? keeperAt(i) : KEEPER, 0); s.holder.visible = i === 0; this.keepers.push(s); this.add(s); });
+    this.pharmacist = new Sim(pack, PHARMACIST_LOOK, 'pharmacist'); this.pharmacist.place(PHARMACIST, PHARMACIST.yaw); scene.add(this.pharmacist.holder);
     for (let i = 0; i < this.size - 1; i++) this.spawn(true);
   }
   private add(s: Sim) { this.scene.add(s.holder); this.sims.set(s.id, s); }
@@ -105,6 +110,7 @@ export class Crowd {
 
   update(dt: number, cam: THREE.Vector3): void {
     for (const s of [...this.sims.values()]) s.update(dt, s.pos.distanceTo(cam));
+    this.pharmacist.update(dt, this.pharmacist.pos.distanceTo(cam));
     if (this.gate()) this.spawnIn = Math.min(this.spawnIn, 1.5);
     if ((this.spawnIn -= dt) < 0) {
       this.spawnIn = this.rush ? 0.08 : 8;

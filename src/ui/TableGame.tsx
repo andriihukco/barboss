@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { COLS, drop, emptyFour, fourMove, fourWinner, type Disc } from '../game/boards';
-import { MATCHES, SOLO, type SoloGame } from '../game/games';
+import { MATCHES, type SoloGame } from '../game/games';
 import { npcMove, winner, type Cell } from '../game/logic';
 import { pcShot, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import { Four, TicTacToe } from './Boards';
 import { GameScreen, Leaders } from './GameScreen';
 import { Hockey } from './Hockey';
+import { Launcher } from './Launcher';
 import { Modal } from './Modals';
 import { Pool } from './Pool';
 
@@ -31,17 +32,7 @@ export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onCl
 }
 
 /** The menu of a games machine: every game in the bar, alone for records or against somebody. */
-export function GamePicker({ onSolo, onTable, onClose }: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onClose: () => void }) {
-  const solo = Object.keys(SOLO) as SoloGame[], table = Object.keys(MATCHES) as TableKind[];
-  return (
-    <Modal title="Яку гру обрати?" onClose={onClose}>
-      <h3 className="mb-2 font-black">Самому, за рекорд</h3>
-      <div className="grid gap-2">{solo.map((g) => <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => onSolo(g)}><span>{SOLO[g].title}<br /><span className="text-sm font-semibold">Таблиця рекордів і приз за {SOLO[g].goal.toLocaleString('uk-UA')}</span></span></button>)}</div>
-      <h3 className="mb-2 mt-4 font-black">З суперником: комп’ютер, гість чи друг</h3>
-      <div className="grid gap-2">{table.map((g) => <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => onTable(g)}><span>{MATCHES[g].title}<br /><span className="text-sm font-semibold">{MATCHES[g].help}</span></span></button>)}</div>
-    </Modal>
-  );
-}
+export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onClose: () => void }) { return <Launcher {...props} />; }
 
 /** The result of a game against the computer; null while it goes on. */
 export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: readonly Disc[]): 'won' | 'lost' | 'draw' | null => {

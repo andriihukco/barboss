@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
+import { createApp, type App } from '../server/app';
+import { openDb, type Db } from '../server/db';
+import { LIB_BASE, facts, sniffAudio } from '../server/library';
+import { isSynced, linesOf, parseLrc, plainRows, spread, toLrc } from '../src/game/lrc';
+
+type Any = any; // eslint-disable-line
+let app: App, db: Db, server: Server, base = '';
+before(async () => {
+  db = await openDb('');
+  app = createApp(db, { adminPassword: 'test-only', adminPin: 'ab12', limits: false, testMoney: true });
+  server = createServer((q, r) => void app.http(q, r).then((ok) => { if (!ok) { r.statusCode = 404; r.end(); } }));
+  server.on('upgrade', (q, socket, head) => { if (!app.upgrade(q, socket, head)) socket.destroy(); });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(async () => { app.close(); server.closeAllConnections(); server.close(); await db.close(); });
+
+class Browser {
+  cookie = '';
+  async raw(path: string, init: RequestInit = {}) {
+    const r = await fetch(`http://${base}${path}`, { ...init, headers: { cookie: this.cookie, ...(init.headers as object) } }), set = r.headers.get('set-cookie');
+    if (set) this.cookie = set.split(';')[0];
+    return r;
+  }
+  async post(path: string, data: unknown = {}): Promise<Any> { const r = await this.raw(`/api/${path}`, { method: 'POST', body: data instanceof Buffer ? data : JSON.stringify(data) }), j = await r.json() as Any; if (!r.ok) throw new Error(j.error); return j; }
+  async get(path: string): Promise<Any> { const r = await this.raw(`/api/${path}`), j = await r.json() as Any; if (!r.ok) throw new Error(j.error); return j; }
+  rpc(fn: string, args = {}) { return this.post(`rpc/${fn}`, args); }
+}
+const mp3 = () => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2000, 7)]);
+
+test('lyrics: stamps, plain rows and the even spread', () => {
+  const lrc = '[00:10.50]Перший\n[00:20.00]Другий\n[01:05.25]Третій\n[01:30.00]Четвертий';
+  assert.equal(isSynced(lrc), true);
+  assert.deepEqual(parseLrc(lrc).map((l) => l.t), [10.5, 20, 65.25, 90]);
+  assert.equal(toLrc(parseLrc(lrc)), '[00:10.50]Перший\n[00:20.00]Другий\n[01:05.25]Третій\n[01:30.00]Четвертий');
+  assert.equal(isSynced('просто\nтекст'), false);
+  assert.deepEqual(plainRows('[Приспів]\n  а \n\nб'), ['а', 'б'], 'section marks and blanks are dropped');
+  assert.deepEqual(spread(['a', 'b', 'c', 'd'], 100).map((l) => l.t), [0, 25, 50, 75]);
+  assert.equal(linesOf('а\nб', 10).synced, false);
+  assert.equal(linesOf('', 10).lines.length, 0);
+});
+
+test('files are told apart by their bytes, not their names', () => {
+  assert.equal(sniffAudio(mp3()), 'audio/mpeg');
+  assert.equal(sniffAudio(Buffer.concat([Buffer.from('OggS'), Buffer.alloc(40)])), 'audio/ogg');
+  assert.equal(sniffAudio(Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(20)])), 'audio/mp4');
+  assert.equal(sniffAudio(Buffer.from('<html><script>alert(1)</script></html>')), null);
+  assert.equal(sniffAudio(Buffer.alloc(4)), null);
+  assert.equal(facts({ title: '  ' }), null);
+  assert.equal(facts({ title: 'Пісня', year: 1850 })!.year, null);
+  assert.equal(facts({ title: 'Пісня', for_karaoke: 'false' })!.for_karaoke, false);
+});
+
+test('the library: an admin uploads, players list, hear and sing it, and order it', async () => {
+  const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
+  const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  await assert.rejects(() => guest.get('admin/library'), /not_admin/, 'players cannot see the admin list');
+  const q = new URLSearchParams({ title: 'Ніч яка місячна', artist: 'Народна', year: '1900', country: 'Україна', category: 'Фольк', duration: '95' });
+  await assert.rejects(() => admin.post(`admin/library/upload?${q}`, Buffer.from('not audio at all, just text')), /bad_audio/);
+  const { id } = await admin.post(`admin/library/upload?${q}`, mp3());
+  assert.ok(id > 0);
+  assert.equal((await admin.get('admin/library')).length, 1);
+  assert.equal((await guest.get('library'))[0].title, 'Ніч яка місячна');
+
+  const lrc = '[00:01.00]а\n[00:02.00]б\n[00:03.00]в\n[00:04.00]г';
+  await admin.post('admin/library/update', { id, title: 'Ніч яка місячна', artist: 'Народна', year: 1900, country: 'Україна', category: 'Фольк', lyrics: lrc });
+  const words = await guest.get(`library/${id}/lyrics`);
+  assert.equal(words.synced, true); assert.equal(words.lines.length, 4);
+
+  const whole = await guest.raw(`/api/library/${id}/audio`);
+  assert.equal(whole.status, 200); assert.equal(whole.headers.get('content-type'), 'audio/mpeg'); assert.equal((await whole.arrayBuffer()).byteLength, 2003);
+  const part = await guest.raw(`/api/library/${id}/audio`, { headers: { range: 'bytes=10-19' } });
+  assert.equal(part.status, 206); assert.equal(part.headers.get('content-range'), 'bytes 10-19/2003'); assert.equal((await part.arrayBuffer()).byteLength, 10);
+  assert.equal((await new Browser().raw(`/api/library/${id}/audio`)).status, 401, 'no stranger gets the file');
+
+  // In the hall, the song is paid like a hit and joins the playlist with its own file.
+  const ws = new WebSocket(`ws://${base}/ws`, { headers: { cookie: guest.cookie } }), got: Any[] = [];
+  ws.on('message', (d) => got.push(JSON.parse(String(d))));
+  await new Promise((ok, no) => { ws.once('open', ok); ws.once('error', no); });
+  ws.send(JSON.stringify({ a: { name: 'x' } }));
+  for (let i = 0; i < 400 && !got.some((m) => m.t === 'j'); i++) await new Promise((r) => setTimeout(r, 10));
+  await guest.rpc('order_song', { hit: LIB_BASE + id });
+  for (let i = 0; i < 100 && !got.some((m) => m.t === 'j' && m.now?.src === 'paid'); i++) await new Promise((r) => setTimeout(r, 10));
+  const playing = got.filter((m) => m.t === 'j').at(-1).now;
+  assert.equal(playing.src, 'paid'); assert.equal(playing.url, `/api/library/${id}/audio`); assert.equal(playing.title, 'Ніч яка місячна');
+  ws.close();
+  await assert.rejects(() => guest.rpc('order_song', { hit: LIB_BASE + id + 99 }), /no_item/);
+
+  // Switched off, a song leaves the players' lists and cannot be ordered.
+  await admin.post('admin/library/update', { id, title: 'Ніч яка місячна', enabled: false });
+  assert.equal((await guest.get('library')).length, 0);
+  await assert.rejects(() => guest.rpc('order_song', { hit: LIB_BASE + id }), /no_item/);
+  await admin.post('admin/library/delete', { id });
+  assert.equal((await admin.get('admin/library')).length, 0);
+});
+
+test('the music machine plays the library when nobody has paid', async () => {
+  const { Playlist } = await import('../server/songs');
+  const p = new Playlist(() => 0.99); p.library = () => [{ id: 'lib-1', title: 'Своя', artist: 'Ми', url: '/api/library/1/audio', duration: 100 }];
+  p.tick(0);
+  assert.equal(p.now!.track.key, 'lib-1');
+  assert.equal(p.now!.track.url, '/api/library/1/audio');
+});
+
+test('several players at once: block, make admin, remove', async () => {
+  const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  const people: Browser[] = []; for (let i = 0; i < 3; i++) { const b = new Browser(); await b.post('session'); await b.rpc('my_profile'); people.push(b); }
+  const list = (await admin.rpc('admin_people', { search: '', kind: 'all', page: 0 })).rows as Any[];
+  const ids = list.filter((p) => !p.is_admin).slice(0, 3).map((p) => p.id as string);
+  assert.equal(ids.length, 3);
+  assert.equal(await admin.rpc('admin_people_bulk', { ids, action: 'block' }), 3);
+  assert.equal(((await admin.rpc('admin_people', { search: '', kind: 'blocked', page: 0 })).rows as Any[]).length, 3);
+  assert.equal(await admin.rpc('admin_people_bulk', { ids, action: 'unblock' }), 3);
+  assert.equal(await admin.rpc('admin_people_bulk', { ids: ids.slice(0, 2), action: 'admin' }), 2);
+  assert.equal(await admin.rpc('admin_people_bulk', { ids, action: 'remove' }), 1, 'admins are never removed in bulk');
+  await assert.rejects(() => admin.rpc('admin_people_bulk', { ids, action: 'nuke' }), /bad_role/);
+  await assert.rejects(() => people[0].rpc('admin_people_bulk', { ids, action: 'block' }), /not_admin/);
+});

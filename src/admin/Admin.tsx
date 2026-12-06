@@ -4,12 +4,13 @@ import type { Bid } from '../game/auction';
 import { Access } from './Access';
 import { AdsAdmin } from './AdsAdmin';
 import { Events } from './Events';
+import { Music } from './Music';
 import { Overview } from './Overview';
 import { People } from './People';
 import { Rooms } from './Rooms';
 import { api, type Overview as Data } from './api';
 
-const TABS = { overview: 'Огляд', people: 'Люди', ads: 'Реклама', rooms: 'Зали', events: 'Події', access: 'Доступ' } as const;
+const TABS = { overview: 'Огляд', people: 'Люди', ads: 'Реклама', rooms: 'Зали', music: 'Музика', events: 'Події', access: 'Доступ' } as const;
 type Tab = keyof typeof TABS;
 
 export default function Admin() {
@@ -45,11 +46,12 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
     <main className={embedded ? 'admin-embed p-3 md:p-5' : 'admin p-4 md:p-8'}>
       <header className="mb-4 flex flex-wrap items-center gap-3"><h1 className="mr-auto text-2xl font-black">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>{embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost" onClick={onOut}>Вийти</button></>}</header>
       {error && <p role="alert" className="mb-4 rounded-xl bg-cherry p-3 font-bold text-white">{error}</p>}
-      <nav className="mb-5 flex flex-wrap gap-2 border-b border-wood/15 pb-3" aria-label="Розділи">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}{!!badge[t] && <b className="ml-1.5 rounded-full bg-cherry px-1.5 text-xs text-white">{badge[t]}</b>}</button>)}</nav>
+      <nav className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap gap-2 border-b border-wood/15 bg-cream px-1 pb-3 pt-1" aria-label="Розділи">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}{!!badge[t] && <b className="ml-1.5 rounded-full bg-cherry px-1.5 text-xs text-white">{badge[t]}</b>}</button>)}</nav>
       {tab === 'overview' && <Overview data={o} online={online} onError={setError} onGo={setTab} />}
       {tab === 'people' && <People onError={setError} />}
       {tab === 'ads' && o && <AdsAdmin bids={bids} slots={o.slots} onSet={(id, s, note) => act(api.setBid(id, s, note))} onSlot={(x) => act(api.setSlot(x))} />}
       {tab === 'rooms' && <Rooms o={o} embedded={embedded} onError={setError} start={!embedded && location.hash === '#plan' ? 'editor' : 'plans'} />}
+      {tab === 'music' && <Music onError={setError} />}
       {tab === 'events' && <Events onError={setError} />}
       {tab === 'access' && <Access onError={setError} />}
     </main>
