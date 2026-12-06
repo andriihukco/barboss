@@ -106,6 +106,24 @@ export function setMusic(on: boolean, xmas = false): void {
   play();
   timer = window.setInterval(play, 2240);
 }
+/** The games room's own machine: a livelier tune that is only heard while the player is in that room. */
+let roomTimer = 0, roomOn = false, roomHere = false;
+export const roomMusicOn = (): boolean => roomOn;
+export function setRoomHere(here: boolean): void { roomHere = here; }
+export function setRoomMusic(on: boolean): void {
+  clearInterval(roomTimer); roomOn = on;
+  if (!on) return;
+  ctx ??= new AudioContext(); void ctx.resume();
+  let bar = 0;
+  const play = () => {
+    if (quiet || !roomHere) return;
+    const root = [0, 3, 4, 2][bar++ % 4], t = ctx!.currentTime + 0.05;
+    pluck(SCALE[root] / 2, t, 0.12, 1.2);
+    for (let i = 0; i < 8; i++) pluck(SCALE[(root + [0, 2, 4, 7, 4, 2, 4, 5][i]) % 8], t + i * 0.16, 0.07, 0.9);
+  };
+  play();
+  roomTimer = window.setInterval(play, 1280);
+}
 /** A die on the table. */
 export function knock(): void { if (ctx) pluck(170 + Math.random() * 120, ctx.currentTime, 0.12, 0.07); }
 export function ding(): void { if (ctx) { pluck(1046, ctx.currentTime, 0.1, 0.5); pluck(1568, ctx.currentTime + 0.08, 0.1, 0.6); } }

@@ -66,7 +66,7 @@ export const SIZE: Record<string, [number, number]> = { 'bar-counter': [3.08, 0.
 
 export type Group = 'hall' | 'games' | 'lounge' | 'street';
 /** A piece of the built-in layout. Its id is made of its model and place, so it stays the same when the code above it changes. */
-export interface BaseItem { id: string; group: Group; model: string; x: number; z: number; yaw: number; y?: number; stage: number; tint?: Record<string, string>; table: boolean; /** Guests may sit on it. */ sit: boolean; locked: boolean }
+export interface BaseItem { id: string; group: Group; /** Cannot be taken away, only moved: every bar needs one. */ required?: boolean; model: string; x: number; z: number; yaw: number; y?: number; stage: number; tint?: Record<string, string>; table: boolean; /** Guests may sit on it. */ sit: boolean; locked: boolean }
 export const BASE: BaseItem[] = [];
 let group: Group = 'hall';
 /** Things that other rules hang on (the bar, the loudspeakers) cannot be moved. */
@@ -116,8 +116,11 @@ const on = (stage: number, model: string, x: number, y: number, z: number, yaw =
 on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI);
 // The bar's back edge, between the stools: a till, bottles, a cocktail tray and champagne on ice.
 on(0, 'pos-terminal', 0.2, COUNTER, -3.06, PI); on(0, 'bottle-row', 1.0, COUNTER, -3.18, PI); on(0, 'cocktail-tray', -1.1, COUNTER, -3.08, PI); on(0, 'champagne-bucket', -2.05, COUNTER, -3.12, PI);
-/** The DJ corner: the booth against the right wall next to the dance floor, facing the hall, with two decks and a mixer turned to the DJ behind it. */
-const DJ_BOOTH = { x: 6.2, z: 3.75, yaw: -PI / 2 };
+/** The DJ corner: the booth against the right wall on the stage behind the singer, facing the hall, with two decks and a mixer. */
+const DJ_BOOTH = { x: 6.2, z: 1, yaw: -PI / 2 };
+/** The stage: a low platform along the right wall under the karaoke screen. The singer stands at its front edge, the DJ behind them. Everything standing on it, and everybody walking on it, is lifted by `h`. */
+export const PODIUM = { x0: 4.15, x1: RIGHT, z0: -0.4, z1: 2.6, h: 0.3 };
+export const podiumY = (x: number, z: number): number => (x >= PODIUM.x0 && x <= PODIUM.x1 && z >= PODIUM.z0 && z <= PODIUM.z1 ? PODIUM.h : 0);
 put(0, 'dj-booth', DJ_BOOTH.x, DJ_BOOTH.z, DJ_BOOTH.yaw);
 for (const dz of [-0.42, 0.42]) on(0, 'turntable', DJ_BOOTH.x - 0.05, 0.95, DJ_BOOTH.z + dz, PI / 2);
 on(0, 'dj-mixer', DJ_BOOTH.x - 0.05, 0.95, DJ_BOOTH.z, PI / 2);
@@ -187,7 +190,7 @@ export const START_OUT: Point = { x: 3.9, z: 7.6 };
 export const KEEPER: Point = { x: 0, z: -3.8 };
 export const keeperAt = (stage: number): Point => ({ x: -3.2 - BAY * stage, z: -3.8 });
 export const DANCE: Point = { x: 3.6, z: 0.9 };
-export const SING: Point & { yaw: number } = { x: 5.75, z: 1, yaw: -PI / 2 };
+export const SING: Point & { yaw: number } = { x: 5.0, z: 1, yaw: -PI / 2 };
 export const SMOKE: Point = { x: 2.2, z: 6.6 };
 /** Karaoke screen on the right wall: x, y, z, width, height. */
 export const SCREEN = [6.9, 2.35, 1, 2.7, 1.52] as const;
@@ -199,15 +202,13 @@ export const windowsOf = (stage: number): [number, number][] => (stage ? [[-3.5 
 export interface Backroom { id: string; x0: number; x1: number; z: number; door: [number, number]; h: number }
 export const BACKROOMS: Backroom[] = [{ id: 'games', x0: -13.2, x1: -1.9, z: -12.6, door: [-4.05, -2.75], h: 2.3 }, { id: 'scullery', x0: -1.6, x1: 3.2, z: -8.4, door: [-0.1, 1.1], h: 2.15 }, { id: 'passage', x0: 4.62, x1: 6.6, z: -9.4, door: [4.66, 5.9], h: 2.3 }];
 /** Christmas fir trees indoors (only built when the Christmas theme is on): by the karaoke screen, at the open end of each added bay, and in the games room. */
-export const XMAS_TREES: (Point & { stage: number })[] = [{ x: RIGHT - 0.6, z: 2.7, stage: 0 }, { x: -2.7, z: -11.8, stage: 0 }, ...[1, 2, 3].map((stage) => ({ x: leftEdge(stage) + 0.7, z: 4.2, stage }))];
+export const XMAS_TREES: (Point & { stage: number })[] = [{ x: RIGHT - 0.6, z: 3.1, stage: 0 }, { x: -2.7, z: -11.8, stage: 0 }, ...[1, 2, 3].map((stage) => ({ x: leftEdge(stage) + 0.7, z: 4.2, stage }))];
 /** Snow-covered street: flowers are gone (stand and planters), the nav and the plan follow what is drawn. */
 const FLOWERS = new Set(['flower-stand', 'planter-box']);
 /** Where somebody stands to wash glasses. */
 export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
 /** In front of the staff door, at the dark end of the passage. */
 export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
-// The stand of the consumer corner, in the front-left corner of the hall.
-fixedSolid.push({ x: -6.05, z: 3.95, w: 0.7, d: 0.7, stage: 0 });
 fixedSolid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
 /** The games room: billiards and air hockey in the middle, machines along the far wall, sofas by the door. */
 group = 'games';
@@ -218,6 +219,8 @@ for (const x of [-6.9, -7.8]) put(0, 'upright-cabinet', x, -12.08);
 put(0, 'claw-crane', -5.5, -12.02); put(0, 'gumball-machine', -4.5, -12.3); put(0, 'popcorn', -12.75, -12.25);
 for (const x of [-6.2, -8.6]) sofa(0, x, -5.72, PI, GREEN);
 sofa(0, -11.6, -5.72, PI); roundTable(0, -3, -11, 2, PI / 2);
+/** The games room has a music machine of its own: it plays only in this room (see `roommusic`). */
+put(0, 'music-box', -2.5, -12.2);
 export const GAMES_PROPS: Prop[] = [];
 /** The rear of the building: a service corridor behind all the rooms and a lounge at its east end. With the games room and the passage they close a loop, so the whole back of the bar can be walked round. */
 export const BACK_Z = -15;
@@ -288,8 +291,9 @@ export function parkAt(nav: NavGrid, p: Point): Point {
   return nav.isFree(to.x, to.z) ? to : (nav.path(to, to).at(-1) ?? to);
 }
 
-/** The consumer corner: the framed plan of the hall on a stand in the front-left corner, turned to face the room: x, y, z, width, height, yaw. */
-export const BOARD = [-6.05, 1.55, 3.95, 1.5, 0.94, (3 * PI) / 4] as const;
+/** The consumer corner: a small deck with a tilted screen, in the front-right corner where the DJ booth used to be. It faces the room: x, y (of the screen), z, width, height, yaw. */
+export const BOARD = [6.15, 1.0, 4.3, 0.9, 0.56, -PI / 2] as const;
+fixedSolid.push({ x: BOARD[0], z: BOARD[2], w: 0.5, d: 1.0, stage: 0 });
 
 export interface Station { id: string; title: string; outside?: boolean; stage: number; spot: Point & { yaw: number }; box: [number, number, number, number, number, number]; actions: [string, string][] }
 const machine = (id: string, title: string, z: number): Station => ({ id, title, stage: 0, spot: { x: 5.65, z, yaw: PI / 2 }, box: [6.4, 0.9, z, 0.9, 1.8, 0.75], actions: [[id, 'Грати']] });
@@ -304,8 +308,9 @@ export const STATIONS: Station[] = [
   { id: 'karaoke', title: 'Караоке', stage: 0, spot: SING, box: [6.6, 1.6, 1, 0.7, 3, 2.9], actions: [['karaoke', 'Співати'], ['dance', 'Танцювати']] },
   machine('catch', 'Автомат «Вишнепад»', -4.2), machine('snake', 'Автомат «Змійка»', -3.3), { ...machine('pinball', 'Пінбол', -2.3), spot: { x: 5.1, z: -2.3, yaw: PI / 2 }, box: [6.2, 0.9, -2.3, 1.4, 1.9, 0.8] },
   { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [STAFF_DOOR.x, 1.2, -9.25, 1.2, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
+  { id: 'music2', title: 'Музичний автомат ігрової', stage: 0, spot: { x: -2.5, z: -11.43, yaw: PI }, box: [-2.5, 0.8, -12.2, 0.9, 1.6, 0.7], actions: [['roommusic', 'Музика в ігровій']] },
   { id: 'music', title: 'Музичний автомат', stage: 0, spot: { x: 3.55, z: -3.85, yaw: PI }, box: [3.55, 0.8, -4.62, 0.9, 1.6, 0.7], actions: [['music', 'Музика'], ['dance', 'Танцювати']] },
-  { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0] + 0.75, z: BOARD[2] - 0.75, yaw: -PI / 4 }, box: [BOARD[0], BOARD[1] - 0.35, BOARD[2], 1.15, BOARD[4] + 0.8, 1.15], actions: [['plan', 'План і правила']] },
+  { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0] - 0.95, z: BOARD[2], yaw: PI / 2 }, box: [BOARD[0], 0.55, BOARD[2], 0.6, 1.1, 1.1], actions: [['plan', 'План і правила']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: VENDING_X, z: 6.5, yaw: PI }, box: [VENDING_X, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
   { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9 + FAR, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
@@ -343,6 +348,7 @@ export const DEFAULT_DOORS: Record<string, DoorMaterial> = { games: 'glass', scu
 
 let currentPlan: PlanConfig = EMPTY_PLAN;
 export const currentPlanConfig = (): PlanConfig => currentPlan;
+for (const b of BASE) if (b.model === 'music-box') b.required = true;
 const baseById = new Map(BASE.map((b) => [b.id, b]));
 
 /** Every piece of furniture with the edits applied. */
@@ -377,7 +383,8 @@ function rebuild(items: PlanItem[]): void {
   for (let i = STATIONS.length - 1; i >= 0; i--) if (/^(table|piano)\d+$/.test(STATIONS[i].id)) STATIONS.splice(i, 1);
   for (const it of items) {
     if (THEME.christmas && it.z > HALF_D && FLOWERS.has(it.model)) continue;
-    const prop: Prop = { model: it.model, x: it.x, z: it.z, yaw: it.yaw, stage: it.stage, ...(it.tint ? { tint: it.tint } : {}), ...(it.y !== undefined ? { y: it.y } : {}) };
+    const lift = it.stage === 0 && it.group === 'hall' ? podiumY(it.x, it.z) : 0, y = it.y !== undefined ? it.y + lift : lift || undefined;
+    const prop: Prop = { model: it.model, x: it.x, z: it.z, yaw: it.yaw, stage: it.stage, ...(it.tint ? { tint: it.tint } : {}), ...(y !== undefined ? { y } : {}) };
     (it.group === 'games' ? GAMES_PROPS : it.group === 'lounge' ? LOUNGE_PROPS : PROPS).push(prop);
     if (it.y !== undefined) continue;
     const dims = SIZE[it.model] ?? (it.model.startsWith('carpet') ? undefined : CATALOG_BY_MODEL.get(it.model)?.size), c = Math.cos(it.yaw), n = Math.sin(it.yaw);
@@ -437,9 +444,9 @@ export function sanitizePlan(value: unknown): PlanConfig {
   if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.removed) || !isRecord(value.moved) || !isRecord(value.swapped) || !Array.isArray(value.added) || !isRecord(value.doors)) throw new Error('bad_plan');
   const editable = (id: unknown): BaseItem => { const b = typeof id === 'string' ? baseById.get(id) : undefined; if (!b || b.locked) throw new Error('bad_plan'); return b; };
   if (value.removed.length > 400 || Object.keys(value.moved).length > 400 || value.added.length > 200) throw new Error('bad_plan');
-  const removed = [...new Set(value.removed.map((id) => editable(id).id))], moved: PlanConfig['moved'] = {}, swapped: PlanConfig['swapped'] = {}, doors: PlanConfig['doors'] = {};
+  const removed = [...new Set(value.removed.map((id) => editable(id)).filter((b) => !b.required).map((b) => b.id))], moved: PlanConfig['moved'] = {}, swapped: PlanConfig['swapped'] = {}, doors: PlanConfig['doors'] = {};
   for (const [id, p] of Object.entries(value.moved)) { editable(id); moved[id] = pose(p); }
-  for (const [id, model] of Object.entries(value.swapped)) { const b = editable(id); if (typeof model !== 'string' || !CATALOG_BY_MODEL.has(model) || !sameKind(b.model, model)) throw new Error('bad_plan'); if (model !== b.model) swapped[id] = model; }
+  for (const [id, model] of Object.entries(value.swapped)) { const b = editable(id); if (typeof model !== 'string' || !CATALOG_BY_MODEL.has(model) || !sameKind(b.model, model)) throw new Error('bad_plan'); if (model !== b.model && !b.required) swapped[id] = model; }
   const ids = new Set<string>(), added = value.added.map((a): PlanConfig['added'][number] => {
     if (!isRecord(a) || typeof a.id !== 'string' || !/^n[0-9a-z]{1,8}$/.test(a.id) || ids.has(a.id) || typeof a.model !== 'string' || !CATALOG_BY_MODEL.has(a.model)) throw new Error('bad_plan');
     ids.add(a.id); return { id: a.id, model: a.model, ...pose(a) };

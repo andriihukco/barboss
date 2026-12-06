@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Cocktail } from '../game/content';
 import { FLOOR_HEIGHT, type InteriorFloor } from '../game/interior';
-import type { Seat } from '../game/layout';
+import { podiumY, type Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
 import { Animator, oneSip, sip, type Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
@@ -213,6 +213,7 @@ export class Sim {
       this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
       if (!this.path.length) { this.animator.pose = 'idle'; const f = this.arrive; this.arrive = null; f?.(); }
     } else if (this.timer > 0 && (this.timer -= dt) <= 0) { this.animator.pose = 'idle'; this.smoking = false; const f = this.done; this.done = null; this.hold(null); f?.(); }
+    if (this.floor === 'ground' && !this.seat && this.pos.z < 5) { const to = podiumY(this.pos.x, this.pos.z); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
     if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
