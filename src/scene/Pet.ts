@@ -12,6 +12,22 @@ let shadowMat: THREE.MeshBasicMaterial | null = null;
 const pickGeo = new THREE.BoxGeometry(0.5, 0.75, 1).translate(0, 0.37, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** A low-poly food bowl: an eight-sided dish, the dark food inside, and kibble on top that the pet eats away. Shared geometry, its own materials. */
+const bowlGeo = new THREE.CylinderGeometry(0.11, 0.08, 0.05, 8).translate(0, 0.025, 0), foodGeo = new THREE.CylinderGeometry(0.092, 0.092, 0.012, 8).translate(0, 0.042, 0);
+const kibbleGeo = new THREE.DodecahedronGeometry(0.014, 0);
+const KIBBLE = 9, BOWL_STAYS = 3, BOWL_GOES = 0.35;
+function makeBowl(): THREE.Group {
+  const g = new THREE.Group(), flat = (c: string) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  g.add(new THREE.Mesh(bowlGeo, flat('#c0392b')), new THREE.Mesh(foodGeo, flat('#5a3a22')));
+  const kib = flat('#8a5a32');
+  for (let i = 0; i < KIBBLE; i++) {
+    const a = i * 2.4, r = 0.02 + (i % 3) * 0.024, k = new THREE.Mesh(kibbleGeo, kib);
+    k.position.set(Math.cos(a) * r, 0.052 + (i % 2) * 0.008, Math.sin(a) * r); k.rotation.set(a, a * 0.7, 0); k.name = 'kibble'; g.add(k);
+  }
+  return g;
+}
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** A dog or a cat: one mesh with seven bones. It follows its owner's footsteps and sits down when they stop. */
 export class Pet {
   readonly group = new THREE.Group();
@@ -32,6 +48,8 @@ export class Pet {
   mood = 0;
   private eating = 0;
   private dip = 0;
+  /** The bowl it eats from: put down by the owner, eaten empty, then taken away. */
+  private bowl: { g: THREE.Group; wait: number; age: number } | null = null;
 
   constructor(pack: Pack, readonly kind: string, ownerId: string, readonly wear: PetWear = { hat: '', scarf: '', coat: '' }) {
     this.cat = kind.startsWith('cat'); this.appetite = new Appetite(ownerId === 'stray' ? CAT_COOLDOWN : PET_COOLDOWN);
@@ -87,6 +105,31 @@ export class Pet {
   /** Puts its head down to the food for a few seconds, and is happier for it. */
   eat(): void { this.eating = EAT_TIME; this.mood = happier(this.mood); }
   get isEating(): boolean { return this.eating > 0; }
+  /** A bowl is put down at `at` (in `wait` seconds, while the owner bends down): the pet turns to it and eats until it is empty. */
+  serve(at: Spot, wait = 0.7): void {
+    this.dropBowl();
+    const g = makeBowl(); g.position.set(at.x, this.group.position.y, at.z); g.visible = false;
+    (this.group.parent ?? this.group).add(g);
+    this.bowl = { g, wait, age: 0 };
+  }
+  private dropBowl(): void {
+    if (!this.bowl) return;
+    const g = this.bowl.g; g.removeFromParent();
+    g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; m?.dispose(); });
+    this.bowl = null;
+  }
+  /** Bowl timing: it appears, empties as the pet eats, stays a moment, then shrinks away. */
+  private tend(dt: number): void {
+    const b = this.bowl;
+    if (!b) return;
+    if (b.wait > 0) { if ((b.wait -= dt) <= 0) { b.g.visible = true; this.eat(); } return; }
+    b.age += dt;
+    const eaten = Math.min(1, b.age / EAT_TIME), left = Math.ceil((1 - eaten) * KIBBLE);
+    let i = 0; for (const o of b.g.children) if (o.name === 'kibble') o.visible = i++ < left;
+    b.g.children[1].scale.y = 1 - eaten * 0.8;
+    const out = b.age - EAT_TIME - BOWL_STAYS;
+    if (out > 0) { if (reduced() || out >= BOWL_GOES) return this.dropBowl(); b.g.scale.setScalar(1 - out / BOWL_GOES); }
+  }
 
   update(dt: number, owner: Spot & { y?: number }, yaw: number, pace: number): void {
     const p = this.group.position;
@@ -98,8 +141,12 @@ export class Pet {
       const to = this.trail.advance(p, Math.min(gap, this.speed * dt)), dx = to.x - p.x, dz = to.z - p.z;
       if (Math.hypot(dx, dz) > 0.002) this.group.rotation.y += wrap(Math.atan2(dx, dz) - this.group.rotation.y) * (1 - Math.exp(-dt * 10));
       p.set(to.x, owner.y ?? 0, to.z); this.rest = 0;
+    } else if (this.bowl && this.bowl.age < EAT_TIME) {
+      // Waiting for the bowl or eating from it: face the food, not the owner.
+      const w = this.bowl.g.position; this.rest += dt;
+      this.group.rotation.y += wrap(Math.atan2(w.x - p.x, w.z - p.z) - this.group.rotation.y) * (1 - Math.exp(-dt * 6));
     } else if ((this.rest += dt) > 0.6) this.group.rotation.y += wrap(Math.atan2(owner.x - p.x, owner.z - p.z) + (this.cat ? 0.7 : 0.25) - this.group.rotation.y) * (1 - Math.exp(-dt * 3));
-    this.appetite.tick(dt); this.mood = fade(this.mood, dt);
+    this.appetite.tick(dt); this.mood = fade(this.mood, dt); this.tend(dt);
     if (moving) this.eating = 0; // it follows its owner, the meal is over
     else if (this.eating > 0 && (this.eating -= dt) <= 0) { this.eating = 0; this.joy = 3; }
     this.joy = Math.max(0, this.joy - dt);
@@ -119,5 +166,5 @@ export class Pet {
     turn('tail', s * (this.cat ? 0.9 : 0.3), Math.sin(t * (this.cat ? 1.6 : 11)) * ((this.cat ? 0.35 : this.joy || s > 0.5 ? 0.5 : 0.25) + this.mood * 0.25));
     b.body.position.y = this.height + hop;
   }
-  dispose(): void { this.group.removeFromParent(); this.mesh.geometry.dispose(); this.skeleton.dispose(); }
+  dispose(): void { this.dropBowl(); this.group.removeFromParent(); this.mesh.geometry.dispose(); this.skeleton.dispose(); }
 }
