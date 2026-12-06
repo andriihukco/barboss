@@ -177,7 +177,7 @@ export class Stage {
     } else {
       const t = new THREE.Vector3(p.x, p.y + (seated ? 1.25 : 1.5), p.z);
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
-      if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 9 : 3.1; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.36 : 0; }
+      if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 5.4 : 2.7; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.36 : 0; }
       // At the piano: from behind and a little above the player's shoulder, so the keys, the hands and the music stand are in view.
       else if (this.shot === 'piano') { az = yaw + Math.PI + 0.5; el = 0.72; want = narrow ? 2.9 : 2.3; t.x += Math.sin(yaw) * 0.6; t.z += Math.cos(yaw) * 0.6; t.y = p.y + 0.8; oy = -h * (narrow ? 0.2 : 0.12); this.az = az; this.el = el; }
       // On the bus: from high above the street, so the whole round of the city goes by.

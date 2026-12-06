@@ -156,12 +156,11 @@ export class Traffic {
       else if (c.m.position.x * c.dir > 70) { c.m.position.x = (bus ? -110 : -70) * c.dir; if (!bus) c.wild = Math.random() < 0.1; else { bus.served = false; bus.away = this.carried === bus.stop ? 0 : AWAY; } }
       // A car that would fill the picture, or stand between the player and the camera, is not drawn.
       const near = c.half + 1, lo = Math.min(cam.x, player.x) - near, hi = Math.max(cam.x, player.x) + near;
-      // Cars melt in and out: at the far ends of the street, and when one would cover the player.
+      // Cars vanish at the far ends of the street (out of sight in the fog) and when one would cover the player. No blending: a half-drawn car over the pavement looked like a ghost and cost a transparent pass.
       const hide = (cam.z > c.z - 2 && player.z < c.z && c.m.position.x > lo && c.m.position.x < hi) || (bus ? bus.away > 0 : false);
       const edge = Math.min(1, Math.max(0, (66 - Math.abs(c.m.position.x)) / 14)), want2 = hide ? 0 : edge;
-      c.fade = (c.fade ?? 1) + (want2 - (c.fade ?? 1)) * Math.min(1, dt * 6);
-      for (const k of c.mats ?? []) { k.opacity = c.fade; k.transparent = c.fade < 0.99; k.depthWrite = c.fade > 0.5; }
-      c.m.visible = c.fade > 0.03;
+      c.fade = want2 > 0.35 ? 1 : 0;
+      c.m.visible = c.fade > 0;
     }
   }
 }

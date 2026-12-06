@@ -31,7 +31,7 @@ export class Ghost {
       this.ray.set(this.from, this.to.clone().sub(this.from).normalize()); this.ray.far = len;
       for (const h of this.ray.intersectObject(scene, true)) {
         const o = h.object as THREE.Mesh;
-        if (!o.isMesh || (o as unknown as THREE.Sprite).isSprite || this.inside(o, hero) || !o.visible) continue;
+        if (!o.isMesh || (o as unknown as THREE.Sprite).isSprite || this.inside(o, hero) || !o.visible || this.merged(o)) continue;
         hit.add(o);
       }
     }
@@ -45,6 +45,11 @@ export class Ghost {
     this.faded.clear(); this.wait = 0;
   }
 
+  /** A merged mesh (the whole street, a whole room) cannot be faded in part: fading it would turn the ground see-through too. */
+  private merged(o: THREE.Mesh): boolean {
+    const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+    return (g.boundingSphere?.radius ?? 0) * Math.max(o.scale.x, o.scale.y, o.scale.z) > 6;
+  }
   private inside(o: THREE.Object3D, root: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === root) return true; return false; }
   private ghost(m: THREE.Material): THREE.Material {
     let g = this.copies.get(m);
