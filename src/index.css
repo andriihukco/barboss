@@ -94,7 +94,8 @@ canvas {
 
 /* Health, cigarette and the action wheel. */
 .health { position: absolute; left: 8px; top: 76px; z-index: 9; padding: 10px 12px; pointer-events: none; }
-.smoke-bar { position: absolute; left: 50%; top: 18%; z-index: 12; transform: translateX(-50%); display: grid; gap: 12px; padding: 14px; max-width: calc(100% - 16px); }
+.smoke-bar { position: absolute; left: 50%; bottom: max(20px, calc(env(safe-area-inset-bottom) + 20px)); z-index: 12; transform: translateX(-50%); display: grid; gap: 12px; padding: 14px; max-width: calc(100% - 16px); }
+@media (max-width: 640px) { .smoke-bar { bottom: calc(env(safe-area-inset-bottom) + 150px); } } /* above the joystick and the corner buttons */
 .cig { display: flex; align-items: center; height: 14px; width: 260px; margin: 0 auto; }
 .cig > * { height: 12px; transition: width 0.3s ease; }
 .cig i { width: 22%; background: #d9964f; border-radius: 3px 0 0 3px; } .cig b { background: #fff; box-shadow: inset 0 -3px 3px #d9d2c8, 0 0 0 1px #d9d2c8; } .cig em { width: 5px; background: #ff5a1f; box-shadow: 0 0 8px #ff7a2f; } .cig s { background: #8d8a86; border-radius: 0 4px 4px 0; }
