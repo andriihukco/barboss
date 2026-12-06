@@ -166,6 +166,10 @@ test('paid wins: three a day against the same rival, a daily cap for every kind,
   assert.deepEqual([paidA, paidB], [3, 3], 'two accounts trading 20 wins earn 3 paid wins each');
   const best = async (uid: string) => Number((await db.query(`select best from public.scores where game = 'ttt' and user_id = $1`, [uid])).rows[0].best);
   assert.deepEqual([await best(a.uid), await best(b.uid)], [3, 3]);
+  // A company table is paid through the same function and has no board.
+  await fresh(a.uid);
+  assert.ok(await db.call<number>({ uid: a.uid }, 'match_won', { game: 'durak' }) > 0);
+  assert.equal((await db.query(`select 1 from public.scores where game = 'durak'`)).rows.length, 0);
   // A third rival is a new pair.
   const c = await player('Farmer003'); await fresh(a.uid);
   assert.ok(await win(a.uid, c.uid) > 0);
