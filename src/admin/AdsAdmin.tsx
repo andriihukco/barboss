@@ -43,12 +43,12 @@ export function AdsAdmin({ bids, slots, onSet, onSlot }: { bids: Bid[]; slots: S
 function SlotRow({ slot, onSave }: { slot: Slot; onSave: (s: Slot) => void }) {
   const [s, setS] = useState(slot), dirty = s.title !== slot.title || s.subtitle !== slot.subtitle || s.min_bid !== slot.min_bid;
   return (
-    <li><form className="grid gap-2 rounded-xl border border-wood/20 p-3 md:grid-cols-[9rem_1fr_1fr_8rem_auto] md:items-end" onSubmit={(e) => { e.preventDefault(); if (dirty) onSave(s); }}>
-      <b className="md:self-center">{place(s.slot)}</b>
+    <li><form className="grid gap-2 rounded-xl border border-wood/20 p-3 sm:grid-cols-2 lg:grid-cols-[9rem_1fr_1fr_8rem_auto] lg:items-end" onSubmit={(e) => { e.preventDefault(); if (dirty) onSave(s); }}>
+      <b className="sm:col-span-2 lg:col-span-1 lg:self-center">{place(s.slot)}</b>
       <label className="grid gap-1 text-xs font-extrabold text-wood/75">Напис без реклами<input className="field w-full text-sm text-wood" maxLength={60} value={s.title} onChange={(e) => setS({ ...s, title: e.target.value })} /></label>
       <label className="grid gap-1 text-xs font-extrabold text-wood/75">Підпис<input className="field w-full text-sm text-wood" maxLength={90} value={s.subtitle} onChange={(e) => setS({ ...s, subtitle: e.target.value })} /></label>
       <label className="grid gap-1 text-xs font-extrabold text-wood/75">Найменша ставка, грн<input type="number" inputMode="numeric" min={1} className="field w-full text-sm text-wood" value={s.min_bid} onChange={(e) => setS({ ...s, min_bid: Math.max(1, Number(e.target.value)) })} /></label>
-      <div className="flex items-center justify-between gap-3 md:grid md:justify-items-end md:gap-1"><span className="text-xs font-bold text-wood/70">наступна: {slot.next_bid} грн</span><button className="btn btn-primary" disabled={!dirty}>Зберегти</button></div>
+      <div className="flex items-center justify-between gap-3 self-end lg:grid lg:justify-items-end lg:gap-1"><span className="text-xs font-bold text-wood/70">наступна: {slot.next_bid} грн</span><button className="btn btn-primary" disabled={!dirty}>Зберегти</button></div>
     </form></li>
   );
 }

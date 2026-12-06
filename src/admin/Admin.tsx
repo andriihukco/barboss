@@ -48,7 +48,7 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
   return (
     <main className={embedded ? 'admin-embed p-3 md:p-5' : 'admin p-4 md:p-8'}>
       <header className="mb-3 flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-black md:text-2xl">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>
+        <h1 className="mr-auto w-full text-xl font-black sm:w-auto md:text-2xl">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>
         {embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost !px-3" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost !px-3" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost !px-3" onClick={onOut}>Вийти</button></>}
       </header>
       {/* One row that scrolls sideways on a phone, so the sticky bar never takes half the screen. */}

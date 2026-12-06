@@ -41,9 +41,9 @@ export function InteriorEditor({ onError }: { onError: (message: string) => void
 
   return (
     <section className="grid gap-4">
-      <p className="text-sm font-bold text-wood/70">Зміни застосовуються до всіх залів і зберігаються для наступних запусків. Меблі — з вбудованого low-poly набору PolyMolly, варіанти підібрані за розміром і призначенням.</p>
+      <p className="text-sm font-bold text-wood/70">Зміни діють у всіх залах.</p>
       <div className="flex flex-wrap gap-2">{(['upper', 'basement'] as const).map((id) => <button key={id} className="chip" aria-pressed={floor === id} onClick={() => setFloor(id)}>{FLOOR_NAMES[id]}</button>)}
-        <button className="btn btn-ghost ml-auto" onClick={() => updateStyle(randomStyle())}>🎲 Випадкові кольори й оздоблення</button></div>
+        <button className="btn btn-ghost sm:ml-auto" onClick={() => updateStyle(randomStyle())}>Підібрати випадково</button></div>
       <fieldset className="grid gap-3 rounded-xl border border-wood/20 p-3 md:grid-cols-2">
         <legend className="px-1 font-black">Оздоблення — {FLOOR_NAMES[floor]}</legend>
         {([['Колір стін', 'wall'], ['Колір оздоблення', 'trim'], ['Колір стелі', 'ceiling']] as const).map(([label, key]) => (
