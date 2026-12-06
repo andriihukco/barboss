@@ -17,6 +17,8 @@ export function staffDoor(pack: Pack, mat: THREE.Material = solidMaterial): THRE
   b.box('#161820', 0.26, 0.4, 0.05, 0.72, 1.3, 0.04); b.box('#4ee08b', 0.18, 0.06, 0.02, 0.72, 1.42, 0.07, true);
   for (let i = 0; i < 6; i++) b.box('#cfd3da', 0.05, 0.05, 0.02, 0.67 + (i % 3) * 0.05, 1.31 - Math.floor(i / 3) * 0.07, 0.07);
   b.rod('#d8b25a', [-0.4, 1.1, 0.07], [-0.4, 1.35, 0.07], 0.02);
+  // A brass frame, and a red light that says the door is for staff.
+  for (const x of [-0.62, 0.62]) b.box('#c79a4e', 0.06, 2.4, 0.1, x, 1.2, 0); b.box('#c79a4e', 1.3, 0.06, 0.1, 0, 2.4, 0); b.box('#ff5a7a', 0.9, 0.03, 0.03, 0, 2.3, 0.06, true);
   b.build(g, false);
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!;
   x.fillStyle = '#b3123d'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(8, 8, 496, 112);
