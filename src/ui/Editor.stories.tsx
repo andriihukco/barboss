@@ -8,7 +8,7 @@ const profile: Profile = { ...EMPTY_PROFILE_DETAILS, wallet: 250, cigarettes: 0,
 const meta = {
   title: 'Герой/Редактор',
   component: Editor,
-  args: { look: DEFAULT_APPEARANCE, profile, details: EMPTY_PROFILE_DETAILS, onDetailsChange: () => undefined, busy: false, onBuy: () => undefined, onChange: () => undefined, onDone: () => undefined, onBack: () => undefined },
+  args: { look: DEFAULT_APPEARANCE, profile, details: EMPTY_PROFILE_DETAILS, passport: { age: null, city: '', trait: '' }, onPassport: () => undefined, onDetailsChange: () => undefined, busy: false, onBuy: () => undefined, onChange: () => undefined, onDone: () => undefined, onBack: () => undefined },
 } satisfies Meta<typeof Editor>;
 export default meta;
 type Story = StoryObj<typeof meta>;
