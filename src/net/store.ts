@@ -5,7 +5,7 @@ import type { Book, Scale } from '../game/guestbook';
 import { ApiError, post, rpc as call } from './api';
 
 export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
-export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; socials: ProfileDetails['socials'] }
+export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; goals: ProfileDetails['goals']; socials: ProfileDetails['socials'] }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
 export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
@@ -14,7 +14,7 @@ export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 const MESSAGES: Record<string, string> = {
   telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.', telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й прив’яжи його в кроці «Про тебе».',
   nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на добу', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
-  bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
+  bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_goals: 'Перевір вибрані цілі.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
   profile_unavailable: 'Цей гравець уже не в залі.',
   review_new: 'Відгук можна залишити після 10 хвилин гри і з нікнеймом', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
   low_aura: 'Для цього замало аури', gone: 'Цього гравця вже немає поруч', aura_new: 'Ауру можна дарувати після 10 хвилин гри', aura_again: 'Ви вже дали цьому гравцю ауру сьогодні', aura_limit: 'На сьогодні все: 3 аури на добу', aura_self: 'Собі ауру не дають', far_bin: 'Урна далеко. Підійдіть до неї', no_butt: 'Бичок уже викинуто',
@@ -61,6 +61,8 @@ export const store = {
   /** The barman has said hello; the welcome is never shown again. */
   finishWelcome: () => rpc('finish_welcome'),
   /** Asked while typing a nickname. */
+  /** The city to suggest from this device's address ('' when unknown). Never blocks the sign-up. */
+  myCity: (): Promise<string> => fetch('/api/place', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { city: '' }) as Promise<{ city?: string }>).then((j) => (typeof j.city === 'string' ? j.city : ''), () => ''),
   nickFree: (nick: string): Promise<{ free: boolean; why: string | null }> => fetch(`/api/nick-free?n=${encodeURIComponent(nick)}`).then((r) => r.json() as Promise<{ free: boolean; why: string | null }>).catch(() => ({ free: true, why: 'offline' })),
   async playerCard(target: string): Promise<PublicProfile> {
     try {

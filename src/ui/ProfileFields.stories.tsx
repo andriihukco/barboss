@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ProfileDetails } from '../models/profile';
 import { ProfileFields } from './ProfileFields';
 
-const initial: ProfileDetails = { bio: 'Люблю караоке, велосипед і довгі вечори з друзями.', hobbies: ['music', 'karaoke', 'cycling'], socials: [{ platform: 'instagram', url: 'https://instagram.com/barboss' }], share_socials: false };
+const initial: ProfileDetails = { bio: 'Люблю караоке, велосипед і довгі вечори з друзями.', hobbies: ['music', 'karaoke', 'cycling'], goals: ['friends'], socials: [{ platform: 'instagram', url: 'https://instagram.com/barboss' }], share_socials: false };
 const Demo = ({ value = initial }: { value?: ProfileDetails }) => {
   const [details, setDetails] = useState(value);
   return <div className="panel mx-auto max-w-xl p-5"><ProfileFields details={details} onChange={setDetails} /></div>;
