@@ -6,7 +6,7 @@ import { isRude } from '../src/game/names';
 import { CHAT_HISTORY, cleanChat, type ChatLine } from '../src/game/chat';
 import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
-import { Playlist, SingLine, type Song } from './songs';
+import { Playlist, SingLine, type LibTrack, type Song } from './songs';
 
 /** A hall never holds more than this. */
 export const HALL_SIZE = 24;
@@ -54,6 +54,8 @@ export class Halls {
   private log: ChatLine[] = []; private lines = 0;
   /** The Christmas theme is on: only then do snowballs fly. Set by the app from the database. */
   winter = false;
+  /** The bar's uploaded songs for the music machine; the server refreshes it when the admin changes the library. */
+  library: LibTrack[] = [];
 
   /** A line for everybody in every hall; rude words are starred out. */
   say(kind: ChatLine['kind'], from: string, raw: unknown, at = Date.now()): ChatLine | null {
@@ -118,7 +120,7 @@ export class Halls {
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
-    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; this.rooms.set(best, room);
+    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; room.play.library = () => this.library; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
@@ -215,7 +217,7 @@ export class Halls {
       const url = String(p.url ?? '');
       // Only the one whose turn it is may sing to the hall.
       if (p.on === true && this.rooms.get(m.hall)?.sing.singer?.id !== m.id) return;
-      if (p.on === true && !/^https:\/\/[a-z0-9.-]+\.(?:apple\.com|mzstatic\.com)\//.test(url)) return;
+      if (p.on === true && !/^(?:https:\/\/[a-z0-9.-]+\.(?:apple\.com|mzstatic\.com)\/|\/api\/library\/\d+\/audio$)/.test(url)) return;
       const was = m.song, off = Math.abs(num(p.off, 600));
       m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() + Math.abs(num(p.lead, 5)) * 1000 } : null;
       this.tell(m, { t: 'k', id: m.id, ago: m.song ? (Date.now() - m.song.since) / 1000 : 0, on: p.on === true, title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: p.on === true ? url.slice(0, 400) : '', off: Math.abs(num(p.off, 600)), sec: Math.abs(num(p.sec, 600)) });

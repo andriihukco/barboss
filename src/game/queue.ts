@@ -2,6 +2,8 @@
 export const SONG_PRICE = 20;
 /** Paid songs one player may have waiting (or playing) in a hall. */
 export const SONG_LIMIT = 2;
+/** Songs of the bar's own library are ordered by this number plus their id. */
+export const LIB_BASE = 100000;
 /** A paid 30-second preview, and a short pause before the next song. */
 export const PREVIEW_SECONDS = 30;
 export const GAP_SECONDS = 1;

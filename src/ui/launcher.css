@@ -1,0 +1,28 @@
+/* The game launcher: the same flat, chamfered low-poly look as the rest of the HUD, on a dark faceted wall. */
+.launch { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; color: var(--color-cream); background: linear-gradient(135deg, #3a2217 0 18%, transparent 18%), linear-gradient(225deg, #2f1c12 0 26%, transparent 26%), linear-gradient(315deg, #1a0f09 0 34%, transparent 34%), linear-gradient(45deg, #2a1a10 0 40%, #22140c 40%); touch-action: pan-y; }
+.launch-top { display: flex; align-items: center; gap: 12px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
+.launch-top .hud-key { color: var(--color-wood); }
+.launch-logo { display: grid; line-height: 1; font-size: clamp(22px, 5vw, 34px); font-weight: 900; letter-spacing: 0.06em; color: var(--color-gold); text-shadow: 0 3px 0 #6e0a26; }
+.launch-logo small { font-size: 11px; letter-spacing: 0.3em; color: #f2d9a8; text-shadow: none; }
+.launch-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: grid; align-content: start; gap: 10px; }
+.launch-h { margin-top: 6px; font-size: 13px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: #f2d9a8; }
+.launch-note { padding: 10px 14px; background: var(--color-cherry); color: #fff; font-weight: 800; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.launch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; max-width: 880px; }
+
+.tile { --c: 14px; position: relative; display: grid; justify-items: center; gap: 4px; min-height: 148px; padding: 12px 10px 14px; border: 0; color: #fff; text-align: center; cursor: pointer; font: inherit;
+  background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50%); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35), inset 0 -6px 0 rgba(0, 0, 0, 0.28);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+  transition: transform 0.12s, filter 0.12s; animation: tile-in 0.28s both; }
+.launch-grid .tile:nth-child(2) { animation-delay: 0.05s; } .launch-grid .tile:nth-child(3) { animation-delay: 0.1s; } .launch-grid .tile:nth-child(4) { animation-delay: 0.15s; }
+.tile:hover:enabled { transform: translateY(-3px); filter: brightness(1.12); }
+.tile:focus-visible { outline: 3px solid var(--color-gold); outline-offset: -6px; filter: brightness(1.12); }
+.tile:active:enabled { transform: translateY(2px); filter: brightness(0.95); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.28); }
+.tile:disabled { filter: grayscale(0.75) brightness(0.7); cursor: default; }
+.tile[data-busy='true'] .tile-art { animation: tile-wait 0.9s steps(2) infinite; }
+.tile-art { width: 100%; max-width: 112px; height: 72px; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.3)); }
+.tile-name { font-size: 18px; font-weight: 900; line-height: 1.1; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+.tile-note { font-size: 12px; font-weight: 800; opacity: 0.92; }
+.lp-l { fill: rgba(255, 255, 255, 0.85); } .lp-d { fill: rgba(255, 255, 255, 0.5); } .lp-k { fill: rgba(30, 14, 8, 0.72); } .lp-w { fill: #fff; }
+@keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+@keyframes tile-wait { 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .tile, .tile * { animation: none !important; transition: none !important; } }

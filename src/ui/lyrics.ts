@@ -1,22 +1,13 @@
 /** Real song lyrics and a real 30-second preview of any song, fetched only when somebody picks it. Nothing is stored in the game. */
-export interface Line { t: number; text: string }
+import { parseLrc, type Line } from '../game/lrc';
+export { parseLrc };
+export type { Line };
 export interface Lyrics { lines: Line[]; synced: boolean; duration: number; source: string }
 export interface Preview { title: string; artist: string; url: string; art: string; seconds: number }
 
 /** LRCLIB: an open lyrics database with time stamps (lrclib.net). Not every song is in it, especially Ukrainian ones. */
 const LRC = 'https://lrclib.net/api';
 interface LrcRow { trackName: string; artistName: string; duration: number; plainLyrics?: string | null; syncedLyrics?: string | null }
-
-export function parseLrc(text: string): Line[] {
-  const out: Line[] = [];
-  for (const row of text.split('\n')) {
-    const stamps = [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
-    const words = row.replace(/\[[^\]]*\]/g, '').trim();
-    if (!stamps.length || !words) continue;
-    for (const s of stamps) out.push({ t: Number(s[1]) * 60 + Number(s[2]), text: words });
-  }
-  return out.sort((a, b) => a.t - b.t);
-}
 
 function lyricsOf(r: LrcRow): Lyrics | null {
   if (r.syncedLyrics) { const lines = parseLrc(r.syncedLyrics); if (lines.length > 3) return { lines, synced: true, duration: r.duration, source: 'LRCLIB' }; }

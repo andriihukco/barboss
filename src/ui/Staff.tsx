@@ -28,19 +28,16 @@ export function StaffDoor({ onClose, onIn }: { onClose: () => void; onIn: () => 
   return (
     <Screen z={40} max={460} bare title="Службовий вхід" onClose={onClose}>
       <section className="panel mx-auto w-full p-5 text-wood">
-        <div className="mb-4 flex items-center gap-3">
-          <span className="grid h-12 w-12 place-items-center rounded-xl bg-wood text-gold"><svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
-          <p className="text-sm font-bold text-wood/65">2 літери і 2 цифри</p>
-        </div>
+        <h2 className="mb-3 text-center text-sm font-black uppercase tracking-widest text-wood/60">Службовий вхід</h2>
         <div className={`mb-4 flex justify-center gap-2 ${state === 'bad' ? 'pin-shake' : ''}`} aria-live="polite">
           {[0, 1, 2, 3].map((i) => <span key={i} className={`pin-slot ${i === code.length && state !== 'check' ? 'on' : ''} ${i > 1 ? 'tabular-nums' : ''}`}>{code[i] ?? ''}</span>)}
         </div>
         <p className={`mb-3 h-5 text-center text-sm font-extrabold ${state === 'bad' || state === 'locked' ? 'text-cherry' : 'text-wood/60'}`}>
-          {state === 'bad' ? 'Невірний код' : state === 'locked' ? 'Забагато спроб. Зачекайте 15 хвилин' : state === 'check' ? 'Перевіряю…' : step === 'letters' ? 'Літери' : 'Цифри'}
+          {state === 'bad' ? 'Невірний код' : state === 'locked' ? 'Забагато спроб. Зачекайте 15 хвилин' : state === 'check' ? 'Перевіряю…' : step === 'letters' ? 'Дві літери' : 'Дві цифри'}
         </p>
         <div className={`grid gap-2 ${step === 'letters' ? 'grid-cols-7' : 'grid-cols-5'}`}>
-          {(step === 'letters' ? LETTERS : DIGITS).map((c) => <button key={c} className="btn btn-ghost !min-h-12 !px-0 text-xl" onClick={() => press(c)}>{c}</button>)}
-          <button className={`btn btn-primary !min-h-12 !px-0 ${step === 'letters' ? 'col-span-2' : ''}`} aria-label="Стерти" onClick={back}>⌫</button>
+          {(step === 'letters' ? LETTERS : DIGITS).map((c) => <button key={c} className="btn btn-ghost !min-h-11 !px-0 text-lg" onClick={() => press(c)}>{c}</button>)}
+          <button className={`btn btn-primary !min-h-11 !px-0 ${step === 'letters' ? 'col-span-2' : ''}`} aria-label="Стерти" onClick={back}>⌫</button>
         </div>
       </section>
     </Screen>
