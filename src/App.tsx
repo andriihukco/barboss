@@ -12,7 +12,7 @@ import { store, testMoney, type Profile, type PublicProfile } from './net/store'
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
-import { SmokeBar } from './ui/Health';
+import { SmokeBar } from './ui/SmokeBar';
 import { Hud } from './ui/Hud';
 import { Chat } from './ui/Chat';
 import { Listener } from './net/listen';
@@ -54,7 +54,7 @@ import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
-import { ding, doorbell, muffle, setDeaf, setMusic } from './ui/sound';
+import { ding, doorbell, knock, muffle, setDeaf, setMusic } from './ui/sound';
 import { Jukebox } from './ui/Jukebox';
 import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
@@ -69,7 +69,7 @@ import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -184,6 +184,12 @@ export default function App() {
     if (e.type === 'music') return setOpen(e);
     if (e.type === 'mic') return void toggleMic();
     if (e.type === 'mute') return say(voice.current?.mute(e.simId) ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено');
+    // The server says what the butt did to the aura; the line names the result first.
+    if (e.type === 'butt') return void store.dropButt(e.place).then((r) => {
+      setProfile((p) => p && { ...p, aura: r.aura });
+      if (r.delta > 0) ding(); else knock();
+      say({ bin: `+${r.delta} аури. Бичок в урні`, street: `${r.delta} аури. Бичок на тротуарі`, early: 'Бичок в урні. Аура — за цигарку, яку курили хоча б 30 секунд', limit: 'Бичок в урні. Аура за урну — до 5 разів на добу' }[r.why]);
+    }, (x: Error) => say(x.message));
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
     if (e.type === 'clean') return say('Увесь посуд чистий');
@@ -414,7 +420,7 @@ export default function App() {
       )}
       {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
-      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onToss={() => engine.current?.tossButt()} />}
+      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onDrop={(place) => engine.current?.dropButt(place)} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}

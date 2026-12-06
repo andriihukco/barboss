@@ -30,6 +30,8 @@ export class Smoke {
     s.person.bones.RightHand.getWorldPosition(at);
     if (to === 'ash') for (let i = 0; i < 7; i++) this.thing(ashGeo, ashMat, at, new THREE.Vector3(x * 0.2 + r() * 0.25, 0.1, z * 0.2 + r() * 0.25), 2.5);
     if (to === 'flick') this.thing(buttGeo, buttMat, at, new THREE.Vector3(x * 1.7 + r() * 0.3, 1.9, z * 1.7 + r() * 0.3), 25);
+    // Into the urn: it drops straight in and is gone.
+    if (to === 'bin') this.thing(buttGeo, buttMat, at, new THREE.Vector3(x * 0.3, 0, z * 0.3), 0.5);
   }
   update(dt: number, sims: Sim[]): void {
     const drift = (this.next -= dt) < 0;

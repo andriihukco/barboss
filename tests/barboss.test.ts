@@ -343,6 +343,25 @@ test('ad bids: picture, moderation, payment, queue, 24 hours', async () => {
   await admin.post('admin/logout'); await assert.rejects(admin.rpc('admin_overview'), /not_admin/);
 });
 
+test('a butt in the urn earns aura, on the street costs it, once per cigarette and five times a day', async () => {
+  const b = await Browser.open(), A = await b.enter('Курець'), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
+  const stand = async (x: number, z: number) => { A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'cig', floor: 'ground' })); await new Promise((r) => setTimeout(r, 60)); };
+  const light = async (ago = 60) => { await b.rpc('use_item', { stock: 'cigarettes' }); await db.query(`update public.profiles set cig_lit = now() - make_interval(secs => $2) where user_id = $1`, [uid, ago]); };
+  await db.query('update public.profiles set aura = 10 where user_id = $1', [uid]);
+  await b.rpc('buy_item', { item: 'cigs-step' });
+  await assert.rejects(b.rpc('drop_butt', { place: 'bin' }), /no_butt|far_bin/, 'no cigarette lit yet');
+  await stand(8, 7.2); await light();
+  await assert.rejects(b.rpc('drop_butt', { place: 'bin' }), /far_bin/, 'the browser cannot claim an urn it is not standing at');
+  assert.deepEqual(await b.rpc('drop_butt', { place: 'street' }), { aura: 5, delta: -5, why: 'street' });
+  await assert.rejects(b.rpc('drop_butt', { place: 'street' }), /no_butt/, 'one butt per cigarette');
+  await stand(2.6, 6.6);
+  await light(5); assert.equal((await b.rpc('drop_butt', { place: 'bin' })).why, 'early', 'a cigarette lit and thrown away at once earns nothing');
+  for (let i = 0; i < 5; i++) { await light(); assert.equal((await b.rpc('drop_butt', { place: 'bin' })).delta, 2); }
+  await light(); assert.deepEqual(await b.rpc('drop_butt', { place: 'bin' }), { aura: 15, delta: 0, why: 'limit' });
+  await assert.rejects(b.rpc('drop_butt', { place: 'roof' }), /no_butt/, 'anything but the urn is the street, and this cigarette is already gone');
+  A.ws.close();
+});
+
 for (const total of [10, 100, 1000]) test(`${total} players at once`, async (t) => {
   const { rows } = await db.query(`with u as (insert into users select from generate_series(1, $1) returning id) insert into sessions select sha256(convert_to(rpad(id::text, 43, 'x'), 'UTF8')), id, now() + interval '1 hour' from u returning user_id`, [total]);
   const start = performance.now(), all: Awaited<ReturnType<Browser['enter']>>[] = [];

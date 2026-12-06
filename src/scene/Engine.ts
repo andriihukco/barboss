@@ -17,7 +17,8 @@ import { InteriorWorld } from './InteriorWorld';
 import { Bikes, type Bike } from './Bikes';
 import { vehicle } from './snowmobile';
 import { Barrier } from './barrier';
-import { Cigarette, type CigState } from './cigarette';
+import { Cigarette, type ButtPlace, type CigState } from './cigarette';
+import { SmokerHand } from './hand';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
@@ -43,7 +44,7 @@ import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 import { loadInteriorConfig } from '../net/interior';
-import { FAR, ROAD, currentPlanConfig } from '../game/layout';
+import { BIN_REACH, FAR, ROAD, currentPlanConfig, nearestBin } from '../game/layout';
 import { buildDoors } from './doors';
 import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
@@ -53,7 +54,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -113,6 +114,10 @@ export class Engine {
   private hudIn = 0;
   private body = readBody();
   private cig: Cigarette | null = null;
+  /** The smoker's own hand, seen in first person while a cigarette is lit. */
+  private hand: SmokerHand | null = null;
+  /** Smoking switched the view to first person; it goes back to behind the player when the cigarette is over. */
+  private smokeEyes = false;
   private talking = new Set<string>();
   /** The first-visit scene: no walking or clicking, and the barman talks. */
   private locked = false;
@@ -356,7 +361,7 @@ export class Engine {
   private takeBike(b: Bike): void {
     this.getOff();
     const side = Math.cos(b.yaw) * (this.player.pos.x - b.x) - Math.sin(b.yaw) * (this.player.pos.z - b.z) < 0 ? -0.5 : 0.5;
-    this.go({ x: b.x + Math.cos(b.yaw) * side, z: b.z - Math.sin(b.yaw) * side }, () => { if (!b.by) { this.cig?.toss(); this.player.yaw = b.yaw; this.askBike({ on: b.id }); } });
+    this.go({ x: b.x + Math.cos(b.yaw) * side, z: b.z - Math.sin(b.yaw) * side }, () => { if (!b.by) { this.cig?.toss('street'); this.player.yaw = b.yaw; this.askBike({ on: b.id }); } });
   }
   /** Leaves the bicycle right here, for whoever wants it next. */
   private getOff(): void {
@@ -587,10 +592,26 @@ export class Engine {
   }
   // ---- smoking and health ----
   private hurt(d: Partial<Body>): void { this.body = change(this.body, d); saveBody(this.body); }
-  smokeCigarette(): void { this.getOff(); this.cig = new Cigarette(this.player); track.cig(); }
+  smokeCigarette(): void {
+    this.getOff(); this.cig = new Cigarette(this.player); track.cig();
+    // A cigarette is smoked through the player's own eyes: the hand brings it to the lips.
+    this.smokeEyes = !this.stage.first; if (this.smokeEyes) this.stage.setFirst(true);
+    this.hand?.dispose(); this.hand = new SmokerHand(this.player.appearance); this.scene.add(this.hand.group);
+  }
   puff(): void { if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
   tapAsh(): void { this.cig?.tap(); }
-  tossButt(): void { this.cig?.toss(); }
+  /** The butt goes on the street (a flick), or into the nearest urn: dropped in at once beside one, else carried there first. */
+  dropButt(place: ButtPlace): void {
+    const c = this.cig;
+    if (!c || c.state.busy) return;
+    if (place === 'street') return c.toss('street');
+    const p = this.player.pos, { bin, d } = nearestBin(p), face = () => { this.player.yaw = Math.atan2(bin.x - p.x, bin.z - p.z); };
+    if (d <= BIN_REACH - 0.4) { face(); c.toss('bin'); return; }
+    // Walk up to the urn, stopping short of it on the side the player comes from.
+    const k = Math.max(0, (d - 0.7) / d);
+    c.carrying = true;
+    this.go({ x: p.x + (bin.x - p.x) * k, z: p.z + (bin.z - p.z) * k }, () => { if (this.cig === c) { face(); c.toss('bin'); } });
+  }
   /** What the player can do right where they stand. */
   gestures(x: number, y: number): void {
     const acts: [string, string][] = [['wave', 'Помахати'], ['dance', 'Танцювати'], ['emote', 'Емоції'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
@@ -756,7 +777,7 @@ export class Engine {
   }
   private die(cause: 'car' | 'health', dir = 0, speed = 0): void {
     if (this.death) return;
-    this.getOff(); this.cig?.toss(); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
+    this.getOff(); this.cig?.toss(null); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
     this.singing = false; this.stage.shot = 'follow'; this.stage.room.play(null);
     this.player.stop(); this.player.hold(null);
     this.death = new Death(this.scene, this.pack, this.player, cause, dir, speed, this.camera, this.stage.room.left);
@@ -902,7 +923,22 @@ export class Engine {
     }
     if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > RIDE_SECONDS) this.endRide(); else this.cabin?.update(dt, this.ride.t / RIDE_SECONDS, this.camera.aspect); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
-    if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
+    if (this.cig) {
+      const c = this.cig;
+      c.update(dt);
+      // Stopped on the way to the urn (another tap, a wall): the cigarette stays in the hand.
+      if (c.carrying && !this.player.moving) c.rest();
+      if (c.gone) {
+        this.cig = null;
+        if (c.butt) this.cb.onEvent({ type: 'butt', place: c.butt });
+        if (this.smokeEyes) { this.smokeEyes = false; this.stage.setFirst(false); }
+      }
+    }
+    if (this.hand) {
+      const pose = this.player.animator.pose, on = !!this.cig && this.stage.eyes && !this.ride;
+      this.hand.update(dt, this.camera, on, this.cig?.carrying && (pose === 'walk' || pose === 'run' || pose === 'idle') ? 'cig' : pose, this.cig?.state.left ?? 0, this.cig?.state.ash ?? 0, this.player.moving || this.walkingKeys);
+      if (!this.cig && !on) { this.hand.dispose(); this.hand = null; }
+    }
     this.snow.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
     this.neonSign?.update(dt); // Update neon sign animation
     updateStreetNeon(this.streetNeon, dt); // Update street decorations
@@ -981,5 +1017,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.hand?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }
