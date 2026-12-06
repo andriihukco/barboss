@@ -1,0 +1,83 @@
+import { useState, type ReactNode } from 'react';
+import type { Profile } from '../net/store';
+import { Modal } from './Modals';
+import { Shot } from './Shot';
+
+export interface ShopGood { id: string; name: string; note: string; price: number }
+export type Cart = Record<string, number>;
+export const MAX_EACH = 9;
+
+/** The sum of a cart, in hryvnias, and how many things are in it. */
+export const cartTotal = (goods: ShopGood[], cart: Cart) => goods.reduce((t, g) => t + g.price * (cart[g.id] ?? 0), 0);
+export const cartCount = (cart: Cart) => Object.values(cart).reduce((t, n) => t + n, 0);
+
+/** Minus, the number and plus: the fast way to add up. Each button is 44 px. */
+export function Stepper({ n, name, disabled, onChange }: { n: number; name: string; disabled?: boolean; onChange: (n: number) => void }) {
+  return (
+    <div className="qty" role="group" aria-label={name}>
+      <button type="button" aria-label={`Менше: ${name}`} disabled={disabled || n <= 0} onClick={() => onChange(n - 1)}>−</button>
+      <output aria-live="polite" data-on={n > 0}>{n}</output>
+      <button type="button" aria-label={`Більше: ${name}`} disabled={disabled || n >= MAX_EACH} onClick={() => onChange(n + 1)}>+</button>
+    </div>
+  );
+}
+
+/** Total, a line for every chosen thing, and the one primary action: pay. Everything bought goes to the inventory. */
+export function PayPanel({ goods, cart, wallet, busy, onPay, onClear, children }: { goods: ShopGood[]; cart: Cart; wallet: number; busy: boolean; onPay: () => void; onClear: () => void; children?: ReactNode }) {
+  const total = cartTotal(goods, cart), count = cartCount(cart), short = total - wallet;
+  const label = busy ? 'Оплата…' : count === 0 ? 'Оберіть товар' : short > 0 ? `Бракує ${short} ₴` : `Сплатити ${total} ₴`;
+  return (
+    <aside className="shop-pay" aria-label="Кошик">
+      <div className="shop-pay-head"><b>Кошик</b><span aria-live="polite">{count > 0 ? `${count} шт.` : 'порожній'}</span></div>
+      <ul className="shop-lines">
+        {count === 0 ? <li className="shop-empty">Натисніть «+» біля товару</li> : goods.filter((g) => cart[g.id]).map((g) => <li key={g.id}><span>{g.name} × {cart[g.id]}</span><b>{g.price * cart[g.id]} ₴</b></li>)}
+      </ul>
+      <div className="shop-wallet"><span>У гаманці</span><b>{wallet} ₴</b></div>
+      <button className="btn btn-primary w-full !min-h-12 !text-base" disabled={busy || count === 0 || short > 0} onClick={onPay}>{label}</button>
+      {count > 0 && <button className="btn btn-ghost mt-2 w-full" disabled={busy} onClick={onClear}>Очистити</button>}
+      {children}
+    </aside>
+  );
+}
+
+/** The cart logic shared by both shops: the choice, the payment, and what was bought last. */
+export function useCart(goods: ShopGood[], profile: Profile, busy: boolean, onPay: (cart: Cart) => Promise<boolean>) {
+  const [cart, setCart] = useState<Cart>({}), [bought, setBought] = useState<{ ids: string[]; n: number } | null>(null);
+  const set = (id: string, n: number) => setCart((c) => { const k = { ...c, [id]: Math.max(0, Math.min(MAX_EACH, n)) }; if (!k[id]) delete k[id]; return k; });
+  const pay = () => { const sent = cart; if (busy || cartCount(sent) === 0 || cartTotal(goods, sent) > profile.wallet) return; void onPay(sent).then((ok) => { if (ok) { setBought({ ids: Object.keys(sent), n: Date.now() }); setCart({}); } }); };
+  return { cart, set, pay, clear: () => setCart({}), bought };
+}
+
+export interface Cabinet { title: string; theme: 'vend' | 'pharma'; brand: string; status: string; tag: string; foot: string; empty: string; have: (id: string) => number }
+
+/** The full-screen shop, one frame for the vending machine and the pharmacy: a cabinet of slots with a price tag and plus and minus each, the cart beside it, and a tray where the purchase drops. */
+export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab: Cabinet; goods: ShopGood[]; profile: Profile; busy: boolean; onBuy: (cart: Cart) => Promise<boolean>; onClose: () => void }) {
+  const { cart, set, pay, clear, bought } = useCart(goods, profile, busy, onBuy);
+  return (
+    <Modal screen bare max={1040} title={cab.title} onClose={onClose}>
+      <div className={`vend ${cab.theme === 'pharma' ? 'pharma' : ''}`}>
+        <div className="vend-top"><b>{cab.brand}</b><span className="vend-wallet">{cab.status}</span></div>
+        <div className="vend-body">
+          <div>
+            <div className={`vend-shelf grid grid-cols-2 gap-x-3 gap-y-2 p-3 ${goods.length % 4 === 0 ? 'xl:grid-cols-4' : 'md:grid-cols-3 xl:grid-cols-4'}`}>
+              {goods.map((g, i) => (
+                <div key={g.id} className="vend-slot" data-on={!!cart[g.id]}>
+                  <button className="group w-full" aria-label={`Додати: ${g.name}, ${g.price} ₴`} disabled={busy || (cart[g.id] ?? 0) >= MAX_EACH} onClick={() => set(g.id, (cart[g.id] ?? 0) + 1)}>
+                    <Shot of={{ goods: g.id }} className="h-24 w-full transition-transform group-hover:scale-105 group-active:translate-y-1 md:h-28" />
+                  </button>
+                  <span className="vend-tag"><span>{cab.tag}{i + 1}</span><span>{g.price} ₴</span></span>
+                  <b className="mt-1 text-[13px] leading-tight">{g.name}</b><span className="text-xs opacity-80">{g.note}</span>
+                  <span className="text-xs font-bold">{cab.have(g.id) > 0 ? `У інвентарі: ${cab.have(g.id)}` : '\u00a0'}</span>
+                  <Stepper n={cart[g.id] ?? 0} name={g.name} disabled={busy} onChange={(n) => set(g.id, n)} />
+                </div>
+              ))}
+            </div>
+            <div className="vend-tray" aria-live="polite">{bought ? <span key={bought.n} className="drop flex gap-1">{bought.ids.slice(0, 4).map((id) => <Shot key={id} of={{ goods: id }} className="size-16" />)}</span> : <span className="text-xs font-bold opacity-70">{cab.empty}</span>}</div>
+          </div>
+          <PayPanel goods={goods} cart={cart} wallet={profile.wallet} busy={busy} onPay={pay} onClear={clear} />
+        </div>
+      </div>
+      <p className="vend-note">{cab.foot}</p>
+    </Modal>
+  );
+}

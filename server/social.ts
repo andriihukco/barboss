@@ -10,6 +10,7 @@ import { COP_SIGHT, copAt } from '../src/game/patrol';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
+import { LIB_BASE, asHit } from './library';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin } = profile as Card & { is_admin?: boolean }; return { nick, aura, owned, admin: !!is_admin }; };
 const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
@@ -30,7 +31,13 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   }
   if (fn === 'order_song') {
     // The price and the song come from the server's own list; the browser only says which number.
-    const n = Number(args.hit), hit = n > 100 ? CAROLS.find((c) => c.n === n) : HITS[n - 1];
+    const n = Number(args.hit);
+    if (Number.isInteger(n) && n >= LIB_BASE) {
+      if (!(await asHit(db, n))) throw refuse('no_item');
+      args.hit = n; args.price = SONG_PRICE; halls.reserve(me.uid!);
+      return;
+    }
+    const hit = n > 100 ? CAROLS.find((c) => c.n === n) : HITS[n - 1];
     // Christmas songs are for sale only while it is Christmas.
     if (!Number.isInteger(n) || !hit || ('apple' in hit && !hit.apple) || (n > 100 && !halls.winter)) throw refuse('no_item');
     args.hit = hit.n; args.price = SONG_PRICE;

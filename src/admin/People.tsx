@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { api, type PeopleKind, type Person, type Visit } from './api';
+import { api, type BulkAction, type PeopleKind, type Person, type Visit } from './api';
 
 const date = (iso: string) => new Date(iso).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const BULK: [BulkAction, string, (n: number) => string | null][] = [
+  ['block', 'Заблокувати', () => null], ['unblock', 'Розблокувати', () => null],
+  ['admin', 'Зробити адмінами', (n) => `Зробити адмінами: ${n}? Вони зможуть відкривати адмінку, блокувати гравців і міняти зали.`],
+  ['member', 'Забрати адміна', (n) => `Забрати роль адміна у вибраних (${n})?`],
+  ['remove', 'Видалити', (n) => `Видалити вибраних гравців (${n})? Вони почнуть гру спочатку. Адмінів це не торкнеться.`],
+];
 const KINDS: Record<PeopleKind, string> = { all: 'Усі', registered: 'Зареєстровані', guest: 'Гості', admin: 'Адміни', blocked: 'Заблоковані' };
-const Table = ({ head, children }: { head: string[]; children: ReactNode }) => <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+const Table = ({ head, children }: { head: ReactNode[]; children: ReactNode }) => <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 
 /** Players, guests and admins in one list, and the visit log beside it. */
 export function People({ onError }: { onError: (t: string) => void }) {
@@ -20,9 +26,14 @@ export function People({ onError }: { onError: (t: string) => void }) {
 }
 
 function List({ onError }: { onError: (t: string) => void }) {
-  const [rows, setRows] = useState<Person[]>([]), [total, setTotal] = useState(0), [search, setSearch] = useState(''), [kind, setKind] = useState<PeopleKind>('all'), [page, setPage] = useState(0), [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<Person[]>([]), [total, setTotal] = useState(0), [search, setSearch] = useState(''), [kind, setKind] = useState<PeopleKind>('all'), [page, setPage] = useState(0), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set());
   const load = useCallback(() => void api.people(search, kind, page).then((r) => { setRows(r.rows); setTotal(r.total); }).catch((e: Error) => onError(e.message)), [search, kind, page, onError]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+  // A new list is a new choice: rows that are no longer on screen are never acted on.
+  useEffect(() => { setPicked(new Set()); }, [search, kind, page]);
+  const all = rows.length > 0 && rows.every((u) => picked.has(u.id));
+  const flip = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const bulk = (action: BulkAction, ask: string | null) => { if (ask && !confirm(ask)) return; run(api.bulk([...picked], action).then(() => setPicked(new Set()))); };
   const [wipe, setWipe] = useState(false), [word, setWord] = useState('');
   const run = (p: Promise<unknown>) => { setBusy(true); void p.then(load).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
   const remove = (id: string | null, text: string) => { if (id !== null && !confirm(text)) return; run(api.removeUsers(id).then(() => { setWipe(false); setWord(''); })); };
@@ -34,9 +45,17 @@ function List({ onError }: { onError: (t: string) => void }) {
         <input aria-label="Пошук за ім’ям" placeholder="Пошук за ім’ям" className="field ml-auto w-full max-w-xs" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
       </div>
       <p className="text-sm font-bold text-wood/75">Знайдено: {total.toLocaleString('uk-UA')}. Гість — гравець без пошти, зареєстрований — з поштою. Адмін бачить цю панель зі свого акаунта.</p>
+      {picked.size > 0 && (
+        <div role="toolbar" aria-label="Дії над вибраними" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border-2 border-wood bg-cream p-2">
+          <b className="mr-1">Вибрано: {picked.size}</b>
+          {BULK.map(([a, label, ask]) => <button key={a} className="btn btn-ghost" disabled={busy} onClick={() => bulk(a, ask(picked.size))}>{label}</button>)}
+          <button className="chip ml-auto" onClick={() => setPicked(new Set())}>Скасувати вибір</button>
+        </div>
+      )}
       {!rows.length ? <p className="font-bold">Нікого не знайдено.</p> : (
-        <Table head={['Ім’я', 'Роль', 'Гаманець', 'Зала', 'Візитів', 'Був у грі', 'Реєстрація', '']}>{rows.map((u) => (
-          <tr key={u.id}>
+        <Table head={[<input key="all" type="checkbox" className="h-5 w-5" aria-label="Вибрати всіх на сторінці" checked={all} onChange={() => setPicked(all ? new Set() : new Set(rows.map((u) => u.id)))} />, 'Ім’я', 'Роль', 'Гаманець', 'Зала', 'Візитів', 'Був у грі', 'Реєстрація', '']}>{rows.map((u) => (
+          <tr key={u.id} className={picked.has(u.id) ? 'bg-gold/15' : ''}>
+            <td><input type="checkbox" className="h-5 w-5" aria-label={`Вибрати: ${u.name || 'без імені'}`} checked={picked.has(u.id)} onChange={() => flip(u.id)} /></td>
             <td className="font-extrabold">{u.name || 'Без імені'}{u.blocked && <span className="ml-2 rounded bg-cherry px-1.5 py-0.5 text-xs text-white">заблокований</span>}</td>
             <td>{u.is_admin ? 'Адмін' : u.registered ? 'Гравець' : 'Гість'}</td>
             <td className="tabular-nums">{u.wallet} ₴</td><td>{u.hall ? `№${u.hall}` : ''}</td><td className="tabular-nums">{u.visits}</td><td>{date(u.seen_at)}</td><td>{date(u.created_at)}</td>

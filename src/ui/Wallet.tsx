@@ -40,7 +40,7 @@ export function Wallet({ wallet, nick, onClose }: { wallet: number; nick: string
           <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10" aria-hidden="true" /><div className="absolute -bottom-16 right-10 h-40 w-40 rounded-full bg-white/10" aria-hidden="true" />
           <div className="relative flex items-center justify-between"><b className="text-lg tracking-wide">BarBoss Bank</b><span className="text-xs font-bold opacity-80">Ігрова картка</span></div>
           <div className="relative mt-5 flex items-center gap-3">
-            <svg viewBox="0 0 40 30" className="h-8 w-11" aria-hidden="true"><rect width="40" height="30" rx="6" fill="#f3d27a" /><path d="M0 11h40M0 19h40M14 0v30M26 0v30" stroke="#b8902f" strokeWidth="1.5" fill="none" /></svg>
+            <svg viewBox="0 0 40 30" className="h-8 w-11" aria-hidden="true"><polygon points="5,0 35,0 40,5 40,25 35,30 5,30 0,25 0,5" fill="#f3d27a" /><path d="M0 11h40M0 19h40M14 0v30M26 0v30" stroke="#b8902f" strokeWidth="1.5" fill="none" /></svg>
             <span className="text-sm font-bold opacity-80">•••• •••• •••• {String([...(nick || 'x')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 10000, 7)).padStart(4, '0')}</span>
           </div>
           <div className="relative mt-4 text-sm font-bold opacity-80">Баланс</div>

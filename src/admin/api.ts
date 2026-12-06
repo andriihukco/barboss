@@ -1,5 +1,5 @@
 import type { Bid, BidStatus, Slot } from '../game/auction';
-import { picture, post, rpc as call, type ApiError } from '../net/api';
+import { ApiError, picture, post, rpc as call } from '../net/api';
 import type { InteriorConfig } from '../game/interior-style';
 import type { PlanConfig } from '../game/plan-types';
 import type { Growth } from '../game/growth';
@@ -9,6 +9,10 @@ export interface Visit { id: number; name: string; device: string; kind: string;
 export interface Person { id: string; name: string; wallet: number; blocked: boolean; is_admin: boolean; registered: boolean; created_at: string; seen_at: string; visits: number; hall: number | null }
 export interface People { total: number; rows: Person[] }
 export type PeopleKind = 'all' | 'registered' | 'guest' | 'admin' | 'blocked';
+/** A song of the bar's library, as the admin sees it. */
+export interface Track { id: number; title: string; artist: string; year: number | null; country: string; category: string; duration: number; for_jukebox: boolean; for_karaoke: boolean; enabled: boolean; has_lyrics: boolean; synced: boolean; lyrics: string; created_at: string }
+export type TrackFacts = Pick<Track, 'title' | 'artist' | 'year' | 'country' | 'category' | 'for_jukebox' | 'for_karaoke' | 'enabled'>;
+export type BulkAction = 'block' | 'unblock' | 'admin' | 'member' | 'remove';
 export interface Stats { players: number; registered: number; admins: number; blocked: number; new_today: number; new_week: number; active_today: number; active_week: number; returning_week: number; visits_week: number; wallets: number; income: number; income_week: number; bids_waiting: number; bids_live: number; days: { day: string; joined: number; active: number }[] }
 export interface PlanSlot { slot: number; name: string; config: PlanConfig }
 export interface Plans { plans: PlanSlot[]; growth: Growth; players: number }
@@ -16,7 +20,7 @@ export interface Overview { users: number; today: number; income: number; halls:
 /** What guests did: counts all time and since midnight, by kind of act. */
 export interface Activity { guests_all: number; guests_today: number; kinds: Record<string, { all: number; today: number }> }
 
-const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль' };
+const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено' };
 const say = (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Сервер не відповідає'); };
 const rpc = <T>(fn: string, args: object = {}): Promise<T> => call<T>(fn, args).catch(say);
 
@@ -39,6 +43,12 @@ export const api = {
   plans: () => rpc<Plans>('admin_plans_get'), savePlan: (slot: number, name: string, config: PlanConfig) => rpc<PlanSlot>('admin_plan_save', { slot, name, config }),
   setGrowth: (growth: Growth) => rpc<Growth>('admin_growth_set', { enabled: growth.enabled, rooms: growth.rooms }),
   visits: () => rpc<Visit[]>('admin_visits'),
+  bulk: (ids: string[], action: BulkAction) => rpc<number>('admin_people_bulk', { ids, action }),
+  tracks: async () => { const r = await fetch('/api/admin/library'), d = await r.json().catch(() => ({})) as Track[] & { error?: string }; if (!r.ok) say(new ApiError(d.error ?? 'offline')); return d; },
+  /** The file travels as it is (not as a form), with the facts in the address. */
+  upload: (file: File, f: TrackFacts, duration: number) => post(`admin/library/upload?${new URLSearchParams({ title: f.title, artist: f.artist, year: String(f.year ?? ''), country: f.country, category: f.category, for_jukebox: String(f.for_jukebox), for_karaoke: String(f.for_karaoke), duration: String(Math.round(duration)) })}`, file).catch(say),
+  saveTrack: (id: number, facts: TrackFacts, extra: { lyrics?: string; duration?: number } = {}) => post('admin/library/update', { id, ...facts, ...extra }).catch(say),
+  removeTrack: (id: number) => post('admin/library/delete', { id }).catch(say),
   bids: async () => (await rpc<Bid[]>('admin_bids')).map((b) => ({ ...b, image_url: picture(b.image) })),
   setBid: (id: string, status: BidStatus, note: string) => rpc('admin_set_bid', { id, status, note }), setSlot: (s: Slot) => rpc('admin_set_slot', { slot: s.slot, title: s.title, subtitle: s.subtitle, min_bid: s.min_bid }),
 };

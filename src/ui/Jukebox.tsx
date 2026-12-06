@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { library, orderNumber, sub as libSub, type LibSong } from '../net/library';
 import { CAROLS } from '../game/carols';
 import { HITS } from '../game/hits';
 import { SONG_LIMIT, SONG_PRICE, type JukeboxState } from '../game/queue';
@@ -7,7 +8,7 @@ import type { Heard } from './hitplayer';
 import './dvd.css';
 import './jukebox.css';
 
-type Tab = 'xmas' | 'all' | 'a' | 'b' | 'c';
+type Tab = 'xmas' | 'bar' | 'all' | 'a' | 'b' | 'c';
 const TABS: [Tab, string, number, number][] = [['all', 'Усі хіти', 0, 3000], ['a', '1991–1999', 1991, 1999], ['b', '2000–2009', 2000, 2009], ['c', '2010–2021', 2010, 2021]];
 const lower = (s: string) => s.toLocaleLowerCase('uk');
 interface Row { n: number; title: string; sub: string }
@@ -22,12 +23,15 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
   busy: number | null; error: string; onOrder: (hit: number) => void; onMute: () => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>(THEME.christmas ? 'xmas' : 'all'), [q, setQ] = useState(''), [sel, setSel] = useState<number | null>(null);
-  const tabs: [Tab, string][] = [...(THEME.christmas ? [['xmas', 'Різдво'] as [Tab, string]] : []), ...TABS.map(([t, name]) => [t, name] as [Tab, string])];
+  const [own, setOwn] = useState<LibSong[]>([]);
+  useEffect(() => { let on = true; void library().then((l) => on && setOwn(l.filter((s) => s.for_jukebox))); return () => { on = false; }; }, []);
+  const tabs: [Tab, string][] = [...(THEME.christmas ? [['xmas', 'Різдво'] as [Tab, string]] : []), ...(own.length ? [['bar', 'Бібліотека бару'] as [Tab, string]] : []), ...TABS.map(([t, name]) => [t, name] as [Tab, string])];
   const rows = useMemo<Row[]>(() => {
     if (tab === 'xmas') return CAROLS.map((c) => ({ n: c.n, title: c.title, sub: c.artist }));
+    if (tab === 'bar') return own.filter((s) => !q || lower(`${s.title} ${s.artist}`).includes(lower(q))).map((s) => ({ n: orderNumber(s), title: s.title, sub: [libSub(s), s.category].filter(Boolean).join(' · ') }));
     const [, , from, to] = TABS.find((t) => t[0] === tab)!;
     return HITS.filter((h) => h.apple && h.year >= from && h.year <= to && (!q || lower(`${h.title} ${h.artist}`).includes(lower(q)))).map((h) => ({ n: h.n, title: h.title, sub: `${h.artist}, ${h.year}` }));
-  }, [tab, q]);
+  }, [tab, q, own]);
   const mine = state?.mine ?? 0, full = mine >= SONG_LIMIT, poor = wallet < SONG_PRICE, now = state?.now ?? null, pick = rows.find((r) => r.n === sel) ?? null;
   const why = full ? `У вас уже ${SONG_LIMIT} пісні в черзі` : poor ? 'Не вистачає гривень' : '';
   return (
@@ -47,7 +51,7 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
           <div className="dvd-list" role="listbox" aria-label="Пісні">
             {rows.map((r) => (
               <button key={r.n} role="option" aria-selected={r.n === sel} className="dvd-item" onClick={() => setSel(r.n)} onDoubleClick={() => !busy && !full && !poor && onOrder(r.n)}>
-                <span className="num">{tab === 'xmas' ? '•' : String(r.n).padStart(2, '0')}</span><span className="t">{r.title}<small>{r.sub}</small></span>
+                <span className="num">{tab === 'xmas' || tab === 'bar' ? '•' : String(r.n).padStart(2, '0')}</span><span className="t">{r.title}<small>{r.sub}</small></span>
               </button>
             ))}
             {!rows.length && <p className="p-3 text-sm font-bold">Нічого не знайдено</p>}

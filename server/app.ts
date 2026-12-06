@@ -7,6 +7,7 @@ import { describe } from './device';
 import { place } from './geo';
 import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
+import * as lib from './library';
 
 /** A Christmas song ordered like a hit (numbers 101 and up): the same price, the same queue. */
 const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if (!c) throw new Refuse(400, 'bad_song'); return { n: c.n, title: c.title, artist: c.artist, apple: 0, carol: c.id }; };
@@ -23,10 +24,10 @@ import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place'], fine_crossing: [],
+  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place'], fine_crossing: [],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -66,6 +67,9 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (announce) halls.broadcast({ t: 'plan' });
   };
   void refreshPlan(false).catch((e: Error) => console.error('plan', e.message));
+  /** The uploaded songs the music machine may play by itself. */
+  const refreshLibrary = async (): Promise<void> => { halls.library = await lib.jukeboxTracks(db); };
+  void refreshLibrary().catch((e: Error) => console.error('library', e.message));
   // A paid song that never got to play (its hall emptied): the money comes back once.
   halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>();
@@ -159,6 +163,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const kind = fn === 'buy_item' ? (COCKTAILS.has(item) ? 'cocktail' : 'purchase') : fn === 'use_item' ? (item === 'cigarettes' ? 'cigarette' : item === 'coffee' ? 'coffee' : 'snack')
       : fn === 'use_bag' ? (DRINKS.has(item) ? 'soft_drink' : 'bag_item') : fn === 'order_song' ? 'song_ordered' : fn === 'play_dice' ? 'dice'
       : fn === 'claim_reward' ? (item === 'karaoke' ? 'song_sung' : item.endsWith('_win') ? 'game_won' : item.startsWith('piano') ? 'piano_played' : item === 'dishes' ? 'dishes_washed' : '') : '';
+    if (fn === 'buy_cart' && args.cart && typeof args.cart === 'object') { for (const [id, n] of Object.entries(args.cart as Record<string, number>)) await db.query('insert into public.activity (user_id, kind, item) select $1, $2, $3 from generate_series(1, $4::int)', [me.uid, COCKTAILS.has(id) ? 'cocktail' : 'purchase', id.slice(0, 40), Math.min(9, Math.max(1, Number(n) || 1))]); return; }
     if (kind) await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [me.uid, kind, item.slice(0, 40)]);
   }
 
@@ -179,6 +184,41 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   async function answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<unknown> {
     if (path === '/api/health') { await db.query('select 1'); return { ok: true, now: Date.now(), people: halls.list().reduce((a, h) => a + h.people, 0), halls: halls.list().length }; }
     // Asked while the player types a nickname. Rate-limited so the list of names cannot be read out one by one.
+    if (path.startsWith('/api/library')) {
+      // Players: the songs and their words. The audio itself is sent by `http` below.
+      if (!(await who(req)) && !(await who(req, true))) throw new Refuse(401, 'no_auth');
+      if (path === '/api/library') return await lib.listPublic(db);
+      const id = Number(/^\/api\/library\/(\d+)\/lyrics$/.exec(path)?.[1]);
+      if (!Number.isInteger(id)) throw new Refuse(404, 'not_found');
+      const found = await lib.lyricsOf(db, id);
+      if (!found) throw new Refuse(404, 'not_found');
+      return found;
+    }
+    if (path.startsWith('/api/admin/library')) {
+      // The admin's song library: list, upload a file, change the facts or the lyrics, remove.
+      if (!(await who(req, true))) throw new Refuse(403, 'not_admin');
+      const sub = path.slice('/api/admin/library'.length), q = new URL(req.url ?? '/', 'http://x').searchParams;
+      if (sub === '' && req.method === 'GET') return await lib.listAdmin(db);
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      if (sub === '/upload') {
+        const data = await body(req, lib.MAX_AUDIO), mime = lib.sniffAudio(data), f = lib.facts(Object.fromEntries(q));
+        if (!mime) throw new Refuse(400, 'bad_audio');
+        if (!f) throw new Refuse(400, 'bad_song');
+        const id = await lib.add(db, f, Number(q.get('duration')), mime, data);
+        await refreshLibrary();
+        return { id };
+      }
+      const input = JSON.parse((await body(req, 100_000)).toString() || '{}') as Record<string, unknown>, id = Number(input.id);
+      if (!Number.isInteger(id)) throw new Refuse(400, 'bad_song');
+      if (sub === '/delete') { if (!(await lib.remove(db, id))) throw new Refuse(404, 'no_song'); }
+      else if (sub === '/update') {
+        const f = lib.facts(input);
+        if (!f) throw new Refuse(400, 'bad_song');
+        if (!(await lib.update(db, id, f, typeof input.lyrics === 'string' ? input.lyrics : undefined, input.duration === undefined ? undefined : Number(input.duration)))) throw new Refuse(404, 'no_song');
+      } else throw new Refuse(404, 'not_found');
+      await refreshLibrary();
+      return { ok: true };
+    }
     if (path === '/api/nick-free') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       limit(req, 'nick', 40, 60);
@@ -451,9 +491,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     let out: unknown;
     try { out = await db.call<unknown>(me, fn, args); } catch (e) { undo?.(); if (fn === 'order_song') halls.release(me.uid!); throw e; }
     if (fn === 'order_song') {
-      const { song } = out as { song: number }, n = Number(args.hit), h = n > 100 ? carolAsHit(n) : HITS[n - 1];
+      const { song } = out as { song: number }, n = Number(args.hit), h = n >= lib.LIB_BASE ? await lib.asHit(db, n) : n > 100 ? carolAsHit(n) : HITS[n - 1];
+      // The admin removed the song while it was being paid for: the money goes back.
+      if (!h) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_item'); }
       // The buyer left the hall while paying: nothing is lost, the money goes back.
-      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
+      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}), ...('url' in h ? { url: h.url, sec: h.sec } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
     }
     await tell(me, fn, args, out);
     if (!admin) void counted(me, fn, args).catch((e: Error) => console.error('activity', e.message));
@@ -468,6 +510,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'admin_theme_set') { halls.winter = args.christmas === true || args.christmas === 'true'; halls.broadcast({ t: 'theme' }); }
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
+    if (fn === 'admin_people_bulk' && (args.action === 'block' || args.action === 'remove')) for (const id of Array.isArray(args.ids) ? args.ids : []) for (const m of halls.of(String(id))) sockets.get(m)?.close(args.action === 'block' ? 4003 : 4005, args.action === 'block' ? 'blocked' : 'reset');
     if (fn === 'admin_block' && args.off) for (const m of halls.of(String(args.id))) sockets.get(m)?.close(4003, 'blocked');
     return out;
   }
@@ -508,6 +551,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const path = (req.url ?? '/').split('?')[0];
       if (!path.startsWith('/api/')) return false;
       try {
+        const audio = /^\/api\/library\/(\d+)\/audio$/.exec(path);
+        if (audio && (req.method === 'GET' || req.method === 'HEAD')) {
+          if (!(await who(req)) && !(await who(req, true))) throw new Refuse(401, 'no_auth');
+          await lib.stream(db, Number(audio[1]), req, res);
+          return true;
+        }
         const out = await answer(req, res, path);
         if (Buffer.isBuffer(out)) { res.setHeader('content-type', 'image/jpeg'); res.setHeader('x-content-type-options', 'nosniff'); res.end(out); } else { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(out ?? null)); }
       } catch (e) {

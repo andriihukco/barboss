@@ -14,7 +14,7 @@ const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чол�
 /** `rail` keeps the options in one horizontal row that slides sideways, so the panel never grows taller. */
 export const Group = ({ title, children, rail = false }: { title: string; children: ReactNode; rail?: boolean }) => <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className={rail ? 'strip -mx-1 flex gap-2 overflow-x-auto px-1 py-1' : 'flex flex-wrap gap-2'}>{children}</div></div>;
 const RAIL = 'strip -mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [&>*]:!w-[6.75rem] [&>*]:shrink-0 [&>*]:snap-start';
-const Lock = () => <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
+const Lock = () => <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="butt" strokeLinejoin="miter" aria-hidden><rect x="5" y="11" width="14" height="9" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
 
 /** One choice, shown on the player's own figure. A locked one is only shown: it has to be bought first. */
 export function Pick({ look, field, id, label, owned, onChange, locked = false, wallet }: { look: Appearance; field: Choice; id: string; label: string; owned: readonly string[]; onChange: (a: Appearance) => void; locked?: boolean; /** When given, a price the player cannot pay is drawn in red. */ wallet?: number }) {

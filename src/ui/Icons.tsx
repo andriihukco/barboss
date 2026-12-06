@@ -31,7 +31,7 @@ const ART = {
   /** The phone: a dark handset with a cherry screen. */
   phone: <>
     {facets([['14,5 34,5 36,43 12,43', '#2b2b30'], ['14,5 34,5 24,24', '#3d3d44'], ['17,9 31,9 32,36 16,36', '#c2123f'], ['17,9 31,9 24,22', '#e0356a'], ['16,36 32,36 31,39 17,39', '#8f0d2e']])}
-    <circle cx="24" cy="41" r="1.3" fill="#8a8a92" />
+    <polygon points="24,39.7 25.3,41 24,42.3 22.7,41" fill="#8a8a92" />
   </>,
   /** Emoticons: a faceted yellow face. */
   smile: <>
@@ -125,9 +125,10 @@ export const Poly = ({ name, size = 28 }: { name: PolyName; size?: number }) => 
 /** The needs, drawn as small colourful pictures. */
 export const NeedPic = ({ k, size = 34 }: { k: Need; size?: number }) => {
   const p = { viewBox: '0 0 48 48', width: size, height: size, 'aria-hidden': true, className: 'lp' } as const;
-  if (k === 'thirst') return <svg {...p}><path d="M10 8h28l-4 32a4 4 0 0 1-4 3H18a4 4 0 0 1-4-3z" fill="#bfe6f5" stroke="#2b6f8e" strokeWidth="2.200" strokeLinejoin="round" /><path d="M13 20h22l-2 20H15z" fill="#4aa8d8" /><circle cx="22" cy="28" r="2" fill="#fff" opacity=".8" /><circle cx="28" cy="34" r="1.500" fill="#fff" opacity=".8" /><path d="M30 4l-6 14" stroke="#e0274f" strokeWidth="3" strokeLinecap="round" /></svg>;
-  if (k === 'energy') return <svg {...p}><path d="M8 20h26v12a8 8 0 0 1-8 8h-10a8 8 0 0 1-8-8z" fill="#fff4e0" stroke="#7a4a1e" strokeWidth="2.200" strokeLinejoin="round" /><path d="M34 23h3a5 5 0 0 1 0 10h-3" fill="none" stroke="#7a4a1e" strokeWidth="2.200" /><path d="M13 22h16v4H13z" fill="#7a4a1e" /><path d="M15 6c-2 3 2 4 0 8M22 6c-2 3 2 4 0 8M29 6c-2 3 2 4 0 8" fill="none" stroke="#b0a090" strokeWidth="2" strokeLinecap="round" /></svg>;
-  if (k === 'fun') return <svg {...p}><circle cx="24" cy="26" r="16" fill="#d9d2e8" stroke="#4a3a7a" strokeWidth="2.200" /><path d="M8 26h32M24 10v32M12 16q12 6 24 0M12 36q12-6 24 0" fill="none" stroke="#4a3a7a" strokeWidth="1.500" /><path d="M24 2v8" stroke="#4a3a7a" strokeWidth="2.200" strokeLinecap="round" /><path d="M6 8l3 3M42 8l-3 3M2 22h4M46 22h-4" stroke="#f0a020" strokeWidth="2.500" strokeLinecap="round" /></svg>;
-  if (k === 'social') return <svg {...p}><path d="M6 8h24a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H18l-7 6v-6H6a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3z" fill="#ffd36b" stroke="#8a5a10" strokeWidth="2.200" strokeLinejoin="round" /><path d="M22 22h18a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3v5l-6-5h-9a3 3 0 0 1-3-3V25a3 3 0 0 1 3-3z" fill="#f7a8b8" stroke="#8a2a48" strokeWidth="2.200" strokeLinejoin="round" /><path d="M9 14h14M9 19h8" stroke="#8a5a10" strokeWidth="2" strokeLinecap="round" /></svg>;
-  return <svg {...p}><rect x="6" y="6" width="36" height="36" rx="9" fill="#fff" stroke="#2f8f4f" strokeWidth="2.200" /><path d="M20 12h8v8h8v8h-8v8h-8v-8h-8v-8h8z" fill="#3f9f58" /></svg>;
+  const oct = (cx: number, cy: number, r: number): [number, number][] => [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7]].map(([x, y]) => [cx + x * r, cy + y * r]);
+  if (k === 'thirst') return <svg {...p}>{facets([['10,8 24,8 24,43 17,43', '#cfeefa'], ['24,8 38,8 31,43 24,43', '#9fd6ee'], ['13,20 24,20 24,41 18,41', '#58b6e6'], ['24,20 35,20 30,41 24,41', '#3a98c8'], ['21,26 23,28 21,30 19,28', '#ffffff'], ['27,33 29,35 27,37 25,35', '#ffffff'], ['29,3 32,3 26,18 23,18', '#e0274f']])}</svg>;
+  if (k === 'energy') return <svg {...p}>{facets([['8,20 24,20 24,40 14,40', '#fff4e0'], ['24,20 34,20 34,32 28,40 24,40', '#e6d3b0'], ['34,23 40,23 43,28 40,33 34,33 37,28', '#7a4a1e'], ['8,22 34,22 34,26 8,26', '#7a4a1e'], ['14,4 17,4 18,12 15,12', '#b0a090'], ['22,4 25,4 26,12 23,12', '#b0a090'], ['29,4 32,4 33,12 30,12', '#b0a090']])}</svg>;
+  if (k === 'fun') return <svg {...p}>{fan(24, 26, oct(24, 26, 16), ['#e8e2f4', '#d9d2e8', '#c4bcdc', '#d0c9e4'])}{facets([['22,3 26,3 26,10 22,10', '#4a3a7a'], ['5,8 9,8 9,12 5,12', '#f0a020'], ['39,8 43,8 43,12 39,12', '#f0a020'], ['22,24 26,24 28,28 24,32 20,28', '#4a3a7a']])}</svg>;
+  if (k === 'social') return <svg {...p}>{facets([['4,8 32,8 32,26 17,26 11,32 11,26 4,26', '#ffd36b'], ['4,8 32,8 4,26', '#ffe39a'], ['20,22 44,22 44,38 37,38 37,44 31,38 20,38', '#f7a8b8'], ['20,22 44,22 20,38', '#fcc6d1'], ['9,13 25,13 25,16 9,16', '#8a5a10'], ['9,18 18,18 18,21 9,21', '#8a5a10']])}</svg>;
+  return <svg {...p}>{facets([['12,6 36,6 42,12 42,36 36,42 12,42 6,36 6,12', '#ffffff'], ['12,6 36,6 42,12 6,36 6,12', '#e8f5ec'], ['20,12 28,12 28,20 36,20 36,28 28,28 28,36 20,36 20,28 12,28 12,20 20,20', '#3f9f58'], ['20,12 28,12 28,20 20,20', '#5cbf76']])}</svg>;
 };

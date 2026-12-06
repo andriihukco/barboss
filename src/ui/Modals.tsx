@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BASES, COCKTAILS, GARNISHES, MEDICINE, MIXERS, type Cocktail, type Medicine, type Reward } from '../game/content';
+import { BASES, COCKTAILS, GARNISHES, MIXERS, type Cocktail, type Reward } from '../game/content';
 import { judgeMix, type Mix } from '../game/logic';
 import type { Profile } from '../net/store';
 import type { Order } from '../scene/crowd';
@@ -58,13 +58,6 @@ export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, on
     </Modal>
   );
 }
-
-export const Pharmacy = ({ profile, health, busy, onBuy, onClose }: { profile: Profile; health: number; busy: boolean; onBuy: (m: Medicine) => void; onClose: () => void }) => (
-  <Modal title="Аптека" onClose={onClose}>
-    {MEDICINE.map((m) => <Row key={m.id} id={m.id} name={m.name} note={m.note} price={m.price} disabled={busy || profile.wallet < m.price} have={profile.bag[m.id] ?? 0} onBuy={() => onBuy(m)} />)}
-    <p className="mt-3 text-center font-bold">Ліки лежать в інвентарі: приймайте, коли треба.<br />Здоров’я {Math.round(health)} зі 100. У гаманці {profile.wallet} ₴</p>
-  </Modal>
-);
 
 const EMPTY: Mix = { base: null, mixer: null, garnish: null };
 export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; onShake: () => void; onServe: (o: Order, r: Reward | null) => void; onClose: () => void }) {

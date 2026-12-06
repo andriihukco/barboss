@@ -3,11 +3,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { COCKTAILS, type Cocktail } from '../game/content';
 
 type Opts = THREE.MeshPhysicalMaterialParameters;
-const mat = (color: string, o: Opts = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, ...o });
+/** Every material is flat-shaded: the models are drawn with few, visible facets, like the rest of the game. */
+const mat = (color: string, o: Opts = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, flatShading: true, ...o });
+/** A box with one cut corner instead of a round one. */
+const RBox = (w: number, h: number, d: number, _segments: number, r: number) => new RoundedBoxGeometry(w, h, d, 1, r);
 const CARD: Opts = { roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }, GLASS: Opts = { transparent: true, opacity: 0.22, roughness: 0.03, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false };
 function mesh(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0): THREE.Mesh { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; }
 const group = (...o: THREE.Object3D[]) => new THREE.Group().add(...o);
-const cyl = (r1: number, r2: number, h: number, open = false) => new THREE.CylinderGeometry(r1, r2, h, 40, 1, open);
+const cyl = (r1: number, r2: number, h: number, open = false) => new THREE.CylinderGeometry(r1, r2, h, 8, 1, open);
 
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 function print(w: number, h: number, draw: Draw): THREE.CanvasTexture {
@@ -26,7 +29,7 @@ const fill = (c: CanvasRenderingContext2D, color: string, x: number, y: number, 
 /** A card box with a printed front. */
 function box(w: number, h: number, d: number, side: string, front: Draw): THREE.Mesh {
   const s = mat(side, CARD), f = mat('#ffffff', { ...CARD, map: print(Math.round(w * 520), Math.round(h * 520), front) });
-  return mesh(new RoundedBoxGeometry(w, h, d, 3, 0.018), [s, s, s, s, f, s]);
+  return mesh(RBox(w, h, d, 3, 0.018), [s, s, s, s, f, s]);
 }
 
 function cigarettes(name: string, color: string, accent: string, across: number): THREE.Group {
@@ -37,7 +40,7 @@ function cigarettes(name: string, color: string, accent: string, across: number)
     fill(c, '#f2efe8', W * 0.05, H * 0.38, W * 0.9, H * 0.57); c.lineWidth = 12; c.strokeStyle = '#111'; c.strokeRect(W * 0.05 + 6, H * 0.38 + 6, W * 0.9 - 12, H * 0.57 - 12);
     words(c, 'КУРІННЯ\nВБИВАЄ', W / 2, H * 0.665, W * 0.74, 76, '#111111');
   }));
-  const lid = mesh(new RoundedBoxGeometry(w, 0.26, 0.24, 3, 0.018), mat(color, CARD), 0, 0.5, -0.22); lid.rotation.x = -1.05; g.add(lid);
+  const lid = mesh(RBox(w, 0.26, 0.24, 3, 0.018), mat(color, CARD), 0, 0.5, -0.22); lid.rotation.x = -1.05; g.add(lid);
   const foil = mesh(new THREE.BoxGeometry(w - 0.03, 0.1, 0.2), mat('#e9e4d6', { metalness: 0.5, roughness: 0.35 }), 0, 0.42, 0); g.add(foil);
   for (let i = 0; i < across; i++) for (const row of [0, 1]) g.add(mesh(cyl(0.036, 0.036, 0.24), mat('#d8985a', { roughness: 0.75 }), (i - (across - 1) / 2) * 0.08, 0.45 + (i === 1 && row ? 0.12 : 0), row ? 0.048 : -0.048));
   return g;
@@ -45,7 +48,7 @@ function cigarettes(name: string, color: string, accent: string, across: number)
 /** A sealed foil bag, full in the middle and flat at the seams. */
 function bag(w: number, h: number, puff: number, front: Draw): THREE.Group {
   const side = (s: number) => {
-    const g = new THREE.PlaneGeometry(w, h, 28, 36), p = g.getAttribute('position');
+    const g = new THREE.PlaneGeometry(w, h, 4, 6), p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const u = (p.getX(i) / w) * 2, v = (p.getY(i) / h) * 2, full = Math.max(0, 1 - u ** 4) * Math.max(0, 1 - (Math.abs(v) / 0.9) ** 5);
       p.setZ(i, full * puff * (1 + Math.sin(u * 9 + v * 5) * 0.05 + Math.sin(v * 17) * 0.025) + (Math.abs(v) > 0.9 ? Math.sin(u * 60) * 0.006 : 0));
@@ -83,28 +86,28 @@ function glassOf(kind: Cocktail['glass']): { wall: [number, number][]; drink: [n
   return { wall: [[0.001, 0], [r * 0.9, 0], [r, h]], drink: [[0.001, 0.06], [r * 0.86, 0.06], [r * 0.95, h * 0.8], [0.001, h * 0.8]], top: h * 0.8, r };
 }
 function cocktail(c: Cocktail): THREE.Group {
-  const s = glassOf(c.glass), lathe = (p: [number, number][], m: THREE.Material) => mesh(new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 48), m);
+  const s = glassOf(c.glass), lathe = (p: [number, number][], m: THREE.Material) => mesh(new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 8), m);
   const g = group(lathe(s.drink, mat(c.color, { roughness: 0.12, transparent: true, opacity: 0.88, side: THREE.DoubleSide })), lathe(s.wall, mat('#eaf6ff', GLASS)));
-  if (c.glass !== 'coupe') for (let i = 0; i < 3; i++) g.add(at(mesh(new RoundedBoxGeometry(0.19, 0.19, 0.19, 3, 0.03), mat('#f4fbff', { transparent: true, opacity: 0.55, roughness: 0.08, clearcoat: 1 })), Math.cos(i * 2.1) * s.r * 0.42, s.top - 0.02 + i * 0.025, Math.sin(i * 2.1) * s.r * 0.42, i, 0.4 * i, 0.3));
+  if (c.glass !== 'coupe') for (let i = 0; i < 3; i++) g.add(at(mesh(RBox(0.19, 0.19, 0.19, 3, 0.03), mat('#f4fbff', { transparent: true, opacity: 0.55, roughness: 0.08, clearcoat: 1 })), Math.cos(i * 2.1) * s.r * 0.42, s.top - 0.02 + i * 0.025, Math.sin(i * 2.1) * s.r * 0.42, i, 0.4 * i, 0.3));
   const x = s.r * 0.55, y = s.top + 0.07;
-  if (c.garnish === 'Вишня') for (const d of [0, 0.13]) g.add(mesh(new THREE.SphereGeometry(0.075, 24, 18), mat('#9c0f2c', { roughness: 0.15, clearcoat: 1 }), x - d, y, 0.12), at(mesh(cyl(0.007, 0.007, 0.24), mat('#4d6b2a')), x - d * 0.6, y + 0.15, 0.12, 0, 0, d ? -0.35 : 0.2));
+  if (c.garnish === 'Вишня') for (const d of [0, 0.13]) g.add(mesh(new THREE.SphereGeometry(0.075, 6, 4), mat('#9c0f2c', { roughness: 0.15, clearcoat: 1 }), x - d, y, 0.12), at(mesh(cyl(0.007, 0.007, 0.24), mat('#4d6b2a')), x - d * 0.6, y + 0.15, 0.12, 0, 0, d ? -0.35 : 0.2));
   else if (c.garnish === 'Лайм') {
     const face = print(256, 256, (k) => { fill(k, '#5c9a2e', 0, 0, 256, 256); k.fillStyle = '#eef5c8'; k.beginPath(); k.arc(128, 128, 116, 0, 7); k.fill(); k.fillStyle = '#a9cf52'; for (let i = 0; i < 8; i++) { k.beginPath(); k.moveTo(128, 128); k.arc(128, 128, 104, i * 0.785 + 0.05, i * 0.785 + 0.73); k.fill(); } });
     g.add(at(mesh(cyl(0.17, 0.17, 0.035), [mat('#4f8f2a'), mat('#ffffff', { map: face }), mat('#ffffff', { map: face })]), s.r * 0.95, s.top + 0.2, 0.02, 0, Math.PI / 2 - 0.15, 0));
-  } else if (c.garnish === 'М’ята') for (let i = 0; i < 6; i++) { const l = mesh(new THREE.SphereGeometry(0.11, 16, 10), mat(i % 2 ? '#3f8a3c' : '#58a64a', { roughness: 0.7 })); l.scale.set(0.55, 0.14, 1); g.add(at(l, Math.sin(i * 1.05) * 0.09, y + 0.03 + (i % 3) * 0.04, Math.cos(i * 1.05) * 0.09, i * 1.05, -0.5)); }
-  else { const path = new THREE.CatmullRomCurve3([[0, 0, 0], [0.05, 0.14, 0], [0.03, 0.3, 0], [-0.04, 0.42, 0]].map((p) => new THREE.Vector3(...p))); g.add(at(mesh(new THREE.TubeGeometry(path, 20, 0.035, 12), mat('#c71f16', { roughness: 0.15, clearcoat: 1 })), x, s.top - 0.05, 0.05), mesh(cyl(0.015, 0.03, 0.08), mat('#3f7a2c'), x - 0.04, s.top + 0.4, 0.05)); }
+  } else if (c.garnish === 'М’ята') for (let i = 0; i < 6; i++) { const l = mesh(new THREE.SphereGeometry(0.11, 5, 3), mat(i % 2 ? '#3f8a3c' : '#58a64a', { roughness: 0.7 })); l.scale.set(0.55, 0.14, 1); g.add(at(l, Math.sin(i * 1.05) * 0.09, y + 0.03 + (i % 3) * 0.04, Math.cos(i * 1.05) * 0.09, i * 1.05, -0.5)); }
+  else { const path = new THREE.CatmullRomCurve3([[0, 0, 0], [0.05, 0.14, 0], [0.03, 0.3, 0], [-0.04, 0.42, 0]].map((p) => new THREE.Vector3(...p))); g.add(at(mesh(new THREE.TubeGeometry(path, 6, 0.035, 5), mat('#c71f16', { roughness: 0.15, clearcoat: 1 })), x, s.top - 0.05, 0.05), mesh(cyl(0.015, 0.03, 0.08), mat('#3f7a2c'), x - 0.04, s.top + 0.4, 0.05)); }
   return g;
 }
 
 /** A drinks can; the print goes round it. */
 const can = (draw: Draw): THREE.Group => {
   const tin = mat('#d5dade', { metalness: 0.85, roughness: 0.28 });
-  return group(at(wrap(0.2, 0.2, 0.92, draw), 0, 0, 0), mesh(cyl(0.165, 0.2, 0.06), tin, 0, 0.49, 0), mesh(cyl(0.2, 0.16, 0.05), tin, 0, -0.485, 0), mesh(new RoundedBoxGeometry(0.1, 0.015, 0.16, 2, 0.007), tin, 0, 0.53, 0.03));
+  return group(at(wrap(0.2, 0.2, 0.92, draw), 0, 0, 0), mesh(cyl(0.165, 0.2, 0.06), tin, 0, 0.49, 0), mesh(cyl(0.2, 0.16, 0.05), tin, 0, -0.485, 0), mesh(RBox(0.1, 0.015, 0.16, 2, 0.007), tin, 0, 0.53, 0.03));
 };
 /** A plastic bottle with a drink, a label and a cap. */
 const bottle = (drink: string, cap: string, draw: Draw): THREE.Group => {
   const shape = ([[0.001, -0.6], [0.2, -0.6], [0.23, -0.55], [0.23, 0.16], [0.2, 0.3], [0.08, 0.47], [0.075, 0.55]] as const).map(([x, y]) => new THREE.Vector2(x, y));
-  return group(mesh(new THREE.LatheGeometry(shape, 40), mat(drink, { transparent: true, opacity: 0.85, roughness: 0.12, clearcoat: 1, side: THREE.DoubleSide })), at(wrap(0.236, 0.236, 0.42, draw), 0, -0.14, 0), mesh(cyl(0.09, 0.09, 0.1), mat(cap, { roughness: 0.4 }), 0, 0.59, 0));
+  return group(mesh(new THREE.LatheGeometry(shape, 8), mat(drink, { transparent: true, opacity: 0.85, roughness: 0.12, clearcoat: 1, side: THREE.DoubleSide })), at(wrap(0.236, 0.236, 0.42, draw), 0, -0.14, 0), mesh(cyl(0.09, 0.09, 0.1), mat(cap, { roughness: 0.4 }), 0, 0.59, 0));
 };
 /** A short name on a plain coloured label. */
 const label = (text: string, back: string, ink: string, size = 150): Draw => (c, w, h) => { fill(c, back, 0, 0, w, h); fill(c, ink, 0, h * 0.05, w, h * 0.03); fill(c, ink, 0, h * 0.92, w, h * 0.03); words(c, text, w / 2, h / 2, w * 0.25, size, ink); };
@@ -119,21 +122,22 @@ export const GOODS: Record<string, () => THREE.Group> = {
     for (let i = 0; i < 9; i++) { c.save(); c.translate(w * (0.26 + (i % 3) * 0.24), h * (0.58 + Math.floor(i / 3) * 0.1)); c.rotate(i * 1.7); fill(c, '#6e3512', -44, -15, 88, 30); fill(c, '#c98a44', -40, -11, 80, 22); fill(c, '#f0dca8', -14, -6, 8, 8); fill(c, '#5d8a3a', 12, 0, 8, 6); c.restore(); }
   }),
   coffee: () => group(mesh(cyl(0.33, 0.235, 0.92), mat('#f4efe4', { roughness: 0.7 })), at(wrap(0.322, 0.28, 0.42, (c, w, h) => { fill(c, '#7a4a28', 0, 0, w, h); for (let x = 0; x < w; x += 14) fill(c, 'rgba(0,0,0,0.12)', x, 0, 5, h); words(c, 'КАВА', w / 2, h / 2, w * 0.2, 110, '#f4e6cc'); }), 0, -0.02, 0),
-    mesh(cyl(0.35, 0.35, 0.05), mat('#2a2320', { roughness: 0.35 }), 0, 0.47, 0), mesh(cyl(0.28, 0.31, 0.08), mat('#2a2320', { roughness: 0.35 }), 0, 0.53, 0), mesh(new RoundedBoxGeometry(0.1, 0.02, 0.04, 2, 0.01), mat('#0c0a09'), 0, 0.573, 0.17)),
+    mesh(cyl(0.35, 0.35, 0.05), mat('#2a2320', { roughness: 0.35 }), 0, 0.47, 0), mesh(cyl(0.28, 0.31, 0.08), mat('#2a2320', { roughness: 0.35 }), 0, 0.53, 0), mesh(RBox(0.1, 0.02, 0.04, 2, 0.01), mat('#0c0a09'), 0, 0.573, 0.17)),
   'red-bull': () => can((c, w, h) => {
-    fill(c, '#1d3f8f', 0, 0, w, h); fill(c, '#d3d9df', w * 0.36, 0, w * 0.28, h);
-    c.fillStyle = '#f5c518'; c.beginPath(); c.arc(w / 2, h * 0.3, w * 0.062, 0, 7); c.fill(); words(c, 'Red\nBull', w / 2, h * 0.64, w * 0.22, 150, '#c8102e');
+    fill(c, '#17171c', 0, 0, w, h); fill(c, '#c8102e', 0, h * 0.18, w, h * 0.1); fill(c, '#c8102e', 0, h * 0.78, w, h * 0.1);
+    c.fillStyle = '#f2b705'; c.beginPath(); c.moveTo(w * 0.56, h * 0.3); c.lineTo(w * 0.42, h * 0.5); c.lineTo(w * 0.5, h * 0.5); c.lineTo(w * 0.44, h * 0.7); c.lineTo(w * 0.62, h * 0.46); c.lineTo(w * 0.52, h * 0.46); c.closePath(); c.fill();
+    words(c, 'ЧЕРБИК', w / 2, h * 0.1, w * 0.3, 90, '#ffffff');
   }),
-  zhyvchyk: () => bottle('#e0a93a', '#2f8f3a', label('ЖИВЧИК', '#3d9b3f', '#fff6c9')),
+  zhyvchyk: () => bottle('#e0a93a', '#2f8f3a', label('БУЛЬК\nяблуко', '#3d9b3f', '#fff6c9', 120)),
   kvas: () => bottle('#4a2412', '#c9982f', label('КВАС', '#e7c26a', '#5a2a12')),
   soda: () => bottle('#bfe0ee', '#2a6fb5', label('ВОДА\nз газом', '#2a6fb5', '#ffffff', 120)),
   'sausage-roll': () => {
-    const g = new THREE.Group(), meat = mesh(new THREE.CapsuleGeometry(0.1, 0.95, 8, 20), mat('#b5472f', { roughness: 0.3, clearcoat: 0.6 })); meat.rotation.z = Math.PI / 2; g.add(meat);
-    for (let i = 0; i < 6; i++) { const d = mesh(new THREE.TorusGeometry(0.125, 0.085, 14, 28), mat(i % 2 ? '#d9963f' : '#e0a14a', { roughness: 0.45, clearcoat: 0.35 })); g.add(at(d, (i - 2.5) * 0.145, 0, 0, Math.PI / 2 - 0.3)); }
+    const g = new THREE.Group(), meat = mesh(new THREE.CapsuleGeometry(0.1, 0.95, 2, 6), mat('#b5472f', { roughness: 0.3, clearcoat: 0.6 })); meat.rotation.z = Math.PI / 2; g.add(meat);
+    for (let i = 0; i < 6; i++) { const d = mesh(new THREE.TorusGeometry(0.125, 0.085, 4, 8), mat(i % 2 ? '#d9963f' : '#e0a14a', { roughness: 0.45, clearcoat: 0.35 })); g.add(at(d, (i - 2.5) * 0.145, 0, 0, Math.PI / 2 - 0.3)); }
     g.rotation.set(0.25, -0.2, 0.3); return group(g);
   },
   mivina: () => bag(0.98, 0.86, 0.12, (c, w, h) => {
-    fill(c, '#f3c01f', 0, 0, w, h); fill(c, '#c8202c', 0, h * 0.1, w, h * 0.32); words(c, 'МІВІНА', w / 2, h * 0.26, w * 0.8, 110, '#ffffff');
+    fill(c, '#f1e6c4', 0, 0, w, h); fill(c, '#2f8f5a', 0, h * 0.1, w, h * 0.32); words(c, 'ЛОКШИНА', w / 2, h * 0.26, w * 0.8, 110, '#ffffff');
     c.lineWidth = 9; for (let i = 0; i < 9; i++) { c.strokeStyle = i % 2 ? '#fff0b0' : '#e09a1a'; c.beginPath(); for (let x = w * 0.18; x < w * 0.82; x += 6) c.lineTo(x, h * (0.52 + i * 0.035) + Math.sin(x / 13 + i) * 8); c.stroke(); }
   }),
   seeds: () => bag(0.74, 1.04, 0.14, (c, w, h) => {
@@ -146,13 +150,13 @@ export const GOODS: Record<string, () => THREE.Group> = {
   }),
   'curd-bar': () => bag(1.05, 0.5, 0.12, (c, w, h) => { fill(c, '#f7f1e6', 0, 0, w, h); fill(c, '#5a2d18', 0, h * 0.68, w, h * 0.18); words(c, 'СИРОК', w / 2, h * 0.42, w * 0.6, 100, '#c8202c'); }),
   chocolate: () => {
-    const bar = mesh(new RoundedBoxGeometry(0.58, 0.5, 0.07, 3, 0.015), mat('#4a2716', { roughness: 0.3, clearcoat: 0.5 }), 0, 0.36, 0), g = group(bar);
-    for (let i = 0; i < 6; i++) g.add(mesh(new RoundedBoxGeometry(0.16, 0.13, 0.05, 3, 0.02), mat('#5a311d', { roughness: 0.3, clearcoat: 0.5 }), (i % 3 - 1) * 0.185, 0.51 - Math.floor(i / 3) * 0.16, 0.045));
-    g.add(mesh(new THREE.BoxGeometry(0.62, 0.1, 0.1), mat('#dfe3e6', { metalness: 0.8, roughness: 0.3 }), 0, 0.22, 0), at(box(0.64, 0.72, 0.11, '#6b1f7a', (c, w, h) => { fill(c, '#6b1f7a', 0, 0, w, h); words(c, 'ШОКОЛАД', w / 2, h * 0.45, w * 0.84, 80, '#f5d98a'); words(c, 'молочний', w / 2, h * 0.64, w * 0.6, 42, '#ffffff'); }), 0, -0.16, 0)); return g;
+    const bar = mesh(RBox(0.58, 0.5, 0.07, 3, 0.015), mat('#4a2716', { roughness: 0.3, clearcoat: 0.5 }), 0, 0.36, 0), g = group(bar);
+    for (let i = 0; i < 6; i++) g.add(mesh(RBox(0.16, 0.13, 0.05, 3, 0.02), mat('#5a311d', { roughness: 0.3, clearcoat: 0.5 }), (i % 3 - 1) * 0.185, 0.51 - Math.floor(i / 3) * 0.16, 0.045));
+    g.add(mesh(new THREE.BoxGeometry(0.62, 0.1, 0.1), mat('#dfe3e6', { metalness: 0.8, roughness: 0.3 }), 0, 0.22, 0), at(box(0.64, 0.72, 0.11, '#1f6f6a', (c, w, h) => { fill(c, '#1f6f6a', 0, 0, w, h); words(c, 'ШОКОЛАД', w / 2, h * 0.45, w * 0.84, 80, '#f5d98a'); words(c, 'молочний', w / 2, h * 0.64, w * 0.6, 42, '#ffffff'); }), 0, -0.16, 0)); return g;
   },
   charcoal: () => {
-    const foil = mat('#ced3d8', { metalness: 0.9, roughness: 0.3 }), strip = group(mesh(new RoundedBoxGeometry(0.46, 1, 0.02, 2, 0.01), foil));
-    for (let i = 0; i < 10; i++) { const t = mesh(new THREE.SphereGeometry(0.085, 24, 16), mat('#17181a', { roughness: 0.25, clearcoat: 1 }), i % 2 ? 0.11 : -0.11, 0.38 - Math.floor(i / 2) * 0.19, 0.01); t.scale.z = 0.45; strip.add(t); }
+    const foil = mat('#ced3d8', { metalness: 0.9, roughness: 0.3 }), strip = group(mesh(RBox(0.46, 1, 0.02, 2, 0.01), foil));
+    for (let i = 0; i < 10; i++) { const t = mesh(new THREE.SphereGeometry(0.085, 6, 4), mat('#17181a', { roughness: 0.25, clearcoat: 1 }), i % 2 ? 0.11 : -0.11, 0.38 - Math.floor(i / 2) * 0.19, 0.01); t.scale.z = 0.45; strip.add(t); }
     return group(at(box(1.15, 0.56, 0.2, '#f2f2ee', pharma('Активоване\nвугілля', '10 таблеток', '#2b2e33')), 0, 0.1, -0.2), at(strip, 0.26, 0.02, 0.18, -0.2, -0.16, -0.28));
   },
   sorbent: () => group(mesh(cyl(0.36, 0.36, 0.78), mat('#fafaf6', { roughness: 0.35, clearcoat: 0.6 })), at(wrap(0.364, 0.364, 0.56, (c, w, h) => { fill(c, '#ffffff', 0, 0, w, h); fill(c, '#1f8a5b', 0, h * 0.72, w, h * 0.28); words(c, 'СОРБЕНТ', w / 2, h * 0.34, w * 0.27, 130, '#1b2a3a'); words(c, 'порошок, 25 г', w / 2, h * 0.86, w * 0.24, 54, '#ffffff'); }), 0, -0.02, 0),
