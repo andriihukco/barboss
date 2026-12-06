@@ -14,6 +14,7 @@ import { Pet } from './Pet';
 import { isSmoking } from './smoke';
 import { vehicle } from './snowmobile';
 import { blob, caption, nameTag, voiceBubble, type Av } from './textures';
+import { calm, emoteMaterial } from './emotes';
 
 const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.87, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
@@ -64,6 +65,8 @@ export class Sim {
   private bubble: THREE.Sprite | null = null;
   private said: { sprite: THREE.Sprite; text: string; until: number } | null = null;
   private skipped = 0;
+  /** The picture of the feeling shown above the head, and how far it has popped in (0 to 1). */
+  private icon: THREE.Sprite | null = null; private iconK = 0; private iconT = 0;
 
   constructor(private pack: Pack, look: Appearance, readonly id: string) {
     blobMat ??= new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false });
@@ -224,6 +227,21 @@ export class Sim {
       this.pet.group.visible = this.holder.visible; this.pet.update(dt, this.pos, this.yaw, Math.max(1.4, this.pace));
     }
     if (this.tag) this.tag.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + 0.3;
+    this.emote(dt);
+  }
+  /** A gesture from the wheel pops a small picture up above the head (and the name tag) for as long as it lasts. */
+  private emote(dt: number): void {
+    const mat = emoteMaterial(this.animator.pose);
+    if (mat && !this.icon) { this.icon = new THREE.Sprite(mat); this.icon.renderOrder = 12; this.holder.add(this.icon); }
+    if (!this.icon) return;
+    if (mat && this.icon.material !== mat) { this.icon.material = mat; this.iconT = 0; }
+    const still = calm();
+    this.iconK = still ? (mat ? 1 : 0) : Math.max(0, Math.min(1, this.iconK + (mat ? dt / 0.18 : -dt / 0.15)));
+    this.iconT += dt;
+    const k = this.iconK, pop = still ? 1 : k < 1 ? 1.12 * Math.sin(k * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) : 1;
+    this.icon.visible = k > 0.02;
+    this.icon.scale.setScalar(0.34 * pop);
+    this.icon.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.55 : 0.3) + (still ? 0 : Math.sin(this.iconT * 2.4) * 0.02);
   }
   dispose(): void { this.pet?.dispose(); this.unsay(); this.hush(); this.person.dispose(); this.holder.removeFromParent(); }
 }
