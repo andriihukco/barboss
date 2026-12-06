@@ -36,9 +36,22 @@ Ukrainian online bar: React 19 HUD over a Three.js scene, one Node server (HTTP 
 | Features, shaders, networking, API | `gameplay-engineer` | claude-sonnet-4-6 |
 | HUD, menus, design tokens, stories | `ui-designer` | claude-sonnet-4-6 |
 | Rig, IK, sockets, expressions, clothes | `technical-artist` | claude-sonnet-4-6 |
+| Brief, states, feedback table, Ukrainian copy, feature review (no code) | `game-designer` | claude-sonnet-4-6 |
+| Sound effects, mix, mute and volume, haptics (`src/ui/sound.ts`) | `audio-director` | claude-sonnet-4-6 |
 | Tests, types, lint, PR text, small fixes | `qa-engineer` | claude-haiku-4-5 |
 
-Delegate only when the user asks or a slash command does it: `/plan-feature`, `/build-ui`, `/qa-check`. Small edits stay in the current session. `architect` plans and reviews; it does not write features.
+Delegate only when the user asks or a slash command does it: `/plan-feature`, `/build-ui`, `/qa-check`, `/game-brief`, `/game-review`. Small edits stay in the current session. `architect` plans and reviews; it does not write features.
+
+## Game design: the `game-studio` skill
+
+Any player-facing change (HUD, minigame, menu, sound, text) follows `.claude/skills/game-studio/SKILL.md`: write the brief first, then build, then review against its checklist. The rules that decide most things:
+
+- Every input answers within 100 ms; a slow server gets a local response first, the real result later.
+- Every component has idle, hover/focus, pressed, disabled, loading, success, error and empty states, or says why not. Colour is never the only signal.
+- Sound only through `src/ui/sound.ts` (synthesised, no files, one `AudioContext`, silent until the first tap). Every sound has a visual twin; every animation has a reduced-motion form. Known gaps: no master volume or saved mute, no haptics yet.
+- Text is Ukrainian, short, verb first on buttons, result first in messages. No emoji, no filler ("Ой", "Чудово"), no exclamation chains. A missing title or accessible name gets written; an unclear one is asked about.
+- Minimal: each element must change a decision, or it goes. One primary action per screen, primary controls in the bottom third, 44 px targets, a way out always in the same place.
+- Ask the user (one batch, defaults suggested) when the player goal, a price or reward, a shared rule or a known name is unclear.
 
 ## Branches
 

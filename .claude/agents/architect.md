@@ -18,3 +18,5 @@ A plan contains:
 Limits that shape every design: one server process holds all halls in memory; the server never trusts the browser; phones must hold 30 FPS with 24 people in a hall.
 
 In a review, report only problems that would cause a bug, a security hole, lost player data or a slower frame, most serious first, each with the case that triggers it.
+
+For any player-facing feature, require the `game-designer` brief (goal, loop, fail state, states, feedback table) before the build steps, and check the plan against the `game-studio` skill's rules on the trust boundary, the 100 ms answer and the offline case.
