@@ -383,6 +383,19 @@ test('ads: bundles of up to five places, frames, details, house rules', async ()
   assert.equal((await admin.rpc('admin_bids')).find((b: Any) => b.id === first.id).frames.length, 1);
 });
 
+test('ads: the bus shelter (7) and the info pillar (8) are sold like the six in the hall', async () => {
+  const a = await Browser.open(), admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  const ads = await a.rpc('current_ads');
+  assert.deepEqual(ads.map((x: Any) => x.slot), [1, 2, 3, 4, 5, 6, 7, 8]);
+  for (const n of [7, 8]) assert.equal(ads.find((x: Any) => x.slot === n).next_bid, 200);
+  await assert.rejects(a.rpc('place_bid', { slot: 9, title: 'Нема', subtitle: '', link_url: null, image: null, contact: 'u@e.co', amount: 200 }), /no_slot/);
+  for (const n of [7, 8]) {
+    const mine = (await a.rpc('place_bid', { slot: n, title: `Вулиця ${n}`, subtitle: '', link_url: 'https://example.com', image: null, contact: 'u@e.co', amount: 200 }))[0];
+    await admin.rpc('admin_set_bid', { id: mine.id, status: 'approved', note: '' }); await admin.rpc('admin_set_bid', { id: mine.id, status: 'paid', note: '' });
+    assert.equal((await a.rpc('current_ads')).find((x: Any) => x.slot === n).title, `Вулиця ${n}`);
+  }
+});
+
 test('an e-mail saves the hero and brings it back on another device', async () => {
   const lines: string[] = [], log = console.log; console.log = (...a: unknown[]) => { lines.push(a.join(' ')); };
   const codeFor = (email: string) => { const m = lines.filter((l) => l.includes(email)).at(-1)?.match(/: (\d{6})$/); assert.ok(m, 'a code was written'); return m[1]; };

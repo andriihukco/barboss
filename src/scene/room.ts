@@ -12,6 +12,8 @@ import { adPicture, adTexture, neonSign, planks } from './textures';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
 
+/** The ad place that is the karaoke screen. */
+const SCREEN_SLOT = 5;
 /** Tables and chairs give way when somebody walks into them, and can be put back. */
 const MOVABLE: Record<string, number> = { 'bistro-table': 0.5, 'bistro-chair': 0.3 };
 export interface Mover { mesh: THREE.Mesh; hx: number; hz: number; yaw: number; r: number; stage: number; chair: boolean }
@@ -19,7 +21,9 @@ export interface Mover { mesh: THREE.Mesh; hx: number; hz: number; yaw: number; 
 /** The hall: section 0 is always open, the others wait behind a sliding wall. */
 export class Room {
   readonly root = new THREE.Group();
+  /** Every face an ad can be clicked on; a slot may have several (both sides of the shelter, round the pillar). */
   readonly adMeshes: THREE.Mesh[] = [];
+  private faces = new Map<number, THREE.Mesh[]>();
   readonly movers: Mover[] = [];
   readonly screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private bays: THREE.Group[] = [];
@@ -89,12 +93,19 @@ export class Room {
     b.build(this.wall); this.root.add(this.wall);
 
     for (const s of AD_SLOTS) {
-      const [x, y, z, yaw, w, h] = s.at, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: s.id === 5 ? '#ffffff' : '#d8d2c8' }));
-      m.position.set(x, y, z); m.rotation.y = yaw; m.userData.slot = s.id; this.adMeshes.push(m);
-      if (s.id !== 5) { const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.05), new THREE.MeshLambertMaterial({ color: '#4a3020' })); f.position.z = -0.035; m.add(f); }
-      (s.id === 6 ? this.wall : this.root).add(m);
+      const [x, y, z, yaw, w, h] = s.at, mat = new THREE.MeshBasicMaterial({ color: s.id === SCREEN_SLOT ? '#ffffff' : '#d8d2c0' }), faces: THREE.Mesh[] = [];
+      // On the street the poster sits a hair off the model and is pulled toward the camera, so it never flickers against it.
+      if (s.street) { mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2; }
+      for (const [fx, fy, fz, fyaw] of [[x, y, z, yaw] as const, ...(s.also ?? [])]) {
+        // A column carries the picture round it: a sector of a cylinder as wide as the place.
+        const geo = s.wrap ? new THREE.CylinderGeometry(s.wrap, s.wrap, h, 14, 1, true, -w / s.wrap / 2, w / s.wrap) : new THREE.PlaneGeometry(w, h), m = new THREE.Mesh(geo, mat);
+        m.position.set(fx, fy, fz); m.rotation.y = fyaw; m.userData.slot = s.id; this.adMeshes.push(m); faces.push(m);
+        if (s.id !== SCREEN_SLOT && !s.street) { const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.05), new THREE.MeshLambertMaterial({ color: '#4a3020' })); f.position.z = -0.035; m.add(f); }
+        (s.id === 6 ? this.wall : this.root).add(m);
+      }
+      this.faces.set(s.id, faces);
     }
-    this.screen = this.adMeshes[4] as typeof this.screen;
+    this.screen = this.faces.get(SCREEN_SLOT)![0] as typeof this.screen;
     const name = neonSign('name', 2.8);
     name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
     // The plan of the hall in its frame, next to the door.
@@ -116,41 +127,44 @@ export class Room {
 
   /** Ads with several frames turn through them: one state per place. */
   private rotation = new Map<number, { tex: THREE.Texture[]; at: number; wait: number; flip: number; swapped: boolean }>();
-  private paint(i: number, t: THREE.Texture): void {
-    const mat = this.adMeshes[i].material as THREE.MeshBasicMaterial;
-    if (i === 4) this.idle = t;
-    if (i !== 4 || !this.live) mat.map = t;
+  /** The faces of a slot share one material, so painting the first paints them all. */
+  private paint(slot: number, t: THREE.Texture): void {
+    const mat = this.faces.get(slot)![0].material as THREE.MeshBasicMaterial;
+    if (slot === SCREEN_SLOT) this.idle = t;
+    if (slot !== SCREEN_SLOT || !this.live) mat.map = t;
     mat.color.set('#ffffff'); mat.needsUpdate = true;
   }
   setAds(ads: Ad[]): void {
     for (const ad of ads) {
-      const i = AD_SLOTS.findIndex((s) => s.id === ad.slot);
-      if (i < 0) continue;
-      const [, , , , w, h] = AD_SLOTS[i].at, frames = [{ title: ad.title, subtitle: ad.subtitle, image_url: ad.image_url }, ...(ad.frames ?? [])].slice(0, AD_MAX_FRAMES);
+      const place = AD_SLOTS.find((s) => s.id === ad.slot);
+      if (!place || !this.faces.has(ad.slot)) continue;
+      const [, , , , w, h] = place.at, frames = [{ title: ad.title, subtitle: ad.subtitle, image_url: ad.image_url }, ...(ad.frames ?? [])].slice(0, AD_MAX_FRAMES);
       const old = this.rotation.get(ad.slot), st = { tex: [] as THREE.Texture[], at: Math.min(old?.at ?? 0, frames.length - 1), wait: old?.wait ?? 0, flip: 0, swapped: false };
       this.rotation.set(ad.slot, st);
       frames.forEach((f, k) => {
         st.tex[k] = adTexture({ ...ad, title: f.title, subtitle: f.subtitle }, w / h);
-        if (k === st.at) this.paint(i, st.tex[k]);
+        if (k === st.at) this.paint(ad.slot, st.tex[k]);
         if (f.image_url) new THREE.ImageLoader().setCrossOrigin('anonymous').load(f.image_url, (img) => {
           // The picture fills the frame without stretching; the title and the link sit on a strip below.
           st.tex[k] = adPicture(img, { ...ad, title: f.title, subtitle: f.subtitle }, w / h);
-          if (k === st.at && !st.flip) this.paint(i, st.tex[k]);
+          if (k === st.at && !st.flip) this.paint(ad.slot, st.tex[k]);
         });
       });
     }
   }
-  setAdsVisible(visible: boolean): void { for (const [i, mesh] of this.adMeshes.entries()) if (i !== 4) mesh.visible = visible; }
+  setAdsVisible(visible: boolean): void { for (const mesh of this.adMeshes) if (mesh.userData.slot !== SCREEN_SLOT) mesh.visible = visible; }
   /** Turns the pictures of ads that have more than one: a quick flip every few seconds. */
   tickAds(dt: number): void {
     for (const [slot, st] of this.rotation) {
-      const i = AD_SLOTS.findIndex((s) => s.id === slot), mesh = this.adMeshes[i];
-      if (!mesh) continue;
-      if (st.tex.length < 2 || (i === 4 && this.live)) { mesh.scale.x = 1; continue; }
+      const meshes = this.faces.get(slot);
+      if (!meshes) continue;
+      // A column keeps its shape: the picture changes at once instead of turning.
+      const flat = !AD_SLOTS.find((x) => x.id === slot)?.wrap, turn = (k: number) => { for (const m of meshes) m.scale.x = k; };
+      if (st.tex.length < 2 || (slot === SCREEN_SLOT && this.live)) { turn(1); continue; }
       if (!st.flip) { if ((st.wait += dt) > AD_ROTATE_S) { st.wait = 0; st.flip = 0.001; st.swapped = false; } continue; }
       st.flip += dt / 0.5;
-      if (st.flip >= 0.5 && !st.swapped) { st.swapped = true; st.at = (st.at + 1) % st.tex.length; this.paint(i, st.tex[st.at]); }
-      if (st.flip >= 1) { st.flip = 0; mesh.scale.x = 1; } else mesh.scale.x = Math.max(0.04, Math.abs(Math.cos(st.flip * Math.PI)));
+      if (st.flip >= 0.5 && !st.swapped) { st.swapped = true; st.at = (st.at + 1) % st.tex.length; this.paint(slot, st.tex[st.at]); }
+      if (st.flip >= 1) { st.flip = 0; turn(1); } else if (flat) turn(Math.max(0.04, Math.abs(Math.cos(st.flip * Math.PI))));
     }
   }
   private idle: THREE.Texture | null = null;
