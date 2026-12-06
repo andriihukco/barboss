@@ -4,7 +4,8 @@ import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { FLOOR_HEIGHT, FLOORS, STAIR_LANDING, navForFloor, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, FLOORS, landingFor, nearStairs, navForFloor, type InteriorFloor } from '../game/interior';
+import { STAIR_CENTER } from '../game/floor-layout';
 import { sanitizeInteriorConfig } from '../game/interior-style';
 import { FEED_NEEDS } from '../game/feeding';
 import type { Pose } from '../models/Animator';
@@ -49,7 +50,7 @@ import { BIN_REACH, FAR, ROAD, currentPlanConfig, nearestBin, onZebra } from '..
 import { redFor } from '../game/lights';
 import { COP_SIGHT } from '../game/patrol';
 import { serverNow } from '../net/clock';
-import { buildDoors } from './doors';
+import { buildDoors, type DoorSet } from './swingdoor';
 import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
@@ -138,7 +139,7 @@ export class Engine {
   covered = false;
   private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
   private back!: Backrooms; private dirty = 0;
-  private interior!: InteriorWorld;
+  private interior!: InteriorWorld; private doors!: DoorSet;
   private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
   private slow = 0.016; private tuned = 0;
   /** People in this hall, as told by the server; the room grows with them. */
@@ -173,7 +174,7 @@ export class Engine {
     openStudio(this.pack);
     this.stage = new Stage(this.scene, this.pack);
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root); this.snow.onLand = (at) => this.splat(at);
-    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.scene.add(buildDoors(currentPlanConfig().doors)); this.interior.setFloor(this.currentFloor);
+    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
     
@@ -237,6 +238,11 @@ export class Engine {
   applyInteriorConfig(value: unknown): void {
     if (!this.interior) throw new Error('Interior is not ready');
     this.interior.apply(sanitizeInteriorConfig(value));
+    // The floors may have been redrawn under the player: walk on the new grid, and start from the stairs if the spot is now a wall or a table.
+    if (this.currentFloor !== 'ground') {
+      this.nav = navForFloor(this.currentFloor, this.stage.room.stage);
+      if (!this.nav.isFree(this.player.pos.x, this.player.pos.z)) { this.player.stop(); this.player.place(landingFor(this.currentFloor), this.player.yaw); this.stage.snap = true; }
+    }
   }
   /** Draws everything once at every room size, so nothing has to be prepared while people walk. */
   private warm(): void {
@@ -298,15 +304,15 @@ export class Engine {
     else { this.marker.position.set(hit.point.x, FLOOR_HEIGHT[this.currentFloor] + 0.04, hit.point.z); (this.marker.material as THREE.MeshBasicMaterial).opacity = 1; this.marker.visible = true; const end = out && !this.riding ? this.nav.edge(hit.point.x, hit.point.z, -0.1) : null; this.go(hit.point, end === null ? undefined : () => this.bump(end)); }
   }
   private floorLinks(): [InteriorFloor, string][] {
-    if (this.currentFloor === 'ground') return [['upper', 'Піднятися на другий поверх'], ['basement', 'Спуститися в підвал']];
-    if (this.currentFloor === 'upper') return [['ground', 'Повернутися на перший поверх'], ['basement', 'Спуститися в підвал']];
-    return [['ground', 'Повернутися на перший поверх'], ['upper', 'Піднятися на другий поверх']];
+    if (this.currentFloor === 'ground') return [['upper', 'Вгору на другий поверх'], ['basement', 'Вниз у підвал']];
+    if (this.currentFloor === 'upper') return [['ground', 'Вниз на перший поверх'], ['basement', 'Вниз у підвал']];
+    return [['ground', 'Вгору на перший поверх'], ['upper', 'Вгору на другий поверх']];
   }
   private useStairs(menu = (title: string, actions: [string, string][], run: (id: string) => void) => {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.cb.onMenu({ x: r.width / 2, y: r.height / 2, title, actions, run });
   }): void {
-    if (Math.hypot(this.player.pos.x - STAIR_LANDING.x, this.player.pos.z - STAIR_LANDING.z) > 2.2) return;
+    if (!nearStairs(this.player.pos, this.currentFloor)) return;
     const links = this.floorLinks(), actions: [string, string][] = links.map(([floor, label]) => [floor, label]);
     menu('Сходи', actions, (id) => { const next = links.find(([floor]) => floor === id)?.[0]; if (next) this.changeFloor(next); });
   }
@@ -315,7 +321,7 @@ export class Engine {
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
     this.interior.setFloor(floor);
-    this.player.setFloor(floor); this.player.place(STAIR_LANDING, this.player.yaw);
+    this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw);
     this.marker.visible = false; this.stage.snap = true; this.stage.shadowDirty = true;
   }
   // ---- the bus ----
@@ -434,7 +440,7 @@ export class Engine {
     if (this.pianoKeys.active) return;
     if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
-    if (Math.hypot(this.player.pos.x - STAIR_LANDING.x, this.player.pos.z - STAIR_LANDING.z) <= 2.2) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
+    if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if ('pet' in f) this.strokeCat();
@@ -446,9 +452,11 @@ export class Engine {
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
     const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
     this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
-    const f = this.hints.focus, text = this.armed ? 'Торкнись, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    // At the foot of the stairs, on any floor: the stairs are the thing to use, with the choice of up or down.
+    const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && nearStairs(this.player.pos, this.currentFloor);
+    const f = this.hints.focus, text = stairs ? 'Сходи' : this.armed ? 'Торкнись, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
-    const p = free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
+    const p = stairs ? this.spot.set(STAIR_CENTER.x, FLOOR_HEIGHT[this.currentFloor] + 1.5, STAIR_CENTER.z) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
     p.project(this.camera);
     const w = this.el0.clientWidth, h = this.el0.clientHeight, behind = p.z > 1, keep = THREE.MathUtils.clamp;
@@ -692,6 +700,8 @@ export class Engine {
   press(): void { this.player.reach(this.ahead(this.player.yaw, 0.48, 1.25), 0.5); }
   feed(d: Partial<Needs>): void { this.needs = addNeeds(this.needs, d); if (d.health) { this.body = heal(this.body, d.health); saveBody(this.body); } }
   setAppearance(a: Appearance): void { this.player?.setAppearance(a); }
+  /** How much of the screen height the bottom sheet covers (0 to 1), so the hero is framed in what is left. */
+  setSheet(share: number): void { this.stage.sheet = Math.min(0.9, Math.max(0, share)); }
   /** Floating pointer towards the next thing to learn. */
   guide(goal: Goal | null): void { this.goal = goal; }
   setMode(mode: Mode): void {
@@ -983,6 +993,8 @@ export class Engine {
     this.stepOnBus();
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
+    this.doors.update(dt, this.currentFloor === 'ground' ? everyone.filter((s) => s.floor === 'ground') : []);
+    this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), everyone.filter((s) => s.floor === this.currentFloor && s.holder.visible));
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;
     this.barrier.update(dt); this.bumpIn -= dt;

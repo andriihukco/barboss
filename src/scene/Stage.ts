@@ -14,7 +14,6 @@ export type Shot = 'follow' | 'sing' | 'piano' | 'bus';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const WALL = HALF_D + 0.1;
-const ROOM_WALLS = { upper: floorPlan('upper').walls, basement: floorPlan('basement').walls };
 
 function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: number; w: number; d: number }, floor: number): number {
   let near = 0, far = Infinity;
@@ -50,6 +49,8 @@ export class Stage {
   private target = new THREE.Vector3();
   private idle = 9; private time = 0;
   private off = { x: 0, y: 0 };
+  /** The share of the screen height that the bottom sheet covers while the hero is dressed (phones only). The hero is framed in the part left over. */
+  sheet = 0.64;
   mode: Mode = 'title';
   shot: Shot = 'follow';
   /** A TV-style push-in on the singer for the song's intro: 1 comes close, 0 is the usual shot. */
@@ -127,7 +128,7 @@ export class Stage {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
     if (floor !== 0) {
       let r = Math.min(max, hit(t.x, d.x, -10.3, 10.3), hit(t.y, d.y, floor + 0.25, floor + 2.55), hit(t.z, d.z, -14.2, 4.8));
-      for (const wall of ROOM_WALLS[floor > 0 ? 'upper' : 'basement']) r = Math.min(r, wallHit(t, d, wall, floor) - 0.2);
+      for (const wall of floorPlan(floor > 0 ? 'upper' : 'basement').walls) r = Math.min(r, wallHit(t, d, wall, floor) - 0.2);
       return Math.max(0.05, r);
     }
     // Behind the back wall: the room's own walls, and its doorway back into the hall.
@@ -177,7 +178,14 @@ export class Stage {
     } else {
       const t = new THREE.Vector3(p.x, p.y + (seated ? 1.25 : 1.5), p.z);
       let az = this.az, el = this.el, want = this.want * (narrow ? 1.15 : 1);
-      if (this.mode === 'edit') { az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = narrow ? 5.4 : 2.7; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16); oy = narrow ? h * 0.36 : 0; }
+      if (this.mode === 'edit') {
+        az = p.z > WALL ? 0.12 : Math.PI + 0.72; el = 0.05; want = 2.7; t.y = 0.98; ox = narrow ? 0 : Math.min(215, w * 0.16);
+        if (narrow) {
+          // The hero fills the strip above the sheet: the whole body while the sheet is low, only head and chest when it is high.
+          const free = Math.max(0.12, 1 - this.sheet), k = clamp((this.sheet - 0.5) / 0.3, 0, 1), span = lerp(2.15, 0.95, k);
+          want = clamp(span / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * free * 0.92), 1.5, 6); t.y = lerp(0.98, 1.42, k); oy = h * this.sheet * 0.5;
+        }
+      }
       // At the piano: from behind and a little above the player's shoulder, so the keys, the hands and the music stand are in view.
       else if (this.shot === 'piano') { az = yaw + Math.PI + 0.5; el = 0.72; want = narrow ? 2.9 : 2.3; t.x += Math.sin(yaw) * 0.6; t.z += Math.cos(yaw) * 0.6; t.y = p.y + 0.8; oy = -h * (narrow ? 0.2 : 0.12); this.az = az; this.el = el; }
       // On the bus: from high above the street, so the whole round of the city goes by.

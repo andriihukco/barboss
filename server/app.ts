@@ -18,7 +18,8 @@ import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
 import { verifyTelegram } from './telegram-login';
 import { nickProblem } from '../src/game/names';
-import { sanitizeInteriorConfig } from '../src/game/interior-style';
+import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
+import { layoutProblems } from '../src/game/floor-layout';
 import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
 import { DEFAULT_GROWTH, PLAN_COUNT, composePlan, sanitizeGrowth, type Growth } from '../src/game/growth';
 import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
@@ -54,6 +55,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
+  halls.anySeason = testMoney;
   halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
@@ -235,7 +237,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       const { rows } = await db.query('select config from public.interior_settings where one');
       if (!rows.length) throw new Error('interior settings are missing');
-      return rows[0].config;
+      // Settings saved before the floor plans were part of them are read as the built-in plans.
+      try { return sanitizeInteriorConfig(rows[0].config); } catch { return DEFAULT_INTERIOR_CONFIG; }
     }
     if (path === '/api/theme') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
@@ -276,6 +279,15 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!rows.length) throw new Refuse(404, 'not_found');
       res.setHeader('cache-control', 'public, max-age=31536000, immutable');
       return Buffer.from(rows[0].data as Uint8Array);
+    }
+    // What a friend link shows: who invited you, with their hero and a few numbers. Public by design, the owner shares the link themselves.
+    const inviter = /^\/api\/invite\/([a-z0-9]{4,16})$/i.exec(path);
+    if (inviter && req.method === 'GET') {
+      limit(req, 'invite', 60, 60);
+      const { rows } = await db.query(`select p.nick, p.aura, p.owned, p.is_admin, p.vip, p.appearance, p.city, p.trait, (select count(*) from public.profiles f where f.invited_by = p.user_id)::int as joined from public.profiles p where p.invite_code = $1 and not p.blocked`, [inviter[1].toLowerCase()]);
+      if (!rows.length) throw new Refuse(404, 'not_found');
+      const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
+      return { nick: String(profile.nick ?? appearance.name), aura: Number(profile.aura), joined: Number(profile.joined), city: String(profile.city ?? ''), trait: String(profile.trait ?? ''), appearance };
     }
     if (req.method !== 'POST') throw new Refuse(404, 'not_found');
 
@@ -473,13 +485,28 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       return { id: rows[0].id };
     }
 
+    if (path === '/api/invite-card') {
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'invitecard', 20, 600);
+      const png = await body(req, 500_000);
+      // Only a PNG of exactly the size the card is drawn at: the signature and the width and height in its header.
+      if (png.length < 1000 || !png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) throw new Refuse(400, 'bad_image');
+      const { rows } = await db.query(`insert into public.invite_cards (user_id, png) select user_id, $2 from public.profiles where user_id = $1 and invite_code is not null and not blocked on conflict (user_id) do update set png = excluded.png, updated_at = now() returning updated_at`, [me.uid, png]);
+      if (!rows.length) throw new Refuse(400, 'no_invite');
+      return { ok: true };
+    }
+
     const fn = /^\/api\/rpc\/(\w+)$/.exec(path)?.[1] ?? '', admin = Object.hasOwn(ADMIN, fn), names = admin ? ADMIN[fn] : Object.hasOwn(player, fn) ? player[fn] : null;
     if (!names) throw new Refuse(404, 'not_found');
     const me = await who(req, admin);
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
-    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' || fn === 'admin_interior_set' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (fn === 'admin_interior_set') {
       try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
+      // Furniture in a doorway, a sealed room or two things in one place would only be found by the players: say so now.
+      const drawn = args.config as ReturnType<typeof sanitizeInteriorConfig>;
+      if ((['upper', 'basement'] as const).some((floor) => layoutProblems(floor, drawn.layouts[floor]).length)) throw new Refuse(400, 'blocked_interior');
     }
     if (fn === 'admin_growth_set') {
       try { const g = sanitizeGrowth({ enabled: args.enabled === true || args.enabled === 'true', rooms: args.rooms }); args.enabled = g.enabled; args.rooms = g.rooms; } catch { throw new Refuse(400, 'bad_growth'); }
@@ -507,7 +534,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'order_song') {
       const { song } = out as { song: number }, n = Number(args.hit), h = n >= lib.LIB_BASE ? await lib.asHit(db, n) : n > 100 ? carolAsHit(n) : HITS[n - 1];
       // The admin removed the song while it was being paid for: the money goes back.
-      if (!h) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_item'); }
+      if (!h) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'song_gone'); }
       // The buyer left the hall while paying: nothing is lost, the money goes back.
       if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}), ...('url' in h ? { url: h.url, sec: h.sec } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
     }

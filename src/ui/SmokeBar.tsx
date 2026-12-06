@@ -25,7 +25,7 @@ export function SmokeBar({ cig, onPuff, onTap, onDrop }: { cig: CigState; onPuff
             {!out && <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={hold} onClick={() => onDrop('bin')}>В урну <span aria-label={`плюс ${BUTT_AURA.bin} аури`}>+{BUTT_AURA.bin}</span></button>}
             <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={hold} onClick={() => onDrop('street')}>На тротуар <span aria-label={`мінус ${-BUTT_AURA.street} аури`}>{BUTT_AURA.street}</span></button>
           </div>
-          <p className="text-center text-xs opacity-75">Підете з цигаркою — бичок упаде на тротуар</p>
+          <p className="text-center text-xs opacity-75">Якщо піти з цигаркою, бичок упаде на тротуар</p>
         </>
       )}
     </section>

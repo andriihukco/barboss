@@ -37,10 +37,10 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
       {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} ear={ear} onSound={onSound} onClose={() => onPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAccount={onAccount} onAction={onAction} onTime={canTime ? onTime : undefined} />}
       {!calm && <div className="hud hud-tr">
         <button className="hud-key hud-nav" aria-pressed={mic} aria-label={mic ? 'Вимкнути мікрофон (V)' : 'Увімкнути мікрофон (V)'} title={mic ? 'Мікрофон увімкнено (V)' : 'Мікрофон вимкнено (V)'} onClick={onMic}><Poly name="mic" size={30} />{!mic && <i className="hud-off" aria-hidden />}</button>
-        <button className="hud-key hud-nav" aria-pressed={ear} aria-label={ear ? 'Вимкнути звук' : 'Увімкнути звук'} title={ear ? 'Звук увімкнено: чути інших і музику' : 'Звук вимкнено'} onClick={onSound}><Poly name="speaker" size={30} />{!ear && <i className="hud-off" aria-hidden />}</button>
+        <button className="hud-key hud-nav" aria-pressed={ear} aria-label={ear ? 'Вимкнути звук' : 'Увімкнути звук'} title={ear ? 'Звук увімкнено. Чути інших і музику' : 'Звук вимкнено'} onClick={onSound}><Poly name="speaker" size={30} />{!ear && <i className="hud-off" aria-hidden />}</button>
         <ChatButton unread={unread} called={called} onClick={onChat} />
         {nav('smile', 'Емоції (Q)', onGestures)}
-        {onAdmin && <button className="hud-key hud-nav" aria-label="Панель адміна" title="Панель адміна: гравці онлайн і статистика" onClick={onAdmin}><Poly name="person" size={30} /></button>}
+        {onAdmin && <button className="hud-key hud-nav" aria-label="Панель адміна" title="Панель адміна. Гравці онлайн і статистика" onClick={onAdmin}><Poly name="person" size={30} /></button>}
         <button className="hud-key hud-nav" aria-pressed={first} aria-label="Вид від першої особи (C)" title="Вид від першої чи третьої особи (C)" onClick={onView}><Poly name="view" size={30} /></button>
       </div>}
       <div className="hud hud-bl" role="group" aria-label="Камера">
@@ -48,7 +48,7 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
         {nav('zoomOut', 'Віддалити', () => onZoom(1.25))}{nav('zoomIn', 'Наблизити', () => onZoom(0.8))}
       </div>
       {!calm && <div className="hud hud-br">
-        <button className="hud-key hud-bag" aria-label={stuff ? `Інвентар (I): ${stuff}` : 'Інвентар (I)'} title="Інвентар (I)" onClick={onBag}><Poly name="bag" size={36} />{stuff > 0 && <b>{stuff}</b>}</button>
+        <button className="hud-key hud-bag" aria-label={stuff ? `Інвентар (I), речей ${stuff}` : 'Інвентар (I)'} title="Інвентар (I)" onClick={onBag}><Poly name="bag" size={36} />{stuff > 0 && <b>{stuff}</b>}</button>
       </div>}
     </>
   );

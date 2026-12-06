@@ -164,7 +164,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
             return (
               <li key={id} className="ph-item">
                 <Shot of={{ goods }} className="ph-goods" />
-                <span className="grow"><b>{label}</b><small>{act ? `у кишені: ${n}` : 'курять надворі, біля урни'}</small></span>
+                <span className="grow"><b>{label}</b><small>{act ? `у кишені ${n}` : 'курять надворі, біля урни'}</small></span>
                 {act && <button className="ph-pill" disabled={n <= 0} onClick={() => leave(() => onUse(id as Exclude<Pocket, 'cigarettes'>))}>{act}</button>}
               </li>
             );
@@ -178,7 +178,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
     page = (
       <section aria-label="Звук">
         <button className="ph-wide" aria-pressed={mic} onClick={onMic}><Poly name="mic" size={30} /><span className="grow">Мікрофон (V)</span><em>{mic ? 'Увімк.' : 'Вимк.'}</em></button>
-        <button className="ph-wide" aria-pressed={ear} onClick={onSound}><Poly name="speaker" size={30} /><span className="grow">Звук: чути інших і музику</span><em>{ear ? 'Увімк.' : 'Вимк.'}</em></button>
+        <button className="ph-wide" aria-pressed={ear} onClick={onSound}><Poly name="speaker" size={30} /><span className="grow">Чути інших і музику</span><em>{ear ? 'Увімк.' : 'Вимк.'}</em></button>
         <button className="ph-wide" aria-pressed={music} onClick={onMusic}><Poly name="speaker" size={30} /><span className="grow">Фонова музика</span><em>{music ? 'Увімк.' : 'Вимк.'}</em></button>
         <button className="ph-wide" onClick={() => leave(onJukebox)}><Poly name="note" size={30} /><span className="grow">Музичний автомат</span><Line d={L.chev} /></button>
         <p className="ph-hint left">ТОП-100 золотих хітів Незалежної України. Кожен фрагмент — 30 секунд.</p>

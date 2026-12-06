@@ -16,7 +16,7 @@ export function Inventory({ profile, busy, onUse, onPhone, onClose }: { profile:
       </div>
       {items.length === 0
         ? <div className="inv-empty"><Poly name="bag" size={96} /><b className="text-lg">Інвентар порожній</b><p className="text-sm opacity-75">Усе куплене лежить тут, поки не знадобиться.</p>
-          <ul><li><Poly name="glass" size={28} />Автомат надворі: напої й снеки</li><li><Poly name="heart" size={28} />Аптека: ліки</li><li><Poly name="person" size={28} />Зоомагазин біля парку: корм</li></ul></div>
+          <ul><li><Poly name="glass" size={28} />Напої й снеки в автоматі надворі</li><li><Poly name="heart" size={28} />Ліки в аптеці</li><li><Poly name="person" size={28} />Корм у зоомагазині біля парку</li></ul></div>
         : <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {items.map((c) => (
             <li key={c.id}>

@@ -23,7 +23,7 @@ export function Till({ onClose, onWash }: { onClose: () => void; onWash: () => v
         <div className="mt-4 flex justify-between text-sm font-bold"><span>Чисті склянки</span><span className="tabular-nums">{clean} з {h.glasses}</span></div>
         <div className="mt-1 h-3 overflow-hidden rounded-full bg-wood/15" role="meter" aria-label="Чисті склянки" aria-valuemin={0} aria-valuemax={h.glasses} aria-valuenow={clean}><div className={`h-full rounded-full ${clean < 7 ? 'bg-cherry' : 'bg-wood'}`} style={{ width: `${(clean / h.glasses) * 100}%` }} /></div>
         <p className="mt-2 text-sm text-wood/80">{clean ? 'Кожен коктейль забирає чисту склянку. Що більше продажів, то вища зарплата.' : 'Чистих склянок немає, тож бар не наливає.'}</p>
-        <button className="btn btn-primary mt-4 w-full" disabled={!h.dirty} onClick={onWash}>{h.dirty ? `Помити посуд: ${h.per_glass} ₴ за склянку` : 'Увесь посуд чистий'}</button>
+        <button className="btn btn-primary mt-4 w-full" disabled={!h.dirty} onClick={onWash}>{h.dirty ? `Помити посуд, ${h.per_glass} ₴ за склянку` : 'Увесь посуд чистий'}</button>
       </>}
     </Modal>
   );

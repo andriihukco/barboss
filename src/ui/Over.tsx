@@ -52,7 +52,7 @@ export function Summary({ cause, run, onAgain }: { cause: 'car' | 'health'; run:
           <Tile label="Цигарок" value={String(run.cigs)} />
           <Tile label="Пройдено" value={`${Math.round(run.metres)} м`} />
         </div>
-        <Table title="Коктейлі: скільки й на скільки" rows={g.drinks.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
+        <Table title="Скільки коктейлів і на яку суму" rows={g.drinks.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Автомат і сигарети" rows={g.shop.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Аптека" rows={g.medicine.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Найчастіші пісні" rows={s.songs.slice(0, 6).map(([n, c]) => [`${HITS[n - 1]?.title ?? '?'}, ${HITS[n - 1]?.artist ?? ''}`, `${c} раз.`])} />

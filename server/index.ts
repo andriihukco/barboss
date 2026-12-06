@@ -8,7 +8,7 @@ import { resendMailer } from './mail';
 import { openDb } from './db';
 import { createBot } from './bot';
 import type { Keys } from './alerts';
-import { ROBOTS, SITEMAP, withAnalytics, withCard } from './seo';
+import { ROBOTS, SITE, SITEMAP, withAnalytics, withCard } from './seo';
 
 /** Production server: the game's files, its API and its live connections, all in one process. */
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.pack': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
@@ -34,12 +34,20 @@ async function start() {
   const text = (body: string, type: string) => { res.writeHead(200, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'public, max-age=3600' }); res.end(body); };
   if (asked === '/robots.txt') return text(ROBOTS, 'text/plain');
   if (asked === '/sitemap.xml') return text(SITEMAP, 'application/xml');
+  // The picture of a friend's link card, drawn by the friend's own browser (see src/ui/inviteArt.ts).
+  const cardPng = /^\/i\/([a-z0-9]{4,16})\.png$/i.exec(asked);
+  if (cardPng) {
+    const png = (await db.query(`select c.png from public.invite_cards c join public.profiles p on p.user_id = c.user_id where p.invite_code = $1 and not p.blocked`, [cardPng[1].toLowerCase()]).catch(() => ({ rows: [] }))).rows[0]?.png as Uint8Array | undefined;
+    if (!png) { res.statusCode = 404; return void res.end('Not found'); }
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' });
+    return void res.end(Buffer.from(png));
+  }
   const invite = /^\/i\/([a-z0-9]{4,16})$/i.exec(asked);
   if (invite) {
-    // A friend's link: the page is the same game, but its link card names who invited them.
-    const who = (await db.query(`select appearance->>'name' as name from public.profiles where invite_code = $1`, [invite[1].toLowerCase()]).catch(() => ({ rows: [] }))).rows[0]?.name as string | undefined;
-    const base = (await readFile(join(ROOT, 'index.html'), 'utf8').catch(() => '')), nick = who?.slice(0, 25);
-    const html = withAnalytics(withCard(base, { path: `/i/${invite[1].toLowerCase()}`, invite: true, title: nick ? `${nick} запрошує тебе у BarBoss` : 'Тебе запросили у BarBoss', description: 'Заходь у бар: наливай коктейлі, співай караоке й грай з друзями. Просто в браузері.' }));
+    // A friend's link: the page is the same game, but its link card names who invited them and shows their hero.
+    const who = (await db.query(`select coalesce(p.nick, p.appearance->>'name') as name, p.aura, (select count(*) from public.profiles f where f.invited_by = p.user_id)::int as joined, extract(epoch from c.updated_at)::bigint as card from public.profiles p left join public.invite_cards c on c.user_id = p.user_id where p.invite_code = $1 and not p.blocked`, [invite[1].toLowerCase()]).catch(() => ({ rows: [] }))).rows[0] as { name?: string; aura?: number; joined?: number; card?: string } | undefined;
+    const base = (await readFile(join(ROOT, 'index.html'), 'utf8').catch(() => '')), nick = who?.name?.slice(0, 25), code = invite[1].toLowerCase();
+    const html = withAnalytics(withCard(base, { path: `/i/${code}`, invite: true, title: nick ? `${nick} запрошує тебе у BarBoss` : 'Тебе запросили у BarBoss', description: who ? `Аура ${who.aura}, друзів у барі ${who.joined}. Заходь у бар, наливай коктейлі й співай караоке. Просто в браузері.` : 'Заходь у бар, наливай коктейлі, співай караоке й грай з друзями. Просто в браузері.', ...(who?.card ? { image: { url: `${SITE}/i/${code}.png?v=${who.card}`, alt: `Герой ${nick} у BarBoss` } } : {}) }));
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-encoding': 'gzip', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin' });
     return void res.end(gzipSync(html));
   }

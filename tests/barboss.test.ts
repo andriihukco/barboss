@@ -8,7 +8,7 @@ import { createBot } from '../server/bot';
 import { HALL_TARGET } from '../server/halls';
 import { openDb, type Db } from '../server/db';
 import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
-import { FURNITURE_SLOTS } from '../src/game/interior-style';
+import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { STATIONS } from '../src/game/layout';
 import { CYCLE_MS, clock } from '../src/game/lights';
 
@@ -68,20 +68,23 @@ test('admins save interior styles and active halls receive them', async () => {
   const player = await Browser.open(), game = await player.enter('Interior test');
   const admin = new Browser();
   await admin.post('admin/pin', { pin: 'AB12' });
-  const current = await admin.rpc('admin_interior_get'), slot = FURNITURE_SLOTS.find((item) => item.options.some((model) => model !== item.model))!;
-  const replacement = slot.options.find((model) => model !== slot.model)!;
+  // Settings saved before the floor plans existed are read with the built-in plans.
+  const current = sanitizeInteriorConfig(await admin.rpc('admin_interior_get')), named = { ...current.layouts.upper, names: { ...current.layouts.upper.names, '3,1': 'Нова назва' } };
   const config = {
     ...current,
     floors: { ...current.floors, upper: { ...current.floors.upper, wall: '#bc9876', wallpaper: 'diamond' } },
-    furniture: { ...current.furniture, [slot.id]: replacement },
+    layouts: { ...current.layouts, upper: named },
   };
   const saved = await admin.rpc('admin_interior_set', { config });
   assert.equal(saved.floors.upper.wall, '#bc9876');
-  assert.equal(saved.furniture[slot.id], replacement);
+  assert.equal(saved.layouts.upper.names['3,1'], 'Нова назва');
   assert.deepEqual((await game.wait((message) => message.t === 'interior')).config, saved);
   assert.deepEqual(await new Browser().get('interior'), saved);
   await assert.rejects(player.rpc('admin_interior_get'), /not_admin/);
   await assert.rejects(admin.rpc('admin_interior_set', { config: { version: 1 } }), /bad_interior_settings/);
+  // Furniture standing in a doorway is refused with its own message.
+  const inDoor = { ...current.layouts.upper, props: [...current.layouts.upper.props, { id: 'x9', model: 'armchair', col: 3, row: 1, side: 'c', shift: 0, inward: -1.4, turn: 0 }] };
+  await assert.rejects(admin.rpc('admin_interior_set', { config: { ...config, layouts: { ...config.layouts, upper: inDoor } } }), /blocked_interior/);
 });
 
 test('admins save a hall plan, a plan that shuts guests out is refused, and halls are told', async () => {

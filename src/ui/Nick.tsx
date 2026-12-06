@@ -1,9 +1,9 @@
 import { NICK_MAX, nickProblem } from '../game/names';
 import type { NickState } from './useNickCheck';
 
-const WHY = { nick_form: '4–25 символів: літери, цифри, # @ ? \' _', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано' };
+const WHY = { nick_form: 'Від 4 до 25 символів. Літери, цифри та # @ ? _', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано' };
 const STATUS: Partial<Record<NickState, [text: string, tone: string]>> = {
-  checking: ['Перевіряємо…', 'text-wood/70'], free: ['Нікнейм вільний', 'text-leaf'], taken: ['Цей нікнейм уже зайнятий', 'text-cherry'], offline: ['Немає зв’язку, перевіримо під час збереження', 'text-wood/70'],
+  checking: ['Перевіряємо', 'text-wood/70'], free: ['Нікнейм вільний', 'text-leaf'], taken: ['Цей нікнейм уже зайнятий', 'text-cherry'], offline: ['Немає зв’язку. Перевіримо під час збереження', 'text-wood/70'],
 };
 /** The nickname everybody sees. The dice sits beside the field, not inside it. */
 export const Dice = ({ className = 'h-5 w-5' }: { className?: string }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" strokeWidth="2.6" /></svg>;

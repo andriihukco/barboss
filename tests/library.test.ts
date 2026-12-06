@@ -89,12 +89,12 @@ test('the library: an admin uploads, players list, hear and sing it, and order i
   const playing = got.filter((m) => m.t === 'j').at(-1).now;
   assert.equal(playing.src, 'paid'); assert.equal(playing.url, `/api/library/${id}/audio`); assert.equal(playing.title, 'Ніч яка місячна');
   ws.close();
-  await assert.rejects(() => guest.rpc('order_song', { hit: LIB_BASE + id + 99 }), /no_item/);
+  await assert.rejects(() => guest.rpc('order_song', { hit: LIB_BASE + id + 99 }), /song_gone/);
 
   // Switched off, a song leaves the players' lists and cannot be ordered.
   await admin.post('admin/library/update', { id, title: 'Ніч яка місячна', enabled: false });
   assert.equal((await guest.get('library')).length, 0);
-  await assert.rejects(() => guest.rpc('order_song', { hit: LIB_BASE + id }), /no_item/);
+  await assert.rejects(() => guest.rpc('order_song', { hit: LIB_BASE + id }), /song_gone/);
   await admin.post('admin/library/delete', { id });
   assert.equal((await admin.get('admin/library')).length, 0);
 });
