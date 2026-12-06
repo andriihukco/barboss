@@ -151,6 +151,9 @@ export class InteriorWorld {
   private generatedTextures: THREE.Texture[] = [];
   private plaqueMaterial = new THREE.MeshBasicMaterial({ map: plaqueAtlas(), side: THREE.DoubleSide });
   private currentFloor: InteriorFloor = 'ground';
+  private lower = new THREE.Group();
+  private upper = new THREE.Group();
+  private plaques: THREE.Mesh[] = [];
 
   constructor(private pack: Pack, config: InteriorConfig) {
     this.buildStaircase(pack);
@@ -265,14 +268,16 @@ export class InteriorWorld {
   }
 
   private buildStaircase(pack: Pack): void {
-    const b = new Builder(pack), cx = STAIR_LANDING.x, cz = STAIR_LANDING.z, total = 32, rise = 7.6 / total;
+    const cx = STAIR_LANDING.x, cz = STAIR_LANDING.z, total = 32, rise = 7.6 / total, lowerB = new Builder(pack), upperB = new Builder(pack);
     for (let i = 0; i < total; i++) {
+      const b = i < total / 2 ? lowerB : upperB;
       const a = i / total * Math.PI * 4, r = 0.52, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
       b.box(i % 2 ? '#68442f' : '#795336', 1.15, 0.14, 0.34, x, -3.8 + (i + 0.5) * rise, z);
       b.rod('#a98651', [cx + Math.cos(a) * 0.98, -3.8 + (i + 0.5) * rise + 0.75, cz + Math.sin(a) * 0.98], [cx + Math.cos(a + Math.PI * 4 / total) * 0.98, -3.8 + (i + 1.5) * rise + 0.75, cz + Math.sin(a + Math.PI * 4 / total) * 0.98], 0.035);
     }
-    b.cyl('#553c2e', 0.12, 0.18, 7.6, cx, 0, cz, 12);
-    b.build(this.root, false);
+    lowerB.cyl('#553c2e', 0.12, 0.18, 3.8, cx, -1.9, cz, 12); upperB.cyl('#553c2e', 0.12, 0.18, 3.8, cx, 1.9, cz, 12);
+    // The flight below the ground floor belongs to the cellar and the flight above it to the upper floor: from the ground floor no stair is drawn at all.
+    lowerB.build(this.lower, false); upperB.build(this.upper, false); this.root.add(this.lower, this.upper);
     for (const [floor, x] of [['ground', -0.38], ['ground', 0.38], ['upper', 0], ['basement', 0]] as const) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 2.3, 0.28), new THREE.MeshBasicMaterial({ visible: false }));
       mesh.position.set(x, FLOOR_HEIGHT[floor] + 1.15, cz - 0.55);
@@ -281,11 +286,13 @@ export class InteriorWorld {
     }
     const stairUp = new THREE.Mesh(plaquesGeometry([{ text: 'ВГОРУ', x: -0.4, y: 2.1, z: cz - 0.35, w: 0.7, h: 0.28 }]), this.plaqueMaterial);
     const stairDown = new THREE.Mesh(plaquesGeometry([{ text: 'У ПІДВАЛ', x: 0.4, y: 2.1, z: cz - 0.35, w: 0.9, h: 0.28 }]), this.plaqueMaterial);
-    this.root.add(stairUp, stairDown);
+    this.plaques = [stairUp, stairDown]; this.root.add(stairUp, stairDown);
   }
 
   setFloor(floor: InteriorFloor): void {
     this.currentFloor = floor;
+    this.lower.visible = floor === 'basement'; this.upper.visible = floor === 'upper';
+    for (const p of this.plaques) p.visible = floor === 'ground';
     for (const [id, group] of this.groups) group.visible = id === floor;
     for (const mesh of this.clickables) mesh.visible = mesh.userData.floorLayer === floor;
   }
