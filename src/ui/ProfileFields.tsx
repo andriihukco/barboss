@@ -1,4 +1,4 @@
-import { CITIES, CITY_FORM, HOBBIES, MAX_AGE, MIN_AGE, TRAITS, isSafeSocialUrl, MAX_BIO_LENGTH, MAX_HOBBIES, MAX_SOCIAL_LINKS, SOCIAL_PLATFORMS, passportReady, type Passport, type ProfileDetails, type SocialLink } from '../models/profile';
+import { CITIES, CITY_FORM, GOALS, HOBBY_GROUPS, MAX_AGE, MAX_GOALS, MIN_AGE, TRAITS, isSafeSocialUrl, MAX_BIO_LENGTH, MAX_HOBBIES, MAX_SOCIAL_LINKS, SOCIAL_PLATFORMS, passportReady, type Passport, type ProfileDetails, type SocialLink } from '../models/profile';
 
 export function ProfileFields({ details, onChange }: { details: ProfileDetails; onChange: (details: ProfileDetails) => void }) {
   const patch = (next: Partial<ProfileDetails>) => onChange({ ...details, ...next });
@@ -26,10 +26,27 @@ export function ProfileFields({ details, onChange }: { details: ProfileDetails; 
 
       <fieldset>
         <legend className="mb-2 text-sm font-extrabold">Захоплення <span className="font-semibold text-wood/60">· до {MAX_HOBBIES}</span></legend>
+        <div className="grid gap-3">
+          {HOBBY_GROUPS.map(([title, list]) => (
+            <div key={title} role="group" aria-label={title}>
+              <h4 className="mb-1.5 text-xs font-black uppercase tracking-[0.14em] text-wood/60">{title}</h4>
+              <div className="flex flex-wrap gap-2">
+                {list.map(([id, label]) => {
+                  const on = selected.has(id);
+                  return <button key={id} type="button" className="chip !min-h-10" aria-pressed={on} disabled={!on && selected.size >= MAX_HOBBIES} onClick={() => patch({ hobbies: on ? details.hobbies.filter((h) => h !== id) : [...details.hobbies, id] })}>{label}</button>;
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className="mb-2 text-sm font-extrabold">Що шукаю в барі <span className="font-semibold text-wood/60">· до {MAX_GOALS}</span></legend>
         <div className="flex flex-wrap gap-2">
-          {HOBBIES.map(([id, label]) => {
-            const on = selected.has(id);
-            return <button key={id} type="button" className="chip !min-h-10" aria-pressed={on} disabled={!on && selected.size >= MAX_HOBBIES} onClick={() => patch({ hobbies: on ? details.hobbies.filter((h) => h !== id) : [...details.hobbies, id] })}>{label}</button>;
+          {GOALS.map(([id, label]) => {
+            const on = details.goals.includes(id);
+            return <button key={id} type="button" className="chip !min-h-10" aria-pressed={on} disabled={!on && details.goals.length >= MAX_GOALS} onClick={() => patch({ goals: on ? details.goals.filter((g) => g !== id) : [...details.goals, id] })}>{label}</button>;
           })}
         </div>
       </fieldset>
@@ -72,7 +89,7 @@ export function PassportFields({ passport, onChange }: { passport: Passport; onC
   const empty = passport.age === null && !passport.city && !passport.trait, ready = passportReady(passport);
   return (
     <div className="grid gap-3">
-      <p className={`rounded-xl p-2.5 text-sm font-bold ${ready ? 'bg-[#2f7a3d]/10 text-[#2f7a3d]' : 'bg-gold/20 text-wood'}`} role="status">{ready ? 'Паспорт заповнено. Натисни «Зберегти».' : empty ? 'Паспорт ще порожній. Додай вік, місто й характер: це видно в посвідченні.' : 'Щоб зберегти паспорт, потрібні вік, місто й характер.'}</p>
+      <p className={`rounded-xl p-2.5 text-sm font-bold ${ready ? 'bg-[#2f7a3d]/10 text-[#2f7a3d]' : 'bg-gold/20 text-wood'}`} role="status">{ready ? 'Паспорт заповнено. Натисни «Зберегти».' : empty ? 'Паспорт ще порожній. Додай вік (обов’язково), а місто й характер за бажанням: це видно в посвідченні.' : 'Щоб зберегти паспорт, потрібен вік від 18 років.'}</p>
       <div className="grid grid-cols-[auto_1fr] items-end gap-3">
         <label className="grid gap-1 text-sm font-bold">Вік
           <span className="flex items-center gap-1.5">
@@ -86,7 +103,7 @@ export function PassportFields({ passport, onChange }: { passport: Passport; onC
       {passport.age !== null && (passport.age < MIN_AGE || passport.age > MAX_AGE) && <p className="-mt-1 text-xs font-bold text-cherry" role="alert">У бар пускають з {MIN_AGE} років (до {MAX_AGE}).</p>}
       <div className="flex flex-wrap gap-1.5" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: c })}>{c}</button>)}</div>
       <div className="grid gap-2" role="radiogroup" aria-label="Характер">
-        {TRAITS.map(([id, t, d]) => <button key={id} type="button" role="radio" aria-checked={passport.trait === id} className="pick !items-start !px-4 !py-3 !text-left !text-xs" aria-pressed={passport.trait === id} onClick={() => patch({ trait: id })}><span className="block w-full text-left"><b className="block text-base">{t}</b><span className="text-xs font-semibold text-wood/70">{d}</span></span></button>)}
+        {TRAITS.map(([id, t, d]) => <button key={id} type="button" role="radio" aria-checked={passport.trait === id} className="pick !items-start !px-4 !py-3 !text-left !text-xs" aria-pressed={passport.trait === id} onClick={() => patch({ trait: passport.trait === id ? '' : id })}><span className="block w-full text-left"><b className="block text-base">{t}</b><span className="text-xs font-semibold text-wood/70">{d}</span></span></button>)}
       </div>
     </div>
   );

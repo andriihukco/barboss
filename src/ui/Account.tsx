@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../net/api';
 import { logout, mailStart, mailState, mailVerify } from '../net/account';
 import { Modal } from './Modals';
+import { Otp } from './Otp';
 
 const WORDS: Record<string, string> = {
   bad_email: 'Перевір адресу пошти.', bad_code: 'Код не підходить або застарів. Запроси новий.', too_fast: 'Забагато спроб. Зачекай хвилину.',
@@ -45,7 +46,7 @@ export function MailLink({ say, onDone, doneLabel, leave = false, onSaved }: { s
       {saved === null && step === 'code' && (
         <form onSubmit={(e) => { e.preventDefault(); void check(false); }}>
           <p className="text-sm text-wood/80">Код надіслано на <b>{email}</b>. Він діє 10 хвилин.</p>
-          <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" aria-label="Код з листа" className="field mt-3 w-full px-3 py-3 text-center text-3xl tracking-[0.4em] outline-none" />
+          <Otp value={code} onChange={setCode} disabled={busy} invalid={!!err} autoFocus />
           <button className="btn btn-primary mt-3 w-full" disabled={busy || code.replace(/\s/g, '').length !== 6}>{busy ? 'Перевіряю…' : 'Підтвердити'}</button>
           <button type="button" className="btn btn-ghost mt-2 w-full" disabled={busy} onClick={() => send()}>Надіслати ще раз</button>
         </form>

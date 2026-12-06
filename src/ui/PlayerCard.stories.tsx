@@ -3,7 +3,7 @@ import { DEFAULT_APPEARANCE } from '../models/look';
 import type { PublicProfile } from '../net/store';
 import { PlayerCard } from './PlayerCard';
 
-const profile: PublicProfile = { nick: 'Оксана_7', aura: 4, city: 'Київ', trait: 'soul', appearance: { ...DEFAULT_APPEARANCE, pet: 'dog-corgi', petName: 'Рекс' }, bio: 'Живу між караоке, кавою та прогулянками Подолом.', hobbies: ['music', 'karaoke', 'cycling'], socials: [{ platform: 'instagram', url: 'https://instagram.com/barboss' }] };
+const profile: PublicProfile = { nick: 'Оксана_7', aura: 4, city: 'Київ', trait: 'soul', appearance: { ...DEFAULT_APPEARANCE, pet: 'dog-corgi', petName: 'Рекс' }, goals: ['friends', 'karaoke'], bio: 'Живу між караоке, кавою та прогулянками Подолом.', hobbies: ['music', 'karaoke', 'cycling'], socials: [{ platform: 'instagram', url: 'https://instagram.com/barboss' }] };
 const meta = { title: 'Профіль/Картка гравця', component: PlayerCard, args: { profile, onClose: () => undefined } } satisfies Meta<typeof PlayerCard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
