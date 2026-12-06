@@ -17,13 +17,13 @@ const RAIL = 'strip -mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [&>*]:!w-[
 const Lock = () => <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
 
 /** One choice, shown on the player's own figure. A locked one is only shown: it has to be bought first. */
-export function Pick({ look, field, id, label, owned, onChange, locked = false }: { look: Appearance; field: Choice; id: string; label: string; owned: readonly string[]; onChange: (a: Appearance) => void; locked?: boolean }) {
+export function Pick({ look, field, id, label, owned, onChange, locked = false, wallet }: { look: Appearance; field: Choice; id: string; label: string; owned: readonly string[]; onChange: (a: Appearance) => void; locked?: boolean; /** When given, a price the player cannot pay is drawn in red. */ wallet?: number }) {
   const fresh = field === 'outfit' ? { topColor: '', layerColor: '', bottomColor: '', shoeColor: '' } : {}, on = look[field] === id, paid = !has(owned, `${field}:${id}`);
   return (
     <button className="pick" aria-pressed={on} disabled={locked && paid} title={locked && paid ? 'Купити можна в грі' : undefined} onClick={() => onChange({ ...look, [field]: id, ...fresh })}>
       <Shot of={{ look: { ...look, [field]: id, ...(on ? {} : fresh), ...(field === 'hair' ? { hat: '' } : {}) }, frame: field === 'outfit' || field === 'outer' ? 'outfit' : 'head' }} className={field === 'outfit' || field === 'outer' ? 'h-32 w-full' : 'h-20 w-full'} />
       <span>{label}</span>
-      {paid && <b className="price inline-flex items-center justify-center gap-1">{locked && <Lock />}{WEAR[`${field}:${id}`].price} ₴{WEAR[`${field}:${id}`].aura ? ` ★${WEAR[`${field}:${id}`].aura}` : ''}</b>}
+      {paid && <b className={`price inline-flex items-center justify-center gap-1 ${wallet !== undefined && wallet < WEAR[`${field}:${id}`].price ? '!bg-cherry' : ''}`} aria-label={wallet !== undefined && wallet < WEAR[`${field}:${id}`].price ? `${WEAR[`${field}:${id}`].price} ₴, не вистачає гривень` : undefined}>{locked && <Lock />}{WEAR[`${field}:${id}`].price} ₴{WEAR[`${field}:${id}`].aura ? ` ★${WEAR[`${field}:${id}`].aura}` : ''}</b>}
     </button>
   );
 }
@@ -41,12 +41,12 @@ export function LookBar({ look, owned, onChange, onDetail, detail }: { look: App
 }
 
 /** The ready outfits, free first. Height never changes with an outfit: the rig fits every body to one size. */
-export function Suits({ look, owned, onChange, lockPaid, rail = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; rail?: boolean }) {
-  return <div className={rail ? RAIL : 'grid grid-cols-3 gap-2'} role="group" aria-label="Образи">{freeFirst('outfit', OUTFITS[look.gender], owned).map(([id, label]) => <Pick key={id} look={look} field="outfit" id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div>;
+export function Suits({ look, owned, onChange, lockPaid, rail = false, cols = 3, wallet }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; rail?: boolean; cols?: 2 | 3; wallet?: number }) {
+  return <div className={rail ? RAIL : cols === 2 ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'} role="group" aria-label="Образи">{freeFirst('outfit', OUTFITS[look.gender], owned).map(([id, label]) => <Pick key={id} look={look} field="outfit" id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} wallet={wallet} />)}</div>;
 }
 
 /** Every look option in one place: tabs, paid things last, colours, pet. `extra` adds one more tab (the editor puts the profile there). */
-export function Builder({ look, owned, onChange, lockPaid = false, extra, rail = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; extra?: { label: string; node: ReactNode }; rail?: boolean }) {
+export function Builder({ look, owned, onChange, lockPaid = false, extra, rail = false, wallet, hideLook = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; extra?: { label: string; node: ReactNode }; rail?: boolean; wallet?: number; /** The sign-up shows gender and dice itself. */ hideLook?: boolean }) {
   const [tab, setTab] = useState<string>('Людина'), [part, setPart] = useState(0);
   const colours = (title: string, key: Colour, list: readonly string[]) => {
     const sorted = [...list].sort((a, b) => Number(!has(owned, `colour:${a}`)) - Number(!has(owned, `colour:${b}`)));
@@ -58,7 +58,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra, rail =
     );
   };
   const choices = (title: string, key: Choice, list: Options) => (
-    <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className={rail ? RAIL : 'grid grid-cols-3 gap-2'}>{freeFirst(key, list.filter(([id]) => !NEW_YEAR.has(`${key}:${id}`) || THEME.christmas || owned.includes(`${key}:${id}`) || look[key] === id), owned).map(([id, label]) => <Pick key={id} look={look} field={key} id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} />)}</div></div>
+    <div><h3 className="mb-1.5 text-sm font-extrabold">{title}</h3><div className={rail ? RAIL : 'grid grid-cols-3 gap-2'}>{freeFirst(key, list.filter(([id]) => !NEW_YEAR.has(`${key}:${id}`) || THEME.christmas || owned.includes(`${key}:${id}`) || look[key] === id), owned).map(([id, label]) => <Pick key={id} look={look} field={key} id={id} label={label} owned={owned} onChange={onChange} locked={lockPaid} wallet={wallet} />)}</div></div>
   );
   const tabs = extra ? [...TABS, extra.label] : [...TABS];
   const by: Record<string, [string, ReactNode][]> = {
@@ -70,7 +70,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra, rail =
   const sections = by[tab] ?? (extra ? [[extra.label, extra.node] as [string, ReactNode]] : []), at = Math.min(part, sections.length - 1);
   return (
     <>
-      <LookBar look={look} owned={owned} onChange={onChange} />
+      {!hideLook && <LookBar look={look} owned={owned} onChange={onChange} />}
       <div className="strip -mx-1 flex gap-1.5 overflow-x-auto px-1 py-1" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === tab} aria-pressed={t === tab} className="chip shrink-0 whitespace-nowrap !px-3" onClick={() => { setTab(t); setPart(0); }}>{t}</button>)}</div>
       {sections.length > 1 && rail && <div className="strip -mx-1 flex gap-1.5 overflow-x-auto px-1 py-1" role="tablist" aria-label="Частина">{sections.map(([t], i) => <button key={t} role="tab" aria-selected={i === at} aria-pressed={i === at} className="chip shrink-0 whitespace-nowrap !min-h-9 !px-3 text-sm" onClick={() => setPart(i)}>{t}</button>)}</div>}
       <div className={rail ? 'min-w-0' : 'space-y-4 pr-1'}>{rail ? sections[at]?.[1] : sections.map(([t, node]) => <div key={t}>{node}</div>)}</div>

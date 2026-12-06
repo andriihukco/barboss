@@ -6,7 +6,8 @@ const maker = (): Maker | null => { const w = window as unknown as { SpeechRecog
 export class Listener {
   private rec: Recognition | null = null;
   private want = false;
-  constructor(private onText: (text: string) => void) {}
+  /** `final` is false while the words are still being recognised: they may change, and come many times a second. */
+  constructor(private onText: (text: string, final: boolean) => void, private onProblem: (why: string) => void = () => undefined) {}
   /** Whether this browser can write speech down at all. */
   static get available(): boolean { return maker() !== null; }
   start(): void {
@@ -14,10 +15,10 @@ export class Listener {
     if (!Make || this.want) return;
     this.want = true;
     const go = () => {
-      const r = new Make(); r.lang = 'uk-UA'; r.continuous = true; r.interimResults = false;
-      r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) { const t = x[0]?.transcript.trim(); if (t) this.onText(t); } } };
+      const r = new Make(); r.lang = 'uk-UA'; r.continuous = true; r.interimResults = true;
+      r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i], t = x[0]?.transcript.trim(); if (t) this.onText(t, x.isFinal); } };
       // The browser ends a session after a pause: begin again while the microphone is on, unless it was refused.
-      r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.want = false; };
+      r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.want = false; if (e.error !== 'no-speech' && e.error !== 'aborted') this.onProblem(e.error); };
       r.onend = () => { if (this.want) setTimeout(() => { if (this.want) { try { go(); } catch { this.want = false; } } }, 300); };
       this.rec = r; r.start();
     };

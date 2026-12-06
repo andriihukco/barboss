@@ -18,7 +18,8 @@ async function start() {
   if (process.env.RAILWAY_ENVIRONMENT_ID && !process.env.DATABASE_URL) throw new Error('Add a Postgres database to the project and set DATABASE_URL');
   const db = await openDb();
   let notify: (t: string, b?: [string, string][]) => void = () => undefined;
-  const app = createApp(db, { sendMail: resendMailer(), geo: process.env.APP_ENV !== 'staging' && process.env.GEO !== 'off', salt: process.env.IP_SALT ?? process.env.TELEGRAM_BOT_TOKEN ?? process.env.ADMIN_PIN, notify: (t, b) => notify(t, b), adminPassword: process.env.ADMIN_PASSWORD, adminPin: process.env.ADMIN_PIN, testMoney: process.env.APP_ENV === 'staging' });
+  const app = createApp(db, { sendMail: resendMailer(), geo: process.env.APP_ENV !== 'staging' && process.env.GEO !== 'off', salt: process.env.IP_SALT ?? process.env.TELEGRAM_BOT_TOKEN ?? process.env.ADMIN_PIN, notify: (t, b) => notify(t, b), adminPassword: process.env.ADMIN_PASSWORD, adminPin: process.env.ADMIN_PIN, testMoney: process.env.APP_ENV === 'staging', // The login bot is a different bot from the owner's alert bot (TELEGRAM_BOT_TOKEN): players see its name on the Telegram prompt, and it never reads messages.
+    telegram: process.env.TELEGRAM_LOGIN_BOT_TOKEN && process.env.TELEGRAM_BOT_NAME ? { token: process.env.TELEGRAM_LOGIN_BOT_TOKEN, bot: process.env.TELEGRAM_BOT_NAME.replace(/^@/, '') } : undefined });
   const bot = process.env.TELEGRAM_BOT_TOKEN && process.env.APP_ENV !== 'staging' ? createBot(db, { token: process.env.TELEGRAM_BOT_TOKEN, chat: process.env.TELEGRAM_CHAT_ID, online: () => app.halls.list().reduce((a, h) => a + h.people, 0) }) : null;
   if (bot) notify = bot.notify;
   // Staging only: a shared login keeps strangers and search engines out (set STAGING_AUTH to user:password).

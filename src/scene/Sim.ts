@@ -62,7 +62,7 @@ export class Sim {
   private tag: THREE.Sprite | null = null;
   private tagText = '';
   private bubble: THREE.Sprite | null = null;
-  private said: { sprite: THREE.Sprite; until: number } | null = null;
+  private said: { sprite: THREE.Sprite; text: string; until: number } | null = null;
   private skipped = 0;
 
   constructor(private pack: Pack, look: Appearance, readonly id: string) {
@@ -170,11 +170,14 @@ export class Sim {
     this.bubble.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.5 : 0.26);
   }
   /** What this person just said aloud, shown under the name tag for a few seconds. */
-  say(text: string): void {
+  say(text: string, final = true): void {
+    // Words still being recognised: only the latest ones fit, and they stay a little longer than a pause between two of them.
+    if (text.length > 64) text = `…${text.slice(-60)}`;
+    if (this.said?.text === text) { this.said.until = performance.now() + (final ? 2500 : 1800); return; }
     this.unsay();
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: caption(text), transparent: true, depthWrite: false, fog: false }));
     sprite.scale.set(1.3, 0.325, 1); sprite.renderOrder = 12; this.holder.add(sprite);
-    this.said = { sprite, until: performance.now() + 2500 + text.length * 70 };
+    this.said = { sprite, text, until: performance.now() + (final ? 2500 + text.length * 40 : 1800) };
   }
   private unsay(): void { if (!this.said) return; this.said.sprite.material.map?.dispose(); this.said.sprite.material.dispose(); this.said.sprite.removeFromParent(); this.said = null; }
   private hush(): void { if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); this.tag.removeFromParent(); this.tag = null; } }

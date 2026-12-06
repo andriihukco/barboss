@@ -60,8 +60,9 @@ test('clothes must be bought, and the browser cannot pretend', async () => {
   assert.deepEqual([seen.a.outfit, seen.a.extra, seen.a.name, seen.a.aura], ['suburban-mom', '', 'modnytsia', 0]);
   assert.equal((await a.rpc('save_appearance', { look })).appearance.outfit, 'suburban-mom');
   const p = await a.rpc('buy_wear', { item: 'outfit:power-suit-f', price: 1 });
-  assert.equal(p.wallet, 50); assert.deepEqual(p.owned, ['outfit:power-suit-f']);
-  assert.equal((await a.rpc('buy_wear', { item: 'outfit:power-suit-f' })).wallet, 50);
+  assert.equal(p.wallet, 550); assert.deepEqual(p.owned, ['outfit:power-suit-f']);
+  assert.equal((await a.rpc('buy_wear', { item: 'outfit:power-suit-f' })).wallet, 550);
+  await db.query('update profiles set wallet = 50 where user_id = $1', [a.id]);
   await assert.rejects(a.rpc('buy_wear', { item: 'hat:jazz-elder' }), /no_money/); await assert.rejects(a.rpc('buy_wear', { item: 'constructor' }), /no_item/);
   await db.query('update profiles set wallet = 5000 where user_id = $1', [a.id]);
   await assert.rejects(a.rpc('buy_wear', { item: 'extra:crown' }), /low_aura/);

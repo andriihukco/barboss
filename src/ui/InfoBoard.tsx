@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
-import { BAR_NAME, NPC_NAMES, PET_FOOD, REWARDS, RULES, type Reward } from '../game/content';
+import { BAR_NAME, NPC_NAMES, PET_FOOD, REWARDS, RULES } from '../game/content';
 import { CONTACTS, SOCIALS, type Contact } from '../game/contacts';
 import { NOTE_MAX, SCALES, STEPS, isScale, reviewProblem, type Book, type Scale } from '../game/guestbook';
 import { MAX_STAGE, OPEN_AT, SEATS } from '../game/layout';
 import { CAT_COOLDOWN, FEED_NEEDS, PET_COOLDOWN } from '../game/feeding';
 import { SONG_PRICE } from '../game/queue';
 import { store } from '../net/store';
+import { EarnList } from './Earn';
 import { ArtAura, ArtEarn, ArtFeed, ArtHall, ScaleIcon } from './BookArt';
 import { MARKS, drawPlan, edgeOf, hallSize, planSize, type Mark, type PlanState } from './plan';
 import './book.css';
 
-const EARN: [Reward, string][] = [['serve_perfect', 'Коктейль точно за рецептом'], ['karaoke', 'Пісня в караоке'], ['dishes', 'Помитий посуд'], ['duel_win', 'Перемога в дуелі'], ['arcade', 'Ігрові автомати']];
 const KEYS: [string, string][] = [['WASD', 'ходити'], ['Клік', 'підійти або обрати дію'], ['E', 'використати те, що поруч'], ['C', 'вид від першої чи третьої особи'], ['Q', 'жести й емоції'], ['V', 'мікрофон'], ['I', 'інвентар'], ['H', 'сховати інтерфейс']];
 /** How often the live pages are drawn again, in milliseconds. */
 const EVERY = 200;
@@ -80,7 +80,7 @@ function HowTo() {
   return <>
     <h2>Як грати</h2>
     <h3 className="mt-3 font-black">Як заробити</h3>
-    <ul className="mt-1 text-sm">{EARN.map(([k, label]) => <li key={k} className="flex justify-between border-b border-wood/10 py-1 last:border-0"><span>{label}</span><b>{REWARDS[k]} ₴</b></li>)}</ul>
+    <EarnList className="mt-1" />
     <h3 className="mt-4 font-black">Керування</h3>
     <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">{KEYS.map(([k, label]) => <li key={k}><b>{k}</b>: {label}</li>)}</ul>
   </>;

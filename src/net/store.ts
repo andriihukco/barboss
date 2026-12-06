@@ -4,7 +4,7 @@ import type { Reward } from '../game/content';
 import type { Book, Scale } from '../game/guestbook';
 import { ApiError, post, rpc as call } from './api';
 
-export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
+export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
 export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; socials: ProfileDetails['socials'] }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
@@ -12,6 +12,7 @@ export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 
 
 const MESSAGES: Record<string, string> = {
+  telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.',
   nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на 60 днів', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
   bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
   profile_unavailable: 'Цей гравець уже не в залі.',
@@ -22,6 +23,10 @@ const MESSAGES: Record<string, string> = {
 async function rpc<T extends object = object>(fn: string, args: object = {}): Promise<Profile & T> {
   const p = await call<Profile & T>(fn, args).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); });
   return { ...p, ...normalizeProfileDetails(p), ...normalizePassport(p), welcomed: (p as { welcomed?: boolean }).welcomed !== false, adult: (p as { adult?: boolean }).adult === true || normalizePassport(p).age !== null, appearance: p.appearance && sanitizeAppearance(p.appearance) };
+}
+async function rpcPost(path: string, input: object): Promise<Profile> {
+  const p = await post<Profile>(path, input).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); });
+  return { ...p, ...normalizeProfileDetails(p), ...normalizePassport(p), welcomed: p.welcomed !== false, adult: p.adult === true || normalizePassport(p).age !== null, appearance: p.appearance && sanitizeAppearance(p.appearance) };
 }
 /** True while the cash machine may give play money. */
 export let testMoney = false;
@@ -45,6 +50,10 @@ export const store = {
   buyWear: (item: string) => rpc('buy_wear', { item }),
   saveProfileDetails: (details: ProfileDetails) => rpc('save_profile_details', details),
   savePassport: (p: Passport) => rpc('save_passport', p),
+  /** The bot to show the Login Widget for, or null when linking is not set up on this server. */
+  telegramBot: (): Promise<string | null> => post<{ bot: string | null }>('telegram/config', {}).then((r) => r.bot, () => null),
+  linkTelegram: (auth: object) => rpcPost('telegram/link', auth),
+  unlinkTelegram: () => rpcPost('telegram/unlink', {}),
   /** The only thing the door asks: the player says they are 18 or older. */
   confirmAdult: () => rpc('confirm_adult'),
   /** The barman has said hello; the welcome is never shown again. */

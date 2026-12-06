@@ -94,3 +94,16 @@ test('plan library: save, refuse a blocked plan, open rooms as players grow', as
   await admin.rpc('admin_growth_set', { enabled: false, rooms: [{ room: 'hall', at: 0, plan: 0 }, { room: 'games', at: 25, plan: 0 }, { room: 'lounge', at: 75, plan: 0 }] });
   assert.deepEqual((await new Browser().get('plan')).removed, [], 'growth off and every room on plan 1: the original hall');
 });
+
+test('the admin sees what guests did: cocktails, cigarettes, songs', async () => {
+  const admin = new Browser(); await admin.post('admin/pin', { pin: 'AB12' });
+  const before = (await admin.rpc('admin_activity')).kinds;
+  const p = await Browser.open('Barfly');
+  await p.rpc('buy_item', { item: 'try-vyshni' }); await p.rpc('buy_item', { item: 'cigs-step' }); await p.rpc('use_item', { stock: 'cigarettes' });
+  await new Promise((ok) => setTimeout(ok, 200));
+  const a = await admin.rpc('admin_activity'), gain = (k: string, t: 'all' | 'today') => (a.kinds[k]?.[t] ?? 0) - (before[k]?.[t] ?? 0);
+  assert.equal(gain('cocktail', 'all'), 1); assert.equal(gain('cocktail', 'today'), 1); assert.equal(gain('cigarette', 'all'), 1); assert.equal(gain('purchase', 'all'), 1);
+  assert.ok(typeof a.guests_all === 'number' && typeof a.guests_today === 'number');
+  await assert.rejects(p.rpc('admin_activity'), /not_admin/);
+  assert.ok(Array.isArray((await admin.rpc('admin_overview')).online), 'who is in the bar now');
+});

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type Overview as Data, type Stats } from './api';
+import { api, type Activity, type Overview as Data, type Stats } from './api';
 
 const n = (v: number) => v.toLocaleString('uk-UA');
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
@@ -37,9 +37,21 @@ function Days({ days }: { days: Stats['days'] }) {
   );
 }
 
+/** What the guests did, in words the owner uses. */
+export const ACTS: [string, string][] = [['cocktail', 'Коктейлів випито'], ['soft_drink', 'Напоїв з сумки'], ['coffee', 'Кави випито'], ['cigarette', 'Цигарок викурено'], ['snack', 'Грінок з’їдено'], ['song_sung', 'Пісень проспівано'], ['song_ordered', 'Пісень замовлено'], ['piano_played', 'Мелодій на піаніно'], ['game_won', 'Виграно ігор'], ['dishes_washed', 'Посуду вимито'], ['dice', 'Кісток кинуто']];
+
+function Who({ online }: { online: NonNullable<Data['online']> }) {
+  return (
+    <section className="rounded-xl border border-wood/20 p-3" aria-label="Хто зараз у барі">
+      <h2 className="text-lg font-black">Хто зараз у барі ({online.length})</h2>
+      {online.length === 0 ? <p className="font-bold text-wood/70">Нікого немає.</p> : <ul className="mt-2 flex flex-wrap gap-2">{online.map((p) => <li key={p.id} className="rounded-full border border-wood/20 px-3 py-1 font-bold">{p.nick} <small className="text-wood/60">зала {p.hall}{p.mic ? ' · 🎤' : ''}</small></li>)}</ul>}
+    </section>
+  );
+}
+
 export function Overview({ data, online, onError, onGo }: { data: Data | null; online: number; onError: (m: string) => void; onGo: (tab: 'people' | 'ads' | 'rooms') => void }) {
-  const [s, setS] = useState<Stats | null>(null);
-  useEffect(() => { void api.stats().then(setS).catch((e: Error) => onError(e.message)); }, [onError]);
+  const [s, setS] = useState<Stats | null>(null), [a, setA] = useState<Activity | null>(null);
+  useEffect(() => { void api.stats().then(setS).catch((e: Error) => onError(e.message)); void api.activity().then(setA).catch(() => undefined); }, [onError]);
   if (!s) return <p className="font-bold">Завантажую статистику…</p>;
   const needs: { text: string; go: 'people' | 'ads' | 'rooms' }[] = [];
   if (s.bids_waiting) needs.push({ text: `Рекламних заявок чекає перевірки: ${s.bids_waiting}`, go: 'ads' });
@@ -57,6 +69,15 @@ export function Overview({ data, online, onError, onGo }: { data: Data | null; o
         <Card label="Дохід від реклами" value={`${n(s.income)} грн`} hint={`за 7 днів: ${n(s.income_week)} грн. Рекламу зараз показують: ${s.bids_live}`} />
         <Card label="Чекають перевірки" value={n(s.bids_waiting)} hint="рекламні заявки без рішення" tone={s.bids_waiting ? 'warn' : undefined} />
       </dl>
+      {data?.online && <Who online={data.online} />}
+      {a && (
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Що робили гості">
+          <Card label="Гостей за весь час" value={n(a.guests_all)} hint="різних гравців, що хоч раз зайшли" />
+          <Card label="Гостей сьогодні" value={n(a.guests_today)} hint="різних гравців від півночі (Київ)" />
+          {ACTS.filter(([k]) => a.kinds[k]).map(([k, label]) => <Card key={k} label={label} value={n(a.kinds[k].all)} hint={`сьогодні: ${n(a.kinds[k].today)}`} />)}
+        </dl>
+      )}
+      {a && ACTS.every(([k]) => !a.kinds[k]) && <p className="text-xs font-bold text-wood/65">Лічильники дій почали рахувати від цього випуску: раніше дії не записувалися.</p>}
       <Days days={s.days} />
       <p className="text-xs font-bold text-wood/65">Гравець — це профіль у грі. Гість — гравець без пошти. Візит — один вхід у гру. Адмінів: {s.admins}.</p>
     </section>
