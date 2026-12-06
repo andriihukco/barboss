@@ -29,7 +29,7 @@ export function Karaoke({ stage, intro, name, onWin, onClose, onHear, onShare, v
       if (best < 0) return;
       const s = judge(list[best].at - t);
       if (s) hit[best] = s;
-      flash = 0.4; word = ['Мимо', 'Добре', 'Чудово!'][s];
+      flash = 0.4; word = ['Мимо', 'Добре', 'Влучно'][s];
     };
     const key = (e: KeyboardEvent) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); tap.current(); } };
     addEventListener('keydown', key);

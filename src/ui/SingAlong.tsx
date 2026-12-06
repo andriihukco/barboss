@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { HITS, WORLD } from '../game/hits';
 import { SONGS, type Song } from '../game/songs';
 import { chartNow, findLyrics, pitch, previewById, searchSongs, type Charted, type Lyrics, type Preview, type Region } from './lyrics';
-import { pauseMusic } from './sound';
+import { audioContext, pauseMusic } from './sound';
 import { KaraokeQueue } from './KaraokeQueue';
 import { SongRibbon } from './SongRibbon';
 import { LEAD, RIBBON_AFTER, drawCard } from './intro';
@@ -17,7 +17,7 @@ interface Item { key: string | number; title: string; sub: string; go: () => voi
 
 /** Sing along to any song: its real 30-second preview plays, the real lyrics run on the screen, and the microphone says how much you sing.
  *  The menu is a full-screen DVD disc menu: arrows choose, Enter plays. */
-const TABS: [Tab, string][] = [['ua', '🇺🇦 Хіти України'], ['world', '🌍 Світові хіти'], ['top', '📈 Топ зараз'], ['rhythm', '🥁 Ритм']];
+const TABS: [Tab, string][] = [['ua', 'Хіти України'], ['world', 'Світові хіти'], ['top', 'Топ зараз'], ['rhythm', 'Ритм']];
 const speed = (s: Song) => (s.beat < 0.37 ? 'швидка' : s.beat < 0.42 ? 'середня' : 'повільна');
 /** The last seconds of the preview fade out, and the outro screen stays this long before the karaoke closes. */
 const FADE = 1.5, OUTRO = 4.5;
@@ -92,7 +92,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
   const lock = (want: Want, label: string) => () => {
     if (canSing) { if (want.kind === 'song') void choose(want.pick); else onRhythm(want.song); return; }
     if (you !== 'none') return;
-    WANT = want; setNotice(micFree ? 'Беру мікрофон…' : 'Ви в черзі. Пісня почнеться, коли підійде ваша черга: у вас буде 10 секунд, щоб натиснути «Почати».');
+    WANT = want; setNotice(micFree ? 'Беру мікрофон…' : 'Ви в черзі. Коли дійде до вас, натисніть «Почати».');
     onLine('join', label);
   };
   const items: Item[] = useMemo(() => {
@@ -143,7 +143,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
         if (stopped) return stream.getTracks().forEach((t) => t.stop());
-        actx = new AudioContext(); an = actx.createAnalyser(); an.fftSize = 2048; actx.createMediaStreamSource(stream).connect(an); setMic('on');
+        actx = audioContext(); an = actx.createAnalyser(); an.fftSize = 2048; actx.createMediaStreamSource(stream).connect(an); setMic('on');
       } catch { setMic('off'); }
     })();
     const lines = lyrics?.lines ?? [];
@@ -201,7 +201,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     };
     raf = requestAnimationFrame(loop);
     return () => {
-      stopped = true; clearTimeout(startTimer); clearTimeout(endTimer); api.current.intro(null); setRibbon(null); cancelAnimationFrame(raf); audio.pause(); audio.removeEventListener('ended', finish); audioRef.current = null; stream?.getTracks().forEach((t) => t.stop()); void actx?.close();
+      stopped = true; clearTimeout(startTimer); clearTimeout(endTimer); api.current.intro(null); setRibbon(null); cancelAnimationFrame(raf); audio.pause(); audio.removeEventListener('ended', finish); audioRef.current = null; stream?.getTracks().forEach((t) => t.stop());
       pauseMusic(false); api.current.stage(null); api.current.onHear(0); going.current = false; api.current.onShare(null);
       if (lent && api.current.voice.on) api.current.voice.toggle();
     };

@@ -58,7 +58,7 @@ const PI = Math.PI;
 export const KITCHEN: RoomConfig = {
   id: 'kitchen',
   name: 'Кухня',
-  description: 'Fully equipped kitchen with dining area',
+  description: 'Кухня з обідньою зоною',
   bounds: { x: -25, z: -5, w: 10, h: 8 },
   doorPos: { x: -20.5, z: 0, yaw: 0 },
   nav: new NavGrid(-28, -18, -8, 3, [
@@ -92,7 +92,7 @@ export const KITCHEN: RoomConfig = {
 export const PLAYROOM: RoomConfig = {
   id: 'playroom',
   name: 'Ігрова кімната',
-  description: 'Recreation room with billiards, air hockey, and arcade games',
+  description: 'Більярд, аерхокей і аркадні автомати',
   bounds: { x: -25, z: 4, w: 10, h: 10 },
   doorPos: { x: -20.5, z: 9, yaw: 0 },
   nav: new NavGrid(-28, -18, 2, 11, [
@@ -135,7 +135,7 @@ export const PLAYROOM: RoomConfig = {
 export const BILLIARDS: RoomConfig = {
   id: 'billiards',
   name: 'Більярдна',
-  description: 'Dedicated billiards room with premium tables',
+  description: 'Окрема кімната з більярдними столами',
   bounds: { x: -25, z: 15, w: 10, h: 12 },
   doorPos: { x: -20.5, z: 20, yaw: 0 },
   nav: new NavGrid(-28, -18, 13, 24, [
@@ -184,7 +184,7 @@ export const BILLIARDS: RoomConfig = {
 export const ARCADE: RoomConfig = {
   id: 'arcade',
   name: 'Аркада',
-  description: 'Retro 80s arcade with classic games and prizes',
+  description: 'Аркада у стилі 80-х: класичні ігри та призи',
   bounds: { x: -25, z: 28, w: 10, h: 12 },
   doorPos: { x: -20.5, z: 33, yaw: 0 },
   nav: new NavGrid(-28, -18, 26, 39, [

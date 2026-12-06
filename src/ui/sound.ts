@@ -19,6 +19,16 @@ function bus(): AudioNode {
 }
 /** Through the wall the music is only a hum. */
 export function muffle(on: boolean): void { cut = on ? 420 : 18000; if (ctx && out) out.frequency.setTargetAtTime(cut, ctx.currentTime, 0.35); }
+/** The one audio context of the page, so one switch and one bus cover every sound. Throws when the browser has no Web Audio. */
+export function audioContext(): AudioContext {
+  if (!ctx) {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) throw new Error('no_audio');
+    ctx = new Ctor();
+  }
+  void ctx.resume();
+  return ctx;
+}
 let quiet = false;
 /** The background loop stays silent while somebody sings. */
 let side: ((on: boolean) => void) | null = null;
@@ -169,6 +179,8 @@ function street(): NonNullable<typeof air> {
 /** Called a few times a second. `out` is how far outdoors the listener is (0 inside, 1 on the street), `traffic` how busy the road is near them (0 to 1). */
 /** The player's own sound switch: off silences the street too. */
 let deaf = false;
+/** Whether the player turned the sound off. */
+export const isDeaf = (): boolean => deaf;
 export function setDeaf(on: boolean): void { deaf = on; if (air && ctx) air.master.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
 export function streetBed(on: boolean, out: number, traffic: number, snow: boolean): void {
   on &&= !deaf;

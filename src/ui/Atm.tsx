@@ -34,9 +34,9 @@ export function Atm({ wallet, nick, test, onPay, onClose, start = 'card' }: { wa
   useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
 
   const say: Record<Page, ReactNode> = {
-    card: <><h2>Вітаємо!</h2><p>Вставте картку, щоб почати</p></>,
+    card: <><h2>Банкомат</h2><p>Вставте картку, щоб почати</p></>,
     reading: <><h2>Зчитуємо картку…</h2><p>Не виймайте її</p></>,
-    home: <><h2>{nick || 'Гостю'}, вітаємо</h2><p>На рахунку</p><strong>{uah(wallet)}</strong></>,
+    home: <><h2>Гаманець: {nick || 'гість'}</h2><p>На рахунку</p><strong>{uah(wallet)}</strong></>,
     amount: <><h2>Оберіть суму</h2><p>{test ? 'Тестовий режим: справжні гроші не списуються' : 'Оплату ще не підключено'}</p></>,
     how: <><h2>Поповнення на {uah(amount)}</h2><p>Чим платите?</p></>,
     working: <><h2>Виконуємо операцію…</h2><p>Зачекайте, будь ласка</p></>,
