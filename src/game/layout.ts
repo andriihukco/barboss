@@ -114,6 +114,17 @@ export const SPEAKERS: (Point & { y: number })[] = [[6.5, -0.9, -PI / 2], [-6.65
 /** Things that stand on something or hang on a wall take no floor. */
 const on = (stage: number, model: string, x: number, y: number, z: number, yaw = 0) => addBase(stage, model, x, z, yaw, y, undefined, false);
 on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI);
+// The bar's back edge, between the stools: a till, bottles, a cocktail tray and champagne on ice.
+on(0, 'pos-terminal', 0.2, COUNTER, -3.06, PI); on(0, 'bottle-row', 1.0, COUNTER, -3.18, PI); on(0, 'cocktail-tray', -1.1, COUNTER, -3.08, PI); on(0, 'champagne-bucket', -2.05, COUNTER, -3.12, PI);
+/** The DJ corner: the booth against the right wall next to the dance floor, facing the hall, with two decks and a mixer turned to the DJ behind it. */
+const DJ_BOOTH = { x: 6.2, z: 3.75, yaw: -PI / 2 };
+put(0, 'dj-booth', DJ_BOOTH.x, DJ_BOOTH.z, DJ_BOOTH.yaw);
+for (const dz of [-0.42, 0.42]) on(0, 'turntable', DJ_BOOTH.x - 0.05, 0.95, DJ_BOOTH.z + dz, PI / 2);
+on(0, 'dj-mixer', DJ_BOOTH.x - 0.05, 0.95, DJ_BOOTH.z, PI / 2);
+// A mirror ball over the dance floor, lamps either side of the fireplace, a banner by the games.
+on(0, 'mirror-ball', 3.6, WALL_H - 0.9, 0.9);
+for (const x of [-6.35, -4.05]) on(0, 'globe-sconce-single', x, 1.75, -4.99);
+on(0, 'poster-banner', 6.99, 1.45, -1.6, -PI / 2);
 // ---- sections that open when it gets crowded ----
 for (let s = 1; s <= MAX_STAGE; s++) {
   const c = -3.5 - BAY * s;
@@ -137,7 +148,7 @@ fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5 + FAR, w: 0.5, d: 0.5, stage: 0 });
 for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9 + FAR, w: 0.6, d: 1.9, stage: 0 });
 fixedSolid.push({ x: -3.6, z: 15.6 + FAR, w: 1.2, d: 1.2, stage: 0 });
-put(0, 'vending-machine', VENDING_X, 5.66); for (const b of BINS) put(0, 'ash-urn', b.x, b.z); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
+put(0, 'vending-machine', VENDING_X, 5.66); put(0, 'a-board', 3.3, 5.6); for (const b of BINS) put(0, 'ash-urn', b.x, b.z); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */

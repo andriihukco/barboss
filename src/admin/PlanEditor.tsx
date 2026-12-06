@@ -31,18 +31,18 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
   const [pack, setPack] = useState<Pack | null>(null), [saved, setSaved] = useState<PlanConfig | null>(null), [draft, setDraft] = useState<PlanConfig>(EMPTY_PLAN);
   const [past, setPast] = useState<PlanConfig[]>([]), [future, setFuture] = useState<PlanConfig[]>([]);
   const [selected, setSelected] = useState<string | null>(null), [armed, setArmed] = useState<string | null>(null), [mode, setMode] = useState<Mode>('plan');
-  const [check, setCheck] = useState<PlanCheck | null>(null), [saving, setSaving] = useState(false), [notice, setNotice] = useState(''), [thumbs, setThumbs] = useState<Record<string, string>>({}), [find, setFind] = useState('');
+  const [check, setCheck] = useState<PlanCheck | null>(null), [saving, setSaving] = useState(false), [notice, setNotice] = useState(''), [thumbs, setThumbs] = useState<Record<string, string>>({}), [find, setFind] = useState(''), [failed, setFailed] = useState(false), [tries, setTries] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null), view = useRef<PlanView | null>(null);
 
   useEffect(() => {
-    let alive = true;
+    let alive = true; setFailed(false);
     void Pack.load().then((p) => {
       if (!alive) return;
       const config = sanitizePlan(initial);
       setPack(p); setSaved(config); setDraft(random ? randomPlan() : config); setThumbs(thumbnails(p, CATALOG.map((c) => c.model)));
-    }).catch((e: Error) => { if (alive) onError(e.message === 'models' ? 'Не вдалося завантажити моделі (models.pack)' : e.message); });
+    }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [onError, initial, random]);
+  }, [onError, initial, random, tries]);
 
   const items = useMemo(() => planItems(draft), [draft]);
   const item = items.find((i) => i.id === selected) ?? null;
@@ -105,12 +105,13 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
     return () => document.removeEventListener('keydown', key);
   }, [undo, redo, copy, remove, turn]);
 
+  if (failed) return <div className="grid justify-items-start gap-2"><p role="alert" className="font-bold text-cherry">Не вдалося завантажити моделі.</p><button className="btn btn-primary" onClick={() => setTries((n) => n + 1)}>Спробувати ще раз</button></div>;
   if (!pack || !saved) return <p className="font-bold">Завантажую моделі та план…</p>;
 
   const baseModel = (id: string) => BASE.find((b) => b.id === id)?.model;
   const save = () => {
     setSaving(true); setNotice('');
-    void onSave(draft).then((config) => { const c = sanitizePlan(config); setSaved(c); setDraft(c); setPast([]); setFuture([]); setNotice('Збережено. Якщо цей план зараз показується в залі, гості оновлять сторінку за кілька секунд.'); })
+    void onSave(draft).then((config) => { const c = sanitizePlan(config); setSaved(c); setDraft(c); setPast([]); setFuture([]); setNotice('Збережено. Зали з цим планом оновляться за кілька секунд.'); })
       .catch((e: Error) => onError(e.message)).finally(() => setSaving(false));
   };
   const restorable = draft.removed;
@@ -121,21 +122,21 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
   return (
     <section className="grid gap-3">
       <h2 className="text-xl font-black">{title}</h2>
-      <p className="text-sm font-bold text-wood/70">Тягніть меблі мишею, обирайте з бібліотеки зліва й клікайте на плані, щоб поставити. R — повернути, Delete — прибрати, Ctrl+Z — скасувати, Alt — без прив’язки до сітки. Гості завжди повинні мати прохід до місць і автоматів: інакше план не збережеться.</p>
+      <p className="text-sm font-bold text-wood/70">Без проходу до кожного місця й автомата план не збережеться. <span className="hidden lg:inline">R — повернути, Delete — прибрати, Ctrl+Z — скасувати, Alt — без сітки.</span></p>
       <div className="flex flex-wrap items-center gap-2">
         <button className="chip" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}>План зверху</button>
         <button className="chip" aria-pressed={mode === '3d'} onClick={() => setMode('3d')}>3D-вигляд</button>
-        <span className="mx-1 opacity-40">|</span>
+        <span className="mx-1 hidden opacity-40 md:inline">|</span>
         {AREAS.map(([name, x, z, d]) => <button key={name} className="chip" onClick={() => view.current?.focus(x, z, d)}>{name}</button>)}
-        <span className="ml-auto flex gap-2">
+        <span className="flex w-full flex-wrap gap-2 lg:ml-auto lg:w-auto">
           <button className="btn btn-ghost" disabled={!past.length} onClick={undo}>Скасувати</button>
           <button className="btn btn-ghost" disabled={!future.length} onClick={redo}>Повернути</button>
-          <button className="btn btn-ghost" onClick={() => { if (!dirty && same(draft, EMPTY_PLAN) || confirm('Замінити цей план випадковим інтер’єром? (Можна скасувати, збережеться лише після «Зберегти».)')) commit(randomPlan()); }}>🎲 Випадковий інтер’єр</button>
+          <button className="btn btn-ghost" onClick={() => { if (!dirty && same(draft, EMPTY_PLAN) || confirm('Замінити цей план випадковим інтер’єром? (Можна скасувати, збережеться лише після «Зберегти».)')) commit(randomPlan()); }}>Випадковий інтер’єр</button>
           <button className="btn btn-ghost" disabled={same(draft, EMPTY_PLAN)} onClick={() => { if (confirm('Скинути весь план до початкового вигляду? (Збережеться лише після «Зберегти».)')) commit(EMPTY_PLAN); }}>Скинути до оригіналу</button>
         </span>
       </div>
       <div className="grid gap-3 lg:grid-cols-[250px_1fr_280px]">
-        <aside className="max-h-[640px] overflow-y-auto rounded-xl border border-wood/20 p-2" aria-label="Бібліотека">
+        <aside className="max-h-80 overflow-y-auto rounded-xl border border-wood/20 p-2 lg:max-h-[640px]" aria-label="Бібліотека">
           <input aria-label="Пошук у бібліотеці" placeholder="Пошук" className="field mb-2 w-full text-sm" value={find} onChange={(e) => setFind(e.target.value)} />
           {kinds.map((kind) => {
             const list = shown.filter((c) => c.kind === kind);
@@ -147,15 +148,15 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
                 </button>))}</div></div>;
           })}
         </aside>
-        <div className="relative min-w-0">
-          <canvas ref={canvas} className="h-[560px] w-full touch-none rounded-xl border border-wood/20" aria-label="План зали" />
+        <div className="relative order-first min-w-0 lg:order-none">
+          <canvas ref={canvas} className="h-[60vh] max-h-[560px] min-h-80 w-full touch-none rounded-xl border border-wood/20" aria-label="План зали" />
           {armed && <p className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/60 px-3 py-1 text-sm font-bold text-white">Ставимо: {label(armed)}. Клік — поставити, R — повернути, Esc — закінчити</p>}
         </div>
         <aside className="grid content-start gap-3">
           <div className="rounded-xl border border-wood/20 p-3" aria-label="Вибраний предмет">
             {item ? <div className="grid gap-2">
               <h3 className="font-black">{label(item.model)}{!item.base && ' (додано)'}</h3>
-              {item.locked ? <p className="text-sm opacity-70">Цей предмет прив’язаний до гри (бар, колонки), його не можна рухати.</p> : <>
+              {item.locked ? <p className="text-sm opacity-70">Закріплений: його не можна рухати.</p> : <>
                 {CATALOG.filter((c) => sameKind(c.model, item.model)).length > 1 && <label className="grid gap-1 text-sm font-bold">Замінити на
                   <select className="field" value={item.model} onChange={(e) => commit(withModel(draft, item.id, e.target.value, baseModel(item.id)))}>
                     {CATALOG.filter((c) => sameKind(c.model, item.model)).map((c) => <option key={c.model} value={c.model}>{c.label}</option>)}
@@ -168,7 +169,7 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
                 </div>
                 <div className="flex gap-2"><button className="btn btn-ghost" onClick={copy}>Дублювати</button><button className="btn btn-ghost text-cherry" onClick={remove}>Прибрати</button></div>
               </>}
-            </div> : <p className="text-sm opacity-70">Клікніть на предмет у залі, щоб змінити його, або оберіть новий у бібліотеці. Предметів у залі: {items.filter((i) => !i.locked && i.group !== 'street').length}, додано вами: {draft.added.length}.</p>}
+            </div> : <p className="text-sm opacity-70">Предметів у залі: {items.filter((i) => !i.locked && i.group !== 'street').length}, додано: {draft.added.length}.</p>}
           </div>
           <fieldset className="grid gap-2 rounded-xl border border-wood/20 p-3">
             <legend className="px-1 font-black">Двері</legend>
@@ -178,7 +179,7 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
                   onChange={(e) => { const doors = { ...draft.doors }, m = e.target.value as DoorMaterial; doors[d.id] = m; commit({ ...draft, doors }); }}>
                   {DOOR_MATERIALS.map((m) => <option key={m} value={m}>{DOOR_NAMES[m]}</option>)}
                 </select></label>))}
-            <p className="text-xs opacity-70">Усі двері розсувні й стоять збоку від проходу: гості проходять завжди.</p>
+            <p className="text-xs opacity-70">Двері не перекривають прохід.</p>
           </fieldset>
           {restorable.length > 0 && <fieldset className="grid gap-1 rounded-xl border border-wood/20 p-3"><legend className="px-1 font-black">Прибране</legend>
             {restorable.map((id) => <button key={id} className="chip justify-start text-left text-xs" onClick={() => commit({ ...draft, removed: draft.removed.filter((x) => x !== id) })}>Повернути: {label(id.split('@')[0])}</button>)}</fieldset>}
@@ -187,7 +188,7 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-primary" disabled={!dirty || saving || !check || problems.length > 0} onClick={save}>{saving ? 'Зберігаю…' : 'Зберегти й застосувати'}</button>
         {!check && <span className="text-sm font-bold opacity-70">Перевіряю проходи…</span>}
-        {problems.map((p) => <span key={p} role="alert" className="text-sm font-bold text-cherry">{p}. Червоні кільця й рамки на плані показують де.</span>)}
+        {problems.map((p) => <span key={p} role="alert" className="text-sm font-bold text-cherry">{p}. Місце позначено червоним на плані.</span>)}
         {check && !problems.length && dirty && <span className="text-sm font-bold text-emerald-800">Проходи вільні, можна зберігати.</span>}
         {notice && <span role="status" className="text-sm font-bold text-emerald-800">{notice}</span>}
       </div>

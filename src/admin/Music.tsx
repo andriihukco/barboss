@@ -31,8 +31,8 @@ function Facts({ value, onChange }: { value: TrackFacts; onChange: (f: TrackFact
       <Field label="Країна"><input className="field" maxLength={60} value={value.country} onChange={(e) => set({ country: e.target.value })} /></Field>
       <Field label="Категорія"><input className="field" maxLength={40} list="music-categories" value={value.category} onChange={(e) => set({ category: e.target.value })} /></Field>
       <fieldset className="flex flex-wrap items-end gap-x-4 gap-y-2 pb-1"><legend className="sr-only">Де грає</legend>
-        <label className="flex items-center gap-2 font-bold"><input type="checkbox" className="h-5 w-5" checked={value.for_jukebox} onChange={(e) => set({ for_jukebox: e.target.checked })} />Музичний автомат</label>
-        <label className="flex items-center gap-2 font-bold"><input type="checkbox" className="h-5 w-5" checked={value.for_karaoke} onChange={(e) => set({ for_karaoke: e.target.checked })} />Караоке</label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><input type="checkbox" className="h-5 w-5" checked={value.for_jukebox} onChange={(e) => set({ for_jukebox: e.target.checked })} />Музичний автомат</label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><input type="checkbox" className="h-5 w-5" checked={value.for_karaoke} onChange={(e) => set({ for_karaoke: e.target.checked })} />Караоке</label>
       </fieldset>
     </div>
   );
@@ -52,7 +52,7 @@ function SyncPad({ rows, audio, onDone, onCancel }: { rows: string[]; audio: HTM
   const finished = next >= rows.length;
   return (
     <section className="grid gap-3 rounded-xl border-2 border-wood p-3" aria-label="Розмітка тексту">
-      <p className="text-sm font-bold">Пісня грає. Натискайте велику кнопку (або пробіл) у мить, коли починається рядок. Помилилися — «Крок назад».</p>
+      <p className="text-sm font-bold">Натискайте кнопку або пробіл, коли починається рядок.</p>
       <div className="rounded-lg bg-cream-2 p-4 text-center" aria-live="polite">
         <p className="min-h-6 text-sm font-bold text-wood/60">{rows[next - 1] ?? '…'}</p>
         <p className="text-2xl font-black">{finished ? 'Усі рядки розмічено' : rows[next]}</p>
@@ -89,7 +89,7 @@ function Lyrics({ track, onSaved, onError }: { track: Track; onSaved: () => void
       {sync && audio.current ? <SyncPad rows={rows} audio={audio.current} onCancel={() => setSync(false)} onDone={(lrc) => { setText(lrc); setSync(false); setNote('Розмітку прийнято. Натисніть «Зберегти текст».'); }} /> : (
         <>
           <Field label="Текст пісні (звичайний або LRC з мітками часу [00:12.50])"><textarea className="field min-h-48 font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Вставте слова: один рядок пісні в одному рядку.\nПорожні рядки й мітки на кшталт [Приспів] ігноруються.'} /></Field>
-          <p className="text-sm font-bold text-wood/75">{lines.length ? `Синхронізовано: ${lines.length} рядків.${now >= 0 ? ` Зараз: «${lines[now].text}»` : ''}` : rows.length ? `Звичайний текст: ${rows.length} рядків. Без розмітки слова розподіляються рівномірно за довжиною пісні (${mmss(track.duration)}).` : 'Тексту ще немає: у караоке гравець співатиме без слів.'}</p>
+          <p className="text-sm font-bold text-wood/75">{lines.length ? `Синхронізовано: ${lines.length} рядків.${now >= 0 ? ` Зараз: «${lines[now].text}»` : ''}` : rows.length ? `Без часу: ${rows.length} рядків. Слова йтимуть рівномірно протягом ${mmss(track.duration)}.` : 'Тексту ще немає: у караоке гравець співатиме без слів.'}</p>
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-ghost" disabled={busy} onClick={() => void find()}>Знайти в LRCLIB</button>
             <button className="btn btn-ghost" disabled={!rows.length} onClick={() => setSync(true)}>Розмітити тапами</button>
@@ -112,11 +112,11 @@ function Row({ t, open, onOpen, onChanged, onError }: { t: Track; open: boolean;
   return (
     <li className={`grid gap-3 rounded-xl border p-3 ${t.enabled ? 'border-wood/20' : 'border-wood/10 opacity-70'}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="mr-auto min-w-0"><b className="block truncate text-lg">{t.title}</b>
+        <div className="mr-auto w-full min-w-0 sm:w-auto sm:flex-1"><b className="block truncate text-lg">{t.title}</b>
           <span className="text-sm font-bold text-wood/70">{[t.artist, t.year, t.country, t.category, mmss(t.duration)].filter(Boolean).join(' · ')}{t.synced ? ' · текст із часом' : t.has_lyrics ? ' · текст без часу' : ' · без тексту'}</span></div>
-        <label className="flex items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={t.for_jukebox} onChange={(e) => flip({ for_jukebox: e.target.checked })} />Автомат</label>
-        <label className="flex items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={t.for_karaoke} onChange={(e) => flip({ for_karaoke: e.target.checked })} />Караоке</label>
-        <label className="flex items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={t.enabled} onChange={(e) => flip({ enabled: e.target.checked })} />Увімкнено</label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={t.for_jukebox} onChange={(e) => flip({ for_jukebox: e.target.checked })} />Автомат</label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={t.for_karaoke} onChange={(e) => flip({ for_karaoke: e.target.checked })} />Караоке</label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={t.enabled} onChange={(e) => flip({ enabled: e.target.checked })} />Увімкнено</label>
         <button className="btn btn-ghost" aria-expanded={open} onClick={onOpen}>{open ? 'Згорнути' : 'Редагувати'}</button>
       </div>
       {open && (
@@ -143,9 +143,9 @@ function Upload({ onDone, onError }: { onDone: () => void; onError: (m: string) 
   return (
     <form className="grid gap-3 rounded-xl border-2 border-dashed border-wood/30 p-3" onSubmit={submit} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pick(e.dataTransfer.files[0]); }}>
       <h3 className="text-lg font-black">Додати пісню</h3>
-      <Field label="Аудіофайл (MP3, M4A, OGG, WAV, WebM; до 12 МБ). Можна перетягнути сюди"><input ref={input} className="field" type="file" accept="audio/*" required onChange={(e) => void pick(e.target.files?.[0])} /></Field>
+      <Field label="Аудіофайл: MP3, M4A, OGG, WAV або WebM, до 12 МБ"><input ref={input} className="field" type="file" accept="audio/*" required onChange={(e) => void pick(e.target.files?.[0])} /></Field>
       {file && <>
-        <p className="text-sm font-bold text-wood/75">Тривалість: {length ? mmss(length) : 'не вдалося визначити'}. Назву й виконавця взято з імені файлу: поправте, якщо треба.</p>
+        <p className="text-sm font-bold text-wood/75">Тривалість: {length ? mmss(length) : 'не вдалося визначити'}</p>
         <Facts value={f} onChange={setF} />
         <div><button className="btn btn-primary" disabled={busy || !f.title.trim() || file.size > 12_000_000}>{busy ? 'Завантажую…' : 'Додати в бібліотеку'}</button>{file.size > 12_000_000 && <span role="alert" className="ml-3 font-bold text-cherry">Файл завеликий: до 12 МБ</span>}</div>
       </>}
@@ -163,12 +163,12 @@ export function Music({ onError }: { onError: (m: string) => void }) {
   return (
     <section className="grid gap-4">
       <datalist id="music-categories">{[...new Set([...CATEGORIES, ...cats])].map((c) => <option key={c} value={c} />)}</datalist>
-      <p className="max-w-3xl text-sm font-bold text-wood/75">Пісні бібліотеки грають у музичному автоматі (самі й за замовленням гравців) і доступні в караоке. Завантажуйте лише те, що вам дозволено грати.</p>
+      <p className="text-sm font-bold text-wood/75">Завантажуйте лише пісні, які маєте право грати.</p>
       <Upload onDone={() => void load()} onError={onError} />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Фільтри">
         <button className="chip" aria-pressed={!cat} onClick={() => setCat('')}>Усі: {tracks?.length ?? 0}</button>
         {cats.map((c) => <button key={c} className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}>{c}</button>)}
-        <input aria-label="Пошук пісні" placeholder="Пошук: назва, виконавець, країна" className="field ml-auto w-full max-w-xs" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input aria-label="Пошук пісні" placeholder="Пошук: назва, виконавець, країна" type="search" className="field w-full sm:ml-auto sm:max-w-xs" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {!tracks ? <p className="font-bold">Завантажую…</p> : !list.length ? <p className="font-bold">{tracks.length ? 'Нічого не знайдено.' : 'Бібліотека порожня. Додайте першу пісню вище.'}</p>
         : <ul className="grid gap-2">{list.map((t) => <Row key={t.id} t={t} open={open === t.id} onOpen={() => setOpen(open === t.id ? null : t.id)} onChanged={() => void load()} onError={onError} />)}</ul>}

@@ -1,7 +1,8 @@
 // One way to talk to the polymolly.dev catalogue, shared by fetch-models.mjs and models.mjs.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const UA = 'claude-code (coding agent)';
+// The catalogue's terms ask automated clients to name themselves and give a way to reach whoever runs them.
+const UA = 'BarBoss-models/1.0 (+https://www.barboss.bar)';
 export const dir = new URL('../.models/', import.meta.url);
 mkdirSync(dir, { recursive: true });
 export const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
