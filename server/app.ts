@@ -499,7 +499,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (!names) throw new Refuse(404, 'not_found');
     const me = await who(req, admin);
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
-    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' || fn === 'admin_interior_set' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (fn === 'admin_interior_set') {
       try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
       // Furniture in a doorway, a sealed room or two things in one place would only be found by the players: say so now.
