@@ -38,8 +38,11 @@ export class Matches {
   private timer: NodeJS.Timeout | null = null;
   private last = 0; private frame = 0;
 
-  /** `won` pays the winner of a match (the loser is named so the same pair cannot trade wins all day) and says how much it was; `duelWon` pays a duel won against a computer guest. `pace` shortens the waits in tests. */
-  constructor(private won: (uid: string, game: MatchGame, loser: string) => Promise<number>, private duelWon: (uid: string) => Promise<number> = () => Promise.resolve(0), private pace = 1) {}
+  /** `won` pays the winner of a match (the loser is named so the same pair cannot trade wins all day) and says how much it was; `away` says whether the player sits at a company table;
+   * `duelWon` pays a duel won against a computer guest; `pace` shortens the waits in tests. */
+  constructor(private won: (uid: string, game: MatchGame, loser: string) => Promise<number>, private away: (m: Member) => boolean = () => false, private duelWon: (uid: string) => Promise<number> = () => Promise.resolve(0), private pace = 1) {}
+  /** Is this player in a game for two? */
+  has(m: Member): boolean { return this.busy.has(m); }
 
   join(m: Member): void { this.online.set(m.id, m); }
   leave(m: Member): void { this.quit(m); this.stopDuel(m); this.online.delete(m.id); this.budget.delete(m); this.called.delete(m.id); }
@@ -62,7 +65,7 @@ export class Matches {
     if (p.do === 'no') { const o = this.online.get(String(p.to)); if (o && this.asked.get(o)?.to === m.id) { this.asked.delete(o); this.tell(o, { is: 'no' }); } return; }
     if (p.do === 'join') return this.joinLink(m, String(p.code ?? '').toLowerCase(), now);
     const game = p.game;
-    if (!isMatch(game) || this.busy.has(m)) return;
+    if (!isMatch(game) || this.busy.has(m) || this.away(m)) return;
     if (p.do === 'link') {
       // A link for a friend outside the hall: one code per player, good for ten minutes, until the player leaves or starts another game.
       this.cancel(m); this.tell(m, { is: 'wait' });

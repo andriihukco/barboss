@@ -15,6 +15,7 @@ import { classify } from './source';
 const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if (!c) throw new Refuse(400, 'bad_song'); return { n: c.n, title: c.title, artist: c.artist, apple: 0, carol: c.id }; };
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
+import { Parties } from './party';
 import { card, iceServers, prepare } from './social';
 import { verifyTelegram } from './telegram-login';
 import { nickProblem } from '../src/game/names';
@@ -75,7 +76,9 @@ export interface App {
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
   const say = (a: Alert) => notify(a.text, a.keys);
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
-  const matches = new Matches((uid, game, rival) => db.call<number>({ uid }, 'match_won', { game, rival }), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
+  // Games for two and tables for a company keep each other's players apart.
+  const matches: Matches = new Matches((uid, game, rival) => db.call<number>({ uid }, 'match_won', { game, rival }), (m) => parties.has(m), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
+  const parties: Parties = new Parties((uid, game) => db.call<number>({ uid }, 'match_won', { game }), (m) => matches.has(m));
   const halls = new Halls();
   halls.anySeason = testMoney;
   halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
@@ -604,15 +607,16 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (ws.readyState !== ws.OPEN) return;
     const m: Member = { id: randomUUID(), uid: me.uid, look: clothe(look, mine), card: mine, last: null, hall: 0, send: (t) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 200_000) ws.send(t); }, budget: 12, at: Date.now() };
     for (const old of halls.of(me.uid)) sockets.get(old)?.close(4002, 'other_tab');
-    sockets.set(m, ws); halls.join(m); matches.join(m);
+    sockets.set(m, ws); halls.join(m); matches.join(m); parties.join(m);
     const joined = Date.now();
     void visited(req, me.uid).catch((e: Error) => console.error('visit', e.message));
     ws.on('message', (d) => {
       const text = String(d);
-      if (!text.startsWith('{"t":"g"')) return halls.receive(m, text);
-      try { matches.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
+      const game = text.startsWith('{"t":"g"') ? matches : text.startsWith('{"t":"p"') ? parties : null;
+      if (!game) return halls.receive(m, text);
+      try { game.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
     });
-    ws.on('close', () => { void playTime(me.uid!, joined).catch((e: Error) => console.error('time', e.message)); sockets.delete(m); matches.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
+    ws.on('close', () => { void playTime(me.uid!, joined).catch((e: Error) => console.error('time', e.message)); sockets.delete(m); matches.leave(m); parties.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
   }
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }
@@ -652,6 +656,6 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       wss.handleUpgrade(req, socket, head, (ws) => { alive.add(ws); ws.on('pong', () => alive.add(ws)); ws.on('error', () => ws.terminate()); void connect(ws, req).catch((e: Error) => { console.error('ws', e.message); ws.close(1011); }); });
       return true;
     },
-    close() { clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); parties.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

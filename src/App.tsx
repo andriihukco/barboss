@@ -38,10 +38,12 @@ import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
 import { catchInvite, catchTable, claimInvite, inviterOf, takeTable, waitingInvite, type Inviter } from './net/invite';
 import { BusRide } from './ui/BusRide';
+import { Party, TableCall } from './ui/Party';
 import { GamePicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { MATCHES, isMatch, isSolo, type MatchGame } from './game/games';
 import { match } from './net/match';
+import { party } from './net/party';
 import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
@@ -160,7 +162,7 @@ export default function App() {
   const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { const paid = p.wallet - purse.current; ding(); track.earn(paid); say(paid ? `+${paid} ₴` : 'Каса порожня: сьогодні без зарплати'); } }), [run, say]);
 
   // Games with other people: the server runs them, this only shows them.
-  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), inGame = game.phase !== 'idle';
+  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
   const full = inGame || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'dishwash' || (!!open && isSolo(open.type));
@@ -172,6 +174,10 @@ export default function App() {
   useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); say(`+${pay} ₴`); reload(); } }; addEventListener('bb-paid', f); return () => removeEventListener('bb-paid', f); }, [reload, say]);
   const prize = useCallback((n: number) => { engine.current?.feed({ fun: 25 }); ding(); track.earn(n); reload(); }, [reload]);
   const quitGame = useCallback(() => { match.leave(); engine.current?.stopPlaying(); }, []);
+  const quitTable = useCallback(() => { party.leave(); engine.current?.stopPlaying(); }, []);
+  // A prize at a company table, the same way as at a game for two.
+  const tablePrize = atTable.table?.result?.prize[atTable.me] ?? 0;
+  useEffect(() => { if (atTable.table?.phase === 'end') { engine.current?.feed({ fun: 15, social: 15 }); if (tablePrize) { ding(); track.earn(tablePrize); reload(); } } }, [atTable.table?.phase, tablePrize, reload]);
   const puck = useCallback(() => match.puck, []);
 
   const onEvent = useRef<(e: GameEvent) => void>(() => undefined);
@@ -257,7 +263,7 @@ export default function App() {
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
   /** A friend's table link was opened: join that game as soon as the hall is connected. */
-  useEffect(() => { if (playing) { const c = takeTable(); if (c) match.join(c); } }, [playing]);
+  useEffect(() => { if (playing) { const c = takeTable(); if (c) { if (c.length >= 9) party.join(c); else match.join(c); } } }, [playing]);
   useEffect(() => {
     if (!playing || !engine.current) return;
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
@@ -459,8 +465,10 @@ export default function App() {
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} />}
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} />}
-      {open?.type === 'menu' && <GamePicker onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} />}
-      {inGame && <Match state={game} me={profile?.nick ?? ''} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
+      {open?.type === 'menu' && <GamePicker onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
+      {atTable.phase !== 'idle' && <Party state={atTable} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} />}
+      {playing && tableCall && atTable.phase === 'idle' && game.phase !== 'play' && <TableCall call={tableCall} onYes={() => party.accept()} onNo={() => party.decline()} />}
+      {game.phase !== 'idle' && <Match state={game} me={profile?.nick ?? ''} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
       {playing && invite && game.phase !== 'play' && <CallCard call={invite} onYes={() => match.accept()} onNo={() => match.decline()} />}
       {watching && !hud?.over && open?.type !== 'karaoke' && engine.current && <Watch song={watching} name={engine.current.nameOf(watching.id)} tv={(c) => engine.current?.tv(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} />}
       {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); sungWell.current = true; }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}

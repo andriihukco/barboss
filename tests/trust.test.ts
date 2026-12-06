@@ -102,7 +102,7 @@ test('serving and karaoke are paid after the server saw the act (unit, with the 
 /** Duels against a computer guest: the server throws for the guest, keeps the clock and pays. */
 const person = (id: string, got: Any[] = [], uid = id): Member => ({ id, uid, hall: 0, card: { nick: id, aura: 0, owned: [] }, look: {}, last: null, budget: 12, at: 0, send: (t: string) => got.push(JSON.parse(t)) });
 const duelRig = (pay = 35) => {
-  const wins: string[] = [], x = new Matches(async () => 0, async (uid) => { wins.push(uid); return pay; }, 0.01), got: Any[] = [], m = person('d', got);
+  const wins: string[] = [], x = new Matches(async () => 0, undefined, async (uid) => { wins.push(uid); return pay; }, 0.01), got: Any[] = [], m = person('d', got);
   x.join(m);
   const say = (p: object, now?: number) => x.receive(m, { do: 'duel', ...p }, now);
   const next = async (f: (g: Any) => boolean) => { for (let i = 0; i < 300; i++) { const k = got.findIndex(f); if (k >= 0) return got.splice(k, 1)[0]; await new Promise((r) => setTimeout(r, 5)); } throw new Error('nothing came'); };
