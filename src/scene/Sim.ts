@@ -12,7 +12,7 @@ import { glassMesh } from './glass';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
-import { blob, nameTag, voiceBubble, type Av } from './textures';
+import { blob, caption, nameTag, voiceBubble, type Av } from './textures';
 
 const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.87, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
@@ -62,6 +62,7 @@ export class Sim {
   private tag: THREE.Sprite | null = null;
   private tagText = '';
   private bubble: THREE.Sprite | null = null;
+  private said: { sprite: THREE.Sprite; until: number } | null = null;
   private skipped = 0;
 
   constructor(private pack: Pack, look: Appearance, readonly id: string) {
@@ -162,14 +163,23 @@ export class Sim {
   speak(on: boolean): void {
     if (!on) { if (this.bubble) this.bubble.visible = false; return; }
     waves ??= [0, 1, 2].map((i) => new THREE.SpriteMaterial({ map: voiceBubble(i), transparent: true, depthWrite: false, fog: false }));
-    if (!this.bubble) { this.bubble = new THREE.Sprite(waves[0]); this.bubble.scale.setScalar(0.34); this.bubble.renderOrder = 11; this.holder.add(this.bubble); }
+    if (!this.bubble) { this.bubble = new THREE.Sprite(waves[0]); this.bubble.scale.setScalar(0.2); this.bubble.renderOrder = 11; this.holder.add(this.bubble); }
     this.bubble.visible = true; this.bubble.material = waves[Math.floor(performance.now() / 140) % waves.length];
-    this.bubble.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.58 : 0.3);
+    this.bubble.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.5 : 0.26);
   }
+  /** What this person just said aloud, shown above the head for a few seconds. */
+  say(text: string): void {
+    this.unsay();
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: caption(text), transparent: true, depthWrite: false, fog: false }));
+    sprite.scale.set(1.3, 0.325, 1); sprite.renderOrder = 12; this.holder.add(sprite);
+    this.said = { sprite, until: performance.now() + 2500 + text.length * 70 };
+  }
+  private unsay(): void { if (!this.said) return; this.said.sprite.material.map?.dispose(); this.said.sprite.material.dispose(); this.said.sprite.removeFromParent(); this.said = null; }
   private hush(): void { if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); this.tag.removeFromParent(); this.tag = null; } }
 
   /** People far from the camera move their limbs less often. */
   update(dt: number, far = 0): void {
+    if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.95 : 0.6); }
     this.pushing -= dt;
     if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
@@ -206,5 +216,5 @@ export class Sim {
     }
     if (this.tag) this.tag.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + 0.3;
   }
-  dispose(): void { this.pet?.dispose(); this.hush(); this.person.dispose(); this.holder.removeFromParent(); }
+  dispose(): void { this.pet?.dispose(); this.unsay(); this.hush(); this.person.dispose(); this.holder.removeFromParent(); }
 }

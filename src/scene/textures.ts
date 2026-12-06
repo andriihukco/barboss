@@ -36,11 +36,11 @@ export const voiceBubble = (frame: number) => canvas(128, 128, (c) => {
 export interface Av { mic: boolean; ear: boolean }
 export const nameTag = (name: string, aura: number, talks: boolean, admin = false, av: Av = { mic: true, ear: true }) => canvas(512, 96, (c) => {
   c.font = '800 38px Nunito, sans-serif';
-  const a = aura ? `★ ${aura}` : '', nw = c.measureText(name).width, aw = a ? c.measureText(a).width + 18 : 0, vw = talks ? 52 : 0, dw = admin ? 40 : 0, iw = (av.mic ? 0 : 40) + (av.ear ? 0 : 40), w = Math.min(508, nw + aw + vw + dw + iw + 44);
+  const a = aura ? `★ ${aura}` : '', nw = c.measureText(name).width, aw = a ? c.measureText(a).width + 18 : 0, vw = talks ? 30 : 0, dw = admin ? 40 : 0, iw = (av.mic ? 0 : 40) + (av.ear ? 0 : 40), w = Math.min(508, nw + aw + vw + dw + iw + 44);
   let x = 256 - w / 2 + 22;
-  c.fillStyle = talks ? 'rgba(34,112,58,0.95)' : 'rgba(28,20,18,0.78)'; c.beginPath(); c.roundRect(256 - w / 2, 16, w, 64, 32); c.fill();
+  c.fillStyle = 'rgba(28,20,18,0.78)'; c.beginPath(); c.roundRect(256 - w / 2, 16, w, 64, 32); c.fill();
   c.textAlign = 'left'; c.fillStyle = '#fff';
-  if (talks) { for (let i = 0; i < 4; i++) { const h = [14, 30, 22, 12][i]; c.fillRect(x + i * 9, 48 - h / 2, 5, h); } x += vw; }
+  if (talks) { c.fillStyle = '#5ee38a'; for (let i = 0; i < 3; i++) { const h = [10, 20, 14][i]; c.beginPath(); c.roundRect(x + i * 8, 48 - h / 2, 4, h, 2); c.fill(); } c.fillStyle = '#fff'; x += vw; }
   if (admin) { c.fillStyle = '#6fe3ff'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 14, 33); c.lineTo(x + 26, 48); c.lineTo(x + 14, 64); c.lineTo(x + 2, 48); c.closePath(); c.fill(); c.stroke(); x += dw; }
   c.fillStyle = '#fff'; c.fillText(name, x, 61); c.fillStyle = '#ffd66b'; c.fillText(a, x + nw + 18, 61);
   // A crossed-out microphone and speaker after the name: this player cannot be heard, or cannot hear.
@@ -162,3 +162,14 @@ export function neonSign(kind: keyof typeof NEON, w: number): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ratio), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
   m.renderOrder = 2; return m;
 }
+
+/** What somebody just said aloud: a small caption that wraps to two lines. */
+export const caption = (text: string) => canvas(512, 128, (c) => {
+  c.font = '700 30px Nunito, sans-serif';
+  const words = text.split(' '), lines: string[] = [''];
+  for (const w of words) { const next = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${w}` : w; if (c.measureText(next).width > 440 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = next; }
+  const shown = lines.slice(0, 2); if (lines.length > 2) shown[1] = `${shown[1].slice(0, -1)}…`;
+  const w = Math.min(500, Math.max(...shown.map((l) => c.measureText(l).width)) + 36), h = shown.length * 38 + 22, y = 120 - h;
+  c.fillStyle = 'rgba(255,255,255,0.94)'; c.beginPath(); c.roundRect(256 - w / 2, y, w, h, 20); c.fill();
+  c.fillStyle = '#26262a'; c.textAlign = 'center'; shown.forEach((l, i) => c.fillText(l, 256, y + 36 + i * 38));
+});

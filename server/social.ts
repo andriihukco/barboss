@@ -1,6 +1,7 @@
 import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
+import { reviewProblem } from '../src/game/guestbook';
 import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
@@ -32,6 +33,7 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     args.hit = hit.n; args.price = SONG_PRICE;
     halls.reserve(me.uid!);
   }
+  if (fn === 'leave_review') { const p = reviewProblem(args.note); if (p) throw refuse(p); }
   if (fn === 'give_aura') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }
   if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {
     const c = card(await db.call(me, 'my_profile', {}));
