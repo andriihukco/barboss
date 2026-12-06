@@ -7,6 +7,8 @@ import { carriedCount } from '../game/bag';
 import { Shot } from './Shot';
 import { Poly, type PolyName } from './Icons';
 import { ChatButton } from './Chat';
+import { MicStatus } from './MicStatus';
+import type { VoiceStat } from '../net/voice';
 import { NEEDS, Phone } from './Phone';
 import './hud.css';
 
@@ -15,11 +17,11 @@ const Track = ({ v, label }: { v: number; label: string }) => <span className="h
 
 interface HudProps {
   first: boolean; onView: () => void; ear: boolean; onSound: () => void; phone: boolean; onPhone: (open: boolean) => void;
-  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; /** The live microphone check; null while the microphone is off. */ voice?: VoiceStat | null; captions?: boolean; /** Only for admins: opens the staff panel from anywhere. */ onAdmin?: () => void; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
 /** One job per corner: the profile card opens the phone, three buttons on the right, camera at the bottom left, the pocket at the bottom right. */
-export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile, look, music, calm, canTime, mic, unread, called, onChat, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
+export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile, look, music, calm, canTime, mic, voice, captions, onAdmin, unread, called, onChat, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
   const v = mood(hud.needs), alarm = Math.min(hud.body.lungs, hud.body.liver, ...NEEDS.map(([k]) => hud.needs[k])) <= 30;
   const stuff = carriedCount(profile);
   /** Outside navigation: colourful low-poly icons for the things you reach for while walking. */
@@ -39,6 +41,8 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
         <button className="hud-key hud-nav" aria-pressed={ear} aria-label={ear ? 'Вимкнути звук' : 'Увімкнути звук'} title={ear ? 'Звук увімкнено: чути інших і музику' : 'Звук вимкнено'} onClick={onSound}><Poly name="speaker" size={30} />{!ear && <i className="hud-off" aria-hidden />}</button>
         <ChatButton unread={unread} called={called} onClick={onChat} />
         {nav('smile', 'Емоції (Q)', onGestures)}
+        {onAdmin && <button className="hud-key hud-nav" aria-label="Панель адміна" title="Панель адміна: гравці онлайн і статистика" onClick={onAdmin}><Poly name="person" size={30} /></button>}
+        {voice && <MicStatus stat={voice} listening={captions} />}
         <button className="hud-key hud-nav" aria-pressed={first} aria-label="Вид від першої особи (C)" title="Вид від першої чи третьої особи (C)" onClick={onView}><Poly name="view" size={30} /></button>
       </div>}
       <div className="hud hud-bl" role="group" aria-label="Камера">
