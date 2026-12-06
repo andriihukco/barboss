@@ -275,6 +275,15 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       res.setHeader('cache-control', 'public, max-age=31536000, immutable');
       return Buffer.from(rows[0].data as Uint8Array);
     }
+    // What a friend link shows: who invited you, with their hero and a few numbers. Public by design, the owner shares the link themselves.
+    const inviter = /^\/api\/invite\/([a-z0-9]{4,16})$/i.exec(path);
+    if (inviter && req.method === 'GET') {
+      limit(req, 'invite', 60, 60);
+      const { rows } = await db.query(`select p.nick, p.aura, p.owned, p.is_admin, p.vip, p.appearance, p.city, p.trait, (select count(*) from public.profiles f where f.invited_by = p.user_id)::int as joined from public.profiles p where p.invite_code = $1 and not p.blocked`, [inviter[1].toLowerCase()]);
+      if (!rows.length) throw new Refuse(404, 'not_found');
+      const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
+      return { nick: String(profile.nick ?? appearance.name), aura: Number(profile.aura), joined: Number(profile.joined), city: String(profile.city ?? ''), trait: String(profile.trait ?? ''), appearance };
+    }
     if (req.method !== 'POST') throw new Refuse(404, 'not_found');
 
     if (path === '/api/session') {
@@ -469,6 +478,18 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const { rows } = await db.query(`insert into public.ad_images (user_id, data) select $1, $2 where (select count(*) from public.ad_images where user_id = $1 and created_at > now() - interval '1 day') < 10 returning id`, [me.uid, data]);
       if (!rows.length) throw new Refuse(429, 'too_fast');
       return { id: rows[0].id };
+    }
+
+    if (path === '/api/invite-card') {
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'invitecard', 20, 600);
+      const png = await body(req, 500_000);
+      // Only a PNG of exactly the size the card is drawn at: the signature and the width and height in its header.
+      if (png.length < 1000 || !png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) throw new Refuse(400, 'bad_image');
+      const { rows } = await db.query(`insert into public.invite_cards (user_id, png) select user_id, $2 from public.profiles where user_id = $1 and invite_code is not null and not blocked on conflict (user_id) do update set png = excluded.png, updated_at = now() returning updated_at`, [me.uid, png]);
+      if (!rows.length) throw new Refuse(400, 'no_invite');
+      return { ok: true };
     }
 
     const fn = /^\/api\/rpc\/(\w+)$/.exec(path)?.[1] ?? '', admin = Object.hasOwn(ADMIN, fn), names = admin ? ADMIN[fn] : Object.hasOwn(player, fn) ? player[fn] : null;

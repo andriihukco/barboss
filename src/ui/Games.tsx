@@ -18,8 +18,8 @@ export function Dice({ profile, busy, roll, onClose }: { profile: Profile; busy:
       <div className="flex min-h-0 w-full flex-1 flex-col">
       <div className="game-table"><DiceTable roll={res} onRest={() => { setRolling(false); setPurse(profile.wallet); }} /></div>
       <div className="my-3 text-center" aria-live="polite">
-        <b className="text-lg">{rolling ? 'Кості котяться…' : !res ? 'Більша сума виграє' : res.mine > res.house ? 'Ви виграли!' : res.mine < res.house ? 'Ви програли' : 'Нічия'}</b>
-        <div className="font-bold">{res && !rolling ? `Ваші червоні: ${res.mine}. Суперник: ${res.house}.` : 'Ваші кості червоні.'} У гаманці {rolling ? purse : profile.wallet} ₴</div>
+        <b className="text-lg">{rolling ? 'Кості котяться' : !res ? 'Більша сума виграє' : res.mine > res.house ? 'Ви виграли' : res.mine < res.house ? 'Ви програли' : 'Нічия'}</b>
+        <div className="font-bold">{res && !rolling ? `Ваші червоні кості ${res.mine}, суперника ${res.house}.` : 'Ваші кості червоні.'} У гаманці {rolling ? purse : profile.wallet} ₴</div>
       </div>
       <div className="flex justify-center gap-4 pb-4">{STAKES.map(([n, c]) => <button key={n} aria-label={`Поставити ${n} ₴`} className="poker" style={{ background: c }} disabled={busy || rolling || profile.wallet < n} onClick={() => void play(n)}><span>{n} ₴</span></button>)}</div>
       </div>
@@ -86,7 +86,7 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
       <aside className="game-side panel"><Leaders game={kind} fresh={fresh} /></aside>
       {!on && <div className="game-over"><div className="panel">
         <h2 className="text-2xl font-black">{end ? `Рахунок ${end.score.toLocaleString('uk-UA')}` : m.title}</h2>
-        <p className="my-3 font-semibold">{end ? (end.prize ? `Приз: +${end.prize} ₴` : end.saved ? `До призу треба ${m.goal.toLocaleString('uk-UA')}` : 'Результат не зберігся: немає зв’язку') : `${m.help}. Приз ${REWARDS.arcade} ₴ за ${m.goal.toLocaleString('uk-UA')}.`}</p>
+        <p className="my-3 font-semibold">{end ? (end.prize ? `Приз +${end.prize} ₴` : end.saved ? `До призу треба ${m.goal.toLocaleString('uk-UA')}` : 'Результат не збережено. Немає зв’язку') : `${m.help}. Приз ${REWARDS.arcade} ₴ за ${m.goal.toLocaleString('uk-UA')}.`}</p>
         <button className="btn btn-primary mb-2 w-full" disabled={busy} autoFocus onClick={() => void start()}>{end ? 'Ще раз' : 'Грати'}</button>
         {onMenu && <button className="btn btn-ghost mb-4 w-full" onClick={onMenu}>Обрати іншу гру</button>}
         <div className="min-[1000px]:hidden"><Leaders game={kind} fresh={fresh} /></div>

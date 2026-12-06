@@ -47,7 +47,7 @@ export function Chat({ lines, me, names, busy, error, onSend, onClose }: ChatPro
 
 /** The button that opens the chat; a dot shows lines nobody has read, a stronger one when somebody called you. */
 export const ChatButton = ({ unread, called, onClick }: { unread: number; called: boolean; onClick: () => void }) => (
-  <button className="hud-key hud-nav" aria-label={unread ? `Чат: нових ${unread}` : 'Чат'} title="Чат бару" onClick={onClick}>
+  <button className="hud-key hud-nav" aria-label={unread ? `Чат, нових ${unread}` : 'Чат'} title="Чат бару" onClick={onClick}>
     <Poly name="chat" size={30} />{unread > 0 && <b className={`chat-badge${called ? ' called' : ''}`}>{unread > 9 ? '9+' : unread}</b>}
   </button>
 );

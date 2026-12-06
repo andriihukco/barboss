@@ -51,14 +51,14 @@ export function Wallet({ wallet, nick, onClose }: { wallet: number; nick: string
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-2xl border border-black/10 bg-white/60 p-2"><div className="text-xs font-bold opacity-60">Надійшло</div><div className="font-black text-[#2f7d3f]">{money(st.income)}</div></div>
             <div className="rounded-2xl border border-black/10 bg-white/60 p-2"><div className="text-xs font-bold opacity-60">Витрачено</div><div className="font-black text-cherry">{money(-st.spent)}</div></div>
-            <div className="rounded-2xl border border-black/10 bg-white/60 p-2"><div className="text-xs font-bold opacity-60">Кості: виграв / програв</div><div className="font-black">{st.wins} / {st.losses}</div></div>
+            <div className="rounded-2xl border border-black/10 bg-white/60 p-2"><div className="text-xs font-bold opacity-60">Кості, виграно й програно</div><div className="font-black">{st.wins} / {st.losses}</div></div>
           </div>
         )}
         <div className="mt-4 flex gap-2" role="group" aria-label="Фільтр операцій">
           {([['all', 'Усі'], ['in', 'Надходження'], ['out', 'Витрати']] as const).map(([k, l]) => <button key={k} className="chip" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}
         </div>
         {failed && <p className="mt-4 font-bold text-cherry" role="alert">Не вдалося завантажити виписку.</p>}
-        {!st && !failed && <p className="mt-4 opacity-70">Завантажую виписку…</p>}
+        {!st && !failed && <p className="mt-4 opacity-70">Завантажую виписку</p>}
         {st && !groups.length && <p className="mt-4 opacity-70">Тут поки порожньо.</p>}
         {groups.map(([d, list]) => (
           <section key={d} className="mt-4">

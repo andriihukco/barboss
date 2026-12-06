@@ -6,7 +6,7 @@ const GLASSES = 3, START: WashState = { glass: 1, glasses: GLASSES, dirt: 1, foa
 
 /** What to do next, in the words of the wash itself. */
 export const hint = (s: WashState): string =>
-  s.done ? 'Усе чисте!' : s.foam > 0.15 && s.dirt < 0.15 ? 'Увімкніть кран, щоб змити піну' : s.dirt < 0.15 ? (s.foam > 0 ? 'Ще трохи змити' : 'Чисто!') : s.soap < 0.05 && s.foam < 0.1 ? 'Натисніть на дозатор, щоб узяти мило' : 'Тріть склянку губкою: затисніть і водіть';
+  s.done ? 'Усе чисте' : s.foam > 0.15 && s.dirt < 0.15 ? 'Увімкніть кран, щоб змити піну' : s.dirt < 0.15 ? (s.foam > 0 ? 'Ще трохи змити' : 'Чисто') : s.soap < 0.05 && s.foam < 0.1 ? 'Натисніть на дозатор, щоб узяти мило' : 'Затисніть губку й водіть по склянці';
 
 /** Washing glasses in first person: real-looking water, glass, sponge and soap. `fail` shows what happens without WebGL. */
 export function Dishwash({ onDone, onClose, fail }: { onDone: () => void; onClose: () => void; fail?: boolean }) {
