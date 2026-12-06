@@ -31,7 +31,7 @@ import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
 import { bindInput, KEYS } from './input';
-import { syncRemote, type Remote } from './remotes';
+import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
 import { Sim } from './Sim';
 import { Smoke } from './smoke';
 import { Stage, type Mode } from './Stage';
@@ -87,6 +87,8 @@ export class Engine {
   private player!: Sim;
   private crowd!: Crowd;
   private remotes = new Map<string, Remote>();
+  /** Players heard from whose figures are still to be built, a few a frame. */
+  private waiting: Waiting = new Map();
   private clickables: THREE.Object3D[] = [];
   private pianoKeys = new PianoKeys();
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
@@ -826,9 +828,10 @@ export class Engine {
     return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
   }
   /** Others announce where they are going; their figure walks there by itself. */
-  remote(s: PlayerState): void { syncRemote(this.remotes, s, { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }); }
+  private get remoteEnv() { return { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }; }
+  remote(s: PlayerState): void { syncRemote(this.remotes, s, this.remoteEnv, this.waiting); }
   relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
-  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } this.av.delete(id); }
+  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } this.waiting.delete(id); this.av.delete(id); }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
 
   /** The hall from above, as it is right now. People on the street are not on the plan. */
@@ -901,6 +904,7 @@ export class Engine {
     this.crowd.keepers[0].speak(this.keeperTalks && !this.crowd.playerWorks);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.pianoKeys.update(dt); this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
+    if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
     this.stage.room.tickAds(dt);
