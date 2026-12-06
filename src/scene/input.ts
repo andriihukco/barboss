@@ -13,12 +13,14 @@ export interface InputTarget {
   resize(): void;
   /** Whether a click should be ignored (the player is singing). */
   singing(): boolean;
+  /** A throw being aimed (a snowball, a butt): the finger drags the landing point instead of turning the view. `down` returns false when nothing is being aimed. */
+  aim(phase: 'down' | 'move' | 'up' | 'cancel', x: number, y: number): boolean;
 }
 
 /** Keyboard, mouse, touch and wheel. Everything is removed when `signal` aborts. */
 export function bindInput(c: HTMLCanvasElement, t: InputTarget, signal: AbortSignal): void {
   const o = { signal }, pts = new Map<number, { x: number; y: number }>();
-  let moved = 0;
+  let moved = 0, aiming: number | null = null;
   const free = (e: KeyboardEvent) => t.stage.mode === 'play' && !(e.target as HTMLElement).closest?.('input,textarea,select') && !document.querySelector('[role=dialog]');
   addEventListener('resize', () => t.resize(), o);
   addEventListener('keydown', (e) => {
@@ -28,8 +30,13 @@ export function bindInput(c: HTMLCanvasElement, t: InputTarget, signal: AbortSig
   }, o);
   addEventListener('keyup', (e) => { t.keys.delete(e.code); if (e.key === 'Shift') t.keys.delete('Shift'); }, o);
   addEventListener('blur', () => t.keys.clear(), o);
-  c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = pts.size > 1 ? 99 : 0; }, o);
+  c.addEventListener('pointerdown', (e) => {
+    c.setPointerCapture(e.pointerId);
+    if (aiming === null && !pts.size && t.stage.mode === 'play' && t.aim('down', e.clientX, e.clientY)) { aiming = e.pointerId; return; }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = pts.size > 1 ? 99 : 0;
+  }, o);
   c.addEventListener('pointermove', (e) => {
+    if (e.pointerId === aiming) { t.aim('move', e.clientX, e.clientY); return; }
     const p = pts.get(e.pointerId);
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -39,7 +46,10 @@ export function bindInput(c: HTMLCanvasElement, t: InputTarget, signal: AbortSig
     } else if ((moved += Math.abs(dx) + Math.abs(dy)) > 7) { if (t.stage.mode === 'edit') t.turn(dx * 0.01); else if (t.stage.mode === 'play') t.stage.drag(dx, dy); }
     p.x = e.clientX; p.y = e.clientY;
   }, o);
-  c.addEventListener('pointerup', (e) => { pts.delete(e.pointerId); if (moved <= 7 && t.stage.mode === 'play' && !t.singing()) t.click(e.clientX, e.clientY); }, o);
-  c.addEventListener('pointercancel', (e) => pts.delete(e.pointerId), o);
+  c.addEventListener('pointerup', (e) => {
+    if (e.pointerId === aiming) { aiming = null; t.aim('up', e.clientX, e.clientY); return; }
+    pts.delete(e.pointerId); if (moved <= 7 && t.stage.mode === 'play' && !t.singing()) t.click(e.clientX, e.clientY);
+  }, o);
+  c.addEventListener('pointercancel', (e) => { if (e.pointerId === aiming) { aiming = null; t.aim('cancel', e.clientX, e.clientY); } pts.delete(e.pointerId); }, o);
   c.addEventListener('wheel', (e) => { e.preventDefault(); t.stage.zoom(1 + e.deltaY * 0.001); }, { ...o, passive: false });
 }

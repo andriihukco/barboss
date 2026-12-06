@@ -4,28 +4,32 @@ import type { CigState } from '../scene/cigarette';
 export const BUTT_AURA = { bin: 2, street: -5 } as const;
 
 /**
- * The lit cigarette: how much is left and how much ash hangs on it, a drag, a tap of the ash, and where the butt goes.
- * One primary action: a drag while there is something to smoke, then the urn. Walking off with it drops the butt on the pavement.
+ * The lit cigarette: how much is left and how much ash hangs on it, and three things the hand can do: a drag, a tap of the ash, a throw.
+ * «Кинути бичок» turns the next drag on the scene into aiming: an arc shows where the butt lands, green over an urn. Letting go throws it.
+ * Walking off with it drops the butt on the pavement.
  */
-export function SmokeBar({ cig, onPuff, onTap, onDrop }: { cig: CigState; onPuff: () => void; onTap: () => void; onDrop: (place: 'bin' | 'street') => void }) {
-  const out = cig.left <= 0.01, hold = cig.busy || cig.carrying;
+export function SmokeBar({ cig, onPuff, onTap, onAim }: { cig: CigState; onPuff: () => void; onTap: () => void; onAim: (on: boolean) => void }) {
+  const out = cig.left <= 0.01;
   return (
-    <section className="panel smoke-bar" aria-label="Цигарка" aria-busy={cig.carrying}>
+    <section className="panel smoke-bar" aria-label="Цигарка" aria-busy={cig.busy}>
       <div className="cig" role="meter" aria-label="Залишок цигарки" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cig.left * 100)}>
         <i /><b style={{ width: `${cig.left * 72}%` }} />{!out && <em />}<s style={{ width: `${cig.ash * 72}%` }} />
       </div>
-      {cig.carrying ? <p className="text-center text-sm font-bold" role="status">Несете бичок до урни</p> : (
+      {cig.aim ? (
+        <>
+          <p className="text-center text-sm font-bold" role="status">
+            {cig.target === 'bin' ? `Влучить в урну: +${BUTT_AURA.bin} аури` : cig.target === 'street' ? `Мимо урни: ${BUTT_AURA.street} аури` : 'Потягніть по сцені, куди кинути'}
+          </p>
+          <div className="flex justify-center"><button className="btn btn-ghost min-h-11" onClick={() => onAim(false)}>Не кидати</button></div>
+        </>
+      ) : (
         <>
           <div className="flex flex-wrap justify-center gap-2">
-            {out ? <button className="btn btn-primary min-h-11" disabled={hold} onClick={() => onDrop('bin')}>Викинути в урну <span aria-label={`плюс ${BUTT_AURA.bin} аури`}>+{BUTT_AURA.bin}</span></button>
-              : <button className="btn btn-primary min-h-11" disabled={hold} onClick={onPuff}>Затягнутися</button>}
-            <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={hold || cig.ash < 0.02 || out} onClick={onTap}>Струсити попіл</button>
+            {!out && <button className="btn btn-primary min-h-11" disabled={cig.busy} onClick={onPuff}>Затягнутися</button>}
+            <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={cig.busy || cig.ash < 0.02 || out} onClick={onTap}>Струсити попіл</button>
+            <button className={`btn ${out ? 'btn-primary' : 'btn-ghost'} min-h-11 disabled:opacity-50`} disabled={cig.busy} onClick={() => onAim(true)}>Кинути бичок</button>
           </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            {!out && <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={hold} onClick={() => onDrop('bin')}>В урну <span aria-label={`плюс ${BUTT_AURA.bin} аури`}>+{BUTT_AURA.bin}</span></button>}
-            <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={hold} onClick={() => onDrop('street')}>На тротуар <span aria-label={`мінус ${-BUTT_AURA.street} аури`}>{BUTT_AURA.street}</span></button>
-          </div>
-          <p className="text-center text-xs opacity-75">Якщо піти з цигаркою, бичок упаде на тротуар</p>
+          <p className="text-center text-xs opacity-75">В урну +{BUTT_AURA.bin} аури, мимо {BUTT_AURA.street}. Піти з цигаркою — бичок на тротуарі</p>
         </>
       )}
     </section>
