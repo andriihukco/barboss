@@ -6,7 +6,7 @@ import { createApp, type App } from '../server/app';
 import { openDb, type Db } from '../server/db';
 import { OUTFITS } from '../src/models/look';
 import { WEAR, freeFirst, has } from '../src/game/wear';
-import { normalizePassport, passportReady } from '../src/models/profile';
+import { GOALS, HOBBIES, HOBBY_GROUPS, MAX_GOALS, cityUk, normalizePassport, normalizeProfileDetails, passportReady } from '../src/models/profile';
 
 type Any = any; // eslint-disable-line
 let app: App, db: Db, server: Server, base = '';
@@ -58,6 +58,35 @@ test('paid things come last in every list, and a passport must be whole', () => 
   assert.deepEqual(prices, [...prices].sort((x, y) => x - y));
   assert.equal(passportReady({ age: 18, city: 'Львів', trait: 'boss' }), true);
   assert.equal(passportReady({ age: 17, city: 'Львів', trait: 'boss' }), false);
-  assert.equal(passportReady({ age: 30, city: '', trait: 'boss' }), false);
+  assert.equal(passportReady({ age: 30, city: '', trait: '' }), true);
   assert.deepEqual(normalizePassport({ age: 'x', city: '<script>', trait: 'nope' }), { age: null, city: '', trait: '' });
+});
+
+test('only an age is required: city, character, hobbies and goals can be skipped', async () => {
+  const p = await player(); await p.rpc('my_profile');
+  const saved = await p.rpc('save_passport', { age: 25, city: '', trait: '' });
+  assert.deepEqual([saved.age, saved.city, saved.trait, saved.adult], [25, '', '', true]);
+  const none = await p.rpc('save_profile_details', { bio: '', hobbies: [], socials: [], share_socials: false });
+  assert.deepEqual([none.hobbies, none.goals], [[], []]);
+  const some = await p.rpc('save_profile_details', { bio: '', hobbies: ['dice', 'wine'], socials: [], share_socials: false, goals: ['friends', 'dating'] });
+  assert.deepEqual([some.hobbies, some.goals], [['dice', 'wine'], ['friends', 'dating']]);
+  await assert.rejects(p.rpc('save_profile_details', { bio: '', hobbies: [], socials: [], share_socials: false, goals: ['friends', 'company', 'talk'] }), /bad_profile_goals/);
+  await assert.rejects(p.rpc('save_profile_details', { bio: '', hobbies: [], socials: [], share_socials: false, goals: ['money'] }), /bad_profile_goals/);
+});
+
+test('hobbies come in titled groups, every id is unique, and the client and the database agree on the list', async () => {
+  assert.ok(HOBBY_GROUPS.length >= 4 && HOBBY_GROUPS.every(([title, list]) => title && list.length > 0));
+  const ids = HOBBIES.map(([id]) => id);
+  assert.equal(new Set(ids).size, ids.length);
+  const p = await player(); await p.rpc('my_profile');
+  for (let i = 0; i < ids.length; i += 5) await p.rpc('save_profile_details', { bio: '', hobbies: ids.slice(i, i + 5), socials: [], share_socials: false });
+  assert.deepEqual(normalizeProfileDetails({ goals: GOALS.map(([id]) => id), hobbies: ['nope', 'dice'] }).goals.length, MAX_GOALS);
+});
+
+test('a city seen from an address is matched to the list, in English or Ukrainian', () => {
+  assert.equal(cityUk('Kyiv'), 'Київ');
+  assert.equal(cityUk('Dnipro'), 'Дніпро');
+  assert.equal(cityUk('  львів '), 'Львів');
+  assert.equal(cityUk('Warsaw'), '');
+  assert.equal(cityUk(undefined), '');
 });

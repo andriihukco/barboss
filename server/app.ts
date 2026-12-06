@@ -4,7 +4,8 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Db, Who } from './db';
 import { describe } from './device';
-import { place } from './geo';
+import { cityOf, place } from './geo';
+import { cityUk } from '../src/models/profile';
 import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
 import * as lib from './library';
@@ -25,7 +26,7 @@ import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place'], fine_crossing: [],
+  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place'], fine_crossing: [],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [] };
@@ -251,7 +252,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (typeof input.target !== 'string') throw new Refuse(400, 'bad_profile_target');
       const uid = halls.beside(me.uid, input.target);
       if (!uid) throw new Refuse(404, 'profile_unavailable');
-      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, socials, share_socials, city, trait from public.profiles where user_id = $1 and not blocked', [uid]);
+      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, goals, socials, share_socials, city, trait from public.profiles where user_id = $1 and not blocked', [uid]);
       if (!rows.length) throw new Refuse(404, 'profile_unavailable');
       const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
       return {
@@ -263,6 +264,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         trait: String(profile.trait ?? ''),
         bio: String(profile.bio ?? ''),
         hobbies: profile.hobbies ?? [],
+        goals: profile.goals ?? [],
         socials: profile.share_socials ? profile.socials ?? [] : [],
       };
     }
@@ -285,6 +287,13 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const dv = describe(String(req.headers['user-agent'] ?? '')), known = Number((await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ipHash(req)])).rows[0].n) > 0;
       notify(`Новий відвідувач: ${html(dv.label)} · ${dv.kind} · ${from.source}${from.detail ? ` (${html(from.detail)})` : ''}\n${known ? 'Ця адреса (IP) вже бувала' : 'Нова адреса (IP)'}`);
       return { testMoney };
+    }
+    // The city to suggest in the sign-up, from the address of the request. Empty when unknown, outside our list, or the lookup is off.
+    if (path === '/api/place') {
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'place', 20, 3600);
+      return { city: geo ? cityUk(await cityOf(address(req))) : '' };
     }
     if (path === '/api/email/state') {
       const me = await who(req);
