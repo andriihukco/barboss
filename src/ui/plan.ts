@@ -1,5 +1,5 @@
 import { RULES } from '../game/content';
-import { BACKROOMS, DOOR_X, GAMES_PROPS, HALF_D, PROPS, RIGHT, SCREEN, SIDE_X, SIZE, leftEdge, windowsOf } from '../game/layout';
+import { BACKROOMS, DOOR_X, GAMES_PROPS, HALF_D, PROPS, RIGHT, SCREEN, SIZE, leftEdge, windowsOf } from '../game/layout';
 import { color } from './tokens';
 
 /** Somebody on the plan. */
@@ -31,7 +31,7 @@ export function drawPlan(c: CanvasRenderingContext2D, p: PlanState, bx: number, 
   box(wall, p.left - t, -HALF_D - t, RIGHT + t, HALF_D + t); box(floor, p.left, -HALF_D, RIGHT, HALF_D);
   for (const r of BACKROOMS) box('#f3e9dc', r.door[0], -HALF_D - t, r.door[1], -HALF_D);
   for (let s = 0; s <= p.stage; s++) for (const [a, e] of windowsOf(s)) if (a > p.left) box('#9cc3d8', a, HALF_D, e, HALF_D + t);
-  box(floor, DOOR_X - 0.6, HALF_D, DOOR_X + 0.6, HALF_D + t); box('#bfe3ee', SIDE_X - 0.6, HALF_D, SIDE_X + 0.6, HALF_D + t);
+  box(floor, DOOR_X - 0.6, HALF_D, DOOR_X + 0.6, HALF_D + t);
   for (const o of [...PROPS, ...GAMES_PROPS]) {
     const s = SIZE[o.model], fill = FURNITURE.find(([r]) => r.test(o.model))?.[1] ?? '#d8cabb';
     if (!s || o.y !== undefined || o.stage > p.stage || o.z > HALF_D || (o.x < p.left && o.z > -HALF_D)) continue;
