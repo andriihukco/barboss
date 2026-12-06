@@ -919,8 +919,8 @@ export class Engine {
     this.led = this.player.moving && !this.walkingKeys ? 0.7 : this.walkingKeys ? 0 : this.led - dt; this.stage.led = this.led > 0;
     if (this.stage.eyes && this.stage.steered && !this.player.seat && !this.player.moving && !this.walkingKeys && !this.player.busy) this.player.yaw = this.stage.heading;
     this.stage.update(dt, this.player.pos, this.player.yaw, this.player.moving || this.walkingKeys, !!this.player.seat, this.crossing && Math.abs(this.player.pos.z - OUT_Z) < 2.4, this.el0.clientWidth, this.el0.clientHeight);
-    // In the game only: whatever stands between the lens and the figure turns almost see-through. The hero maker keeps the world solid.
-    this.ghost.update(dt, this.stage.mode === 'play' && !this.stage.eyes, this.camera, this.scene, this.player.holder, this.player.pos);
+    // Dressing the hero only: whatever stands between the lens and the figure turns almost see-through. In the game the world stays solid.
+    this.ghost.update(dt, this.stage.mode === 'edit', this.camera, this.scene, this.player.holder, this.player.pos);
     this.camera.getWorldDirection(gaze); hear(this.player.pos.x, this.player.pos.z, Math.atan2(gaze.x, gaze.z));
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.

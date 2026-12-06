@@ -8,7 +8,7 @@ import { EarnList } from './Earn';
 import { Dice, Nick } from './Nick';
 import { Passport } from './Passport';
 import { Shot } from './Shot';
-import { InstagramSoon, TelegramLink } from './TelegramLink';
+import { EmailLink, TelegramLink } from './TelegramLink';
 import { useNickCheck } from './useNickCheck';
 
 export const STEPS = ['Нікнейм', 'Стать', 'Образ', 'Захоплення', 'Характер', 'Вік і місто', 'Про тебе', 'Паспорт'] as const;
@@ -19,7 +19,7 @@ export const firstGap = (d: Pick<ProfileDetails, 'hobbies'>, p: Details): Step =
 const STARTERS = ['Люблю караоке', 'Тут заради компанії', 'Шукаю, з ким зіграти в кубики', 'Приходжу по настрій'];
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
 /** What the sign-up needs to link Telegram: the bot to show, the proved account, and what to do when Telegram answers. */
-export interface TelegramProps { bot: string | null; username: string | null; busy?: boolean; error?: string; onAuth: (user: object) => void; onUnlink: () => void }
+export interface TelegramProps { bot: { bot: string; id: string } | null; username: string | null; busy?: boolean; error?: string; onAuth: (user: object) => void; onUnlink: () => void }
 
 const Back = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>;
 const Chevron = ({ up }: { up: boolean }) => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></svg>;
@@ -31,8 +31,8 @@ const Title = ({ children, hint }: { children: string; hint?: string }) => <div>
  * New players start with a bank (see the wallet chip): ready outfits and details can be bought right here, and a price that is too high says
  * so and opens the list of ways to earn.
  */
-export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onBuy, onDone }: {
-  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; busy?: boolean; step?: Step;
+export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onBuy, onDone }: {
+  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; onEmail?: () => void; busy?: boolean; step?: Step;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onBuy?: (item: string) => void; onDone: () => void;
 }) {
   const [step, setStep] = useState<Step>(first), [mode, setMode] = useState<'suits' | 'details'>('suits'), [folded, setFolded] = useState(false), [info, setInfo] = useState(false), [spin, setSpin] = useState(0), nick = useNickCheck(look.name, ownNick);
@@ -127,20 +127,20 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
           <div className="flex flex-wrap gap-1.5" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: c })}>{c}</button>)}</div>
         </>}
         {step === 6 && <>
-          <Title hint="Одне-два речення і контакти. Усе можна пропустити.">Коротко про себе</Title>
+          <Title hint="Одне-два речення, Telegram і пошта. Усе можна пропустити.">Коротко про себе</Title>
           <label className="grid gap-1 text-sm font-bold"><span>Про себе <span className="font-semibold text-wood/60">· за бажанням</span></span>
             <textarea className="field min-h-20 resize-none text-base" value={details.bio} maxLength={MAX_BIO_LENGTH} placeholder="Що любиш у барі та поза ним?" onChange={(e) => onDetails({ ...details, bio: e.target.value })} />
             <span className="text-right text-xs font-semibold text-wood/60">{details.bio.length}/{MAX_BIO_LENGTH}</span>
           </label>
           <div className="flex flex-wrap gap-1.5" aria-label="Підказки">{STARTERS.filter((s) => !details.bio.includes(s)).map((s) => <button key={s} type="button" className="chip !min-h-9 !px-3 text-sm" disabled={details.bio.length + s.length + 2 > MAX_BIO_LENGTH} onClick={() => onDetails({ ...details, bio: `${details.bio ? `${details.bio}. ` : ''}${s}` })}>+ {s}</button>)}</div>
-          {telegram && <TelegramLink bot={telegram.bot} username={telegram.username} busy={telegram.busy} error={telegram.error} onAuth={telegram.onAuth} onUnlink={telegram.onUnlink} />}
-          <InstagramSoon />
-          {!!telegram?.username && <label className="flex items-start gap-3 rounded-2xl border border-[var(--edge)] bg-white/60 p-3 text-sm font-semibold"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#b3123d]" checked={details.share_socials} onChange={(e) => onDetails({ ...details, share_socials: e.target.checked })} />Показувати мої контакти іншим гостям</label>}
+          <h3 className="-mb-1 text-sm font-extrabold">Повернутися до героя</h3>
+          {telegram && <TelegramLink bot={telegram.bot} username={telegram.username} share={details.share_socials} busy={telegram.busy} error={telegram.error} onAuth={telegram.onAuth} onUnlink={telegram.onUnlink} onShare={(on) => onDetails({ ...details, share_socials: on })} />}
+          {onEmail && <EmailLink email={email} onLink={onEmail} />}
         </>}
         {step === LAST && <>
           <Title hint="Бармен перевірить його біля дверей.">Твоє посвідчення</Title>
           <Passport look={look} passport={passport} details={details} telegram={telegram?.username ?? null} />
-          <p className="text-xs font-semibold text-wood/65">Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш будь-коли кнопкою вгорі екрана. Пошту для збереження героя можна додати в барі.</p>
+          <p className="text-xs font-semibold text-wood/65">Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш будь-коли кнопкою вгорі екрана.</p>
         </>}
       </div>
       <footer className="border-t border-[var(--edge)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
