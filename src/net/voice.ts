@@ -8,8 +8,6 @@ const FAR = 9, MOST = 8;
 const LOUD = 0.015, HOLD = 600;
 /** The player's own voice is reported under this name. */
 export const ME = 'me';
-/** What the player can check about their own voice: is the microphone alive, who is in range, who really hears it. */
-export interface VoiceStat { on: boolean; level: number; inRange: number; connected: number; trying: number; lost: number }
 
 /**
  * Live voices between browsers. Whoever speaks opens a one-way line to everybody near; listeners only answer.
@@ -29,21 +27,12 @@ export class Voice {
   private ear = setInterval(() => this.listen(), 120);
   private heard = new Map<string, number>();
   private level = 0;
-  /** Players a line could not be made to, and until when this is remembered. */
-  private lost = new Map<string, number>();
   private meter: { ctx: AudioContext; read: () => number } | null = null;
   private wake = () => { for (const { audio } of this.ins.values()) if (audio.paused) void audio.play().catch(() => undefined); };
 
   /** `near` gives the distance to every player in the hall; `talks` reports who is heard now. */
   constructor(private send: Send, private near: () => Map<string, number>, private talks: (id: string, on: boolean) => void) { addEventListener('pointerdown', this.wake); }
   get on() { return !!this.mic; }
-  status(): VoiceStat {
-    const now = performance.now(), near = this.near();
-    let connected = 0, trying = 0;
-    for (const o of this.outs.values()) { if (o.pc.connectionState === 'connected') connected++; else trying++; }
-    for (const [id, until] of this.lost) if (until < now || this.outs.get(id)?.pc.connectionState === 'connected') this.lost.delete(id);
-    return { on: !!this.mic, level: this.level, inRange: [...near.values()].filter((d) => d < FAR).length, connected, trying, lost: this.lost.size };
-  }
   /** Own speakers: off drops every voice that comes in and refuses new ones. */
   setEar(on: boolean): void {
     this.deaf = !on;
@@ -118,7 +107,7 @@ export class Voice {
     }
     for (const [id, o] of this.outs) {
       const d = near.get(id), stuck = o.pc.connectionState !== 'connected' && now - o.since > 12000;
-      if (d === undefined || d > FAR + 2 || stuck || o.pc.connectionState === 'failed') { if (stuck || o.pc.connectionState === 'failed') this.lost.set(id, now + 30000); this.hang(id); if (stuck) this.wait.set(id, now + 15000); }
+      if (d === undefined || d > FAR + 2 || stuck || o.pc.connectionState === 'failed') { this.hang(id); if (stuck) this.wait.set(id, now + 15000); }
     }
     if (!this.mic || this.outs.size >= MOST) return;
     // One new line at a time, so moving about stays smooth.
