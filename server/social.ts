@@ -4,8 +4,9 @@ import { nickProblem } from '../src/game/names';
 import { reviewProblem } from '../src/game/guestbook';
 import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
-import { BIN_REACH, COP, nearestBin, onZebra } from '../src/game/layout';
+import { BIN_REACH, nearestBin, onZebra } from '../src/game/layout';
 import { clock, redFor } from '../src/game/lights';
+import { COP_SIGHT, copAt } from '../src/game/patrol';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
@@ -46,7 +47,7 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   if (fn === 'fine_crossing') {
     // The browser only says "the officer fined me". The hall knows where the player stands, and the clock decides the colour.
     const at = halls.of(me.uid!)[0]?.last as { x?: number; z?: number; floor?: string } | null | undefined;
-    const ok = !!at && (at.floor ?? 'ground') === 'ground' && typeof at.x === 'number' && typeof at.z === 'number' && onZebra({ x: at.x, z: at.z }) && Math.hypot(at.x - COP.x, at.z - COP.z) <= COP.sight && redFor(clock.now());
+    const ok = !!at && (at.floor ?? 'ground') === 'ground' && typeof at.x === 'number' && typeof at.z === 'number' && onZebra({ x: at.x, z: at.z }) && Math.hypot(at.x - copAt(clock.now()).x, at.z - copAt(clock.now()).z) <= COP_SIGHT && redFor(clock.now());
     if (!ok) throw refuse('no_fine');
   }
   if (fn === 'give_aura') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }

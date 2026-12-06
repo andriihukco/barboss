@@ -45,8 +45,9 @@ import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 import { loadInteriorConfig } from '../net/interior';
-import { BIN_REACH, COP, FAR, ROAD, currentPlanConfig, nearestBin, onZebra } from '../game/layout';
+import { BIN_REACH, FAR, ROAD, currentPlanConfig, nearestBin, onZebra } from '../game/layout';
 import { redFor } from '../game/lights';
+import { COP_SIGHT } from '../game/patrol';
 import { serverNow } from '../net/clock';
 import { buildDoors } from './doors';
 import { PianoKeys } from './pianokeys';
@@ -787,7 +788,7 @@ export class Engine {
   private jaywalk(dt: number, p: THREE.Vector3): void {
     this.fineWait = Math.max(0, this.fineWait - dt);
     const st = this.stage.street;
-    if (this.fineWait > 0 || !this.outside || this.riding || this.ride || !onZebra(p) || !redFor(serverNow()) || st.crossing.distance(p) > COP.sight) return;
+    if (this.fineWait > 0 || !this.outside || this.riding || this.ride || !onZebra(p) || !redFor(serverNow()) || st.crossing.distance(p) > COP_SIGHT) return;
     this.fineWait = 65; st.crossing.fine(); this.cb.onEvent({ type: 'fined' });
   }
   private die(cause: 'car' | 'health', dir = 0, speed = 0): void {

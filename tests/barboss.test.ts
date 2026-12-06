@@ -10,7 +10,7 @@ import { openDb, type Db } from '../server/db';
 import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
 import { FURNITURE_SLOTS } from '../src/game/interior-style';
 import { STATIONS } from '../src/game/layout';
-import { CYCLE_MS, WALK_MS, clock } from '../src/game/lights';
+import { CYCLE_MS, clock } from '../src/game/lights';
 
 /** The real server on a real Postgres, spoken to exactly as a browser does. */
 let app: App, db: Db, server: Server, base = '';
@@ -369,14 +369,15 @@ test('the officer at the zebra fines the player on it against the red light, onc
   await db.query('update public.profiles set aura = 10 where user_id = $1', [uid]);
   const real = clock.now;
   try {
-    clock.now = () => 5 * CYCLE_MS + WALK_MS + 6000; // people's light is red
+    clock.now = () => 6 * CYCLE_MS + 36000; // people's light is red, the officer waits at the far kerb
     await stand(9.9, 12);
     assert.deepEqual(await b.rpc('fine_crossing', {}), { aura: 7, delta: -3, why: 'fine' });
     assert.deepEqual(await b.rpc('fine_crossing', {}), { aura: 7, delta: 0, why: 'cooldown' }, 'not again within a minute');
     await db.query(`update public.profiles set fined_at = now() - interval '2 minutes' where user_id = $1`, [uid]);
-    clock.now = () => 5 * CYCLE_MS + 2000; // people may walk
+    clock.now = () => 6 * CYCLE_MS + 2000; // people may walk
     await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'nobody is fined on green');
-    clock.now = () => 5 * CYCLE_MS + WALK_MS + 6000;
+    clock.now = () => 6 * CYCLE_MS + 60000; await stand(9.9, 12); await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'the officer is walking the other end of the street');
+    clock.now = () => 6 * CYCLE_MS + 36000;
     await stand(5, 12); await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'off the zebra');
     await stand(9.9, 7.5); await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'on the pavement, not on the road');
     await stand(9.9, 12); assert.equal((await b.rpc('fine_crossing', {})).delta, -3);

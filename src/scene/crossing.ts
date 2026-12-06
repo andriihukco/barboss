@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { COP, CROSSING, ROAD, onZebra } from '../game/layout';
+import { CROSSING, ROAD, onZebra } from '../game/layout';
+import { COP_SIGHT, copAt } from '../game/patrol';
+import { serverNow } from '../net/clock';
 import type { Signal } from '../game/lights';
 import { DEFAULT_APPEARANCE, type Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
@@ -36,7 +38,7 @@ export class Crossing {
     for (const z of [near, far]) { face(this.walkRed, east, 2.3 - 0.14, z, 'z'); face(this.walkGreen, east, 2.3 - 0.43, z, 'z'); }
     for (const [x, z] of [[west, far], [east + 1.5, near]] as const) { face(this.carRed, x, 3.0 - 0.17, z, 'x'); face(this.carAmber, x, 3.0 - 0.45, z, 'x'); face(this.carGreen, x, 3.0 - 0.73, z, 'x'); }
     this.cop = new Sim(pack, OFFICER, 'cop');
-    this.cop.place({ x: COP.x, z: COP.z }, Math.atan2(CROSSING.x - COP.x, 9 - COP.z));
+    const at = copAt(serverNow()); this.cop.place({ x: at.x, z: at.z }, at.yaw);
     this.root.add(this.cop.holder);
   }
 
@@ -46,10 +48,10 @@ export class Crossing {
     const on = (m: THREE.MeshBasicMaterial, lit: boolean, c: string) => m.color.set(lit ? c : UNLIT);
     on(this.carRed, sig.cars === 'red', RED); on(this.carAmber, sig.cars === 'amber', AMBER); on(this.carGreen, sig.cars === 'green', GREEN);
     on(this.walkRed, sig.walk === 'red', RED); on(this.walkGreen, sig.walk === 'green' || (sig.walk === 'flash' && Math.floor(this.blink * 3) % 2 === 0), GREEN);
-    // He turns his head to whoever is near, otherwise to the zebra.
-    const d = Math.hypot(person.x - COP.x, person.z - COP.z), look = d < COP.sight ? Math.atan2(person.x - COP.x, person.z - COP.z) : Math.atan2(CROSSING.x - COP.x, 9 - COP.z);
-    let turn = look - this.cop.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    this.cop.yaw += turn * Math.min(1, dt * 3); this.cop.holder.rotation.y = this.cop.yaw;
+    // He walks his beat; where he is depends only on the shared clock. A person within sight gets a glance.
+    const at = copAt(serverNow()), d = Math.hypot(person.x - at.x, person.z - at.z);
+    this.cop.pos.set(at.x, 0, at.z); this.cop.pace = at.moving ? 1.4 : 0; this.cop.animator.pose = at.moving ? 'walk' : 'idle';
+    this.cop.yaw = !at.moving && d < COP_SIGHT ? Math.atan2(person.x - at.x, person.z - at.z) : at.yaw;
     this.told = Math.max(0, this.told - dt);
     this.cop.update(dt, this.cop.pos.distanceTo(cam));
   }
@@ -57,7 +59,7 @@ export class Crossing {
   /** True while the player is on the road part of the zebra. */
   static on(p: { x: number; z: number }): boolean { return onZebra(p); }
   /** The officer blows the whistle and says why. */
-  fine(): void { this.cop.say('Червоне світло! Штраф'); this.cop.act('talk', 2.5); this.told = 3; }
+  fine(): void { this.cop.say('Червоне світло! Штраф'); this.told = 3; }
   /** How close the officer is to a point, for "does he see you". */
-  distance(p: { x: number; z: number }): number { return Math.hypot(p.x - COP.x, p.z - COP.z); }
+  distance(p: { x: number; z: number }): number { const c = copAt(serverNow()); return Math.hypot(p.x - c.x, p.z - c.z); }
 }
