@@ -4,6 +4,11 @@ import { CATALOG_BY_MODEL, DOOR_MATERIALS, EMPTY_PLAN, SEATS_OF, TABLE_MODELS, s
 
 /** The hall runs along x. Its right end (x = 7) is fixed; new sections open to the left, 7 m at a time. The street is at z > 5. */
 export const RIGHT = 7, HALF_D = 5, BAY = 7, MAX_STAGE = 3, DOOR_X = 4.3, WALL_H = 3.6;
+/** The second way in: a glass door at the east end of the street wall, right of the first. Both are 1.2 m openings in the same wall. */
+export const SIDE_X = 6.1;
+export const ENTRIES = [DOOR_X, SIDE_X] as const;
+/** Which entry is nearest to x, and whether x is within `r` metres of any of them. */
+export const nearEntry = (x: number, r = 0.6): number | null => ENTRIES.find((e) => Math.abs(x - e) < r) ?? null;
 /**
  * The road across the front of the bar. It was 6.2 m wide (z 8.4 to 14.6); it is FAR metres wider now, and everything on its far side
  * (pavement, park, cafes, houses) stands FAR metres further back. Lane centres are where cars drive.
@@ -105,7 +110,7 @@ fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5 + FAR, w: 0.5, d: 0.5, stage: 0 });
 for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9 + FAR, w: 0.6, d: 1.9, stage: 0 });
 fixedSolid.push({ x: -3.6, z: 15.6 + FAR, w: 1.2, d: 1.2, stage: 0 });
-put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
+put(0, 'vending-machine', 3.2, 5.66); put(0, 'ash-urn', 2.4, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
@@ -145,18 +150,18 @@ export const KEEPER: Point = { x: 0, z: -3.8 };
 export const keeperAt = (stage: number): Point => ({ x: -3.2 - BAY * stage, z: -3.8 });
 export const DANCE: Point = { x: 3.6, z: 0.9 };
 export const SING: Point & { yaw: number } = { x: 5.75, z: 1, yaw: -PI / 2 };
-export const SMOKE: Point = { x: 2.4, z: 6.6 };
+export const SMOKE: Point = { x: 2.2, z: 6.6 };
 /** Karaoke screen on the right wall: x, y, z, width, height. */
 export const SCREEN = [6.9, 2.35, 1, 2.7, 1.52] as const;
 
 /** Windows of the street wall, per section: [from, to]. */
-export const windowsOf = (stage: number): [number, number][] => (stage ? [[-3.5 - BAY * stage - 2.9, -3.5 - BAY * stage - 0.3], [-3.5 - BAY * stage + 0.3, -3.5 - BAY * stage + 2.9]] : [[-6.4, -3.6], [-3.1, -0.3], [0.2, 3]]);
+export const windowsOf = (stage: number): [number, number][] => (stage ? [[-3.5 - BAY * stage - 2.9, -3.5 - BAY * stage - 0.3], [-3.5 - BAY * stage + 0.3, -3.5 - BAY * stage + 2.9]] : [[-6.4, -3.6], [-3.1, -0.3], [0.2, 1.65]]);
 
 /** Rooms behind the back wall, each with one doorway [from, to] in it: the scullery right behind the bar, and an unlit passage in the far corner. Listed from left to right, without overlaps. */
 export interface Backroom { id: string; x0: number; x1: number; z: number; door: [number, number]; h: number }
 export const BACKROOMS: Backroom[] = [{ id: 'games', x0: -13.2, x1: -1.9, z: -12.6, door: [-4.05, -2.75], h: 2.3 }, { id: 'scullery', x0: -1.6, x1: 3.2, z: -8.4, door: [-0.1, 1.1], h: 2.15 }, { id: 'passage', x0: 4.62, x1: 6.6, z: -9.4, door: [4.66, 5.9], h: 2.3 }];
 /** Christmas fir trees indoors (only built when the Christmas theme is on): by the karaoke screen, at the open end of each added bay, and in the games room. */
-export const XMAS_TREES: (Point & { stage: number })[] = [{ x: RIGHT - 0.7, z: 3.9, stage: 0 }, { x: -2.7, z: -11.8, stage: 0 }, ...[1, 2, 3].map((stage) => ({ x: leftEdge(stage) + 0.7, z: 4.2, stage }))];
+export const XMAS_TREES: (Point & { stage: number })[] = [{ x: RIGHT - 0.6, z: 2.7, stage: 0 }, { x: -2.7, z: -11.8, stage: 0 }, ...[1, 2, 3].map((stage) => ({ x: leftEdge(stage) + 0.7, z: 4.2, stage }))];
 /** Snow-covered street: flowers are gone (stand and planters), the nav and the plan follow what is drawn. */
 const FLOWERS = new Set(['flower-stand', 'planter-box']);
 /** Where somebody stands to wash glasses. */
@@ -227,7 +232,7 @@ function buildNav(stage: number): NavGrid {
   return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
-    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
+    ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, SIDE_X - 0.62), wall(SIDE_X + 0.62, 13),
     { x: 10.1, z: 0, w: 6.2, d: 10.4 }, ...(l > x0 ? [{ x: (l + x0) / 2, z: 0, w: l - x0, d: 10 }] : []),
   ]);
 }
@@ -244,7 +249,7 @@ export function parkAt(nav: NavGrid, p: Point): Point {
 }
 
 /** The framed plan of the hall on the street wall, next to the door: x, y, z, width, height. */
-export const BOARD = [5.95, 1.7, 4.92, 1.6, 1] as const;
+export const BOARD = [2.65, 1.7, 4.92, 1.5, 0.94] as const;
 
 export interface Station { id: string; title: string; outside?: boolean; stage: number; spot: Point & { yaw: number }; box: [number, number, number, number, number, number]; actions: [string, string][] }
 const machine = (id: string, title: string, z: number): Station => ({ id, title, stage: 0, spot: { x: 5.65, z, yaw: PI / 2 }, box: [6.4, 0.9, z, 0.9, 1.8, 0.75], actions: [[id, 'Грати']] });
@@ -261,12 +266,12 @@ export const STATIONS: Station[] = [
   { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [STAFF_DOOR.x, 1.2, -9.25, 1.2, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
   { id: 'music', title: 'Музичний автомат', stage: 0, spot: { x: 3.55, z: -3.85, yaw: PI }, box: [3.55, 0.8, -4.62, 0.9, 1.6, 0.7], actions: [['music', 'Музика'], ['dance', 'Танцювати']] },
   { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0], z: 4.1, yaw: 0 }, box: [BOARD[0], BOARD[1], BOARD[2], BOARD[3], BOARD[4], 0.12], actions: [['plan', 'План і правила']] },
-  { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 6.15, z: 6.5, yaw: PI }, box: [6.15, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
+  { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: 3.2, z: 6.5, yaw: PI }, box: [3.2, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
   { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9 + FAR, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },
   { id: 'bench', title: 'Лавка', outside: true, stage: 0, spot: { x: -2.6, z: 6.4, yaw: 0 }, box: [-2.6, 0.45, 5.75, 1.8, 0.9, 0.6], actions: [['sit', 'Сісти']] },
-  { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.6, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },
+  { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.4, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },
 ];
 
 // ---- the plan the admin edits ----
@@ -292,6 +297,9 @@ export const DOORWAYS: Doorway[] = [
   { id: 'loungeBack', label: 'Службовий коридор → лаунж', axis: 'x', at: LOOP.wallZ, from: LOOP.loungeBack[0], to: LOOP.loungeBack[1], h: 2.3 },
   { id: 'passageSide', label: 'Темний коридор → лаунж', axis: 'z', at: LOOP.lounge.x0, from: LOOP.passageSide[0], to: LOOP.passageSide[1], h: 2.3 },
 ];
+
+/** The door each doorway gets until the plan says otherwise: glass into the games room so the lights show, frosted glass for the scullery, dark oak into the dark passage and the lounge. */
+export const DEFAULT_DOORS: Record<string, DoorMaterial> = { games: 'glass', scullery: 'frosted', passage: 'oak', gamesBack: 'wood', loungeBack: 'oak', passageSide: 'wood' };
 
 let currentPlan: PlanConfig = EMPTY_PLAN;
 export const currentPlanConfig = (): PlanConfig => currentPlan;

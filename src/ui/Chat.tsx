@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MAX, mentions, typing, type ChatLine } from '../game/chat';
 import { Poly } from './Icons';
+import { useSheet } from './Sheet';
 import './hud.css';
 
 interface ChatProps { lines: ChatLine[]; me: string; names: string[]; busy?: boolean; error?: string; onSend: (text: string) => void; onClose: () => void }
 const hhmm = (at: number) => new Date(at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
 
-/** The chat of the whole bar: players' lines and the bar's own notices. */
+/** The chat of the whole bar, as a bottom sheet: it opens at about half the screen, and grows to nearly full height by the handle, a flick, or the expand button. Dragging it down closes it. */
 export function Chat({ lines, me, names, busy, error, onSend, onClose }: ChatProps) {
+  const sheet = useSheet([46, 94], 0, onClose), tall = sheet.index === 1;
   const [draft, setDraft] = useState(''), end = useRef<HTMLDivElement>(null), box = useRef<HTMLInputElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [lines.length]);
   useEffect(() => { box.current?.focus(); }, []);
@@ -15,8 +17,15 @@ export function Chat({ lines, me, names, busy, error, onSend, onClose }: ChatPro
   const send = () => { const t = draft.trim(); if (!t || busy) return; onSend(t); setDraft(''); };
   const pick = (n: string) => { setDraft((d) => d.replace(/@[\p{L}\p{N}_-]*$/u, `@${n} `)); box.current?.focus(); };
   return (
-    <section className="chat" role="dialog" aria-label="Чат бару">
-      <header><b>Чат бару</b><button className="chat-x" aria-label="Закрити чат" onClick={onClose}>×</button></header>
+    <section className="chat" role="dialog" aria-label="Чат бару" style={sheet.style}>
+      <div {...sheet.handle} role="separator" aria-label="Потягніть, щоб змінити висоту чату" className="chat-grab"><span /></div>
+      <header>
+        <b>Чат бару</b>
+        <button className="chat-x" aria-label={tall ? 'Згорнути чат' : 'Розгорнути чат'} aria-pressed={tall} onClick={() => sheet.set(tall ? 0 : 1)}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" aria-hidden><path d={tall ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} /></svg>
+        </button>
+        <button className="chat-x" aria-label="Закрити чат" onClick={onClose}>×</button>
+      </header>
       <div className="chat-log" role="log" aria-live="polite">
         {lines.length === 0 && <p className="chat-empty">Тут поки тихо. Напишіть першим.</p>}
         {lines.map((l) => (

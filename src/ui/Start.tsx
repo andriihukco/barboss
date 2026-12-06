@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Appearance } from '../models/look';
 import { Shot } from './Shot';
-import { TelegramButton } from './TelegramLink';
+import { MailIcon, TelegramButton } from './TelegramLink';
 
 const ABOUT: [string, string][] = [
   ['Твій герой', 'Одяг, зачіска й улюбленець. Ім’я бачать усі.'],
@@ -45,7 +45,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
           <p className="mt-1 text-center text-xs font-extrabold uppercase tracking-wider text-cream/60">Вже є герой? Увійти через</p>
           <div className={`grid gap-2 ${onTelegram ? 'grid-cols-2' : ''}`}>
             {onTelegram && <TelegramButton label="Увійти через Telegram" busy={busy || telegramBusy} onClick={onTelegram}>Telegram</TelegramButton>}
-            <button className="btn btn-ghost !min-h-12" disabled={busy} aria-label="Увійти поштою" onClick={onSignIn}>Пошта</button>
+            <button className="btn btn-ghost !min-h-12 !inline-flex items-center justify-center gap-2 leading-none" disabled={busy} aria-label="Увійти поштою" onClick={onSignIn}><MailIcon />Пошта</button>
           </div>
           {badge && !sure && <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={() => (badge.saved ? onNewGuest() : setSure(true))}>Новий гість</button>}
           {badge && sure && (

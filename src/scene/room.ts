@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ad } from '../game/content';
 import { AD_MAX_FRAMES, AD_ROTATE_S } from '../game/auction';
-import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
+import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, SIDE_X, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
@@ -72,7 +72,7 @@ export class Room {
       }
       // The street wall seen from inside, with its windows and the door.
       const zf = HALF_D - 0.01, strip = (a: number, e: number, y0: number, y1: number, c2: string) => { if (e - a > 0.01) b.box(c2, e - a, y1 - y0, 0.03, (a + e) / 2, (y0 + y1) / 2, zf); };
-      const holes: [number, number, number, number][] = [...windowsOf(s).map(([a, e]): [number, number, number, number] => [a, e, 0.95, 2.85]), ...(s ? [] : [[DOOR_X - 0.6, DOOR_X + 0.6, 0, 2.35] as [number, number, number, number]])];
+      const holes: [number, number, number, number][] = [...windowsOf(s).map(([a, e]): [number, number, number, number] => [a, e, 0.95, 2.85]), ...(s ? [] : [DOOR_X, SIDE_X].map((e): [number, number, number, number] => [e - 0.6, e + 0.6, 0, 2.35]))];
       let from = x0;
       for (const [a, e, y0, y1] of holes) { strip(from, a, 0, 1.1, WALNUT); strip(from, a, 1.1, WALL_H, PAINT); if (y0) strip(a, e, 0, y0, WALNUT); strip(a, e, y1, WALL_H, PAINT); from = e; }
       strip(from, x1, 0, 1.1, WALNUT); strip(from, x1, 1.1, WALL_H, PAINT);

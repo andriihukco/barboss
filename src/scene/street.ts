@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, SIDE_X, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
 import { Snowfall, drifts, lightString, snowman, wreath } from './christmas';
 import { Door } from './door';
+import { lowPolyProp } from './street-props';
 import type { Sim } from './Sim';
 import { neonSign, sign } from './textures';
 import { Traffic } from './traffic';
@@ -15,7 +16,7 @@ const GREEN = '#2f5d50', BRICK = '#97573a', STONE = '#d9cbb0', FRONT = HALF_D + 
 /** Houses stand on both sides and close the street at its ends, so there is always something to see. */
 export class Street {
   readonly root = new THREE.Group();
-  private door: Door;
+  private doors: Door[];
   readonly traffic: Traffic;
   private snow: Snowfall | null = null;
 
@@ -49,7 +50,7 @@ export class Street {
     // The bar's front: stone base, windows, red door.
     const wins = Array.from({ length: MAX_STAGE + 1 }, (_, s) => windowsOf(s)).flat().sort((p, q) => p[0] - q[0]), T = 0.2, z = HALF_D + 0.1;
     const span = (a: number, e: number, y0: number, y1: number, c = GREEN, d = T) => b.box(c, e - a, y1 - y0, d, (a + e) / 2, (y0 + y1) / 2, z);
-    span(L, DOOR_X - 0.6, 0, 0.95); span(DOOR_X + 0.6, RIGHT + 0.2, 0, WALL_H); span(L, DOOR_X + 0.6, 2.85, WALL_H); span(DOOR_X - 0.6, DOOR_X + 0.6, 2.35, 2.85);
+    span(L, DOOR_X - 0.6, 0, 0.95); span(DOOR_X + 0.6, SIDE_X - 0.6, 0, WALL_H); span(SIDE_X + 0.6, RIGHT + 0.2, 0, WALL_H); span(SIDE_X - 0.6, SIDE_X + 0.6, 2.35, WALL_H); span(L, DOOR_X + 0.6, 2.85, WALL_H); span(DOOR_X - 0.6, DOOR_X + 0.6, 2.35, 2.85);
     let from = L;
     for (const [a, e] of [...wins, [DOOR_X - 0.6, 0] as [number, number]]) { span(from, a, 0.95, 2.85); from = e; }
     const glass = new THREE.MeshBasicMaterial({ color: '#a9c4cc', transparent: true, opacity: 0.13, depthWrite: false });
@@ -62,7 +63,9 @@ export class Street {
       for (let i = 0, n = Math.round(w / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(w / n, 0.03, 1.05).rotateX(0.5).translate(a + ((i + 0.5) * w) / n, 3.02, FRONT + 0.45), i % 2 ? '#f0e6d2' : '#a03448');
       if (X) b.add(new THREE.BoxGeometry(w, 0.07, 1.0).rotateX(0.5).translate(c, 3.075, FRONT + 0.44), '#f8fafc');
     }
-    b.box(GREEN, 0.14, 2.4, 0.3, DOOR_X - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, DOOR_X + 0.67, 1.2, z);
+    for (const e of [DOOR_X, SIDE_X]) { b.box(GREEN, 0.14, 2.4, 0.3, e - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, e + 0.67, 1.2, z); }
+    // A stone step in each doorway, and a brass sill.
+    for (const e of [DOOR_X, SIDE_X]) { b.box(STONE, 1.5, 0.05, 0.5, e, 0.025, FRONT + 0.15); b.box('#c79a4e', 1.2, 0.02, 0.1, e, 0.06, z); }
     // Upper floors of the bar's own house.
     const W = RIGHT + 0.2 - L, C = (L + RIGHT + 0.2) / 2;
     if (X) {
@@ -76,7 +79,7 @@ export class Street {
       const lit = Math.abs(Math.sin(x * 3.7 + f * 9)) < 0.45, y = WALL_H + 1.75 + f * 3.1;
       b.box(STONE, 1.2, 1.9, 0.08, x, y, FRONT + 0.02); b.box(lit ? '#ffcf85' : '#33445a', 0.96, 1.66, 0.04, x, y, FRONT + 0.06, true); b.box(STONE, 0.06, 1.66, 0.05, x, y, FRONT + 0.07); b.box(STONE, 1.36, 0.1, 0.26, x, y - 0.98, FRONT + 0.1);
     }
-    for (const p of PROPS) if (p.z > HALF_D) b.model(p.model, p.x, 0, p.z, p.yaw);
+    for (const p of PROPS) if (p.z > HALF_D && !lowPolyProp(b, p.model, p.x, p.z, p.yaw)) b.model(p.model, p.x, 0, p.z, p.yaw);
     // Pharmacy next door: a green cross towards the street and one towards people walking by.
     const GLOW = '#35d873', cross = (x: number, y: number, z: number, w: number, d: number) => { b.box(GLOW, w * 3 || d, 0.2, w ? d : 0.6, x, y, z, true); b.box(GLOW, w || d, 0.6, w ? d : 0.2, x, y, z, true); };
     b.box('#1c5238', 4.4, 0.72, 0.08, PHARMACY_X, 3.48, FRONT + 0.02); cross(PHARMACY_X - 1.6, 3.48, FRONT + 0.08, 0.2, 0.06); cross(PHARMACY_X - 2.8, 3.48, FRONT + 0.4, 0, 0.08);
@@ -206,7 +209,7 @@ export class Street {
     // The zoo's sign faces the park.
     const zoo = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Зоомагазин', '#ffffff'), transparent: true }));
     zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
-    this.door = new Door(pack); this.root.add(this.door.root);
+    this.doors = [new Door(pack, DOOR_X, 'wood'), new Door(pack, SIDE_X, 'glass')]; for (const d of this.doors) this.root.add(d.root);
     this.traffic = new Traffic(pack, this.root);
     if (X) { this.snow = new Snowfall(); this.root.add(this.snow.points); }
   }
@@ -215,6 +218,7 @@ export class Street {
   update(dt: number, people: Sim[], cam: THREE.Vector3): boolean {
     this.traffic.update(dt, cam, people[0].pos);
     this.snow?.update(dt, cam);
-    return this.door.update(dt, people);
+    for (const p of people) p.held = false;
+    return this.doors.map((d) => d.update(dt, people)).some(Boolean);
   }
 }
