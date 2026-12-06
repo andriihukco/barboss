@@ -77,6 +77,8 @@ export const store = {
   withdrawReview: () => call<Book>('withdraw_review').catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   /** Where the butt of the cigarette just smoked ended up; the server decides what it does to the aura. */
   dropButt: (place: 'bin' | 'street') => call<{ aura: number; delta: number; why: 'bin' | 'street' | 'early' | 'limit' }>('drop_butt', { place }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
+  /** The officer fined the player for crossing on red; the server decides whether it holds and what it costs. */
+  fineCrossing: () => call<{ aura: number; delta: number; why: 'fine' | 'cooldown' }>('fine_crossing', {}),
   giveAura: (target: string) => call<{ aura: number }>('give_aura', { target }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   saveAppearance: (look: Appearance) => rpc('save_appearance', { look }),
 };

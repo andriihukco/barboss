@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Point } from '../game/logic';
 import type { Pack } from '../models/pack';
-import { FAR, ROAD } from '../game/layout';
+import { FAR, ROAD, stopLine } from '../game/layout';
+import type { Signal } from '../game/lights';
 import { streetMaterial } from './build';
 
 /**
@@ -116,7 +117,7 @@ export class Traffic {
   get riding(): boolean { return this.carried >= 0; }
 
 
-  update(dt: number, cam: THREE.Vector3, player: THREE.Vector3): void {
+  update(dt: number, cam: THREE.Vector3, player: THREE.Vector3, sig: Signal = { walk: 'green', cars: 'green', at: 0 }): void {
     for (const c of this.cars) {
       const x = c.m.position.x;
       let free = Infinity;
@@ -126,6 +127,11 @@ export class Traffic {
       let want = c.max * (c.wild ? 1.5 : 1) * Math.min(1, Math.max(0, (free - 2) / 8));
       // Somebody on the road ahead in this lane: slow down and stop a few metres short. Only a step right in front of the car is too late.
       if (!c.wild && Math.abs(player.z - c.z) < 1.9 && player.z > ROAD.z0 - 0.1 && player.z < ROAD.z1 + 0.1) { const gap = (player.x - x) * c.dir - c.half; if (gap > -0.5) want = Math.min(want, c.max * Math.min(1, Math.max(0, (gap - 3) / 10))); }
+      // The light at the zebra: red stops everybody short of the line, amber only those who still can. A wild driver ignores it, and a car already across the line goes on.
+      if (!c.wild && sig.cars !== 'green') {
+        const dist = (stopLine(c.dir) - (x + c.dir * c.half)) * c.dir;
+        if ((sig.cars === 'red' ? dist > -0.3 : dist > 6) && dist < 45) want = Math.min(want, c.max * Math.min(1, Math.max(0, (dist - 0.8) / 12)));
+      }
       // Somebody stands in the lane and does not move: after a moment drive round them through the other lane, if nothing comes the other way.
       if (!c.wild && !((this.busOf(c)?.stopped ?? 0) > 0 || (this.busOf(c)?.away ?? 0) > 0)) {
         const ahead = (player.x - x) * c.dir - c.half, other = c.dir < 0 ? ROAD.laneS : ROAD.laneN;

@@ -14,6 +14,15 @@ export const nearEntry = (x: number, r = 0.6): number | null => ENTRIES.find((e)
  */
 export const FAR = 2.25;
 export const ROAD = { z0: 8.4, z1: 14.6 + FAR, mid: 11.5 + FAR / 2, laneN: 10.55, laneS: 14.65 };
+/**
+ * The zebra across the road, 3 m wide, running 1.5 m onto each pavement; it ends at the park. Cars stop 1.5 m before it, and a police officer
+ * patrols both pavements (src/game/patrol.ts). Standing on the road part of it while the people's light is red is a fine.
+ */
+export const CROSSING = { x: 9.9, w: 3, z0: 6.9, z1: 18.35 };
+/** Where a car going in direction `dir` (+1 east, -1 west) stops: the x its nose may not pass. */
+export const stopLine = (dir: 1 | -1): number => (dir > 0 ? CROSSING.x - CROSSING.w / 2 - 1.5 : CROSSING.x + CROSSING.w / 2 + 1.5);
+/** True on the stripes between the kerbs, where the cars drive. */
+export const onZebra = (p: { x: number; z: number }): boolean => Math.abs(p.x - CROSSING.x) < CROSSING.w / 2 && p.z > ROAD.z0 && p.z < ROAD.z1;
 export const leftEdge = (stage: number) => -7 - BAY * stage;
 
 /** Sections open before the room feels full, and close only well below that, so the wall does not flap. */
