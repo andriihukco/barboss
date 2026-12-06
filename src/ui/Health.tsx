@@ -2,25 +2,41 @@ import { overall, type Body } from '../game/body';
 
 const mix = (from: number[], to: number[], k: number) => `rgb(${from.map((f, i) => Math.round(f + (to[i] - f) * k)).join(' ')})`;
 const word = (v: number) => (v > 80 ? 'добре' : v > 50 ? 'терпимо' : v > 25 ? 'погано' : 'критично');
-/** Healthy organs are pink and red; damaged ones turn grey and spotted. */
+/**
+ * Low-poly organs, in the flat faceted style of the 3D world: each is a few straight-edged facets in one colour, a light facet up
+ * on the left and a dark one low on the right, with a dark outline. Healthy organs are pink and red; damaged ones turn grey and spotted.
+ */
+const LIGHT = 'rgb(255 255 255 / 0.28)', SHADE = 'rgb(0 0 0 / 0.16)';
+const Facet = ({ d, fill }: { d: string; fill: string }) => <polygon points={d} fill={fill} />;
+
+const LUNG_L = '27,16 20,10 13,13 8,24 5,38 7,49 14,52 22,48 27,40';
+const LUNG_R = '37,16 44,10 51,13 56,24 59,38 57,49 50,52 42,48 37,40';
 export const Lungs = ({ v }: { v: number }) => (
   <svg viewBox="0 0 64 56" aria-hidden="true">
-    <path d="M32 4v18M32 22l-8 8M32 22l8 8" fill="none" stroke="#c9a28f" strokeWidth="4" strokeLinecap="round" />
-    <g fill={mix([62, 54, 52], [238, 132, 138], v / 100)} stroke="#5b2a2c" strokeWidth="1.500"><path d="M27 18c-3-9-11-9-16 3C6 32 4 44 8 50c4 4 14 0 18-4 3-4 2-18 1-28z" /><path d="M37 18c3-9 11-9 16 3 5 11 7 23 3 29-4 4-14 0-18-4-3-4-2-18-1-28z" /></g>
-    <g fill="#231c1b">{[[15, 30], [49, 34], [20, 41], [44, 25], [12, 43], [51, 45], [20, 23], [43, 42]].slice(0, Math.round((100 - v) / 11)).map(([x, y]) => <circle key={x + y * 99} cx={x} cy={y} r={2.8} opacity={0.75} />)}</g>
+    <path d="M32 3V20L25 27M32 20L39 27" fill="none" stroke="#c9a28f" strokeWidth="4" strokeLinejoin="bevel" />
+    <g fill={mix([62, 54, 52], [238, 132, 138], v / 100)} stroke="#5b2a2c" strokeWidth="1.5" strokeLinejoin="bevel"><polygon points={LUNG_L} /><polygon points={LUNG_R} /></g>
+    <Facet d="20,10 13,13 8,24 18,22" fill={LIGHT} /><Facet d="44,10 51,13 56,24 46,22" fill={LIGHT} />
+    <Facet d="27,40 22,48 14,52 18,38" fill={SHADE} /><Facet d="37,40 42,48 50,52 57,49 50,38" fill={SHADE} />
+    <g fill="#231c1b">{[[15, 30], [49, 34], [20, 41], [44, 25], [12, 43], [51, 45], [20, 23], [43, 42]].slice(0, Math.round((100 - v) / 11)).map(([x, y]) => <polygon key={x + y * 99} points={`${x - 3},${y} ${x},${y - 3} ${x + 3},${y} ${x},${y + 3}`} opacity={0.75} />)}</g>
   </svg>
 );
 export const Liver = ({ v }: { v: number }) => (
-  <svg viewBox="0 0 64 56" aria-hidden="true"><path d="M5 24C8 10 26 8 40 10c12 2 20 6 20 12 0 7-12 9-20 13-7 4-9 13-19 13C9 48 3 36 5 24z" fill={mix([126, 112, 62], [168, 58, 48], v / 100)} stroke="#4f1d18" strokeWidth="1.500" /><path d="M36 11c1 8 0 15-5 24" fill="none" stroke="#4f1d18" strokeWidth="1.500" opacity="0.6" /></svg>
+  <svg viewBox="0 0 64 56" aria-hidden="true">
+    <polygon points="5,26 10,13 24,9 40,10 54,14 60,21 55,28 40,35 30,46 20,48 9,42" fill={mix([126, 112, 62], [168, 58, 48], v / 100)} stroke="#4f1d18" strokeWidth="1.5" strokeLinejoin="bevel" />
+    <Facet d="10,13 24,9 40,10 34,20 14,22" fill={LIGHT} />
+    <Facet d="55,28 40,35 30,46 34,30" fill={SHADE} />
+    <polyline points="36,11 34,22 30,35" fill="none" stroke="#4f1d18" strokeWidth="1.5" opacity="0.6" />
+  </svg>
 );
 
 /** The heart tires with smoke and with no rest: it is the lungs and the energy together. */
 export const heartOf = (lungs: number, energy: number) => Math.round((lungs * 2 + energy) / 3);
 export const Heart = ({ v }: { v: number }) => (
   <svg viewBox="0 0 64 56" aria-hidden="true">
-    <path d="M32 50C10 36 4 26 6 17 8 8 18 5 25 10c3 2 5 5 7 8 2-3 4-6 7-8 7-5 17-2 19 7 2 9-4 19-26 33z" fill={mix([70, 58, 60], [226, 52, 84], v / 100)} stroke="#5b1a28" strokeWidth="1.500" />
-    <path d="M16 18c1-4 5-6 8-4" fill="none" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" opacity={0.55} />
-    <path d="M8 31h13l4-7 6 12 5-9 4 4h16" fill="none" stroke="#fff" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" opacity={0.85} />
+    <polygon points="32,51 12,36 5,24 7,13 15,7 25,8 32,17 39,8 49,7 57,13 59,24 52,36" fill={mix([70, 58, 60], [226, 52, 84], v / 100)} stroke="#5b1a28" strokeWidth="1.5" strokeLinejoin="bevel" />
+    <Facet d="7,13 15,7 25,8 20,20 9,24" fill={LIGHT} />
+    <Facet d="32,51 52,36 59,24 44,34" fill={SHADE} />
+    <polyline points="8,31 21,31 25,24 31,36 36,27 40,31 56,31" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="bevel" opacity={0.85} />
   </svg>
 );
 
