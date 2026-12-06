@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ad } from '../game/content';
 import { AD_MAX_FRAMES, AD_ROTATE_S } from '../game/auction';
-import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PROPS, RIGHT, SCREEN, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
+import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PODIUM, PROPS, RIGHT, SCREEN, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
@@ -108,15 +108,19 @@ export class Room {
     this.screen = this.faces.get(SCREEN_SLOT)![0] as typeof this.screen;
     const name = neonSign('name', 2.8);
     name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
-    // The plan of the hall in its frame on a stand, in the front-left corner, turned to face the room.
-    const [px, py, pz, pw, ph, pyaw] = BOARD, stand = new THREE.Group(), oak = new THREE.MeshLambertMaterial({ color: OAK }), frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, ph + 0.1, 0.04), oak);
+    // The stage under the karaoke screen: a low oak platform with a darker step edge.
+    const { x0, x1, z0, z1, h } = PODIUM, deckTop = new THREE.MeshLambertMaterial({ color: '#7a4c33' }), edge = new THREE.MeshLambertMaterial({ color: '#3a2316' });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), deckTop); top.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); top.receiveShadow = true;
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.06, h + 0.01, z1 - z0), edge); lip.position.set(x0 - 0.03, h / 2, (z0 + z1) / 2);
+    const side = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h + 0.01, 0.06), edge); side.position.set((x0 + x1) / 2, h / 2, z0 - 0.03); const side2 = side.clone(); side2.position.z = z1 + 0.03;
+    this.root.add(top, lip, side, side2);
+    // The consumer corner: a small deck on the floor, its screen tilted back towards the player, turned to face the room.
+    const [px, py, pz, pw, ph, pyaw] = BOARD, stand = new THREE.Group(), oak = new THREE.MeshLambertMaterial({ color: OAK }), dark = new THREE.MeshLambertMaterial({ color: '#2b1a10' });
     const el = document.createElement('canvas'); el.width = 1024; el.height = 640; this.boardTex.image = el; this.boardTex.colorSpace = THREE.SRGBColorSpace; this.boardTex.anisotropy = 8;
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: this.boardTex }));
-    frame.position.set(0, py, -0.03); sheet.position.set(0, py, 0);
-    // Two legs to the floor and a crossbar, like a lectern.
-    for (const x of [-pw / 2 + 0.12, pw / 2 - 0.12]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, py - ph / 2, 0.06), oak); leg.position.set(x, (py - ph / 2) / 2, -0.04); leg.castShadow = true; stand.add(leg); }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(pw - 0.24, 0.05, 0.05), oak); bar.position.set(0, 0.3, -0.04); stand.add(bar, frame, sheet);
-    stand.position.set(px, 0, pz); stand.rotation.y = pyaw; this.root.add(stand); this.showPlan(emptyPlan);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(pw, py - 0.25, 0.5), oak); body.position.set(0, (py - 0.25) / 2, 0); body.castShadow = true;
+    const screen = new THREE.Group(), frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.08, ph + 0.08, 0.05), dark), sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: this.boardTex }));
+    sheet.position.z = 0.03; screen.add(frame, sheet); screen.position.set(0, py - 0.25 + ph / 2 * Math.cos(0.5), 0.02); screen.rotation.x = -0.5;
+    stand.add(body, screen); stand.position.set(px, 0, pz); stand.rotation.y = pyaw; this.root.add(stand); this.showPlan(emptyPlan);
     this.apply(); this.slide(1);
   }
 

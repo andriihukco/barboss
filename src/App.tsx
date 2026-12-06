@@ -59,7 +59,7 @@ import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
-import { ding, doorbell, knock, muffle, setDeaf, setMusic } from './ui/sound';
+import { ding, doorbell, knock, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
 import { Jukebox } from './ui/Jukebox';
 import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
@@ -193,6 +193,7 @@ export default function App() {
     }
     if (e.type === 'adseen') return adStore.look(e.slot, 'look');
     if (e.type === 'music') return setOpen(e);
+    if (e.type === 'roommusic') { const on = !roomMusicOn(); setRoomMusic(on); return say(on ? 'Музика в ігровій ввімкнена: її чути лише там' : 'Музику в ігровій вимкнено'); }
     if (e.type === 'mic') return void toggleMic();
     if (e.type === 'mute') return say(voice.current?.mute(e.simId) ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено');
     // The server says what the butt did to the aura; the line names the result first.

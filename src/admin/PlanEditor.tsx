@@ -68,7 +68,7 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
     if (armed) { view.current?.turnGhost(by); return; }
     if (item) commit(withPose(draft, item.id, { x: item.x, z: item.z, yaw: item.yaw + by }));
   }, [armed, item, draft, commit]);
-  const remove = useCallback(() => { if (item && !item.locked) { commit(without(draft, item.id)); setSelected(null); } }, [item, draft, commit]);
+  const remove = useCallback(() => { if (item && !item.locked && !item.required) { commit(without(draft, item.id)); setSelected(null); } }, [item, draft, commit]);
   const copy = useCallback(() => { if (item && !item.locked) place({ x: item.x + 0.5, z: item.z + 0.5, yaw: item.yaw }, item.model); }, [item, place]);
 
   // The viewport is created once; it always calls the newest handlers through this ref.
@@ -167,7 +167,7 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
                 <div className="flex flex-wrap gap-1.5">
                   {([['⟲ 90°', -Math.PI / 2], ['⟲ 15°', -Math.PI / 12], ['15° ⟳', Math.PI / 12], ['90° ⟳', Math.PI / 2]] as const).map(([t, by]) => <button key={t} className="chip" onClick={() => turn(by)}>{t}</button>)}
                 </div>
-                <div className="flex gap-2"><button className="btn btn-ghost" onClick={copy}>Дублювати</button><button className="btn btn-ghost text-cherry" onClick={remove}>Прибрати</button></div>
+                <div className="flex gap-2"><button className="btn btn-ghost" onClick={copy}>Дублювати</button>{item.required ? <p className="text-sm opacity-70">Обов’язковий: його можна переставити, але не прибрати.</p> : <button className="btn btn-ghost text-cherry" onClick={remove}>Прибрати</button>}</div>
               </>}
             </div> : <p className="text-sm opacity-70">Предметів у залі: {items.filter((i) => !i.locked && i.group !== 'street').length}, додано: {draft.added.length}.</p>}
           </div>
