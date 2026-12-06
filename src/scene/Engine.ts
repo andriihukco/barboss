@@ -604,6 +604,8 @@ export class Engine {
   }
   /** Another player's microphone and speakers, shown on their name tag. */
   setAv(id: string, mic: boolean, ear: boolean): void { this.av.set(id, { mic, ear }); }
+  /** Somebody (or `me`) said this aloud: it shows above their head. */
+  say(id: string, text: string): void { (id === ME ? this.player : this.remotes.get(id)?.sim)?.say(text); }
   setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
   shake(): void { this.player.act('mix', 2.5); }
   serve(o: Order): void { this.crowd.serve(o); this.did('serve'); }

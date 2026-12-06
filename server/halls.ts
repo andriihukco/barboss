@@ -3,6 +3,7 @@ import type { InteriorFloor } from '../src/game/interior';
 import { dress } from '../src/game/wear';
 import { sanitizeAppearance } from '../src/models/look';
 import { isRude } from '../src/game/names';
+import { CHAT_HISTORY, cleanChat, type ChatLine } from '../src/game/chat';
 import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
 import { Playlist, SingLine, type Song } from './songs';
@@ -49,9 +50,22 @@ export class Halls {
   pianoPay: (uid: string, kind: string) => Promise<number> = () => Promise.resolve(0);
   /** Messages delivered and received so far, and what the once-a-second tick has cost; the load test reads them. */
   sent = 0; received = 0; ticks = 0; tickMs = 0; tickMax = 0;
+  /** The last lines of the bar's chat: every hall shares one chat, and a newcomer reads what was said before. */
+  private log: ChatLine[] = []; private lines = 0;
   /** The Christmas theme is on: only then do snowballs fly. Set by the app from the database. */
   winter = false;
 
+  /** A line for everybody in every hall; rude words are starred out. */
+  say(kind: ChatLine['kind'], from: string, raw: unknown, at = Date.now()): ChatLine | null {
+    const text = cleanChat(raw).split(' ').map((w) => (isRude(w) ? '***' : w)).join(' ');
+    if (!text) return null;
+    const line: ChatLine = { id: ++this.lines, at, kind, from, text };
+    this.log.push(line); if (this.log.length > CHAT_HISTORY) this.log.shift();
+    this.broadcast({ t: 'c', ...line });
+    return line;
+  }
+  /** A notice from the bar itself: somebody came in, a new visitor, somebody left. */
+  notice(text: string): void { this.say('sys', '', text); }
   /** Once a second the music and the karaoke line move on by themselves. */
   start(): void { this.timer ??= setInterval(() => this.tick(), 1000); this.timer.unref(); }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
@@ -111,6 +125,8 @@ export class Halls {
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
+    m.send(JSON.stringify({ t: 'ch', lines: this.log }));
+    this.notice(`${m.card.nick ?? 'Гість'} зайшов(-ла) у бар`);
     for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < 31000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
   }
   leave(m: Member): void {
@@ -119,6 +135,7 @@ export class Halls {
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
     const b = this.bikes.get(m.hall)?.find((o) => o.by === m.id); if (b) this.park(m, b, m.last as Place | null);
     this.tell(m, { t: 'out', id: m.id, people: list.size });
+    this.notice(`${m.card.nick ?? 'Гість'} вийшов(-ла) з бару`);
     const room = this.rooms.get(m.hall);
     if (!list.size) {
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
@@ -165,6 +182,13 @@ export class Halls {
     } else if (p?.t === 'av') {
       // Whether this player has the microphone and the speakers on: everybody in the hall sees it on the name tag.
       m.av = { mic: p.mic === true, ear: p.ear !== false }; this.tell(m, { t: 'av', id: m.id, ...m.av });
+    } else if (p?.t === 'c') {
+      // The chat of the whole bar: the name always comes from the server.
+      this.say('say', m.card.nick ?? 'Гість', p.text, now);
+    } else if (p?.t === 'say') {
+      // What a player said aloud, written down by their own browser: heard by the hall, never kept.
+      const text = cleanChat(p.text).split(' ').map((w) => (isRude(w) ? '***' : w)).join(' ');
+      if (text) this.tell(m, { t: 'say', id: m.id, text });
     } else if (p?.t === 'look' && p.a && typeof p.a === 'object') {
       m.look = clothe(p.a, m.card); this.tell(m, { t: 'look', id: m.id, a: m.look });
     } else if (p?.t === 'b') {

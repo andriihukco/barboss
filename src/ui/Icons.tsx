@@ -64,6 +64,10 @@ const ART = {
     <path d="M11 22c0 8 5 13 13 13s13-5 13-13" fill="none" stroke="#5a6478" strokeWidth="2.6" strokeLinecap="round" />
     {facets([['18,6 24,6 24,30 20,30 16,24 16,16', '#e3e9f2'], ['24,6 30,6 32,16 32,24 28,30 24,30', '#aeb8c8'], ['16,15 32,15 32,19 16,19', '#8f9bb0'], ['23,35 25,35 25,42 23,42', '#5a6478'], ['16,42 32,42 32,44 16,44', '#5a6478']])}
   </>,
+  chat: <>
+    {facets([['6,10 42,10 42,32 6,32', '#7cc4ff'], ['6,10 24,10 24,32 6,32', '#a6d8ff'], ['14,32 26,32 14,42', '#4a9be0']])}
+    <path d="M13 18h22M13 24h14" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
+  </>,
   speaker: <>
     <path d="M32 17c3 4 3 10 0 14M37 12c6 7 6 17 0 24" fill="none" stroke="#ffc21f" strokeWidth="2.8" strokeLinecap="round" />
     {facets([['5,18 14,18 14,30 5,30', '#8a94a8'], ['14,18 25,9 25,24 14,24', '#c3cad8'], ['14,24 25,24 25,39 14,30', '#9aa4b8']])}

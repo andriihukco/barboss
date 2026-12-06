@@ -146,6 +146,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const others = Number((await db.query('select count(distinct user_id)::int as n from public.visits where ip_hash = $1', [ip])).rows[0].n);
     const { rows: who } = await db.query(`select coalesce(appearance ->> 'name', '') as name, (select count(*) from public.visits where user_id = $1)::int as times from public.profiles where user_id = $1`, [uid]);
     const name = String(who[0]?.name || 'Без імені'), times = Number(who[0]?.times ?? 1);
+    if (times <= 1 && who[0]?.name) halls.notice(`Новий відвідувач у барі: ${who[0].name}. Привітайте!`);
     notify(`<b>${html(name)}</b> у барі\n${html(d.label)} · ${d.kind}${where ? `\n${html(where)}` : ''}\n${times <= 1 ? 'Перший візит гравця' : `Візит №${times}`} · ${first ? 'нова адреса (IP)' : `адреса вже бачена, гравців з неї: ${others}`}`);
   }
 
