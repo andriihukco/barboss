@@ -14,7 +14,6 @@ export type Shot = 'follow' | 'sing' | 'piano' | 'bus';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const WALL = HALF_D + 0.1;
-const ROOM_WALLS = { upper: floorPlan('upper').walls, basement: floorPlan('basement').walls };
 
 function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: number; w: number; d: number }, floor: number): number {
   let near = 0, far = Infinity;
@@ -129,7 +128,7 @@ export class Stage {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
     if (floor !== 0) {
       let r = Math.min(max, hit(t.x, d.x, -10.3, 10.3), hit(t.y, d.y, floor + 0.25, floor + 2.55), hit(t.z, d.z, -14.2, 4.8));
-      for (const wall of ROOM_WALLS[floor > 0 ? 'upper' : 'basement']) r = Math.min(r, wallHit(t, d, wall, floor) - 0.2);
+      for (const wall of floorPlan(floor > 0 ? 'upper' : 'basement').walls) r = Math.min(r, wallHit(t, d, wall, floor) - 0.2);
       return Math.max(0.05, r);
     }
     // Behind the back wall: the room's own walls, and its doorway back into the hall.
