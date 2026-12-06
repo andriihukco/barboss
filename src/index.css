@@ -149,6 +149,8 @@ canvas {
   user-select: text;
   background: var(--color-cream);
 }
+/* A grid cell never grows past its column: a wide table scrolls inside it instead of pushing the page sideways. */
+.admin .grid > *, .admin-embed .grid > * { min-width: 0; }
 .admin th { padding: 8px 12px 8px 0; font-size: 13px; color: rgba(59, 36, 24, 0.75); }
 .admin td { padding: 10px 12px 10px 0; border-top: 1px solid rgba(59, 36, 24, 0.12); }
 

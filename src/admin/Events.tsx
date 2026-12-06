@@ -9,18 +9,17 @@ function Christmas({ onError }: { onError: (message: string) => void }) {
   return (
     <section className="grid max-w-xl gap-3">
       <h2 className="text-xl font-black">Різдвяна тема</h2>
-      <p className="font-bold text-wood/80">Надворі іде сніг, тротуари, парк і дерева під снігом, квітів немає. У залах ялинки й гірлянди. Гравці у залах бачать зміну за кілька секунд: сторінка перезавантажується сама.</p>
-      <label className="flex items-center gap-3 text-lg font-extrabold"><input type="checkbox" className="h-6 w-6" checked={on} disabled={busy} onChange={flip} />{on ? 'Різдво увімкнено' : 'Різдво вимкнено'}</label>
+      <p className="font-bold text-wood/80">Сніг надворі, ялинки й гірлянди в залах. У гравців, що зараз у грі, сторінка перезавантажиться сама.</p>
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-lg font-extrabold"><input type="checkbox" className="h-6 w-6 shrink-0" checked={on} disabled={busy} onChange={flip} />{on ? 'Різдво увімкнено' : 'Різдво вимкнено'}</label>
     </section>
   );
 }
 
 
-/** Every mode of the world that the admin can switch lives here. Each one is a card with its own switch. */
+/** Modes of the world the admin can switch, one card each. They change the bar for every player at once. */
 export function Events({ onError }: { onError: (message: string) => void }) {
   return (
     <section className="grid gap-4">
-      <p className="max-w-2xl font-bold text-wood/80">Події змінюють вигляд і правила світу для всіх гравців одразу. Нові режими з’являтимуться тут окремими картками.</p>
       <article className="rounded-xl border border-wood/20 p-4"><Christmas onError={onError} /></article>
     </section>
   );
