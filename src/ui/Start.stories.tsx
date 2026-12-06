@@ -15,3 +15,4 @@ export const Loading: Story = { args: { badge: { ...hero, saved: true }, busy: t
 export const Error: Story = { args: { badge: { ...hero, saved: false }, error: 'Немає зв’язку з сервером.' } };
 export const GuestHero: Story = { args: { badge: { ...hero, saved: false } } };
 export const ShortWindow: Story = { args: { badge: { ...hero, saved: true } }, globals: { viewport: { value: 'mobile1' } } };
+export const WithTelegram: Story = { args: { badge: null, onTelegram: () => undefined } };

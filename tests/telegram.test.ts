@@ -63,3 +63,22 @@ test('linking Telegram adds a proved contact, refuses a forged or reused one, an
   assert.equal(gone.tg_username, null); assert.deepEqual(gone.socials, []);
   await assert.rejects(new (class { post = async () => fetch(`http://${base}/api/telegram/link`, { method: 'POST', body: '{}' }).then(async (r) => { if (!r.ok) throw new Error(((await r.json()) as Any).error); }); })().post(), /no_auth/);
 });
+
+test('a linked Telegram brings the hero back on another device; an unknown one is told so', async () => {
+  const a = await player(), phone = await player();
+  await a.rpc('my_profile');
+  await a.post('telegram/link', signed({ id: 99, username: 'return_me', auth_date: now() }));
+  await assert.rejects(phone.post('telegram/signin', signed({ id: 100, auth_date: now() })), /telegram_unknown/);
+  await assert.rejects(phone.post('telegram/signin', { ...signed({ id: 99, auth_date: now() }), id: 1 }), /telegram_bad/);
+  await phone.post('telegram/signin', signed({ id: 99, auth_date: now() }));
+  assert.equal((await phone.rpc('my_profile')).tg_username, 'return_me', 'the other device is now that hero');
+  assert.equal((await phone.post('telegram/config')).id, '123456');
+});
+
+test('a hero with a linked Telegram may log out without losing it', async () => {
+  const a = await player(), b = await player();
+  await a.rpc('my_profile'); await b.rpc('my_profile');
+  await assert.rejects(a.post('logout'), /save_first/);
+  await b.post('telegram/link', signed({ id: 555, username: 'keeper', auth_date: now() }));
+  assert.deepEqual(await b.post('logout'), { ok: true });
+});

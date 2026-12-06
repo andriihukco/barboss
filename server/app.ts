@@ -323,14 +323,27 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (path === '/api/logout') {
       const me = await who(req);
       const given = JSON.parse((await body(req, 200)).toString() || '{}') as { force?: unknown };
-      if (me?.uid && given.force !== true && !(await db.query('select email from public.users where id = $1', [me.uid])).rows[0]?.email) throw new Refuse(409, 'save_first');
+      if (me?.uid && given.force !== true && !(await db.query('select u.email, p.tg_id from public.users u left join public.profiles p on p.user_id = u.id where u.id = $1', [me.uid])).rows.some((r) => r.email || r.tg_id)) throw new Refuse(409, 'save_first');
       const token = cookie(req, 'bb');
       if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
       res.setHeader('set-cookie', `bb=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
       return { ok: true };
     }
     // Linking Telegram: the page shows Telegram's own Login Widget; the server trusts only a payload whose signature checks out.
-    if (path === '/api/telegram/config') return { bot: telegram?.bot ?? null };
+    if (path === '/api/telegram/config') return { bot: telegram?.bot ?? null, id: telegram ? telegram.token.split(':')[0] : null };
+    // Signing in with a Telegram account that was linked to a hero earlier. A signature that checks out is the only proof taken.
+    if (path === '/api/telegram/signin') {
+      limit(req, 'tgin', 20, 3600);
+      if (!telegram) throw new Refuse(503, 'telegram_off');
+      const proved = verifyTelegram(JSON.parse((await body(req, 2048)).toString() || '{}'), telegram.token);
+      if (!proved) throw new Refuse(400, 'telegram_bad');
+      const owner = (await db.query('select user_id from public.profiles where tg_id = $1 and not blocked', [proved.id])).rows[0]?.user_id as string | undefined;
+      if (!owner) throw new Refuse(404, 'telegram_unknown');
+      const token = cookie(req, 'bb');
+      if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
+      await start(req, res, owner);
+      return { ok: true };
+    }
     if (path === '/api/telegram/link' || path === '/api/telegram/unlink') {
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
       const me = await who(req);
