@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
@@ -182,7 +182,7 @@ export class Street {
     for (const x of TREES_NEAR) n.model('street-tree', x, 0, 7.75, x, leaves); for (const x of [-14, -1, 13]) n.model('street-tree', x, 0, 15.5 + FAR, x * 2, leaves);
     for (const x of [-17, -4.4, 8, 19]) n.model('street-lamp', x, 0, 8.1);
     // Keep the street open across from the bar; the cafe seating remains.
-    n.model('info-pillar', -3.6, 0, 15.6 + FAR);
+    n.model('info-pillar', PILLAR[0], 0, PILLAR[1]);
     for (const x of [-11.8, 13.2]) { n.model('cafe-parasol', x, 0, 15.9 + FAR); n.model('bistro-table', x + 0.7, 0, 15.9 + FAR); for (const d of [-1, 1]) n.model('bistro-chair', x + 0.7, 0, 15.9 + FAR + d * 0.65, d > 0 ? Math.PI : 0); }
     n.build(this.root, false);
 

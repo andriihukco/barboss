@@ -28,6 +28,9 @@ export const SEATS: Seat[] = [], PROPS: Prop[] = [], TABLES: (Point & { stage: n
 /** Walls, trees and the like: never edited. Furniture takes its floor from `propSolid`, which is rebuilt whenever the plan changes. */
 const fixedSolid: (Rect & { stage: number })[] = [], propSolid: (Rect & { stage: number })[] = [];
 const PI = Math.PI;
+/** The bus shelter on the pavement and the info pillar across the road: x, z. */
+const SHELTER = [-11, 7.35] as const;
+export const PILLAR = [-3.6, 15.6 + FAR] as const;
 /** Height of the bar top. */
 const COUNTER = 1.06;
 /** Ground size of each model: width, depth. */
@@ -102,7 +105,7 @@ fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5 + FAR, w: 0.5, d: 0.5, stage: 0 });
 for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9 + FAR, w: 0.6, d: 1.9, stage: 0 });
 fixedSolid.push({ x: -3.6, z: 15.6 + FAR, w: 1.2, d: 1.2, stage: 0 });
-put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', -11, 7.35); put(0, 'planter-box', 0.6, 5.75);
+put(0, 'vending-machine', 6.15, 5.66); put(0, 'ash-urn', 2.6, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
@@ -400,12 +403,21 @@ export function sanitizePlan(value: unknown): PlanConfig {
   return { version: 1, removed, moved, swapped, added, doors };
 }
 
-/** Ad places: x, y, z, yaw, width, height. Place 5 is the karaoke screen between songs; place 6 hangs on the sliding wall. */
-export const AD_SLOTS: { id: number; name: string; at: [number, number, number, number, number, number] }[] = [
+/**
+ * Ad places: x, y, z, yaw (the way the face looks), width, height. Place 5 is the karaoke screen between songs; place 6 hangs on the sliding wall.
+ * `also`: the same ad on more faces of the same object (x, y, z, yaw). `wrap`: radius of a column that the ad curves round (the face sits on its side, `also` on others).
+ * `street` places belong to the street, not the hall, and carry no frame of their own: the shelter's poster box and the pillar's panel are the frame.
+ */
+export interface AdSlot { id: number; name: string; at: [number, number, number, number, number, number]; also?: [number, number, number, number][]; wrap?: number; street?: true }
+export const AD_SLOTS: AdSlot[] = [
   { id: 1, name: 'Біля музичного автомата', at: [3.75, 2.55, -4.9, 0, 1.45, 0.95] },
   { id: 2, name: 'Біля ігрових автоматів', at: [6.9, 2.75, -3.2, -PI / 2, 1.7, 1.05] },
   { id: 3, name: 'Біля входу', at: [6.9, 2.3, 4, -PI / 2, 1.1, 1.5] },
   { id: 4, name: 'На фасаді, біля дверей', at: [3.36, 1.75, 5.3, 0, 0.62, 0.95] },
   { id: 5, name: 'Екран над сценою', at: [SCREEN[0], SCREEN[1], SCREEN[2], -PI / 2, SCREEN[3], SCREEN[4]] },
   { id: 6, name: 'Розсувна стіна', at: [0.12, 2.3, 0.6, PI / 2, 2.2, 1.3] },
+  // The poster box at the street end of the shelter: its outer face looks along the pavement, its inner face at those who wait.
+  { id: 7, name: 'Автобусна зупинка', at: [SHELTER[0] + 2.335, 1.25, SHELTER[1], PI / 2, 1.2, 1.7], also: [[SHELTER[0] + 2.165, 1.25, SHELTER[1], -PI / 2]], street: true },
+  // The pillar's panel runs round it from 0.55 to 2.45 m: one sector faces the bar, one the park.
+  { id: 8, name: 'Інформаційна тумба', at: [PILLAR[0], 1.5, PILLAR[1], 0, 1.5, 1.8], also: [[PILLAR[0], 1.5, PILLAR[1], PI]], wrap: 0.612, street: true },
 ];
