@@ -46,6 +46,16 @@ export const BINS: Point[] = [{ x: 2.4, z: 5.7 }, { x: -8.2, z: 7.8 }, { x: 3, z
 export const BIN_REACH = 1.6;
 /** The urn nearest to a point, and how far it is. */
 export function nearestBin(p: Point): { bin: Point; d: number } { return BINS.map((bin) => ({ bin, d: Math.hypot(bin.x - p.x, bin.z - p.z) })).reduce((a, b) => (b.d < a.d ? b : a)); }
+/** A thrown butt that comes down this close to an urn is in it. */
+export const BIN_LAND = 0.9;
+/** The farthest a butt flies; a snowball goes further. The server allows a little more, for the hall's late view of where the player stood. */
+export const THROW_MAX = 7, SNOW_MAX = 14;
+/** Where a thrown butt landed: in an urn or on the street. */
+export const buttPlace = (at: Point): 'bin' | 'street' => (nearestBin(at).d <= BIN_LAND ? 'bin' : 'street');
+/** The steel table for dirty glasses in the scullery, along its left wall: centre and size. An empty glass put down here earns aura. */
+export const DISH_TABLE = { x: -1.28, z: -6.9, w: 0.56, d: 1.9 } as const;
+/** Standing within reach of the dish table: in front of it, no further than an arm and a step. */
+export const nearDishTable = (p: Point): boolean => p.x >= DISH_TABLE.x - 0.4 && p.x <= DISH_TABLE.x + 1.25 && Math.abs(p.z - DISH_TABLE.z) <= DISH_TABLE.d / 2 + 0.45;
 /** The bus shelter on the pavement and the info pillar across the road: x, z. */
 const SHELTER = [-11, 7.35] as const;
 export const PILLAR = [-3.6, 15.6 + FAR] as const;
@@ -185,6 +195,8 @@ const FLOWERS = new Set(['flower-stand', 'planter-box']);
 export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
 /** In front of the staff door, at the dark end of the passage. */
 export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
+// The stand of the consumer corner, in the front-left corner of the hall.
+fixedSolid.push({ x: -6.05, z: 3.95, w: 0.7, d: 0.7, stage: 0 });
 fixedSolid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
 /** The games room: billiards and air hockey in the middle, machines along the far wall, sofas by the door. */
 group = 'games';
@@ -265,8 +277,8 @@ export function parkAt(nav: NavGrid, p: Point): Point {
   return nav.isFree(to.x, to.z) ? to : (nav.path(to, to).at(-1) ?? to);
 }
 
-/** The framed plan of the hall on the street wall, next to the door: x, y, z, width, height. */
-export const BOARD = [2.65, 1.7, 4.92, 1.5, 0.94] as const;
+/** The consumer corner: the framed plan of the hall on a stand in the front-left corner, turned to face the room: x, y, z, width, height, yaw. */
+export const BOARD = [-6.05, 1.55, 3.95, 1.5, 0.94, (3 * PI) / 4] as const;
 
 export interface Station { id: string; title: string; outside?: boolean; stage: number; spot: Point & { yaw: number }; box: [number, number, number, number, number, number]; actions: [string, string][] }
 const machine = (id: string, title: string, z: number): Station => ({ id, title, stage: 0, spot: { x: 5.65, z, yaw: PI / 2 }, box: [6.4, 0.9, z, 0.9, 1.8, 0.75], actions: [[id, 'Грати']] });
@@ -282,7 +294,7 @@ export const STATIONS: Station[] = [
   machine('catch', 'Автомат «Вишнепад»', -4.2), machine('snake', 'Автомат «Змійка»', -3.3), { ...machine('pinball', 'Пінбол', -2.3), spot: { x: 5.1, z: -2.3, yaw: PI / 2 }, box: [6.2, 0.9, -2.3, 1.4, 1.9, 0.8] },
   { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [STAFF_DOOR.x, 1.2, -9.25, 1.2, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
   { id: 'music', title: 'Музичний автомат', stage: 0, spot: { x: 3.55, z: -3.85, yaw: PI }, box: [3.55, 0.8, -4.62, 0.9, 1.6, 0.7], actions: [['music', 'Музика'], ['dance', 'Танцювати']] },
-  { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0], z: 4.1, yaw: 0 }, box: [BOARD[0], BOARD[1], BOARD[2], BOARD[3], BOARD[4], 0.12], actions: [['plan', 'План і правила']] },
+  { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0] + 0.75, z: BOARD[2] - 0.75, yaw: -PI / 4 }, box: [BOARD[0], BOARD[1] - 0.35, BOARD[2], 1.15, BOARD[4] + 0.8, 1.15], actions: [['plan', 'План і правила']] },
   { id: 'vending', title: 'Автомат', outside: true, stage: 0, spot: { x: VENDING_X, z: 6.5, yaw: PI }, box: [VENDING_X, 0.95, 5.66, 0.9, 1.9, 0.84], actions: [['shop', 'Купити щось']] },
   { id: 'pharmacy', title: 'Аптека', outside: true, stage: 0, spot: { x: PHARMACY_X, z: 6.4, yaw: PI }, box: [PHARMACY_X, 1.9, 5.55, 5.2, 3.8, 0.8], actions: [['medicine', 'Купити ліки']] },
   { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9 + FAR, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
