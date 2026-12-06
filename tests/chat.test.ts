@@ -40,7 +40,15 @@ test('what is said aloud reaches the hall but not the chat history', () => {
   const halls = new Halls(), a: string[] = [], b: string[] = [], pa = member('a', 'Оксана', a), pb = member('b', 'Тарас', b);
   halls.join(pa); halls.join(pb);
   halls.receive(pa, JSON.stringify({ t: 'say', text: 'слава Україні' }));
-  assert.equal(types(b, 'say')[0]?.text, 'слава Україні'); assert.equal(types(b, 'say')[0]?.id, 'a'); assert.equal(types(a, 'say').length, 0);
+  assert.equal(types(b, 'say')[0]?.final, true); assert.equal(types(b, 'say')[0]?.text, 'слава Україні'); assert.equal(types(b, 'say')[0]?.id, 'a'); assert.equal(types(a, 'say').length, 0);
   const late: string[] = []; halls.join(member('l', 'Х', late));
   assert.ok(!((types(late, 'ch')[0]?.lines ?? []) as { text: string }[]).some((l) => l.text === 'слава Україні'));
+});
+
+test('words still being recognised are passed on as not final, and the bar knows who is online', () => {
+  const halls = new Halls(), a: string[] = [], b: string[] = [], pa = member('a', 'Оксана', a), pb = member('b', 'Тарас', b);
+  halls.join(pa); halls.join(pb);
+  halls.receive(pa, JSON.stringify({ t: 'say', text: 'слава', final: false }));
+  assert.equal(types(b, 'say')[0]?.final, false);
+  assert.deepEqual(halls.online().map((o) => o.nick).sort(), ['Оксана', 'Тарас']);
 });

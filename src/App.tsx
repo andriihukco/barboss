@@ -7,7 +7,7 @@ import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
-import { ME, Voice } from './net/voice';
+import { ME, Voice, type VoiceStat } from './net/voice';
 import { store, testMoney, type Profile, type PublicProfile } from './net/store';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
@@ -285,10 +285,22 @@ export default function App() {
   /** While the microphone is on, what the player says is written down by the browser and shown under their name tag. */
   useEffect(() => {
     if (!mic || !playing || !Listener.available) return;
-    const l = new Listener((text) => {
-      hall.current?.say(text); engine.current?.say(ME, text);
-    });
+    let sentAt = 0, last = '';
+    const l = new Listener((text, final) => {
+      engine.current?.say(ME, text, final);
+      // Words come many times a second; the hall hears of them at most 3 times a second, and always of the last ones.
+      const now = performance.now();
+      if (text === last && !final) return;
+      if (final || now - sentAt > 330) { sentAt = now; last = text; hall.current?.say(text, final); }
+    }, (why) => say(why === 'audio-capture' ? 'Субтитри: мікрофон зайнятий іншою програмою' : why === 'network' ? 'Субтитри: немає зв’язку зі службою розпізнавання' : 'Субтитри не працюють у цьому браузері'));
     l.start(); return () => l.stop();
+  }, [mic, playing]);
+  /** The microphone check: refreshed twice a second while the microphone is on. */
+  const [voiceStat, setVoiceStat] = useState<VoiceStat | null>(null);
+  useEffect(() => {
+    if (!mic || !playing) return void setVoiceStat(null);
+    const t = setInterval(() => setVoiceStat(voice.current?.status() ?? null), 500);
+    return () => { clearInterval(t); setVoiceStat(null); };
   }, [mic, playing]);
   const openChat = () => { setChatOpen(true); setUnread(0); setCalled(false); };
   const gestures = () => engine.current?.gestures(innerWidth / 2, innerHeight / 2);
@@ -388,7 +400,7 @@ export default function App() {
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
-        <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
+        <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} voice={voiceStat} captions={Listener.available} onAdmin={isAdmin ? () => { setOpen(null); setOffice(true); engine.current?.enterOffice(); } : undefined} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
           first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />

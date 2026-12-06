@@ -26,7 +26,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [] };
 const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']), html = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -149,6 +149,17 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const name = String(who[0]?.name || 'Без імені'), times = Number(who[0]?.times ?? 1);
     if (times <= 1 && who[0]?.name) halls.notice(`Новий відвідувач у барі: ${who[0].name}. Привітайте!`);
     notify(`<b>${html(name)}</b> у барі\n${html(d.label)} · ${d.kind}${where ? `\n${html(where)}` : ''}\n${times <= 1 ? 'Перший візит гравця' : `Візит №${times}`} · ${first ? 'нова адреса (IP)' : `адреса вже бачена, гравців з неї: ${others}`}`);
+  }
+
+  /** What a guest did, for the admin's numbers: only acts the database has accepted. */
+  const COCKTAILS = new Set(['try-vyshni', 'kyivskyi-mul', 'karpatskyi-vechir', 'kozatska-vdacha', 'odeskyi-briz', 'lvivskyi-doshch']), DRINKS = new Set(['red-bull', 'zhyvchyk', 'kvas', 'soda']);
+  async function counted(me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
+    if (!me.uid) return;
+    const item = String(args.item ?? args.stock ?? args.kind ?? '');
+    const kind = fn === 'buy_item' ? (COCKTAILS.has(item) ? 'cocktail' : 'purchase') : fn === 'use_item' ? (item === 'cigarettes' ? 'cigarette' : item === 'coffee' ? 'coffee' : 'snack')
+      : fn === 'use_bag' ? (DRINKS.has(item) ? 'soft_drink' : 'bag_item') : fn === 'order_song' ? 'song_ordered' : fn === 'play_dice' ? 'dice'
+      : fn === 'claim_reward' ? (item === 'karaoke' ? 'song_sung' : item.endsWith('_win') ? 'game_won' : item.startsWith('piano') ? 'piano_played' : item === 'dishes' ? 'dishes_washed' : '') : '';
+    if (kind) await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [me.uid, kind, item.slice(0, 40)]);
   }
 
   /** Tells the owner about the moments that matter. */
@@ -432,9 +443,10 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
     }
     await tell(me, fn, args, out);
+    if (!admin) void counted(me, fn, args).catch((e: Error) => console.error('activity', e.message));
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
-    if (fn === 'admin_overview') return { ...(out as object), halls: halls.list() };
+    if (fn === 'admin_overview') return { ...(out as object), halls: halls.list(), online: halls.online() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
     if (fn === 'admin_plan_set') { effective = EMPTY_PLAN; await refreshPlan(false); halls.broadcast({ t: 'plan' }); }
     if (fn === 'admin_plan_save' || fn === 'admin_growth_set') await refreshPlan(true);
