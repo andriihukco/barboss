@@ -5,13 +5,13 @@ import { sourceName, span } from './source';
 const n = (v: number) => v.toLocaleString('uk-UA');
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 
-/** One number with a plain sentence under it that says what it means. */
-function Card({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: 'warn' }) {
+/** One number, with the detail that changes how to read it. */
+function Card({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'warn' }) {
   return (
     <div className={`rounded-xl border p-3 ${tone === 'warn' ? 'border-cherry bg-cherry/5' : 'border-wood/20'}`}>
       <dt className="text-sm font-extrabold text-wood/80">{label}</dt>
-      <dd className="text-3xl font-black tabular-nums">{value}</dd>
-      <p className="mt-1 text-xs font-bold text-wood/65">{hint}</p>
+      <dd className="break-words text-2xl font-black tabular-nums md:text-3xl">{value}</dd>
+      {hint && <p className="mt-1 text-xs font-bold text-wood/65">{hint}</p>}
     </div>
   );
 }
@@ -44,7 +44,7 @@ function Sources({ rows }: { rows: SourceRow[] }) {
   return (
     <section className="rounded-xl border border-wood/20 p-3" aria-label="Звідки приходять гравці">
       <h2 className="mb-1 text-lg font-black">Звідки приходять гравці</h2>
-      <p className="mb-2 text-xs font-bold text-wood/65">Джерело запам’ятовується при першому заході: за сайтом, з якого перейшли, міткою в посиланні (utm_source) або застосунком. Instagram і Threads часто не передають сайт, тоді джерело визначається за застосунком. «Повернулися» — заходили не один раз. Час — середній за один захід.</p>
+      <p className="mb-2 text-xs font-bold text-wood/65">Instagram і Threads часто не передають сайт: тоді джерело визначається за застосунком.</p>
       <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr><th>Джерело</th><th>Гравців</th><th>Частка</th><th>З поштою</th><th>Повернулися</th><th>Середній захід</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.source}><td className="font-extrabold">{sourceName(r.source)}</td><td className="tabular-nums">{n(r.players)}</td>
           <td className="tabular-nums"><span className="mr-2 inline-block h-2 bg-cherry align-middle" style={{ width: `${Math.max(2, (r.players / total) * 80)}px` }} />{pct(r.players, total)}</td>
@@ -60,7 +60,7 @@ function Who({ online }: { online: NonNullable<Data['online']> }) {
   return (
     <section className="rounded-xl border border-wood/20 p-3" aria-label="Хто зараз у барі">
       <h2 className="text-lg font-black">Хто зараз у барі ({online.length})</h2>
-      {online.length === 0 ? <p className="font-bold text-wood/70">Нікого немає.</p> : <ul className="mt-2 flex flex-wrap gap-2">{online.map((p) => <li key={p.id} className="rounded-full border border-wood/20 px-3 py-1 font-bold">{p.nick} <small className="text-wood/60">зала {p.hall}{p.mic ? ' · 🎤' : ''}</small></li>)}</ul>}
+      {online.length === 0 ? <p className="font-bold text-wood/70">Нікого немає.</p> : <ul className="mt-2 flex flex-wrap gap-2">{online.map((p) => <li key={p.id} className="rounded-full border border-wood/20 px-3 py-1 font-bold">{p.nick} <small className="text-wood/60">зала {p.hall}{p.mic ? ' · мікрофон' : ''}</small></li>)}</ul>}
     </section>
   );
 }
@@ -74,29 +74,28 @@ export function Overview({ data, online, onError, onGo }: { data: Data | null; o
   if (s.blocked) needs.push({ text: `Заблокованих гравців: ${s.blocked}`, go: 'people' });
   return (
     <section className="grid gap-4">
-      {needs.length > 0 && <ul className="grid gap-2" aria-label="Потребує уваги">{needs.map((x) => <li key={x.text}><button className="btn btn-ghost w-full justify-start text-left" onClick={() => onGo(x.go)}>⚠ {x.text} →</button></li>)}</ul>}
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {needs.length > 0 && <ul className="grid gap-2" aria-label="Потребує уваги">{needs.map((x) => <li key={x.text}><button className="btn btn-ghost w-full justify-start text-left" onClick={() => onGo(x.go)}>{x.text} →</button></li>)}</ul>}
+      <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Card label="Зараз у грі" value={n(online)} hint={data?.halls.length ? `у залах: ${data.halls.map((h) => `№${h.hall} — ${h.people}`).join(', ')}` : 'у залах нікого немає'} />
-        <Card label="Усього гравців" value={n(s.players)} hint={`з них зареєстровані (з поштою): ${n(s.registered)}, ${pct(s.registered, s.players)}. Решта — гості: їх легко втратити`} />
-        <Card label="Нові за 7 днів" value={n(s.new_week)} hint={`за добу: ${n(s.new_today)}. Це ріст: від нього відкриваються зали`} />
-        <Card label="Активні за 7 днів" value={n(s.active_week)} hint={`${pct(s.active_week, s.players)} усіх гравців; за добу заходили ${n(s.active_today)}`} />
-        <Card label="Повернулися за 7 днів" value={n(s.returning_week)} hint={`гравців, що заходили не вперше. Візитів за тиждень: ${n(s.visits_week)}`} />
-        <Card label="Гроші в гаманцях" value={`${n(s.wallets)} ₴`} hint="ігрова валюта, яку гравці ще не витратили" />
-        <Card label="Дохід від реклами" value={`${n(s.income)} грн`} hint={`за 7 днів: ${n(s.income_week)} грн. Рекламу зараз показують: ${s.bids_live}`} />
-        <Card label="Чекають перевірки" value={n(s.bids_waiting)} hint="рекламні заявки без рішення" tone={s.bids_waiting ? 'warn' : undefined} />
+        <Card label="Усього гравців" value={n(s.players)} hint={`з поштою: ${n(s.registered)} (${pct(s.registered, s.players)}), адмінів: ${n(s.admins)}`} />
+        <Card label="Нові за 7 днів" value={n(s.new_week)} hint={`за добу: ${n(s.new_today)}`} />
+        <Card label="Активні за 7 днів" value={n(s.active_week)} hint={`${pct(s.active_week, s.players)} усіх, за добу: ${n(s.active_today)}`} />
+        <Card label="Повернулися за 7 днів" value={n(s.returning_week)} hint={`візитів за тиждень: ${n(s.visits_week)}`} />
+        <Card label="Гроші в гаманцях" value={`${n(s.wallets)} ₴`} />
+        <Card label="Дохід від реклами" value={`${n(s.income)} грн`} hint={`за 7 днів: ${n(s.income_week)} грн, зараз показується: ${s.bids_live}`} />
+        <Card label="Чекають перевірки" value={n(s.bids_waiting)} tone={s.bids_waiting ? 'warn' : undefined} />
       </dl>
       {data?.online && <Who online={data.online} />}
       {a && (
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Що робили гості">
-          <Card label="Гостей за весь час" value={n(a.guests_all)} hint="різних гравців, що хоч раз зайшли" />
-          <Card label="Гостей сьогодні" value={n(a.guests_today)} hint="різних гравців від півночі (Київ)" />
+        <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" aria-label="Що робили гості">
+          <Card label="Гостей за весь час" value={n(a.guests_all)} />
+          <Card label="Гостей сьогодні" value={n(a.guests_today)} hint="від 00:00 за Києвом" />
           {ACTS.filter(([k]) => a.kinds[k]).map(([k, label]) => <Card key={k} label={label} value={n(a.kinds[k].all)} hint={`сьогодні: ${n(a.kinds[k].today)}`} />)}
         </dl>
       )}
-      {a && ACTS.every(([k]) => !a.kinds[k]) && <p className="text-xs font-bold text-wood/65">Лічильники дій почали рахувати від цього випуску: раніше дії не записувалися.</p>}
+      {a && ACTS.every(([k]) => !a.kinds[k]) && <p className="text-sm font-bold text-wood/70">Дій гостей ще не записано.</p>}
       <Days days={s.days} />
       {src && src.length > 0 && <Sources rows={src} />}
-      <p className="text-xs font-bold text-wood/65">Гравець — це профіль у грі. Гість — гравець без пошти. Візит — один вхід у гру. Адмінів: {s.admins}.</p>
     </section>
   );
 }

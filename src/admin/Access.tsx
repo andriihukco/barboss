@@ -12,7 +12,7 @@ export function Access({ onError }: { onError: (message: string) => void }) {
   return (
     <form className="grid max-w-sm gap-3" onSubmit={submit}>
       <h2 className="text-xl font-black">Пароль і код дверей</h2>
-      <p className="font-bold text-wood/80">Залиште поле порожнім, якщо його міняти не треба. Потрібен чинний пароль.</p>
+      <p className="font-bold text-wood/80">Порожнє поле лишається без змін.</p>
       <label className="text-sm font-extrabold">Чинний пароль<input className="field mt-1 w-full text-base" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
       <label className="text-sm font-extrabold">Новий пароль (від 10 символів)<input className="field mt-1 w-full text-base" type="password" autoComplete="new-password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
       <label className="text-sm font-extrabold">Новий пароль ще раз<input className="field mt-1 w-full text-base" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></label>

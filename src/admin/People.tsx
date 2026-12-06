@@ -29,54 +29,66 @@ export function People({ onError, onOpen }: { onError: (t: string) => void; onOp
 }
 
 function List({ onError, onOpen }: { onError: (t: string) => void; onOpen: (id: string) => void }) {
-  const [rows, setRows] = useState<Person[]>([]), [total, setTotal] = useState(0), [search, setSearch] = useState(''), [kind, setKind] = useState<PeopleKind>('all'), [page, setPage] = useState(0), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set());
-  const load = useCallback(() => void api.people(search, kind, page).then((r) => { setRows(r.rows); setTotal(r.total); }).catch((e: Error) => onError(e.message)), [search, kind, page, onError]);
+  const [rows, setRows] = useState<Person[] | null>(null), [total, setTotal] = useState(0), [search, setSearch] = useState(''), [kind, setKind] = useState<PeopleKind>('all'), [page, setPage] = useState(0), [busy, setBusy] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set());
+  const load = useCallback(() => void api.people(search, kind, page).then((r) => { setRows(r.rows); setTotal(r.total); }).catch((e: Error) => { setRows((x) => x ?? []); onError(e.message); }), [search, kind, page, onError]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   // A new list is a new choice: rows that are no longer on screen are never acted on.
   useEffect(() => { setPicked(new Set()); }, [search, kind, page]);
-  const all = rows.length > 0 && rows.every((u) => picked.has(u.id));
+  const all = !!rows?.length && rows.every((u) => picked.has(u.id)), pickAll = () => setPicked(all ? new Set() : new Set(rows?.map((u) => u.id)));
   const flip = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const bulk = (action: BulkAction, ask: string | null) => { if (ask && !confirm(ask)) return; run(api.bulk([...picked], action).then(() => setPicked(new Set()))); };
   const [wipe, setWipe] = useState(false), [word, setWord] = useState('');
   const run = (p: Promise<unknown>) => { setBusy(true); void p.then(load).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
-  const remove = (id: string | null, text: string) => { if (id !== null && !confirm(text)) return; run(api.removeUsers(id).then(() => { setWipe(false); setWord(''); })); };
-  const role = (p: Person) => { if (confirm(p.is_admin ? `Забрати роль адміна у ${p.name || 'гравця без імені'}?` : `Зробити ${p.name || 'гравця без імені'} адміном? Він зможе відкривати адмінку зі свого акаунта, блокувати гравців і міняти зали.`)) run(api.setRole(p.id, !p.is_admin)); };
+  const wipeAll = () => run(api.removeUsers(null).then(() => { setWipe(false); setWord(''); }));
+  const role = (u: Person) => (u.is_admin ? 'Адмін' : u.registered ? 'Гравець' : 'Гість');
+  const tick = (u: Person) => <label className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center"><input type="checkbox" className="h-5 w-5" aria-label={`Вибрати: ${u.name || 'без імені'}`} checked={picked.has(u.id)} onChange={() => flip(u.id)} /></label>;
+  const name = (u: Person) => <>{u.name || 'Без імені'}{u.vip && <> <Gem size={16} /></>}{u.blocked && <span className="ml-2 rounded bg-cherry px-1.5 py-0.5 text-xs text-white">заблокований</span>}</>;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Тип гравців">
         {(Object.keys(KINDS) as PeopleKind[]).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => { setKind(k); setPage(0); }}>{KINDS[k]}</button>)}
-        <input aria-label="Пошук за ім’ям" placeholder="Пошук за ім’ям" className="field ml-auto w-full max-w-xs" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
+        <input type="search" aria-label="Пошук за ім’ям" placeholder="Пошук за ім’ям" className="field w-full sm:ml-auto sm:max-w-xs" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
       </div>
-      <p className="text-sm font-bold text-wood/75">Знайдено: {total.toLocaleString('uk-UA')}. Гість — гравець без пошти, зареєстрований — з поштою. Адмін бачить цю панель зі свого акаунта.</p>
-      {picked.size > 0 && (
-        <div role="toolbar" aria-label="Дії над вибраними" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border-2 border-wood bg-cream p-2">
-          <b className="mr-1">Вибрано: {picked.size}</b>
-          {BULK.map(([a, label, ask]) => <button key={a} className="btn btn-ghost" disabled={busy} onClick={() => bulk(a, ask(picked.size))}>{label}</button>)}
-          <button className="chip ml-auto" onClick={() => setPicked(new Set())}>Скасувати вибір</button>
-        </div>
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <p className="text-sm font-bold text-wood/75">Знайдено: {total.toLocaleString('uk-UA')}</p>
+        {!!rows?.length && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold md:hidden"><input type="checkbox" className="h-5 w-5" checked={all} onChange={pickAll} />Вибрати всіх</label>}
+      </div>
+      {!rows ? <p className="font-bold">Завантажую…</p> : !rows.length ? <p className="font-bold">Нікого не знайдено.</p> : (
+        <>
+          <ul className="grid gap-2 md:hidden">{rows.map((u) => (
+            <li key={u.id} className={`flex items-start gap-1 rounded-xl border p-1 ${picked.has(u.id) ? 'border-wood bg-gold/15' : 'border-wood/20'}`}>
+              {tick(u)}
+              <button className="min-h-11 min-w-0 flex-1 py-1.5 pr-2 text-left" onClick={() => onOpen(u.id)}>
+                <b className="block break-words">{name(u)}</b>
+                <span className="block text-sm font-bold text-wood/70">{[role(u), sourceName(u.source), `${u.wallet} ₴`, u.hall && `зала №${u.hall}`].filter(Boolean).join(' · ')}</span>
+                <span className="block text-xs font-bold text-wood/60">був {date(u.seen_at)} · візитів {u.visits}</span>
+              </button>
+            </li>))}</ul>
+          <div className="hidden md:block">
+            <Table head={[<label key="all" className="grid h-11 w-11 cursor-pointer place-items-center"><input type="checkbox" className="h-5 w-5" aria-label="Вибрати всіх на сторінці" checked={all} onChange={pickAll} /></label>, 'Ім’я', 'Роль', 'Звідки', 'Гаманець', 'Зала', 'Візитів', 'Був у грі', 'Реєстрація']}>{rows.map((u) => (
+              <tr key={u.id} className={picked.has(u.id) ? 'bg-gold/15' : ''}>
+                <td className="!py-0">{tick(u)}</td>
+                <td className="font-extrabold"><button className="min-h-11 text-left underline decoration-wood/30 underline-offset-2 hover:decoration-wood" onClick={() => onOpen(u.id)}>{u.name || 'Без імені'}</button>{u.vip && <> <Gem size={16} /></>}{u.blocked && <span className="ml-2 rounded bg-cherry px-1.5 py-0.5 text-xs text-white">заблокований</span>}</td>
+                <td>{role(u)}</td><td>{sourceName(u.source)}</td>
+                <td className="tabular-nums">{u.wallet} ₴</td><td>{u.hall ? `№${u.hall}` : ''}</td><td className="tabular-nums">{u.visits}</td><td>{date(u.seen_at)}</td><td>{date(u.created_at)}</td>
+              </tr>))}</Table>
+          </div>
+        </>
       )}
-      {!rows.length ? <p className="font-bold">Нікого не знайдено.</p> : (
-        <Table head={[<input key="all" type="checkbox" className="h-5 w-5" aria-label="Вибрати всіх на сторінці" checked={all} onChange={() => setPicked(all ? new Set() : new Set(rows.map((u) => u.id)))} />, 'Ім’я', 'Роль', 'Звідки', 'Гаманець', 'Зала', 'Візитів', 'Був у грі', 'Реєстрація', '']}>{rows.map((u) => (
-          <tr key={u.id} className={picked.has(u.id) ? 'bg-gold/15' : ''}>
-            <td><input type="checkbox" className="h-5 w-5" aria-label={`Вибрати: ${u.name || 'без імені'}`} checked={picked.has(u.id)} onChange={() => flip(u.id)} /></td>
-            <td className="font-extrabold"><button className="text-left underline decoration-wood/30 underline-offset-2 hover:decoration-wood" onClick={() => onOpen(u.id)}>{u.name || 'Без імені'}</button>{u.vip && <> <Gem size={16} /></>}{u.blocked && <span className="ml-2 rounded bg-cherry px-1.5 py-0.5 text-xs text-white">заблокований</span>}</td>
-            <td>{u.is_admin ? 'Адмін' : u.registered ? 'Гравець' : 'Гість'}</td><td>{sourceName(u.source)}</td>
-            <td className="tabular-nums">{u.wallet} ₴</td><td>{u.hall ? `№${u.hall}` : ''}</td><td className="tabular-nums">{u.visits}</td><td>{date(u.seen_at)}</td><td>{date(u.created_at)}</td>
-            <td className="whitespace-nowrap">
-              <button className="btn btn-primary" onClick={() => onOpen(u.id)}>Відкрити</button>{' '}
-              <button className="btn btn-ghost" disabled={busy} onClick={() => role(u)}>{u.is_admin ? 'Забрати адміна' : 'Зробити адміном'}</button>{' '}
-              <button className="btn btn-ghost" disabled={busy} onClick={() => run(api.block(u.id, !u.blocked))}>{u.blocked ? 'Розблокувати' : 'Заблокувати'}</button>{' '}
-              <button className="btn btn-ghost" disabled={busy} onClick={() => remove(u.id, `Видалити гравця ${u.name || 'без імені'}? Він почне гру спочатку.`)}>Видалити</button>
-            </td>
-          </tr>))}</Table>
+      {/* The actions follow the selection and stay at the bottom of the screen, under the thumb. */}
+      {picked.size > 0 && (
+        <div role="toolbar" aria-label="Дії над вибраними" className="sticky bottom-2 z-10 grid gap-2 rounded-xl border-2 border-wood bg-cream p-2 shadow-lg">
+          <div className="flex items-center justify-between gap-2"><b>Вибрано: {picked.size}</b><button className="chip" onClick={() => setPicked(new Set())}>Скасувати вибір</button></div>
+          <div className="flex gap-2 overflow-x-auto pb-1 md:flex-wrap">{BULK.map(([a, label, ask]) => <button key={a} className="btn btn-ghost shrink-0" disabled={busy} onClick={() => bulk(a, ask(picked.size))}>{label}</button>)}</div>
+        </div>
       )}
       <div className="flex gap-2">{page > 0 && <button className="chip" onClick={() => setPage(page - 1)}>Назад</button>}{(page + 1) * 50 < total && <button className="chip" onClick={() => setPage(page + 1)}>Далі</button>}</div>
       <div className="mt-4 border-t border-wood/15 pt-3">
         {!wipe ? <button className="btn btn-ghost" onClick={() => setWipe(true)}>Видалити всіх гравців…</button> : (
-          <form className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-cherry p-2" onSubmit={(e) => { e.preventDefault(); if (word === 'ВИДАЛИТИ') remove(null, ''); }}>
-            <span className="text-sm font-bold">Усі гравці почнуть гру спочатку (адміни лишаться). Напиши ВИДАЛИТИ:</span>
+          <form className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-cherry p-2" onSubmit={(e) => { e.preventDefault(); if (word === 'ВИДАЛИТИ') wipeAll(); }}>
+            <span className="text-sm font-bold">Усі гравці, крім адмінів, почнуть гру спочатку. Введіть ВИДАЛИТИ:</span>
             <input aria-label="Підтвердження" className="field w-32" value={word} onChange={(e) => setWord(e.target.value)} />
-            <button className="btn btn-primary" disabled={word !== 'ВИДАЛИТИ'}>Видалити</button>
+            <button className="btn btn-primary" disabled={busy || word !== 'ВИДАЛИТИ'}>{busy ? 'Видаляю…' : 'Видалити всіх'}</button>
             <button type="button" className="chip" onClick={() => { setWipe(false); setWord(''); }}>Скасувати</button>
           </form>
         )}

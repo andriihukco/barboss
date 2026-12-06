@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { STATUS, STEPS, type Bid, type BidStatus, type Slot } from '../game/auction';
 import { AD_SLOTS } from '../game/layout';
 
 const date = (iso: string) => new Date(iso).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const place = (n: number) => AD_SLOTS.find((s) => s.id === n)?.name ?? `Місце ${n}`;
-const Table = ({ head, children }: { head: string[]; children: ReactNode }) => <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 
 /** Ads in one place: the bids that need an answer first, then the places they are for. */
 export function AdsAdmin({ bids, slots, onSet, onSlot }: { bids: Bid[]; slots: Slot[]; onSet: (id: string, s: BidStatus, note: string) => void; onSlot: (s: Slot) => void }) {
@@ -14,7 +13,7 @@ export function AdsAdmin({ bids, slots, onSet, onSlot }: { bids: Bid[]; slots: S
       <div>
         <h2 className="mb-2 text-xl font-black">Заявки на рекламу</h2>
         <div className="mb-3 flex flex-wrap gap-2"><button className="chip" aria-pressed={!only} onClick={() => setOnly('')}>Усі: {bids.length}</button>{(Object.keys(STATUS) as BidStatus[]).map((s) => { const n = bids.filter((b) => b.status === s).length; return n > 0 && <button key={s} className="chip" aria-pressed={only === s} onClick={() => setOnly(s)}>{STATUS[s]}: {n}</button>; })}</div>
-        {!list.length && <p className="font-bold">{bids.length ? 'У цьому статусі заявок немає.' : 'Ставок поки немає. Гравці роблять їх кнопкою «Реклама» у грі.'}</p>}
+        {!list.length && <p className="font-bold">{bids.length ? 'У цьому статусі заявок немає.' : 'Заявок ще немає.'}</p>}
         {list.map((b) => (
           <article key={b.id} className="grid gap-4 border-t border-wood/15 py-4 md:grid-cols-[180px_1fr_240px]">
             {b.image_url ? <a href={b.image_url} target="_blank" rel="noopener noreferrer"><img src={b.image_url} alt={b.title} className="max-h-36 w-full rounded-lg object-contain" /></a> : <div className="grid min-h-20 place-items-center rounded-lg bg-cream-2 text-sm font-bold">Без картинки</div>}
@@ -33,15 +32,23 @@ export function AdsAdmin({ bids, slots, onSet, onSlot }: { bids: Bid[]; slots: S
         ))}
       </div>
       <div>
-        <h2 className="mb-1 text-xl font-black">Рекламні місця</h2>
-        <p className="mb-2 text-sm font-bold text-wood/75">Напис видно, коли на місці немає реклами. Найменша ставка — з неї починається торг за місце.</p>
-        <Table head={['Місце', 'Напис, коли реклами немає', 'Підпис', 'Найменша ставка', 'Наступна ставка', '']}>{slots.map((s) => <SlotRow key={s.slot} slot={s} onSave={onSlot} />)}</Table>
+        <h2 className="mb-2 text-xl font-black">Рекламні місця</h2>
+        <ul className="grid gap-2">{slots.map((s) => <SlotRow key={s.slot} slot={s} onSave={onSlot} />)}</ul>
       </div>
     </section>
   );
 }
 
+/** One place for ads: what it says while nobody has paid for it, and the lowest bid. Stacked on a phone, one row on a wide screen. */
 function SlotRow({ slot, onSave }: { slot: Slot; onSave: (s: Slot) => void }) {
   const [s, setS] = useState(slot), dirty = s.title !== slot.title || s.subtitle !== slot.subtitle || s.min_bid !== slot.min_bid;
-  return <tr><td>{place(s.slot)}</td><td><input aria-label="Напис" className="field w-full text-sm" maxLength={60} value={s.title} onChange={(e) => setS({ ...s, title: e.target.value })} /></td><td><input aria-label="Підпис" className="field w-full text-sm" maxLength={90} value={s.subtitle} onChange={(e) => setS({ ...s, subtitle: e.target.value })} /></td><td><input aria-label="Найменша ставка" type="number" min={1} className="field w-28 text-sm" value={s.min_bid} onChange={(e) => setS({ ...s, min_bid: Math.max(1, Number(e.target.value)) })} /></td><td className="tabular-nums">{slot.next_bid} грн</td><td><button className="btn btn-primary" disabled={!dirty} onClick={() => onSave(s)}>Зберегти</button></td></tr>;
+  return (
+    <li><form className="grid gap-2 rounded-xl border border-wood/20 p-3 md:grid-cols-[9rem_1fr_1fr_8rem_auto] md:items-end" onSubmit={(e) => { e.preventDefault(); if (dirty) onSave(s); }}>
+      <b className="md:self-center">{place(s.slot)}</b>
+      <label className="grid gap-1 text-xs font-extrabold text-wood/75">Напис без реклами<input className="field w-full text-sm text-wood" maxLength={60} value={s.title} onChange={(e) => setS({ ...s, title: e.target.value })} /></label>
+      <label className="grid gap-1 text-xs font-extrabold text-wood/75">Підпис<input className="field w-full text-sm text-wood" maxLength={90} value={s.subtitle} onChange={(e) => setS({ ...s, subtitle: e.target.value })} /></label>
+      <label className="grid gap-1 text-xs font-extrabold text-wood/75">Найменша ставка, грн<input type="number" inputMode="numeric" min={1} className="field w-full text-sm text-wood" value={s.min_bid} onChange={(e) => setS({ ...s, min_bid: Math.max(1, Number(e.target.value)) })} /></label>
+      <div className="flex items-center justify-between gap-3 md:grid md:justify-items-end md:gap-1"><span className="text-xs font-bold text-wood/70">наступна: {slot.next_bid} грн</span><button className="btn btn-primary" disabled={!dirty}>Зберегти</button></div>
+    </form></li>
+  );
 }
