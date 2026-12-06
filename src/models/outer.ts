@@ -40,6 +40,8 @@ const STYLES: Record<string, Style> = {
 const darker = (hex: string, k: number) => new THREE.Color(hex).multiplyScalar(k);
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const SEGS = 14;
+/** Extra room round the belly and hips: a seated or bent body pushes out and would otherwise poke through the cloth in jagged slits. */
+const PAD_X = 0.03, PAD_Z = 0.04, PAD_ARM = 0.015;
 
 interface Point { p: THREE.Vector3; c: THREE.Color; j: [number, number]; w: number }
 
@@ -68,7 +70,7 @@ export function outerMesh(look: Appearance, bone: (name: string) => number): Out
   const rings: Point[][] = [], centres: THREE.Vector3[] = [];
   for (const [y, rx, rz, isTrim] of style.torso) {
     const t = smooth(0.84, 1.18, y), colour = (isTrim ? trim : mainC).clone();
-    rings.push(Array.from({ length: SEGS }, (_, a) => { const q = (a / SEGS) * Math.PI * 2; return { p: new THREE.Vector3(Math.cos(q) * rx * g, y, 0.005 + Math.sin(q) * rz * g), c: colour, j: [hips, top] as [number, number], w: Math.round(255 * (1 - t)) }; }));
+    rings.push(Array.from({ length: SEGS }, (_, a) => { const q = (a / SEGS) * Math.PI * 2; return { p: new THREE.Vector3(Math.cos(q) * (rx + PAD_X) * g, y, 0.005 + Math.sin(q) * (rz + PAD_Z) * g), c: colour, j: [hips, top] as [number, number], w: Math.round(255 * (1 - t)) }; }));
     centres.push(new THREE.Vector3(0, y, 0.005));
   }
   tubes.push(tube(rings, centres));
@@ -78,7 +80,7 @@ export function outerMesh(look: Appearance, bone: (name: string) => number): Out
     const upper = bone(s > 0 ? 'LeftArm' : 'RightArm'), fore = bone(s > 0 ? 'LeftForeArm' : 'RightForeArm'), ar: Point[][] = [], ac: THREE.Vector3[] = [];
     for (const [x, r, isTrim] of style.arm) {
       const colour = (isTrim ? trim : mainC).clone(), t = smooth(0.34, 0.46, x);
-      ar.push(Array.from({ length: SEGS }, (_, a) => { const q = (a / SEGS) * Math.PI * 2; return { p: new THREE.Vector3(s * x, 1.225 + Math.cos(q) * r * g, Math.sin(q) * r * g), c: colour, j: [upper, fore] as [number, number], w: Math.round(255 * (1 - t)) }; }));
+      ar.push(Array.from({ length: SEGS }, (_, a) => { const q = (a / SEGS) * Math.PI * 2; return { p: new THREE.Vector3(s * x, 1.225 + Math.cos(q) * (r + PAD_ARM) * g, Math.sin(q) * (r + PAD_ARM) * g), c: colour, j: [upper, fore] as [number, number], w: Math.round(255 * (1 - t)) }; }));
       ac.push(new THREE.Vector3(s * x, 1.225, 0));
     }
     tubes.push(tube(ar, ac));
