@@ -226,8 +226,6 @@ export default function App() {
       else if (forced === 'title') { setScreen('title'); en.setMode('title'); }
       // A hero that already exists waits on the title screen as a badge; the player chooses to go in.
       if (!forced && p) void mailState().then((m) => { if (!dead) setEmail(m.email); }, () => undefined);
-      // They pressed the enter button on the poster: go straight to making a hero.
-      if (!forced && !(p?.appearance && p.nick)) { let go = false; try { go = sessionStorage.getItem('bb-go') === '1'; sessionStorage.removeItem('bb-go'); } catch { /* ignore */ } if (go) { setScreen('quick'); en.setMode('edit'); } }
       setReady(true);
       loading.done();
       void adStore.current().then((list) => { if (!dead) { setAds(list); en.setAds(list); } });

@@ -25,6 +25,11 @@
     <meta name="twitter:image" content="https://www.barboss.bar/og.png?v=2" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="BarBoss" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"BarBoss","url":"https://www.barboss.bar/","inLanguage":"uk","description":"Український бар онлайн: створи героя, наливай коктейлі, співай караоке й грай з друзями.","genre":["Симулятор","Соціальна гра"],"applicationCategory":"Game","operatingSystem":"Web","playMode":"MultiPlayer"}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -45,17 +50,14 @@
       #poster h1{margin:0;line-height:0}
       #poster .body{padding:4px 18px 18px}
       #poster p{margin:8px 0 0;font-size:1rem;font-weight:600;line-height:1.4;color:var(--wood)}
-      #poster .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:16px}
       #poster button{min-height:52px;width:100%;padding:0 24px;border-radius:14px;border:0;font:inherit;font-size:1.1rem;font-weight:700;letter-spacing:.01em;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(#d3224f,var(--cherry));text-shadow:0 1px 0 rgba(0,0,0,.25);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),0 4px 0 #6e0a26;transition:transform .07s ease,box-shadow .07s ease,filter .15s}
       #poster button:hover{filter:brightness(.94)}
       #poster button:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 1px 0 #6e0a26}
       #poster button:focus-visible{outline:3px solid var(--wood);outline-offset:3px}
       #poster .load,#poster .fail{display:none}
       #poster .load-title{margin:6px 0 0;font-size:1.15rem;font-weight:800;text-align:center}
-      #poster .about{display:none}
       #poster .logo{display:block;width:100%;max-width:340px;height:auto;margin:0 auto;filter:drop-shadow(0 0 18px rgba(28,140,255,.4));animation:flick 5s steps(1) infinite}
       @keyframes flick{0%,93%,96%,100%{opacity:1}94%{opacity:.78}95%{opacity:.95}}
-      #poster .tag{text-align:center}
       /* Loading and failed: the art steps back, the card moves to the middle. */
       #poster:not([data-state=start])>img{filter:blur(14px) brightness(.6);transform:scale(1.06)}
       #poster:not([data-state=start]) .row,#poster:not([data-state=start]) .tag{display:none}
@@ -70,11 +72,7 @@
       @keyframes tip{from{opacity:0;transform:translateY(6px)}}
       @media (min-width:860px) and (min-height:600px){
         #poster .shade{background:linear-gradient(90deg,transparent 30%,rgba(20,16,12,.18) 64%,rgba(20,16,12,.4))}
-        #poster[data-state=start] main{left:auto;right:32px;top:50%;bottom:auto;transform:translateY(-50%);width:400px;max-width:calc(100vw - 64px)}
         #poster:not([data-state=start]) main{left:12px;right:12px}
-        #poster[data-state=start] .about{display:grid;gap:10px;margin-top:16px;padding-top:14px;border-top:2px solid var(--edge);font-size:.9rem;line-height:1.45}
-        #poster .about p{margin:0;font-size:.9rem;font-weight:500}
-        #poster .about b{color:var(--cherry)}
       }
       @media (prefers-reduced-motion:reduce){#poster,#poster *{animation:none!important;transition:none!important}}
     </style>
@@ -82,24 +80,14 @@
   </head>
   <body>
     <div id="root"></div>
-    <div id="poster" data-state="start">
+    <div id="poster" data-state="load">
       <img src="/poster.webp" width="1280" height="720" alt="Людний бар BarBoss: гості за стійкою, на дивані й біля музичного автомата" fetchpriority="high" decoding="async" />
       <div class="shade"></div>
       <main>
         <div class="sign"><h1><img class="logo" src="/logo-barboss.webp" width="1000" height="352" alt="BarBoss" /></h1></div>
         <div class="body">
-        <p class="tag">Вечір із друзями: коктейлі, караоке та ігри.</p>
         <div class="load"><p class="load-title">Відчиняємо бар</p><div id="bar" role="progressbar" aria-label="Завантаження гри" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="tip"></p></div>
         <div class="fail" role="alert"><p>Не вдалося відчинити бар.<br />Перевір інтернет і спробуй ще раз.</p><button type="button" onclick="location.reload()">Спробувати ще раз</button></div>
-        <div class="about">
-          <p><b>Твій герой.</b> Створи образ за хвилину, решту допишеш пізніше.</p>
-          <p><b>Живий бар.</b> Знайомся, замовляй коктейлі, танцюй і говори з друзями.</p>
-          <p><b>Караоке та ігри.</b> Співай разом, грай у кубики й автомати.</p>
-          <p>18+ · Гроші в грі вигадані. Особисті дані не потрібні.</p>
-        </div>
-        <div class="row">
-          <button id="go" type="button">Увійти в бар</button>
-        </div>
         </div>
       </main>
     </div>

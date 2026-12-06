@@ -6,7 +6,7 @@ export const PlaneIcon = ({ className = 'h-5 w-5' }: { className?: string }) => 
   <svg viewBox="0 0 24 24" className={className} aria-hidden><path d="M3 11.2 21 4l-3.4 16.2-5.2-3.9-2.7 2.9.2-4.6z" fill="currentColor" /><path d="M9.9 14.6 17.4 7.6" fill="none" stroke="#faf8f5" strokeWidth="1.6" strokeLinejoin="round" opacity=".7" /></svg>
 );
 const Check = () => <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
-const MailIcon = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden><path d="M3.5 6.5h17v11h-17zM3.5 6.5l8.5 6.5 8.5-6.5" /></svg>;
+export const MailIcon = () => <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden><path d="M3.5 6.5h17v11h-17zM3.5 6.5l8.5 6.5 8.5-6.5" /></svg>;
 
 /** Opens Telegram's confirmation window and hands the signed answer on. `onError` gets a short sentence. */
 export function useTelegram(botId: string | null, onAuth: (user: object) => void, onError: (text: string) => void) {
@@ -21,7 +21,7 @@ export function useTelegram(botId: string | null, onAuth: (user: object) => void
 
 /** The same button everywhere Telegram is asked for: on the first screen and in the sign-up. */
 export function TelegramButton({ children, busy = false, onClick, className = '', label }: { children: string; busy?: boolean; onClick: () => void; className?: string; label?: string }) {
-  return <button type="button" aria-label={label} className={`btn btn-ghost !min-h-12 gap-2 ${className}`} disabled={busy} aria-busy={busy} onClick={onClick}><span className="text-[#2a8fc9]"><PlaneIcon /></span>{busy ? 'Чекаємо Telegram…' : children}</button>;
+  return <button type="button" aria-label={label} className={`btn btn-ghost !min-h-12 !inline-flex items-center justify-center gap-2 leading-none ${className}`} disabled={busy} aria-busy={busy} onClick={onClick}><span className="inline-flex text-[#2a8fc9]"><PlaneIcon /></span>{busy ? 'Чекаємо Telegram…' : children}</button>;
 }
 
 /** One line of "where I can be found": a name, whether it is connected, and what to do about it. */
