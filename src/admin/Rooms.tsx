@@ -53,8 +53,8 @@ function Plans({ state, embedded, onError, onEdit, onChange }: { state: Plans; e
     <>
       <fieldset className="grid gap-3 rounded-xl border border-wood/20 p-3">
         <legend className="px-1 text-lg font-black">Зали відкриваються з ростом гравців</legend>
-        <p className="max-w-3xl text-sm font-bold text-wood/75">Кожна зала показує один із {PLAN_COUNT} планів. Коли зареєстрованих гравців стає досить, наступна зала відкривається з обраним планом. Поки зала закрита, вона порожня. Зараз гравців: <b>{state.players.toLocaleString('uk-UA')}</b>.</p>
-        <label className="flex items-center gap-3 text-lg font-extrabold"><input type="checkbox" className="h-6 w-6" checked={growth.enabled} onChange={(e) => setGrowth({ ...growth, enabled: e.target.checked })} />{growth.enabled ? 'Ріст увімкнено: зали відкриваються за порогами' : 'Ріст вимкнено: усі зали відкриті'}</label>
+        <p className="text-sm font-bold text-wood/75">Зареєстрованих гравців зараз: <b>{state.players.toLocaleString('uk-UA')}</b></p>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base font-extrabold md:text-lg"><input type="checkbox" className="h-6 w-6 shrink-0" checked={growth.enabled} onChange={(e) => setGrowth({ ...growth, enabled: e.target.checked })} />{growth.enabled ? 'Ріст увімкнено: зали відкриваються за порогами' : 'Ріст вимкнено: усі зали відкриті'}</label>
         <div className="grid gap-2">
           {growth.rooms.map((r, i) => {
             const label = ROOMS.find((x) => x.id === r.room)?.label ?? r.room, open = !growth.enabled || state.players >= r.at;
@@ -72,7 +72,7 @@ function Plans({ state, embedded, onError, onEdit, onChange }: { state: Plans; e
       </fieldset>
       <div>
         <h2 className="mb-2 text-lg font-black">Плани ({PLAN_COUNT})</h2>
-        {embedded && <p className="mb-2 font-bold">Редактор плану потребує великого екрана: він відкривається окремою вкладкою, ви вже увійшли. <a className="underline" href="/admin#plan" target="_blank" rel="noopener noreferrer">Відкрити</a></p>}
+        {embedded && <p className="mb-2 font-bold">Редактор плану працює в окремій вкладці. <a className="inline-flex min-h-11 items-center underline" href="/admin#plan" target="_blank" rel="noopener noreferrer">Відкрити редактор</a></p>}
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {state.plans.map((p) => {
             const using = state.growth.rooms.filter((r) => r.plan === p.slot).map((r) => ROOMS.find((x) => x.id === r.room)?.label);
@@ -81,7 +81,7 @@ function Plans({ state, embedded, onError, onEdit, onChange }: { state: Plans; e
                 <input aria-label={`Назва плану ${p.slot + 1}`} className="field font-extrabold" maxLength={40} defaultValue={p.name || `План ${p.slot + 1}`} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== p.name) void rename(p, v); }} />
                 <p className="text-xs font-bold text-wood/70">{summary(p.config)}</p>
                 <p className="text-xs font-bold">{using.length ? `Показується: ${using.join(', ')}` : 'Поки ніде не показується'}</p>
-                {!embedded && <div className="flex gap-2"><button className="btn btn-primary" onClick={() => onEdit(p.slot, false)}>Редагувати</button><button className="btn btn-ghost" onClick={() => onEdit(p.slot, true)}>🎲 Випадковий</button></div>}
+                {!embedded && <div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => onEdit(p.slot, false)}>Редагувати</button><button className="btn btn-ghost" onClick={() => onEdit(p.slot, true)}>Створити випадковий</button></div>}
               </li>
             );
           })}

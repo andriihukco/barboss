@@ -171,10 +171,10 @@ test('the limit holds, a song with no hit is refused, and nothing is charged for
   const start = (await b.rpc('my_profile')).wallet;
   for (let i = 0; i < SONG_LIMIT; i++) await b.rpc('order_song', { hit: 1 + i });
   await assert.rejects(b.rpc('order_song', { hit: 5 }), /queue_full/);
-  await assert.rejects(b.rpc('order_song', { hit: 4 }), /no_item/, 'a hit with no preview cannot be sold');
+  await assert.rejects(b.rpc('order_song', { hit: 4 }), /no_preview/, 'a hit with no preview cannot be sold');
   assert.equal((await b.rpc('my_profile')).wallet, start - SONG_LIMIT * SONG_PRICE);
-  await assert.rejects(b.rpc('order_song', { hit: 4000 }), /no_item/);
-  await assert.rejects(b.rpc('order_song', { hit: 'x' }), /no_item/);
+  await assert.rejects(b.rpc('order_song', { hit: 4000 }), /song_gone/);
+  await assert.rejects(b.rpc('order_song', { hit: 'x' }), /song_gone/);
   b.ws!.close();
 });
 
@@ -209,13 +209,13 @@ test('every carol has notes, a tune of a sensible length and a number after the 
 
 test('a carol can be ordered like a hit, only while it is Christmas', async () => {
   const b = await Browser.open(); await b.enter();
-  await assert.rejects(b.rpc('order_song', { hit: 101 }), /no_item/);
+  await assert.rejects(b.rpc('order_song', { hit: 101 }), /no_season/);
   app.halls.winter = true;
   const before = (await b.rpc('my_profile')).wallet, out = await b.rpc('order_song', { hit: 101 });
   assert.equal(out.wallet, before - SONG_PRICE);
   for (let i = 0; i < 200 && !b.got.some((m) => m.t === 'j' && m.now?.carol); i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(b.got.filter((m) => m.t === 'j').at(-1).now.carol, 'xmas-shchedryk');
-  await assert.rejects(b.rpc('order_song', { hit: 150 }), /no_item/);
+  await assert.rejects(b.rpc('order_song', { hit: 150 }), /song_gone/);
   app.halls.winter = false;
   b.ws!.close();
 });

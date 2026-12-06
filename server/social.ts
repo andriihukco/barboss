@@ -4,7 +4,7 @@ import { nickProblem } from '../src/game/names';
 import { reviewProblem } from '../src/game/guestbook';
 import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
-import { BIN_REACH, nearestBin, onZebra } from '../src/game/layout';
+import { BIN_LAND, BIN_REACH, THROW_MAX, nearDishTable, nearestBin, onZebra } from '../src/game/layout';
 import { clock, redFor } from '../src/game/lights';
 import { COP_SIGHT, copAt } from '../src/game/patrol';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
@@ -33,23 +33,36 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     // The price and the song come from the server's own list; the browser only says which number.
     const n = Number(args.hit);
     if (Number.isInteger(n) && n >= LIB_BASE) {
-      if (!(await asHit(db, n))) throw refuse('no_item');
+      if (!(await asHit(db, n))) throw refuse('song_gone');
       args.hit = n; args.price = SONG_PRICE; halls.reserve(me.uid!);
       return;
     }
     const hit = n > 100 ? CAROLS.find((c) => c.n === n) : HITS[n - 1];
     // Christmas songs are for sale only while it is Christmas.
-    if (!Number.isInteger(n) || !hit || ('apple' in hit && !hit.apple) || (n > 100 && !halls.winter)) throw refuse('no_item');
+    if (!Number.isInteger(n) || !hit) throw refuse('song_gone');
+    if ('apple' in hit && !hit.apple) throw refuse('no_preview');
+    if (n > 100 && !halls.winter && !halls.anySeason) throw refuse('no_season');
     args.hit = hit.n; args.price = SONG_PRICE;
     halls.reserve(me.uid!);
   }
   if (fn === 'leave_review') { const p = reviewProblem(args.note); if (p) throw refuse(p); }
   if (fn === 'drop_butt') {
-    // An urn only counts when the hall last saw the player standing by one, or walking up to it; anything else lands on the street.
+    // An urn only counts when the hall saw the player near enough: standing by one, or (a thrown butt) within a throw of where it came down, and that spot by an urn.
     const at = halls.of(me.uid!)[0]?.last as { x?: number; z?: number; tx?: number; tz?: number; floor?: string } | null | undefined;
-    const by = (x?: number, z?: number) => typeof x === 'number' && typeof z === 'number' && nearestBin({ x, z }).d <= BIN_REACH;
-    if (args.place === 'bin' && !(at && (at.floor ?? 'ground') === 'ground' && (by(at.x, at.z) || by(at.tx, at.tz)))) throw refuse('far_bin');
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined), lx = num(args.x), lz = num(args.z);
+    delete args.x; delete args.z;
+    const ground = !!at && (at.floor ?? 'ground') === 'ground', by = (x?: number, z?: number) => typeof x === 'number' && typeof z === 'number' && nearestBin({ x, z }).d <= BIN_REACH;
+    // The hall's view of the player is a little late: a step and a half of slack on the throw.
+    const thrown = lx !== undefined && lz !== undefined && nearestBin({ x: lx, z: lz }).d <= BIN_LAND + 0.2 && ground && [[at!.x, at!.z], [at!.tx, at!.tz]].some(([x, z]) => typeof x === 'number' && typeof z === 'number' && Math.hypot(x - lx, z - lz) <= THROW_MAX + 1.5);
+    if (args.place === 'bin' && !thrown && !(ground && (by(at.x, at.z) || by(at.tx, at.tz)))) throw refuse('far_bin');
     if (args.place !== 'bin') args.place = 'street';
+  }
+  if (fn === 'return_glass') {
+    // The dish table counts only when the hall last saw the player standing at it, or walking up to it.
+    const at = halls.of(me.uid!)[0]?.last as { x?: number; z?: number; tx?: number; tz?: number; floor?: string } | null | undefined;
+    const by = (x?: number, z?: number) => typeof x === 'number' && typeof z === 'number' && nearDishTable({ x, z });
+    if (args.place === 'tray' && !(at && (at.floor ?? 'ground') === 'ground' && (by(at.x, at.z) || by(at.tx, at.tz)))) throw refuse('far_table');
+    if (args.place !== 'tray') args.place = 'floor';
   }
   if (fn === 'fine_crossing') {
     // The browser only says "the officer fined me". The hall knows where the player stands, and the clock decides the colour.

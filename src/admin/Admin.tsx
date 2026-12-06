@@ -47,12 +47,18 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
   const badge: Partial<Record<Tab, number>> = { ads: wait };
   return (
     <main className={embedded ? 'admin-embed p-3 md:p-5' : 'admin p-4 md:p-8'}>
-      <header className="mb-4 flex flex-wrap items-center gap-3"><h1 className="mr-auto text-2xl font-black">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>{embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost" onClick={onOut}>Вийти</button></>}</header>
-      {error && <p role="alert" className="mb-4 rounded-xl bg-cherry p-3 font-bold text-white">{error}</p>}
-      <nav className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap gap-2 border-b border-wood/15 bg-cream px-1 pb-3 pt-1" aria-label="Розділи">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}{!!badge[t] && <b className="ml-1.5 rounded-full bg-cherry px-1.5 text-xs text-white">{badge[t]}</b>}</button>)}</nav>
+      <header className="mb-3 flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto w-full text-xl font-black sm:w-auto md:text-2xl">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>
+        {embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost !px-3" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost !px-3" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost !px-3" onClick={onOut}>Вийти</button></>}
+      </header>
+      {/* One row that scrolls sideways on a phone, so the sticky bar never takes half the screen. */}
+      <nav className={`sticky top-0 z-20 mb-4 flex gap-2 overflow-x-auto border-b border-wood/15 bg-cream pb-3 pt-1 md:-mx-1 md:flex-wrap md:px-1 ${embedded ? '-mx-3 px-3' : '-mx-4 px-4'}`} aria-label="Розділи">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip shrink-0" aria-pressed={!player && t === tab} onClick={() => { setTab(t); if (player) open(null); }}>{TABS[t]}{!!badge[t] && <b className="ml-1.5 rounded-full bg-cherry px-1.5 text-xs text-white">{badge[t]}</b>}</button>)}</nav>
+      {/* Errors sit at the bottom of the screen, so one from a button far down the page is still seen. */}
+      {error && <div role="alert" className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-xl items-center gap-3 rounded-xl bg-cherry p-3 pl-4 font-bold text-white shadow-lg"><p className="min-w-0 flex-1 break-words">{error}</p><button className="btn shrink-0 bg-white/15 !px-3 text-white" onClick={() => setError('')}>Закрити</button></div>}
       {player && <Player id={player} nicks={o?.online?.map((x) => x.nick) ?? []} onBack={() => open(null)} onError={setError} onChanged={load} />}
       {!player && tab === 'overview' && <Overview data={o} online={online} onError={setError} onGo={setTab} />}
       {!player && tab === 'people' && <People onError={setError} onOpen={open} />}
+      {!player && tab === 'ads' && !o && <p className="font-bold">Завантажую…</p>}
       {!player && tab === 'ads' && o && <AdsAdmin bids={bids} slots={o.slots} onSet={(id, s, note) => act(api.setBid(id, s, note))} onSlot={(x) => act(api.setSlot(x))} />}
       {!player && tab === 'rooms' && <Rooms o={o} embedded={embedded} onError={setError} start={!embedded && location.hash === '#plan' ? 'editor' : 'plans'} />}
       {!player && tab === 'music' && <Music onError={setError} />}

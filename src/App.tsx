@@ -14,6 +14,7 @@ import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, 
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
 import { SmokeBar } from './ui/SmokeBar';
+import { DrinkBar } from './ui/DrinkBar';
 import { Hud } from './ui/Hud';
 import { Chat } from './ui/Chat';
 import { Listener } from './net/listen';
@@ -73,7 +74,7 @@ import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' | 'fined' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' | 'glass' | 'fined' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -195,7 +196,12 @@ export default function App() {
     if (e.type === 'mic') return void toggleMic();
     if (e.type === 'mute') return say(voice.current?.mute(e.simId) ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено');
     // The server says what the butt did to the aura; the line names the result first.
-    if (e.type === 'butt') return void store.dropButt(e.place).then((r) => {
+    if (e.type === 'glass') return void store.returnGlass(e.place).then((r) => {
+      setProfile((p) => p && { ...p, aura: r.aura });
+      if (r.delta > 0) ding(); else knock();
+      say({ tray: `+${r.delta} аури. Склянка на столі в мийній`, floor: `${r.delta} аури. Склянку лишили не в мийній`, early: 'Склянка в мийній. Аура — за склянку, яку пили хоча б 20 секунд', limit: 'Склянка в мийній. Аура за склянку — до 5 разів на добу' }[r.why]);
+    }, (x: Error) => say(x.message));
+    if (e.type === 'butt') return void store.dropButt(e.place, e.at).then((r) => {
       setProfile((p) => p && { ...p, aura: r.aura });
       if (r.delta > 0) ding(); else knock();
       say({ bin: `+${r.delta} аури. Бичок в урні`, street: `${r.delta} аури. Бичок на тротуарі`, early: 'Бичок в урні. Аура — за цигарку, яку курили хоча б 30 секунд', limit: 'Бичок в урні. Аура за урну — до 5 разів на добу' }[r.why]);
@@ -432,7 +438,8 @@ export default function App() {
       )}
       {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
-      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onDrop={(place) => engine.current?.dropButt(place)} />}
+      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} />}
+      {playing && !hud?.cig && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}

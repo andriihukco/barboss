@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Pack } from './pack';
 import type { Person } from './Person';
 
-export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke'] as const;
+export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke', 'sip'] as const;
 export type Pose = (typeof POSES)[number];
 type Rot = [x: number, y: number, z: number];
 const e = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = Math.sin;
@@ -25,8 +25,11 @@ export const lift = (t: number, period: number, start: number, up: number, hold:
 const mix = (a: Rot, b: Rot, k: number): Rot => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 /** How far a glass is raised and tipped, 0 to 1: a sip every 6 seconds. */
 export const sip = (t: number) => lift(t, 6, 0.3, 0.14, 0.12, 0.16);
+/** One sip on demand (the player's own glass): up in 0.45 s, held 0.6 s, down in 0.45 s. */
+export const SIP_SECONDS = 1.5;
+export const oneSip = (t: number) => lift(t, 99, 0, 0.45 / 99, 0.6 / 99, 0.45 / 99);
 /** Gestures with a beginning and an end; looping ones (talking, dancing, sipping) keep a clock of their own so a crowd does not move in step. */
-export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke']);
+export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke', 'sip']);
 /** Seats below this (chairs, sofas, benches) get legs posed from the body's own measurements; higher ones (stools, saddles) keep the clip, which was made for a bar stool. */
 export const LOW_SEAT = 0.62;
 /**
@@ -49,9 +52,9 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
     o.LeftArm = mix([-0.32, -0.05, -1.3], [-0.85, -0.1, -0.75], on); o.LeftForeArm = mix([0, -0.85, 0], [0, -1.3, 0], on);
     o.Spine = [-0.06 + br + on * 0.3, sh, sh * 0.6]; o.Head = [0.04 + s(t * 0.7) * 0.02 - on * 0.15, s(t * 0.35) * 0.16, s(t * 0.5) * 0.02];
   }
-  else if (pose === 'drink') {
+  else if (pose === 'drink' || pose === 'sip') {
     // Holds the glass at the chest, lifts it to the mouth, tips the head back a little and puts it down; the other hand rests.
-    const k = sip(t), r = mix(seated ? [-0.42, 0, 1.18] : [-0.3, 0, 1.2], [-0.82, 0, 1.08], k), f = mix([0, 1.35, 0], [0, 2.2, 0], k);
+    const k = pose === 'sip' ? oneSip(t) : sip(t), r = mix(seated ? [-0.42, 0, 1.18] : [-0.3, 0, 1.2], [-0.82, 0, 1.08], k), f = mix([0, 1.35, 0], [0, 2.2, 0], k);
     o.RightArm = r; o.RightForeArm = f; o.Head = [-0.28 * k + s(t * 0.6) * 0.02, s(t * 0.4) * 0.12 * (1 - k), 0]; o.Spine = [seated ? -0.07 : 0, 0, 0];
     if (seated) { o.LeftArm = [-0.32, -0.05, -1.3]; o.LeftForeArm = [0, -0.85, 0]; } else { o.LeftArm = [0.08, 0, -1.3]; o.LeftForeArm = [0, -0.45, 0]; }
   }
@@ -109,6 +112,8 @@ export class Animator {
   private t = Math.random() * 8;
   /** Seconds since the pose changed: one-off gestures play from their start, not from wherever a running clock happens to be. */
   private since = 0;
+  /** Seconds since the pose changed. */
+  get began(): number { return this.since; }
   private was: Pose = 'idle';
   private started = false;
   constructor(private pack: Pack, private p: Person) {}
@@ -118,7 +123,7 @@ export class Animator {
     const { pose, seated } = this, clips = this.pack.head.clips, moving = pose === 'walk' || pose === 'run';
     this.t += dt * (moving ? rate : pose === 'smoke' ? 0.55 : 1);
     if (pose !== this.was) { this.was = pose; this.since = 0; } else this.since += dt;
-    const sipping = pose === 'drink' || pose === 'smoke';
+    const sipping = pose === 'drink' || pose === 'sip' || pose === 'smoke';
     const clip = clips[seated ? (sipping ? 'sit_drink' : 'sit') : sipping ? 'drink' : moving || pose === 'wave' ? pose : 'idle'];
     const f = (this.t * clip.fps) % clip.frames, a = Math.floor(f), b = (a + 1) % clip.frames, u = f - a;
     const k = this.started ? 1 - Math.exp(-dt * (moving ? 16 : 10)) : 1, top = overlay(pose, ONCE.has(pose) ? this.since : this.t, seated);
