@@ -43,7 +43,38 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
 }
 
 /** Browsers use these to find each other. VOICE_TURN="turn:host:3478|user|password" also helps players behind strict networks. */
-export function iceServers(turn = process.env.VOICE_TURN): object[] {
+export function staticServers(turn = process.env.VOICE_TURN): object[] {
   const [urls, username, credential] = turn?.split('|') ?? [];
   return [{ urls: 'stun:stun.l.google.com:19302' }, ...(urls ? [{ urls, username, credential }] : [])];
 }
+
+/** Credentials from Cloudflare last this long, and are renewed after the shorter time so no player gets one about to expire. */
+const TTL = 12 * 3600, RENEW = 6 * 3600;
+let minted: { at: number; servers: object[] } | null = null;
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+/**
+ * The servers a browser should use. With CF_TURN_KEY_ID and CF_TURN_API_TOKEN (a Cloudflare Realtime TURN key) the relay is Cloudflare's:
+ * the server asks for short-lived credentials, so no password is ever stored in a page or a file. Without them, only STUN and VOICE_TURN.
+ * A failure of Cloudflare never stops the game: voice then falls back to what worked before.
+ */
+export async function iceServers(env: Record<string, string | undefined> = process.env, fetcher: Fetch = fetch as unknown as Fetch, now = Date.now()): Promise<object[]> {
+  const base = staticServers(env.VOICE_TURN), id = env.CF_TURN_KEY_ID, token = env.CF_TURN_API_TOKEN;
+  if (!id || !token) return base;
+  if (minted && now - minted.at < RENEW * 1000) return minted.servers;
+  try {
+    const r = await fetcher(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: TTL }), signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(`Cloudflare answered ${r.status}`);
+    const got = (await r.json() as { iceServers?: unknown }).iceServers, list = (Array.isArray(got) ? got : got ? [got] : []) as { urls?: unknown; username?: string; credential?: string }[];
+    // Only well-formed entries go to browsers: STUN and TURN addresses, nothing else.
+    const ok = list.filter((x) => (Array.isArray(x.urls) ? x.urls : [x.urls]).every((u) => typeof u === 'string' && /^(stun|turns?):/.test(u)));
+    if (!ok.some((x) => x.username && x.credential)) throw new Error('Cloudflare sent no relay');
+    minted = { at: now, servers: [...base.slice(0, 1), ...ok] };
+    return minted.servers;
+  } catch (e) {
+    console.error('turn', (e as Error).message);
+    return base;
+  }
+}
+/** For tests: forget the credentials kept in memory. */
+export const forgetTurn = (): void => { minted = null; };
