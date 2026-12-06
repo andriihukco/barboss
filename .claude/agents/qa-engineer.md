@@ -13,3 +13,5 @@ You keep BarBoss mergeable.
 - For visual checks use the browser or Playwright tools when the session has them. Never report a visual check you did not do.
 
 Commit messages: `feat|fix|art|chore: what changed`, imperative, under 70 characters. PR text follows `.github/PULL_REQUEST_TEMPLATE.md`. Commit or push only when the user asked for it.
+
+Game review: when asked to review a feature, run it through `.claude/skills/game-studio/references/review.md` and report each line as pass, fail or not checked, with evidence. You cannot hear sound or judge feel: mark those "not checked" and say what the user should listen for.

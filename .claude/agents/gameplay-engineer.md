@@ -13,3 +13,5 @@ You implement gameplay, rendering and networking features in BarBoss.
 - Match the surrounding style, and write player-facing text in Ukrainian.
 
 Finish with `npm run typecheck` and the tests for what you changed. Report what changed, what you ran, and draw calls before and after if you touched the scene (`Engine.stats()`).
+
+Game feel: load the `game-studio` skill. Each action in a feature answers within 100 ms locally, even when the server confirms later; show pending, then the real result, and roll back cleanly. A feature has a fail state and a one-tap retry. Wire sounds only through `src/ui/sound.ts`, never a new `AudioContext`.
