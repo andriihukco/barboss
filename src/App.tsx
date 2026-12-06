@@ -114,6 +114,12 @@ export default function App() {
   const [playerCard, setPlayerCard] = useState<{ profile: PublicProfile | null; loading: boolean; error: string } | null>(null);
   const cardRequest = useRef(0);
   const [busy, setBusy] = useState(false);
+  // Linking Telegram: the bot to show the widget for (null: not set up on this server), and the state of the last attempt.
+  const [tgBot, setTgBot] = useState<string | null>(null), [tgBusy, setTgBusy] = useState(false), [tgError, setTgError] = useState('');
+  useEffect(() => { void store.telegramBot().then(setTgBot); }, []);
+  const tgJob = async (job: () => Promise<Profile>) => { setTgBusy(true); setTgError(''); try { const p = await job(); setProfile((old) => old && { ...old, tg_username: p.tg_username ?? null, tg_id: p.tg_id ?? null }); setDetails((d) => ({ ...d, socials: p.socials, share_socials: d.share_socials })); } catch (e) { setTgError((e as Error).message); } finally { setTgBusy(false); } };
+  const linkTelegram = (u: object) => tgJob(() => store.linkTelegram(u));
+  const unlinkTelegram = () => tgJob(() => store.unlinkTelegram());
   const [music, setMusicOn] = useState(false);
   const [hint, setHint] = useState(''), [first, setFirst] = useState(() => readView());
   useEffect(() => { if (ready) engine.current?.view(first); try { localStorage.setItem('bb-view', first ? '1' : '3'); } catch { /* private mode */ } }, [first, ready]);
@@ -329,8 +335,9 @@ export default function App() {
     // Signing up asks for 18+ only. Details and passport are saved from the editor, once they are filled in.
     if (!(screen === 'quick' && bare) && !(await run(() => store.saveProfileDetails(savedDetails)))) return;
     if (screen === 'quick') {
-      if (!profile?.adult && !(await run(() => store.confirmAdult()))) return;
-      if (passportReady(passport) && !(await run(() => store.savePassport(passport)))) return;
+      // The passport (age 18 or more) is the confirmation: the server marks the player as an adult when it saves it.
+      if (!passportReady(passport)) return say('Щоб зайти, потрібні вік, місто й характер.');
+      if (!(await run(() => store.savePassport(passport)))) return;
     } else if (passport.age !== profile?.age || passport.city !== profile?.city || passport.trait !== profile?.trait) {
       if (!passportReady(passport)) return say('Щоб зберегти паспорт, потрібні вік, місто й характер.');
       if (!(await run(() => store.savePassport(passport)))) return;
@@ -375,7 +382,7 @@ export default function App() {
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
       {ready && screen === 'title' && <Start badge={profile?.appearance && profile.nick ? { incomplete: firstGap(details, passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
-      {ready && screen === 'quick' && <Onboard step={firstStep} look={look} owned={profile?.owned ?? []} ownNick={profile?.nick ?? null} adult={!!profile?.adult} details={details} passport={passport} busy={busy} onChange={change} onDetails={setDetails} onPassport={setPassport} onDone={() => void done()} />}
+      {ready && screen === 'quick' && <Onboard step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram() }} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onDone={() => void done()} />}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onSave={() => { finishWelcome(); setSaving(true); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}

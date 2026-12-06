@@ -11,36 +11,45 @@ export function docNumber(nick: string): string {
 }
 const dateText = (d: Date) => d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-/** The ID card the barman asks for. Shown at the end of sign-up and again in the bar. */
-export function Passport({ look, passport, details, issued = new Date(), loading = false }: { look: Appearance; passport: Details; details: Pick<ProfileDetails, 'hobbies'>; issued?: Date; loading?: boolean }) {
+/** The ID card the barman asks for. Shown as the last step of sign-up and again in the bar. `telegram` is a proved account (never a typed one). */
+export function Passport({ look, passport, details, issued = new Date(), loading = false, telegram = null }: { look: Appearance; passport: Details; details: Pick<ProfileDetails, 'hobbies'>; issued?: Date; loading?: boolean; telegram?: string | null }) {
   const trait = TRAITS.find(([id]) => id === passport.trait), hobbies = details.hobbies.map((h) => HOBBIES.find(([id]) => id === h)?.[1]).filter(Boolean);
   const number = docNumber(look.name || 'guest');
   return (
-    <article aria-label="Паспорт гравця" aria-busy={loading} className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-2xl border-2 border-[#b8892b]/70 bg-gradient-to-br from-[#f6ecd2] via-[#fbf5e4] to-[#efdfb6] p-3.5 text-[#2a1f14] shadow-[0_10px_30px_rgba(0,0,0,.35)]">
-      <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-[conic-gradient(from_90deg,#7fd4ff55,#ffd27a55,#ff9ad555,#9affc255,#7fd4ff55)] blur-md" />
-      <header className="flex items-center justify-between gap-2 border-b border-[#b8892b]/40 pb-2">
-        <div><div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#8a6418]">Соціальний бар · BarBoss</div><h3 className="text-base font-black leading-tight">Посвідчення гостя</h3></div>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-cherry text-xs font-black text-white" aria-label="Лише для дорослих">18+</span>
-      </header>
-      <div className="mt-3 grid grid-cols-[104px_1fr] gap-3">
-        <div className="grid h-[132px] place-items-center overflow-hidden rounded-xl border border-[#b8892b]/50 bg-[#cfe3e1]">{loading ? <span className="h-8 w-8 animate-spin rounded-full border-2 border-wood/20 border-t-cherry" aria-hidden /> : <Shot of={{ look, frame: 'head' }} className="h-full w-full" />}</div>
-        <dl className="grid content-start gap-1.5 text-sm">
-          <Row label="Нікнейм" value={look.name || '—'} big />
-          <div className="grid grid-cols-2 gap-2"><Row label="Вік" value={passport.age ? String(passport.age) : '—'} /><Row label="Місто" value={passport.city || '—'} /></div>
-          <Row label="Характер" value={trait?.[1] ?? '—'} />
-        </dl>
-      </div>
-      {look.pet && (
-        <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#b8892b]/40 bg-white/40 p-1.5">
-          <Shot of={{ pet: look.pet, wear: { hat: look.petHat, scarf: look.petScarf, coat: look.petCoat } }} className="size-12 shrink-0 rounded-lg bg-[#cfe3e1]" />
-          <Row label="Улюбленець" value={look.petName?.trim() || 'Без імені'} /><span className="ml-auto pr-1 text-right text-[11px] font-bold text-[#5a4630]">{PETS.find(([id]) => id === look.pet)?.[1]}</span>
+    <article aria-label="Паспорт гравця" aria-busy={loading} className="relative mx-auto w-full max-w-[380px] overflow-hidden rounded-[22px] border-2 border-[#b8892b]/80 bg-gradient-to-br from-[#f6ecd2] via-[#fbf5e4] to-[#ead8a8] text-[#2a1f14] shadow-[0_14px_34px_rgba(0,0,0,.4),inset_0_0_0_5px_rgba(255,255,255,.35)]">
+      <div aria-hidden className="h-2 bg-[linear-gradient(90deg,#1f5fbf_50%,#f2c230_50%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.13] [background:repeating-radial-gradient(circle_at_85%_20%,#8a6418_0_1px,transparent_1px_7px)]" />
+      <div aria-hidden className="pointer-events-none absolute -right-12 top-10 h-40 w-40 rounded-full bg-[conic-gradient(from_90deg,#7fd4ff66,#ffd27a66,#ff9ad566,#9affc266,#7fd4ff66)] blur-md" />
+      <div className="relative p-4 pt-3">
+        <header className="flex items-center justify-between gap-2 border-b border-[#b8892b]/45 pb-2.5">
+          <div><div className="text-[10px] font-extrabold uppercase tracking-[0.24em] text-[#8a6418]">Соціальний бар · BarBoss</div><h3 className="text-lg font-black leading-tight">Посвідчення гостя</h3></div>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cherry text-sm font-black text-white ring-2 ring-white/60" aria-label="Лише для дорослих">18+</span>
+        </header>
+        <div className="mt-3 grid grid-cols-[108px_1fr] gap-3.5">
+          <div className="relative grid h-[136px] place-items-center overflow-hidden rounded-xl border-2 border-[#b8892b]/55 bg-[#cfe3e1] shadow-inner">
+            {loading ? <span className="h-8 w-8 animate-spin rounded-full border-2 border-wood/20 border-t-cherry" aria-hidden /> : <Shot of={{ look, frame: 'head' }} className="h-full w-full" />}
+            <span aria-hidden className="absolute bottom-1 right-1 rounded bg-white/70 px-1 font-mono text-[8px] font-black tracking-widest text-[#8a6418]">BB</span>
+          </div>
+          <dl className="grid content-start gap-2 text-sm">
+            <Row label="Нікнейм" value={look.name || '—'} big />
+            <div className="grid grid-cols-[auto_1fr] gap-3"><Row label="Вік" value={passport.age ? String(passport.age) : '—'} /><Row label="Місто" value={passport.city || '—'} /></div>
+            <Row label="Характер" value={trait?.[1] ?? '—'} />
+          </dl>
         </div>
-      )}
-      {!!hobbies.length && <p className="mt-2.5 text-xs font-bold text-[#5a4630]"><span className="font-extrabold uppercase tracking-wider text-[#8a6418]">Захоплення · </span>{hobbies.join(', ')}</p>}
-      <footer className="mt-3 flex items-end justify-between gap-2 border-t border-dashed border-[#b8892b]/50 pt-2 font-mono text-[11px] font-bold tracking-wider text-[#5a4630]">
-        <span>№ {number}</span><span>Видано {dateText(issued)}</span>
-      </footer>
-      <div aria-hidden className="mt-1 truncate font-mono text-[10px] tracking-[0.18em] text-[#2a1f14]/55">{`P<UKR${(look.name || 'GUEST').toUpperCase().replace(/[^A-Z0-9А-ЯІЇЄҐ]/g, '<')}<<<<<<<<<<<<<<${number}`}</div>
+        {look.pet && (
+          <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-[#b8892b]/40 bg-white/45 p-1.5">
+            <Shot of={{ pet: look.pet, wear: { hat: look.petHat, scarf: look.petScarf, coat: look.petCoat } }} className="size-12 shrink-0 rounded-lg bg-[#cfe3e1]" />
+            <Row label="Улюбленець" value={look.petName?.trim() || 'Без імені'} /><span className="ml-auto pr-1 text-right text-[11px] font-bold text-[#5a4630]">{PETS.find(([id]) => id === look.pet)?.[1]}</span>
+          </div>
+        )}
+        {!!hobbies.length && <p className="mt-3 text-xs font-bold leading-snug text-[#5a4630]"><span className="font-extrabold uppercase tracking-wider text-[#8a6418]">Захоплення · </span>{hobbies.join(', ')}</p>}
+        {telegram && <p className="mt-1.5 text-xs font-bold text-[#5a4630]"><span className="font-extrabold uppercase tracking-wider text-[#8a6418]">Telegram · </span>@{telegram} <span className="text-[#2d7a46]">перевірено</span></p>}
+        <footer className="mt-3.5 flex items-end justify-between gap-2 border-t border-dashed border-[#b8892b]/55 pt-2.5 font-mono text-[11px] font-bold tracking-wider text-[#5a4630]">
+          <div className="grid gap-0.5"><span>№ {number}</span><span>Видано {dateText(issued)}</span></div>
+          <svg viewBox="0 0 64 64" className="size-14 -rotate-12 text-cherry/80" aria-hidden><circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="2.5" /><circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="2 3" /><text x="32" y="30" textAnchor="middle" fontSize="9" fontWeight="900" fill="currentColor">BAR</text><text x="32" y="41" textAnchor="middle" fontSize="9" fontWeight="900" fill="currentColor">BOSS</text></svg>
+        </footer>
+        <div aria-hidden className="mt-1 truncate font-mono text-[10px] tracking-[0.18em] text-[#2a1f14]/55">{`P<UKR${(look.name || 'GUEST').toUpperCase().replace(/[^A-Z0-9А-ЯІЇЄҐ]/g, '<')}<<<<<<<<<<<<<<${number}`}</div>
+      </div>
     </article>
   );
 }

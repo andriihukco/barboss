@@ -3,8 +3,8 @@ import * as THREE from 'three';
 const FADE = 0.1;
 
 /**
- * While the player dresses the hero, anything between the lens and the figure (guests, furniture, walls)
- * is drawn almost see-through, so the figure is never hidden behind it. Each mesh swaps to a faded copy of
+ * While the player walks about, anything between the lens and the figure (guests, furniture, walls)
+ * is drawn almost see-through, so the figure is never hidden behind it (not in the hero maker, and not in first person). Each mesh swaps to a faded copy of
  * its material and gets the original back as soon as it is out of the way.
  */
 export class Ghost {
@@ -39,7 +39,7 @@ export class Ghost {
     for (const mesh of hit) if (!this.faded.has(mesh)) { this.faded.set(mesh, mesh.material); mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.ghost(m)) : this.ghost(mesh.material); }
   }
 
-  /** Puts every faded mesh back, e.g. when the dressing room closes. */
+  /** Puts every faded mesh back, e.g. when the hero maker opens. */
   clear(): void {
     for (const [mesh, original] of this.faded) mesh.material = original;
     this.faded.clear(); this.wait = 0;

@@ -44,7 +44,7 @@ test('two people find each other, play by turns, and only the server pays', asyn
   const end = await first.is('end');
   assert.deepEqual([end.winner, end.why, end.prize], [first === a ? 0 : 1, 'won', 30]);
   assert.equal((await second.is('end')).prize, 0);
-  assert.equal((await first.rpc('my_profile')).wallet, 530);
+  assert.equal((await first.rpc('my_profile')).wallet, 1030);
   assert.equal((await first.rpc('my_transactions')).items[0].note, 'ttt_win');
   assert.deepEqual((await second.rpc('leaderboard', { game: 'ttt' })).map((r: Any) => [r.nick, r.best, r.me]), [[first === a ? 'Oksana1' : 'Taras01', 1, false]]);
   // Whoever leaves at once loses, but there is no prize for that.

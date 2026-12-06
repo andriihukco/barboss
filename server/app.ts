@@ -13,6 +13,7 @@ const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if 
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import { card, iceServers, prepare } from './social';
+import { verifyTelegram } from './telegram-login';
 import { nickProblem } from '../src/game/names';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
@@ -35,7 +36,7 @@ export interface Options { adminPassword?: string; /** The code on the staff-roo
   salt?: string;
   /** Looks up the country and city of visitors (their address goes to a lookup service). */
   geo?: boolean;
-  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean }
+  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, buttons?: [string, string][]) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean; /** The bot the Login Widget belongs to. Without both, linking Telegram is switched off. */ telegram?: { token: string; bot: string } }
 export interface App {
   halls: Halls;
   /** @returns false when the address is not part of the game server. */
@@ -44,7 +45,7 @@ export interface App {
   close: () => void;
 }
 
-export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false }: Options = {}): App {
+export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   const matches = new Matches((uid, game) => db.call<number>({ uid }, 'match_won', { game }));
   const halls = new Halls();
@@ -316,6 +317,29 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
       res.setHeader('set-cookie', `bb=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
       return { ok: true };
+    }
+    // Linking Telegram: the page shows Telegram's own Login Widget; the server trusts only a payload whose signature checks out.
+    if (path === '/api/telegram/config') return { bot: telegram?.bot ?? null };
+    if (path === '/api/telegram/link' || path === '/api/telegram/unlink') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'tg', 10, 60);
+      const input = JSON.parse((await body(req, 2048)).toString() || '{}');
+      if (path.endsWith('/unlink')) {
+        await db.query(`update public.profiles set tg_id = null, tg_username = null, socials = (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') where user_id = $1`, [me.uid]);
+      } else {
+        if (!telegram) throw new Refuse(503, 'telegram_off');
+        const who2 = verifyTelegram(input, telegram.token);
+        if (!who2) throw new Refuse(400, 'telegram_bad');
+        const url = who2.username ? `https://t.me/${who2.username}` : null;
+        try {
+          await db.query(`update public.profiles set tg_id = $2, tg_username = $3,
+            socials = case when $4::text is null then socials else (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') || jsonb_build_array(jsonb_build_object('platform', 'telegram', 'url', $4::text)) end
+            where user_id = $1 and (jsonb_array_length(socials) < 4 or exists (select 1 from jsonb_array_elements(socials) s where s ->> 'platform' = 'telegram'))`, [me.uid, who2.id, who2.username || null, url]);
+        } catch (e) { if ((e as { code?: string }).code === '23505') throw new Refuse(409, 'telegram_taken'); throw e; }
+      }
+      return await db.call(me, 'my_profile', {});
     }
     if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return iceServers(); }
     if (path === '/api/admin/login') {

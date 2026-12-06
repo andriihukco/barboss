@@ -52,8 +52,8 @@ class Browser {
 
 test('money only moves by the rules', async () => {
   const b = await Browser.open();
-  assert.equal((await b.rpc('buy_item', { item: 'cigs-step' })).wallet, 380);
-  assert.equal((await b.rpc('claim_reward', { kind: 'karaoke' })).wallet, 450);
+  assert.equal((await b.rpc('buy_item', { item: 'cigs-step' })).wallet, 880);
+  assert.equal((await b.rpc('claim_reward', { kind: 'karaoke' })).wallet, 950);
   await assert.rejects(b.rpc('claim_reward', { kind: 'karaoke' }), /too_fast/);
   await assert.rejects(b.rpc('buy_item', { item: 'nothing' }), /no_item/);
   await assert.rejects(b.rpc('play_dice', { stake: -50 }), /bad_stake/);
@@ -136,9 +136,9 @@ test('profile details validate on save and same-hall cards respect social sharin
 test('pet food: the server sets the price and the stock, and one portion is spent at a time', async () => {
   const b = await Browser.open(), [small, big] = PET_FOOD;
   const bought = await b.rpc('buy_item', { item: small.id });
-  assert.deepEqual([bought.wallet, bought.pet_food], [500 - small.price, small.qty]);
+  assert.deepEqual([bought.wallet, bought.pet_food], [1000 - small.price, small.qty]);
   // The browser names an item and nothing else: it cannot choose the price or the number of portions.
-  const sly = await b.rpc('buy_item', { item: small.id, price: 1, qty: 99 }); assert.deepEqual([sly.wallet, sly.pet_food], [500 - 2 * small.price, 2 * small.qty]);
+  const sly = await b.rpc('buy_item', { item: small.id, price: 1, qty: 99 }); assert.deepEqual([sly.wallet, sly.pet_food], [1000 - 2 * small.price, 2 * small.qty]);
   for (let i = 0; i < 2 * small.qty; i++) await b.rpc('use_item', { stock: 'pet_food' });
   await assert.rejects(b.rpc('use_item', { stock: 'pet_food' }), /no_stock/);
   assert.equal((await b.rpc('my_profile')).pet_food, 0);
@@ -151,7 +151,7 @@ test('drinks, snacks and medicine are kept in the bag and used one at a time', a
   const b = await Browser.open(), drink = SHOP.find((x) => x.id === 'red-bull')!, pill = MEDICINE[0];
   await assert.rejects(b.rpc('use_bag', { item: drink.id }), /no_stock/, 'nothing to use before buying');
   const one = await b.rpc('buy_item', { item: drink.id });
-  assert.deepEqual([one.wallet, one.bag[drink.id]], [500 - drink.price, 1], 'the purchase goes into the bag, not into the needs');
+  assert.deepEqual([one.wallet, one.bag[drink.id]], [1000 - drink.price, 1], 'the purchase goes into the bag, not into the needs');
   const sly = await b.rpc('buy_item', { item: pill.id, qty: 50 }); assert.equal(sly.bag[pill.id], 1);
   assert.equal((await b.rpc('buy_item', { item: drink.id })).bag[drink.id], 2);
   assert.equal((await b.rpc('use_bag', { item: drink.id })).bag[drink.id], 1);
