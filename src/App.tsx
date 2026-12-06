@@ -90,7 +90,7 @@ export default function App() {
   const [agreed, setAgreed] = useState(readRules);
   const [hud, setHud] = useState<HudState | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [open, setOpen] = useState<Open>(null), [onBus, setOnBus] = useState(false), [phone, setPhone] = useState(false);
+  const [open, setOpen] = useState<Open>(null), [onBus, setOnBus] = useState<string | null>(null), [phone, setPhone] = useState(false);
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
@@ -197,7 +197,7 @@ export default function App() {
       ding(); say('Пиш воду');
       engine.current?.feed(WATER_EFFECT.gives);
     } else if (e.type === 'endWork') setOpen((o) => (o?.type === 'work' ? null : o));
-    else if (e.type === 'bus') setOnBus(e.on);
+    else if (e.type === 'bus') setOnBus(e.on ? e.to ?? '' : null);
     else if (isMatch(e.type)) setOpen({ type: 'table', game: e.type });
     else { if (['dice', 'catch', 'snake', 'pinball', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
   };
@@ -302,7 +302,8 @@ export default function App() {
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);
   useEffect(() => () => jukebox.dispose(), []);
   // The title screen is the bar on a busy night.
-  useEffect(() => { if (ready) engine.current?.simulate(screen === 'title' ? 16 : null, screen === 'title' ? 0 : null); }, [ready, screen]);
+  // Only the barman works in the bar: no computer guests, not even on the title screen. Strangers ride the bus (src/scene/busride.ts).
+  useEffect(() => { if (ready) engine.current?.simulate(null, screen === 'title' ? 0 : null); }, [ready, screen]);
   const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next); };
 
   /** Goes into the bar as the hero on the badge. The microphone is not needed: without it the player listens, and is asked when they try to talk. */
@@ -431,7 +432,7 @@ export default function App() {
       {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
-      {onBus && playing && <BusRide onLeave={() => engine.current?.endRide()} />}
+      {onBus !== null && playing && <BusRide to={onBus} onLeave={() => engine.current?.endRide()} />}
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => setOpen({ type: 'vs', game: open.game })} onGuests={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>

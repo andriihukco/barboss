@@ -31,6 +31,7 @@ import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
 import { bindInput, KEYS } from './input';
+import { BusCabin, RIDE_SECONDS } from './busride';
 import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
 import { Sim } from './Sim';
 import { Smoke } from './smoke';
@@ -52,7 +53,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -311,15 +312,32 @@ export class Engine {
   // ---- the bus ----
   /** On the bus: where it started, and for how long. Nobody controls anything until it ends. */
   private ride: { from: number; t: number } | null = null;
-  private static readonly TOUR = 7.5;
+  /** The inside of the bus, drawn instead of the street during a ride; built on the first ride. */
+  private cabin: BusCabin | null = null;
+  /** Tapped the bus: walk to its doors, then get on. */
   private boardBus(stop: number): void {
-    const traffic = this.stage.street.traffic;
     this.go({ x: STOPS[stop].doors.x, z: STOPS[stop].doors.z }, () => {
-      if (!traffic.boardable(stop)) return this.cb.onHint('Автобус уже поїхав. Зачекайте наступний');
-      this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null);
-      traffic.board(stop); this.ride = { from: stop, t: 0 }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
-      this.cb.onEvent({ type: 'bus', on: true });
+      if (!this.stage.street.traffic.boardable(stop)) return this.cb.onHint('Автобус уже поїхав. Зачекайте наступний');
+      this.startRide(stop);
     });
+  }
+  /** Walked through the open doors of a waiting bus: that is getting on too. */
+  private stepOnBus(): void {
+    if (this.ride || !this.outside || !(this.player.moving || this.walkingKeys)) return;
+    const traffic = this.stage.street.traffic, p = this.player.pos;
+    STOPS.forEach((st, stop) => {
+      if (this.ride || !traffic.boardable(stop) || Math.hypot(p.x - st.doors.x, p.z - st.doors.z) > 0.55) return;
+      // Facing the road (the bus), not walking past the stop or away from it.
+      const toBus = st.dir < 0 ? 1 : -1;
+      if (Math.cos(this.player.yaw) * toBus > 0.3) this.startRide(stop);
+    });
+  }
+  private startRide(stop: number): void {
+    const traffic = this.stage.street.traffic;
+    this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null); this.marker.visible = false;
+    traffic.board(stop); this.ride = { from: stop, t: 0 }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
+    (this.cabin ??= new BusCabin(this.pack)).open();
+    this.cb.onEvent({ type: 'bus', on: true, to: STOPS[1 - stop].name });
   }
   /** The ride is over (or skipped): step out of the bus waiting at the other stop. */
   endRide(): void {
@@ -882,7 +900,7 @@ export class Engine {
       if (this.slow > 0.024 && pr > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, pr - 0.25)); }
       else if (this.slow < 0.0185 && pr < top) { this.tuned = t; this.renderer.setPixelRatio(Math.min(top, pr + 0.25)); }
     }
-    if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > Engine.TOUR) this.endRide(); }
+    if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > RIDE_SECONDS) this.endRide(); else this.cabin?.update(dt, this.ride.t / RIDE_SECONDS, this.camera.aspect); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
     this.snow.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
@@ -910,6 +928,7 @@ export class Engine {
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     avoid(everyone, dt, this.player, this.walkingKeys, this.stage.room.stage); this.smoke.update(dt, everyone);
+    this.stepOnBus();
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
@@ -938,7 +957,7 @@ export class Engine {
       this.renderer.setRenderTarget(rt); this.renderer.render(this.scene, cam); this.renderer.setRenderTarget(null);
       scr.visible = true; card.visible = true;
     }
-    if (!this.covered) this.renderer.render(this.scene, this.camera);
+    if (!this.covered) { if (this.ride && this.cabin) this.cabin.render(this.renderer); else this.renderer.render(this.scene, this.camera); }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }
@@ -962,5 +981,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }
