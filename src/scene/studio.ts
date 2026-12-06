@@ -40,11 +40,11 @@ function draw(object: THREE.Object3D, w: number, h: number, at: THREE.Vector3, s
   // toBlob copies the picture at once, so the next one can be drawn right after.
   return new Promise((done) => r.domElement.toBlob((blob) => done(blob ? URL.createObjectURL(blob) : ''), 'image/webp', 0.9));
 }
-function person(look: Appearance, frame: Frame): Promise<string> {
+function person(look: Appearance, frame: Frame, scale = 1): Promise<string> {
   const p = new Person(pack!, look), [y, span, yaw] = FRAMES[frame];
   new Animator(pack!, p).update(0.01);
   p.mesh.material = cloth; p.group.rotation.y = yaw;
-  const url = draw(p.group, frame === 'outfit' ? 150 : 180, frame === 'outfit' ? 220 : 180, new THREE.Vector3(0, frame === 'outfit' ? y : p.height - 1.75 + y, 0), span, new THREE.Vector3(0, 0.04, 1));
+  const url = draw(p.group, (frame === 'outfit' ? 150 : 180) * scale, (frame === 'outfit' ? 220 : 180) * scale, new THREE.Vector3(0, frame === 'outfit' ? y : p.height - 1.75 + y, 0), span, new THREE.Vector3(0, 0.04, 1));
   p.dispose();
   return url;
 }
@@ -62,9 +62,9 @@ function pet(kind: string, wear?: PetWear): Promise<string> {
   return url;
 }
 
-export type Subject = { goods: string } | { pet: string; wear?: PetWear } | { look: Appearance; frame: Frame };
+export type Subject = { goods: string } | { pet: string; wear?: PetWear } | { look: Appearance; frame: Frame; /** A bigger picture, for a card that is shared (2 means twice the size). */ scale?: number };
 const shots = new Map<string, string>(), queue: { key: string; what: Subject; done: ((url: string) => void)[] }[] = [];
-export const shotKey = (s: Subject) => ('goods' in s ? s.goods : 'pet' in s ? `${s.pet}${s.wear ? JSON.stringify(s.wear) : ''}` : s.frame + JSON.stringify({ ...s.look, name: '', pet: '', petHat: '', petScarf: '', petCoat: '' }));
+export const shotKey = (s: Subject) => ('goods' in s ? s.goods : 'pet' in s ? `${s.pet}${s.wear ? JSON.stringify(s.wear) : ''}` : s.frame + (s.scale ?? 1) + JSON.stringify({ ...s.look, name: '', pet: '', petHat: '', petScarf: '', petCoat: '' }));
 export const ready = (key: string) => shots.get(key);
 async function work(): Promise<void> {
   const j = queue[0];
@@ -72,7 +72,7 @@ async function work(): Promise<void> {
   if (!shots.has(j.key)) {
     if (shots.size > 400) { for (const url of shots.values()) URL.revokeObjectURL(url); shots.clear(); }
     // A picture that fails stays empty; the others still get theirs.
-    try { const url = await ('goods' in j.what ? goods(j.what.goods) : 'pet' in j.what ? pet(j.what.pet, j.what.wear) : person(j.what.look, j.what.frame)); if (url) shots.set(j.key, url); } catch (e) { console.error('studio', j.key, e); }
+    try { const url = await ('goods' in j.what ? goods(j.what.goods) : 'pet' in j.what ? pet(j.what.pet, j.what.wear) : person(j.what.look, j.what.frame, j.what.scale)); if (url) shots.set(j.key, url); } catch (e) { console.error('studio', j.key, e); }
   }
   queue.shift(); for (const f of j.done) f(shots.get(j.key) ?? '');
   // One picture at a time, so the game keeps moving.

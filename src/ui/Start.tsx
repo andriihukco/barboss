@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Appearance } from '../models/look';
+import type { Inviter } from '../net/invite';
+import { InviteBanner } from './InviteBanner';
 import { Shot } from './Shot';
 import { MailIcon, TelegramButton } from './TelegramLink';
 
@@ -17,8 +19,8 @@ export interface Badge { /** The hero has no hobbies, character, age or city yet
  * The first screen. One column that scrolls when the window is short, so nothing is cut off.
  * Someone with a hero sees the badge first; someone new sees the way to make one. Both can come back by e-mail.
  */
-export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
-  badge: Badge | null; busy?: boolean; error?: string; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
+export function Start({ badge, inviter = null, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
+  badge: Badge | null; /** Who sent the friend link that was opened, if any. */ inviter?: Inviter | null; busy?: boolean; error?: string; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
 }) {
   const [sure, setSure] = useState(false);
   return (
@@ -26,6 +28,8 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-end gap-4 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] lg:justify-center lg:px-8 lg:py-8">
         <h1 className="mx-auto w-[min(17rem,70vw)] lg:w-[min(20rem,100%)]"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-full drop-shadow-[0_0_24px_rgba(28,140,255,.35)]" /></h1>
         <p className="text-center text-sm font-bold opacity-90 md:text-base">Український онлайн-бар для живих зустрічей, музики та вечорів із друзями.</p>
+
+        {inviter && <InviteBanner inviter={inviter} dark />}
 
         {badge && (
           <section aria-label="Твій герой" className="flex items-center gap-3 rounded-2xl border border-[#e2a93b]/40 bg-white/[0.07] p-3">

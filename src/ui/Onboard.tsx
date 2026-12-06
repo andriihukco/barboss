@@ -7,17 +7,17 @@ import { Builder, Suits } from './Builder';
 import { Grabber, useSheet } from './Sheet';
 import { EarnList } from './Earn';
 import { Install } from './Install';
-import { Companion } from './Companion';
+import { PetPick, PetWearPicker } from './Companion';
 import { Nick } from './Nick';
 import { Passport } from './Passport';
 import { Shot } from './Shot';
 import { EmailLink, TelegramLink } from './TelegramLink';
 import { useNickCheck } from './useNickCheck';
 
-export const STEPS = ['Нікнейм і стать', 'Образ', 'Улюбленець', 'Захоплення', 'Мета', 'Характер', 'Вік і місто', 'Про тебе', 'Паспорт'] as const;
-export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-export const LAST = 8;
-const AGE_STEP: Step = 6;
+export const STEPS = ['Нікнейм і стать', 'Образ', 'Улюбленець', 'Одяг друга', 'Захоплення', 'Мета', 'Характер', 'Вік і місто', 'Про тебе', 'Паспорт'] as const;
+export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export const LAST = 9;
+const AGE_STEP: Step = 7;
 /** Only an age is required (the bar is 18+). Everything else can be skipped, so a hero with an age has no gap. */
 export const firstGap = (p: Details): Step => (passportReady(p) ? LAST : AGE_STEP);
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
@@ -54,8 +54,10 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
   const taken = nick === 'taken';
   const item = unpaid(look, owned), cost = item ? WEAR[item] : null, short = cost ? Math.max(0, cost.price - wallet) : 0, needAura = !!cost?.aura;
   // Only "free", "checking" and "offline" let the name pass: the server asks once more when the hero is saved.
-  const ok = [nick !== 'short' && nick !== 'bad' && !taken, true, true, true, true, true, passportReady(passport), true, !taken][step];
-  const next = () => (step === LAST ? onDone() : go((step + 1) as Step));
+  const ok = [nick !== 'short' && nick !== 'bad' && !taken, true, true, true, true, true, true, passportReady(passport), true, !taken][step];
+  // The pet's clothes only make sense with a pet: without one that step is passed over, both ways.
+  const next = () => (step === LAST ? onDone() : go((step === 2 && !look.pet ? 4 : step + 1) as Step));
+  const back = () => go((step === 4 && !look.pet ? 2 : step - 1) as Step);
   const patch = (p: Partial<Details>) => onPassport({ ...passport, ...p });
   const roll = (g: Gender) => { onChange({ ...randomOwned(owned, look.name, g), pet: look.pet, petName: look.petName, petHat: look.petHat, petScarf: look.petScarf, petCoat: look.petCoat }); };
   const picked = new Set(details.hobbies), goals = new Set<string>(details.goals), q = passport.city.trim().toLowerCase(), whole = CITIES.some((c) => c.toLowerCase() === q);
@@ -67,19 +69,19 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
     asked.current = true;
     void guessCity().then((c) => { if (c) { setGuessed(c); if (!passport.city.trim()) onPassport({ ...passport, city: c }); } }, () => undefined);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const buying = (step === 1 || step === 2) && !!item && !!cost;
-  const skippable = step === 2 ? !look.pet : step === 3 ? !details.hobbies.length : step === 4 ? !details.goals.length : step === 5 ? !passport.trait : step === 7 ? !details.bio.trim() : false;
+  const buying = (step === 1 || step === 2 || step === 3) && !!item && !!cost;
+  const skippable = step === 2 ? !look.pet : step === 3 ? !look.petHat && !look.petScarf && !look.petCoat : step === 4 ? !details.hobbies.length : step === 5 ? !details.goals.length : step === 6 ? !passport.trait : step === 8 ? !details.bio.trim() : false;
   const label = buying ? (needAura ? `Потрібна аура ${cost.aura}` : short > 0 ? `Не вистачає ${short} ₴` : `Купити за ${cost.price} ₴`) : step === LAST ? 'Зайти в бар' : skippable ? 'Пропустити' : 'Далі';
   const act = buying && item ? () => onBuy?.(item) : next;
   const blocked = buying ? busy || needAura || short > 0 || !onBuy : !ok || busy;
-  const tall = step === 1;
+  const tall = step === 1 || step === 3;
   return (
     <>
     <span className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 inline-flex items-center gap-1.5 rounded-full bg-wood py-1 pl-2 pr-3.5 text-base font-black text-gold shadow-lg" role="status" aria-label={`На рахунку ${wallet} гривень`}><WalletIcon />{wallet} ₴</span>
     <section ref={panel} style={tall && innerWidth < 768 ? sheet.style : undefined} role="dialog" aria-label={`Створення героя, ${STEPS[step]}`} className={`panel absolute inset-x-0 bottom-0 z-10 flex flex-col !rounded-b-none !rounded-t-3xl pt-3 md:inset-x-auto md:bottom-4 md:right-4 md:top-4 md:h-auto md:max-h-none md:w-[420px] md:!rounded-3xl md:pt-4 ${tall ? 'h-[62dvh]' : step === LAST ? 'max-h-[88dvh]' : 'max-h-[64dvh]'}`}>
       {tall && <Grabber handle={sheet.handle} label="Потягніть, щоб побачити більше або менше" />}
       <header className="flex items-center gap-2 px-4 pb-2 md:px-5">
-        {step > 0 ? <button className="hud-key shrink-0" aria-label="Назад" onClick={() => go((step - 1) as Step)}><Back /></button> : null}
+        {step > 0 ? <button className="hud-key shrink-0" aria-label="Назад" onClick={back}><Back /></button> : null}
         <div className="min-w-0 flex-1"><div className="text-xs font-extrabold uppercase tracking-wider text-wood/60">Крок {step + 1} з {STEPS.length}</div>
           <div className="mt-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }} aria-hidden>{STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-cherry' : 'bg-cream-2'}`} />)}</div></div>
       </header>
@@ -108,7 +110,11 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
         </>}
         {step === 2 && <>
           <Title hint="Можна пропустити й додати потім.">Хто прийде з тобою?</Title>
-          <Companion look={look} owned={owned} onChange={onChange} />
+          <PetPick look={look} owned={owned} onChange={onChange} />
+        </>}
+        {step === 3 && <>
+          <Title hint="Можна пропустити й додати потім.">Одяг для друга</Title>
+          <PetWearPicker look={look} owned={owned} onChange={onChange} tabs />
         </>}
         {buying && (needAura || short > 0) && (
           <div role="alert" className="flex items-center gap-2 rounded-xl bg-cherry/10 p-2.5 text-sm font-bold text-cherry">
@@ -116,7 +122,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
             <button type="button" className="chip !min-h-10 shrink-0" onClick={() => setInfo(true)} aria-label="Як заробити гривні">Як заробити</button>
           </div>
         )}
-        {step === 3 && <>
+        {step === 4 && <>
           <Title hint={`Обери до ${MAX_HOBBIES}. Так гостям буде про що з тобою поговорити.`}>Що тобі до вподоби?</Title>
           {HOBBY_GROUPS.map(([title, list]) => (
             <div key={title} role="group" aria-label={title}>
@@ -128,20 +134,20 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
           ))}
           <p className="text-xs font-bold text-wood/65" aria-live="polite">Обрано {picked.size} з {MAX_HOBBIES}</p>
         </>}
-        {step === 4 && <>
+        {step === 5 && <>
           <Title hint={`Обери до ${MAX_GOALS}. Це побачать інші гравці.`}>Що ти шукаєш у барі?</Title>
           <div className="grid gap-2" role="group" aria-label="Мета">
             {GOALS.map(([id, t, d]) => { const on = goals.has(id); return <button key={id} type="button" className="pick !items-start !px-4 !py-3 !text-left" aria-pressed={on} disabled={!on && goals.size >= MAX_GOALS} onClick={() => onDetails({ ...details, goals: on ? details.goals.filter((g) => g !== id) : [...details.goals, id] })}><span className="block w-full text-left"><b className="block text-base leading-tight">{t}</b><span className="text-xs font-semibold leading-snug text-wood/70">{d}</span></span></button>; })}
           </div>
           <p className="text-xs font-bold text-wood/65" aria-live="polite">Обрано {goals.size} з {MAX_GOALS}</p>
         </>}
-        {step === 5 && <>
+        {step === 6 && <>
           <Title hint="Обери один. Це буде в посвідченні.">Який у тебе характер?</Title>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Характер">
             {TRAITS.map(([id, t, d]) => <button key={id} role="radio" aria-checked={passport.trait === id} className="pick !items-start !px-3 !py-2.5 !text-left !text-xs" aria-pressed={passport.trait === id} onClick={() => patch({ trait: passport.trait === id ? '' : id })}><span className="block w-full text-left"><b className="block text-sm leading-tight">{t}</b><span className="text-[11px] font-semibold leading-snug text-wood/70">{d}</span></span></button>)}
           </div>
         </>}
-        {step === 6 && <>
+        {step === 7 && <>
           <Title hint={`У бар пускають з ${MIN_AGE} років. Дату народження не збираємо. Місто можна пропустити.`}>Вік і місто</Title>
           <div className="grid grid-cols-[auto_1fr] items-end gap-3">
             <label className="grid gap-1 text-sm font-bold">Вік
@@ -157,7 +163,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
           {guessed && passport.city === guessed && <p className="-mt-1 text-xs font-bold text-wood/65" role="status">Місто визначено автоматично. Обери інше, якщо це не так.</p>}
           <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: passport.city === c ? '' : c })}>{c}</button>)}</div>
         </>}
-        {step === 7 && <>
+        {step === 8 && <>
           <Title hint="Кілька слів, Telegram і пошта. Усе можна пропустити.">Коротко про себе</Title>
           <label className="grid gap-1 text-sm font-bold"><span>Про себе <span className="font-semibold text-wood/60">Можна пропустити</span></span>
             <textarea className="field min-h-20 resize-none text-base" value={details.bio} maxLength={MAX_BIO_LENGTH} placeholder="Що любиш у барі та поза ним?" onChange={(e) => onDetails({ ...details, bio: e.target.value })} />
