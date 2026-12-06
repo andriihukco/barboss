@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Pack } from './pack';
 import type { Person } from './Person';
 
-export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke'] as const;
+export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke'] as const;
 export type Pose = (typeof POSES)[number];
 type Rot = [x: number, y: number, z: number];
 const e = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = Math.sin;
@@ -25,6 +25,19 @@ export const lift = (t: number, period: number, start: number, up: number, hold:
 const mix = (a: Rot, b: Rot, k: number): Rot => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 /** How far a glass is raised and tipped, 0 to 1: a sip every 6 seconds. */
 export const sip = (t: number) => lift(t, 6, 0.3, 0.14, 0.12, 0.16);
+/** Gestures with a beginning and an end; looping ones (talking, dancing, sipping) keep a clock of their own so a crowd does not move in step. */
+export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke']);
+/** Seats below this (chairs, sofas, benches) get legs posed from the body's own measurements; higher ones (stools, saddles) keep the clip, which was made for a bar stool. */
+export const LOW_SEAT = 0.62;
+/**
+ * How to sit on a low seat with the feet flat on the floor and the shins upright. With level thighs the hips stand one thigh-length lower
+ * than when standing; a higher seat lifts them, and the thighs then slope down by `angle` from level so the feet still reach the floor.
+ * Never lower than `pad` above the seat: that is the flesh under the hip bone. All lengths in metres in the world.
+ */
+export function lowSit(seatY: number, standHip: number, thigh: number, pad = 0.12): { hips: number; angle: number } {
+  const hips = Math.max(seatY + pad, standHip - thigh), drop = Math.min(1, Math.max(0, (hips - (standHip - thigh)) / thigh));
+  return { hips, angle: Math.asin(drop) };
+}
 
 /** Movements drawn on top of the base clip. */
 export function overlay(pose: Pose, t: number, seated: boolean): Record<string, Rot> {
@@ -64,6 +77,8 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
   else if (pose === 'puff') { o.RightArm = [-0.76, 0, 1.12]; o.RightForeArm = [0, 2.15, 0]; o.Head = [-0.06, 0, 0]; }
   else if (pose === 'ash') { o.RightArm = [-0.5, 0, 1.12]; o.RightForeArm = [0, 0.8 + s(t * 24) * 0.14, 0]; o.Head = [0.22, 0, 0]; }
   else if (pose === 'flick') { o.RightArm = [-1.25, 0, 1.15]; o.RightForeArm = [0, 0.25, 0]; }
+  // Into the urn: lean in a little and lower the hand over its mouth.
+  else if (pose === 'bin') { o.RightArm = [-0.7, 0, 1.25]; o.RightForeArm = [0, 0.15, 0]; o.Spine = [0.22, 0, 0]; o.Head = [0.25, 0, 0]; }
   else if (pose === 'cheer') { const k = s(t * 10) * 0.2; o.LeftArm = [0, 0, 1 + k]; o.RightArm = [0, 0, -1 - k]; }
   else if (pose === 'clap') { arms(o, 0.95, 0.62 + s(t * 13) * 0.12, 1.95); o.Head = [0.05, 0, 0]; }
   else if (pose === 'laugh') { const k = s(t * 15) * 0.05; arms(o, 0.45, 0.25, 1.75); o.Head = [-0.3 + k, 0, s(t * 7) * 0.04]; o.Spine = [-0.1 + k, 0, 0]; }
@@ -92,6 +107,9 @@ export class Animator {
   /** Seconds this person has been animated; actions that depend on the beat (a sip) read it. */
   get time(): number { return this.t; }
   private t = Math.random() * 8;
+  /** Seconds since the pose changed: one-off gestures play from their start, not from wherever a running clock happens to be. */
+  private since = 0;
+  private was: Pose = 'idle';
   private started = false;
   constructor(private pack: Pack, private p: Person) {}
 
@@ -99,10 +117,11 @@ export class Animator {
   update(dt: number, seatY = 0.46, rate = 1): void {
     const { pose, seated } = this, clips = this.pack.head.clips, moving = pose === 'walk' || pose === 'run';
     this.t += dt * (moving ? rate : pose === 'smoke' ? 0.55 : 1);
+    if (pose !== this.was) { this.was = pose; this.since = 0; } else this.since += dt;
     const sipping = pose === 'drink' || pose === 'smoke';
     const clip = clips[seated ? (sipping ? 'sit_drink' : 'sit') : sipping ? 'drink' : moving || pose === 'wave' ? pose : 'idle'];
     const f = (this.t * clip.fps) % clip.frames, a = Math.floor(f), b = (a + 1) % clip.frames, u = f - a;
-    const k = this.started ? 1 - Math.exp(-dt * (moving ? 16 : 10)) : 1, top = overlay(pose, this.t, seated);
+    const k = this.started ? 1 - Math.exp(-dt * (moving ? 16 : 10)) : 1, top = overlay(pose, ONCE.has(pose) ? this.since : this.t, seated);
     this.started = true;
     for (const name of this.pack.head.bones) {
       const ref = clip.tracks[name], o = top[name];
@@ -112,7 +131,17 @@ export class Animator {
       else continue;
       this.p.bones[name].quaternion.slerp(q, k);
     }
-    const hips = this.p.bones.Hips.position, h = clip.hips, y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? (seatY - 0.46) / this.p.fit : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0) - (pose === 'stroke' ? 0.26 : 0);
+    const hips = this.p.bones.Hips.position, h = clip.hips;
+    let y = (h ? (h[a * 3 + 1] * (1 - u) + h[b * 3 + 1] * u) : 1) * this.p.hip + (seated ? (seatY - 0.46) / this.p.fit : 0) - (pose === 'dance' && !seated ? 0.05 + s(this.t * 10.4) * 0.015 : 0) - (pose === 'stroke' ? 0.26 : 0);
+    if (seated && seatY < LOW_SEAT) {
+      // The clip keeps the hips at bar-stool height: on a chair that leaves a body floating a hand's width above the seat.
+      const fit = this.p.fit, sit = lowSit(seatY, this.p.hip * fit, this.p.bones.LeftLeg.position.length() * fit), up = Math.PI / 2 - sit.angle;
+      y = sit.hips / fit;
+      for (const [name, rot] of [['LeftUpLeg', [-up, -0.07, 0]], ['RightUpLeg', [-up, 0.07, 0]], ['LeftLeg', [up, 0, 0]], ['RightLeg', [up, 0, 0]], ['LeftFoot', [0, 0, 0]], ['RightFoot', [0, 0, 0]]] as const) {
+        if (top[name]) continue; // a pose that moves the legs itself wins
+        this.p.bones[name].quaternion.slerp(q.setFromEuler(e.set(rot[0], rot[1], rot[2])), k);
+      }
+    }
     hips.y += (y - hips.y) * k;
   }
 }

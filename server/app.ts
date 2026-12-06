@@ -23,7 +23,7 @@ import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
-  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'],
+  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [] };
@@ -458,6 +458,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     await tell(me, fn, args, out);
     if (!admin) void counted(me, fn, args).catch((e: Error) => console.error('activity', e.message));
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
+    // The smoker's own aura changed: their name tag shows it to the hall at once.
+    if (fn === 'drop_butt') { const { aura } = out as { aura: number }; for (const m of halls.of(me.uid!)) halls.renew(m, { ...m.card, aura }); }
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list(), online: halls.online() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });

@@ -33,6 +33,11 @@ export const SEATS: Seat[] = [], PROPS: Prop[] = [], TABLES: (Point & { stage: n
 /** Walls, trees and the like: never edited. Furniture takes its floor from `propSolid`, which is rebuilt whenever the plan changes. */
 const fixedSolid: (Rect & { stage: number })[] = [], propSolid: (Rect & { stage: number })[] = [];
 const PI = Math.PI;
+/** Ash urns: by the smoking place, at the bus stop on the bar's side and at the one by the park. A butt dropped within BIN_REACH of one is in the bin. */
+export const BINS: Point[] = [{ x: 2.4, z: 5.7 }, { x: -8.2, z: 7.8 }, { x: 3, z: 17.75 }];
+export const BIN_REACH = 1.6;
+/** The urn nearest to a point, and how far it is. */
+export function nearestBin(p: Point): { bin: Point; d: number } { return BINS.map((bin) => ({ bin, d: Math.hypot(bin.x - p.x, bin.z - p.z) })).reduce((a, b) => (b.d < a.d ? b : a)); }
 /** The bus shelter on the pavement and the info pillar across the road: x, z. */
 const SHELTER = [-11, 7.35] as const;
 export const PILLAR = [-3.6, 15.6 + FAR] as const;
@@ -110,7 +115,7 @@ fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5 + FAR, w: 0.5, d: 0.5, stage: 0 });
 for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9 + FAR, w: 0.6, d: 1.9, stage: 0 });
 fixedSolid.push({ x: -3.6, z: 15.6 + FAR, w: 1.2, d: 1.2, stage: 0 });
-put(0, 'vending-machine', 3.2, 5.66); put(0, 'ash-urn', 2.4, 5.7); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
+put(0, 'vending-machine', 3.2, 5.66); for (const b of BINS) put(0, 'ash-urn', b.x, b.z); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
