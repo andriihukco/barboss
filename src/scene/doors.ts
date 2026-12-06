@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEFAULT_DOORS, DOORWAYS, HALF_D, type Doorway } from '../game/layout';
 import type { DoorMaterial } from '../game/plan-types';
 
-const cache = new Map<string, THREE.MeshStandardMaterial>();
-const mat = (color: string, o: { metal?: number; rough?: number; alpha?: number } = {}): THREE.MeshStandardMaterial => {
+const cache = new Map<string, THREE.MeshLambertMaterial>();
+/** Lambert, not Standard: a door is flat shapes, and every Standard material costs a heavier shader on every frame. `metal` and `rough` are kept so the callers read the same. */
+const mat = (color: string, o: { metal?: number; rough?: number; alpha?: number } = {}): THREE.MeshLambertMaterial => {
   const key = `${color}${o.metal ?? 0}${o.rough ?? 0.8}${o.alpha ?? 1}`;
   let m = cache.get(key);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color, metalness: o.metal ?? 0, roughness: o.rough ?? 0.8, transparent: (o.alpha ?? 1) < 1, opacity: o.alpha ?? 1, depthWrite: (o.alpha ?? 1) >= 1 }); cache.set(key, m); }
+  if (!m) { m = new THREE.MeshLambertMaterial({ color: o.metal ? new THREE.Color(color).multiplyScalar(1.1) : color, transparent: (o.alpha ?? 1) < 1, opacity: o.alpha ?? 1, depthWrite: (o.alpha ?? 1) >= 1 }); cache.set(key, m); }
   return m;
 };
 
@@ -62,7 +64,21 @@ export function buildDoor(d: Doorway, material: DoorMaterial): THREE.Group {
     // The rail the leaf hangs on.
     box(mat('#2b2b2f', { metal: 0.6, rough: 0.5 }), w + lw + 0.2, 0.05, 0.05, lw / 2, h + 0.1, z);
   }
-  return g;
+  return mergeByMaterial(g);
+}
+
+/** A door is a few dozen boxes: one mesh per material instead, so it costs a handful of draw calls and the glass is the only thing blended. */
+function mergeByMaterial(g: THREE.Group): THREE.Group {
+  g.updateMatrixWorld(true);
+  const by = new Map<THREE.Material, THREE.BufferGeometry[]>(), meshes: THREE.Mesh[] = [];
+  g.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
+  for (const m of meshes) {
+    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld); geo.deleteAttribute('uv');
+    const list = by.get(m.material as THREE.Material) ?? []; list.push(geo); by.set(m.material as THREE.Material, list);
+  }
+  const out = new THREE.Group();
+  for (const [material, list] of by) { const merged = new THREE.Mesh(mergeGeometries(list), material); merged.castShadow = !(material as THREE.Material).transparent; merged.receiveShadow = true; out.add(merged); }
+  return out;
 }
 
 /** All doors of the hall, put in their doorways. A doorway the plan says nothing about gets its own door from DEFAULT_DOORS; one set to `open` gets nothing. */
