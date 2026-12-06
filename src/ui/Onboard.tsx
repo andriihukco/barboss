@@ -5,6 +5,7 @@ import { CITIES, CITY_FORM, HOBBIES, MAX_AGE, MAX_BIO_LENGTH, MAX_HOBBIES, MIN_A
 import { OUTFITS, type Appearance, type Gender } from '../models/look';
 import { Builder, Suits } from './Builder';
 import { EarnList } from './Earn';
+import { Install } from './Install';
 import { Dice, Nick } from './Nick';
 import { Passport } from './Passport';
 import { Shot } from './Shot';
@@ -140,6 +141,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
         {step === LAST && <>
           <Title hint="Бармен перевірить його біля дверей.">Твоє посвідчення</Title>
           <Passport look={look} passport={passport} details={details} telegram={telegram?.username ?? null} />
+          <Install hint="Іконка на екрані й гра без адресного рядка." />
           <p className="text-xs font-semibold text-wood/65">Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш будь-коли кнопкою вгорі екрана.</p>
         </>}
       </div>

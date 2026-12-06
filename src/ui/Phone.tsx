@@ -1,3 +1,4 @@
+import { Install } from './Install';
 import { useEffect, useState, type ReactNode } from 'react';
 import { overall } from '../game/body';
 import { kyivClock } from '../game/time';
@@ -189,6 +190,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
       <section aria-label="Контакти">
         <p className="ph-hint left">У шинку зараз гостей: {hud.people}</p>
         <button className="ph-wide" onClick={() => leave(onInvite)}><Poly name="person" size={30} /><span className="grow">Поділитися посиланням</span><Line d={L.share} /></button>
+        <Install className="ph-wide"><Poly name="person" size={30} /><span className="grow">Додати на екран</span><Line d={L.share} /></Install>
         {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="person" size={30} /><span className="grow">Зберегти героя на пошту</span><Line d={L.share} /></button>}
         <h3 className="ph-h">Збережені</h3>
         <form className="ph-add" onSubmit={(e) => { e.preventDefault(); addContact(); }}>
