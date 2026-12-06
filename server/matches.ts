@@ -29,7 +29,9 @@ export class Matches {
   private last = 0; private frame = 0;
 
   /** `won` pays the winner and says how much it was. */
-  constructor(private won: (uid: string, game: MatchGame) => Promise<number>) {}
+  constructor(private won: (uid: string, game: MatchGame) => Promise<number>, /** Says whether the player sits at a company table. */ private away: (m: Member) => boolean = () => false) {}
+  /** Is this player in a game for two? */
+  has(m: Member): boolean { return this.busy.has(m); }
 
   join(m: Member): void { this.online.set(m.id, m); }
   leave(m: Member): void { this.quit(m); this.online.delete(m.id); this.budget.delete(m); this.called.delete(m.id); }
@@ -51,7 +53,7 @@ export class Matches {
     if (p.do === 'no') { const o = this.online.get(String(p.to)); if (o && this.asked.get(o)?.to === m.id) { this.asked.delete(o); this.tell(o, { is: 'no' }); } return; }
     if (p.do === 'join') return this.joinLink(m, String(p.code ?? '').toLowerCase(), now);
     const game = p.game;
-    if (!isMatch(game) || this.busy.has(m)) return;
+    if (!isMatch(game) || this.busy.has(m) || this.away(m)) return;
     if (p.do === 'link') {
       // A link for a friend outside the hall: one code per player, good for ten minutes, until the player leaves or starts another game.
       this.cancel(m); this.tell(m, { is: 'wait' });
