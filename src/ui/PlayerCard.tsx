@@ -1,4 +1,5 @@
 import { SOCIAL_PLATFORMS, TRAITS } from '../models/profile';
+import { Gem } from '../admin/Gem';
 import { PETS } from '../models/pets';
 import type { PublicProfile } from '../net/store';
 import { Modal } from './Modals';
@@ -24,7 +25,7 @@ export function PlayerCard({ profile, loading = false, error = '', onClose }: { 
         <>
           <header className="grid justify-items-center gap-2 text-center">
             <Shot of={{ look: profile.appearance, frame: 'face' }} className="size-32 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/20 p-2" />
-            <h3 className="text-2xl font-black">{profile.nick}</h3>
+            <h3 className="text-2xl font-black">{profile.nick}{profile.appearance.vip && <> <Gem size={22} title="VIP" /></>}</h3>
             <span className="rounded-full bg-gold/20 px-3 py-1 text-sm font-extrabold text-wood" aria-label={`Аура: ${profile.aura}`}>✦ {profile.aura} аури</span>
           </header>
           <div className="mt-5 grid gap-4">

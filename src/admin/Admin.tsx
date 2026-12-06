@@ -7,6 +7,7 @@ import { Events } from './Events';
 import { Music } from './Music';
 import { Overview } from './Overview';
 import { People } from './People';
+import { Player } from './Player';
 import { Rooms } from './Rooms';
 import { api, type Overview as Data } from './api';
 
@@ -36,7 +37,9 @@ function SignIn({ onIn }: { onIn: () => void }) {
 
 /** The admin tools. Embedded, they live in the staff room of the game; on their own they are the /admin page. */
 export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded?: boolean }) {
-  const [tab, setTab] = useState<Tab>(!embedded && location.hash === '#plan' ? 'rooms' : 'overview'), [o, setO] = useState<Data | null>(null), [bids, setBids] = useState<Bid[]>([]), [error, setError] = useState('');
+  const [tab, setTab] = useState<Tab>(!embedded && location.hash === '#plan' ? 'rooms' : 'overview'), [o, setO] = useState<Data | null>(null), [bids, setBids] = useState<Bid[]>([]), [error, setError] = useState(''), [player, setPlayer] = useState<string | null>(!embedded && location.hash.startsWith('#user/') ? location.hash.slice(6) : null);
+  // A player's page has an address of its own, so it can be opened in another tab and shared with other admins.
+  const open = (id: string | null) => { setPlayer(id); if (!embedded) history.replaceState(null, '', id ? `#user/${id}` : location.pathname); };
   const load = useCallback(() => Promise.all([api.overview().then(setO), api.bids().then(setBids)]).then(() => setError('')).catch((e: Error) => setError(e.message)), []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 30000); return () => clearInterval(t); }, [load]);
   const act = (p: Promise<unknown>) => void p.then(load).catch((e: Error) => setError(e.message));
@@ -47,13 +50,14 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       <header className="mb-4 flex flex-wrap items-center gap-3"><h1 className="mr-auto text-2xl font-black">{embedded ? 'Штаб' : 'BarBoss: адміністрування'}</h1>{embedded ? <button className="btn btn-primary" onClick={onOut}>Вийти з кімнати</button> : <><a className="btn btn-ghost" href="/">До гри</a>{DEBUG && <a className="btn btn-ghost" href="/?test">Тест із гостями</a>}<button className="btn btn-ghost" onClick={onOut}>Вийти</button></>}</header>
       {error && <p role="alert" className="mb-4 rounded-xl bg-cherry p-3 font-bold text-white">{error}</p>}
       <nav className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap gap-2 border-b border-wood/15 bg-cream px-1 pb-3 pt-1" aria-label="Розділи">{(Object.keys(TABS) as Tab[]).map((t) => <button key={t} className="chip" aria-pressed={t === tab} onClick={() => setTab(t)}>{TABS[t]}{!!badge[t] && <b className="ml-1.5 rounded-full bg-cherry px-1.5 text-xs text-white">{badge[t]}</b>}</button>)}</nav>
-      {tab === 'overview' && <Overview data={o} online={online} onError={setError} onGo={setTab} />}
-      {tab === 'people' && <People onError={setError} />}
-      {tab === 'ads' && o && <AdsAdmin bids={bids} slots={o.slots} onSet={(id, s, note) => act(api.setBid(id, s, note))} onSlot={(x) => act(api.setSlot(x))} />}
-      {tab === 'rooms' && <Rooms o={o} embedded={embedded} onError={setError} start={!embedded && location.hash === '#plan' ? 'editor' : 'plans'} />}
-      {tab === 'music' && <Music onError={setError} />}
-      {tab === 'events' && <Events onError={setError} />}
-      {tab === 'access' && <Access onError={setError} />}
+      {player && <Player id={player} nicks={o?.online?.map((x) => x.nick) ?? []} onBack={() => open(null)} onError={setError} onChanged={load} />}
+      {!player && tab === 'overview' && <Overview data={o} online={online} onError={setError} onGo={setTab} />}
+      {!player && tab === 'people' && <People onError={setError} onOpen={open} />}
+      {!player && tab === 'ads' && o && <AdsAdmin bids={bids} slots={o.slots} onSet={(id, s, note) => act(api.setBid(id, s, note))} onSlot={(x) => act(api.setSlot(x))} />}
+      {!player && tab === 'rooms' && <Rooms o={o} embedded={embedded} onError={setError} start={!embedded && location.hash === '#plan' ? 'editor' : 'plans'} />}
+      {!player && tab === 'music' && <Music onError={setError} />}
+      {!player && tab === 'events' && <Events onError={setError} />}
+      {!player && tab === 'access' && <Access onError={setError} />}
     </main>
   );
 }

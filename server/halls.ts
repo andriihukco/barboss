@@ -15,13 +15,13 @@ export const HALL_TARGET = 10;
 /** Milliseconds between two notices of who came in (or went out): more arrivals in between are told in one line. */
 export const COMING_GAP = 2000;
 /** What the database knows about a player and others may see. */
-export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean }
+export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean; /** A VIP player: a gem by the name. */ vip?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
 export const clothe = (look: unknown, c: Card) => {
   const l = dress(sanitizeAppearance(look), c.owned);
   // The pet's name is held to the same rule against rude words as a nickname.
   if (l.petName && isRude(l.petName)) delete l.petName;
-  return { ...l, name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined };
+  return { ...l, name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined, vip: c.vip ? true : undefined };
 };
 export interface Member { av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;

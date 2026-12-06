@@ -6,13 +6,23 @@ import type { Growth } from '../game/growth';
 
 export interface User { id: string; name: string; wallet: number; blocked: boolean; created_at: string; seen_at: string; hall: number | null }
 export interface Visit { id: number; name: string; device: string; kind: string; place: string; first: boolean; created_at: string; players_on_ip: number }
-export interface Person { id: string; name: string; wallet: number; blocked: boolean; is_admin: boolean; registered: boolean; created_at: string; seen_at: string; visits: number; hall: number | null }
+export interface Person { id: string; name: string; wallet: number; blocked: boolean; is_admin: boolean; vip: boolean; source: string; registered: boolean; created_at: string; seen_at: string; visits: number; hall: number | null }
 export interface People { total: number; rows: Person[] }
-export type PeopleKind = 'all' | 'registered' | 'guest' | 'admin' | 'blocked';
+export type PeopleKind = 'all' | 'registered' | 'guest' | 'admin' | 'blocked' | 'vip';
 /** A song of the bar's library, as the admin sees it. */
 export interface Track { id: number; title: string; artist: string; year: number | null; country: string; category: string; duration: number; for_jukebox: boolean; for_karaoke: boolean; enabled: boolean; has_lyrics: boolean; synced: boolean; lyrics: string; created_at: string }
 export type TrackFacts = Pick<Track, 'title' | 'artist' | 'year' | 'country' | 'category' | 'for_jukebox' | 'for_karaoke' | 'enabled'>;
-export type BulkAction = 'block' | 'unblock' | 'admin' | 'member' | 'remove';
+export type BulkAction = 'block' | 'unblock' | 'admin' | 'member' | 'remove' | 'vip' | 'unvip';
+/** Everything the admin knows about one player. */
+export interface Dossier {
+  profile: Record<string, unknown> & { user_id: string; nick: string | null; wallet: number; aura: number; blocked: boolean; is_admin: boolean; vip: boolean; created_at: string; seen_at: string; appearance: Record<string, unknown> | null; bio?: string; city?: string; trait?: string; age?: number | null; owned?: string[] };
+  email: string | null; source: string; source_detail: string; invited_by: string | null; invited_count: number;
+  visits: { count: number; first: string | null; last: string | null; days: number; devices: string[]; recent: { device: string; kind: string; place: string; first: boolean; created_at: string }[] };
+  play: { sessions: number; total: number; avg: number; longest: number; last: number | null; week: number };
+  money: { income: number; spent: number; recent: { kind: string; note: string; amount: number; balance: number; created_at: string }[] };
+  acts: Record<string, number>;
+}
+export interface SourceRow { source: string; players: number; registered: number; returning: number; avg_seconds: number }
 export interface Stats { players: number; registered: number; admins: number; blocked: number; new_today: number; new_week: number; active_today: number; active_week: number; returning_week: number; visits_week: number; wallets: number; income: number; income_week: number; bids_waiting: number; bids_live: number; days: { day: string; joined: number; active: number }[] }
 export interface PlanSlot { slot: number; name: string; config: PlanConfig }
 export interface Plans { plans: PlanSlot[]; growth: Growth; players: number }
@@ -20,7 +30,7 @@ export interface Overview { users: number; today: number; income: number; halls:
 /** What guests did: counts all time and since midnight, by kind of act. */
 export interface Activity { guests_all: number; guests_today: number; kinds: Record<string, { all: number; today: number }> }
 
-const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено' };
+const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено', bad_wallet: 'Баланс має бути цілим числом від 0 до 10 000 000' };
 const say = (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Сервер не відповідає'); };
 const rpc = <T>(fn: string, args: object = {}): Promise<T> => call<T>(fn, args).catch(say);
 
@@ -43,6 +53,8 @@ export const api = {
   plans: () => rpc<Plans>('admin_plans_get'), savePlan: (slot: number, name: string, config: PlanConfig) => rpc<PlanSlot>('admin_plan_save', { slot, name, config }),
   setGrowth: (growth: Growth) => rpc<Growth>('admin_growth_set', { enabled: growth.enabled, rooms: growth.rooms }),
   visits: () => rpc<Visit[]>('admin_visits'),
+  setWallet: (id: string, wallet: number) => rpc<number>('admin_set_wallet', { id, wallet }), setVip: (id: string, vip: boolean) => rpc('admin_set_vip', { id, vip }),
+  player: (id: string) => rpc<Dossier>('admin_player', { id }), sources: () => rpc<SourceRow[]>('admin_sources'),
   bulk: (ids: string[], action: BulkAction) => rpc<number>('admin_people_bulk', { ids, action }),
   tracks: async () => { const r = await fetch('/api/admin/library'), d = await r.json().catch(() => ({})) as Track[] & { error?: string }; if (!r.ok) say(new ApiError(d.error ?? 'offline')); return d; },
   /** The file travels as it is (not as a form), with the facts in the address. */
