@@ -11,6 +11,14 @@ interface Head {
   clips: Record<string, Clip>; parents: number[]; bones: string[];
 }
 
+/** Parts of a model that stand higher than this are left out: the air hockey table loses its two scoreboard posts. */
+const TRIM_ABOVE: Record<string, number> = { 'air-hockey-table': 0.9 };
+function trimmed(index: Uint16Array, pos: Float32Array, top: number): Uint32Array {
+  const keep: number[] = [];
+  for (let t = 0; t < index.length; t += 3) if (index[t] !== undefined && [0, 1, 2].every((k) => pos[index[t + k] * 3 + 1] <= top)) keep.push(index[t], index[t + 1], index[t + 2]);
+  return new Uint32Array(keep);
+}
+
 /** All polymolly.dev models of the game, packed by scripts/pack-models.mjs. */
 export class Pack {
   private constructor(readonly head: Head, private buf: ArrayBuffer, private base: number) {}
@@ -45,7 +53,8 @@ export class Pack {
     g.setAttribute('position', new THREE.BufferAttribute(this.positions(a), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.u16(a.i)), 1));
+    const index = this.u16(a.i), top = TRIM_ABOVE[key];
+    g.setIndex(new THREE.BufferAttribute(top === undefined ? new Uint32Array(index) : trimmed(index, g.getAttribute('position').array as Float32Array, top), 1));
     return g;
   }
   /** Palette slot name for every corner, used to pick out screens and windows. */

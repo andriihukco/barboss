@@ -1,6 +1,6 @@
 import type { Bid, BidStatus, Slot } from '../game/auction';
 import { ApiError, picture, post, rpc as call } from '../net/api';
-import type { InteriorConfig } from '../game/interior-style';
+import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { PlanConfig } from '../game/plan-types';
 import type { Growth } from '../game/growth';
 
@@ -30,7 +30,7 @@ export interface Overview { users: number; today: number; income: number; halls:
 /** What guests did: counts all time and since midnight, by kind of act. */
 export interface Activity { guests_all: number; guests_today: number; kinds: Record<string, { all: number; today: number }> }
 
-const MESSAGES: Record<string, string> = { bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено', bad_wallet: 'Баланс має бути цілим числом від 0 до 10 000 000' };
+const MESSAGES: Record<string, string> = { blocked_interior: 'План поверху не прийнято: меблі заважають проходу, або до кімнати не можна дійти', bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено', bad_wallet: 'Баланс має бути цілим числом від 0 до 10 000 000' };
 const say = (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Сервер не відповідає'); };
 const rpc = <T>(fn: string, args: object = {}): Promise<T> => call<T>(fn, args).catch(say);
 
@@ -43,7 +43,7 @@ export const api = {
   overview: () => rpc<Overview>('admin_overview'), users: (search: string, page: number) => rpc<User[]>('admin_users', { search, page }), block: (id: string, off: boolean) => rpc('admin_block', { id, off }),
   removeUsers: (target: string | null) => rpc<number>('admin_remove_users', { target }),
   plan: () => rpc<PlanConfig>('admin_plan_get'), setPlan: (config: PlanConfig) => rpc<PlanConfig>('admin_plan_set', { config }),
-  interior: () => rpc<InteriorConfig>('admin_interior_get'),
+  interior: async () => sanitizeInteriorConfig(await rpc<unknown>('admin_interior_get')),
   setInterior: (config: InteriorConfig) => rpc<InteriorConfig>('admin_interior_set', { config }),
   theme: () => fetch('/api/theme').then((r) => r.json() as Promise<{ christmas: boolean }>),
   setTheme: (christmas: boolean) => rpc<{ christmas: boolean }>('admin_theme_set', { christmas }),

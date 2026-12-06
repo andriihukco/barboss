@@ -33,13 +33,15 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     // The price and the song come from the server's own list; the browser only says which number.
     const n = Number(args.hit);
     if (Number.isInteger(n) && n >= LIB_BASE) {
-      if (!(await asHit(db, n))) throw refuse('no_item');
+      if (!(await asHit(db, n))) throw refuse('song_gone');
       args.hit = n; args.price = SONG_PRICE; halls.reserve(me.uid!);
       return;
     }
     const hit = n > 100 ? CAROLS.find((c) => c.n === n) : HITS[n - 1];
     // Christmas songs are for sale only while it is Christmas.
-    if (!Number.isInteger(n) || !hit || ('apple' in hit && !hit.apple) || (n > 100 && !halls.winter)) throw refuse('no_item');
+    if (!Number.isInteger(n) || !hit) throw refuse('song_gone');
+    if ('apple' in hit && !hit.apple) throw refuse('no_preview');
+    if (n > 100 && !halls.winter && !halls.anySeason) throw refuse('no_season');
     args.hit = hit.n; args.price = SONG_PRICE;
     halls.reserve(me.uid!);
   }

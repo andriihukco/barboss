@@ -112,6 +112,12 @@ export class Sim {
   /** Crouches and strokes something low, such as a pet, for a while; the hand moves back and forth over it. */
   stroke(to: THREE.Vector3, seconds: number, done?: () => void): void { this.petAt = to.clone(); this.act('stroke', seconds, () => { this.petAt = null; done?.(); }); }
   /** Is this person on the way to the other side of the line z? */
+  /** Is on the way across the wall that runs in direction `axis` at coordinate `at` (an `x` wall is at some z, a `z` wall at some x)? */
+  crosses(axis: 'x' | 'z', at: number): boolean {
+    const to = this.dest, now = axis === 'x' ? this.pos.z : this.pos.x;
+    if (to) return (axis === 'x' ? to.z : to.x) > at !== now > at;
+    return this.pushing > 0 && (axis === 'x' ? Math.cos(this.yaw) * Math.sign(at - this.pos.z) : Math.sin(this.yaw) * Math.sign(at - this.pos.x)) > 0.4;
+  }
   headsAcross(z: number): boolean { const to = this.dest; return to ? to.z > z !== this.pos.z > z : this.pushing > 0 && Math.cos(this.yaw) * Math.sign(z - this.pos.z) > 0.4; }
   /** Keyboard step in a direction; slides along walls. */
   step(nav: NavGrid, dx: number, dz: number, dist: number): void {
