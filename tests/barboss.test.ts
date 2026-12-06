@@ -547,3 +547,36 @@ test('winter-event clothes can be bought only while the Christmas theme is on', 
   await admin.rpc('admin_theme_set', { christmas: false });
 });
 
+test('telegram bot: bid lifecycle, player card, VIP, block, gift, search and every menu screen', async () => {
+  const sent: { method: string; body: Any }[] = [];
+  const fake = createServer((q, r) => { const parts: Buffer[] = []; q.on('data', (c: Buffer) => parts.push(c)); q.on('end', () => { sent.push({ method: String(q.url).split('/').pop()!, body: JSON.parse(Buffer.concat(parts).toString() || '{}') }); r.setHeader('content-type', 'application/json'); r.end('{"ok":true,"result":true}'); }); });
+  await new Promise<void>((ok) => fake.listen(0, '127.0.0.1', ok));
+  const api = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, texts = () => sent.filter((m) => m.method === 'sendMessage').map((m) => String(m.body.text));
+  const bot = createBot(db, { token: 'T', chat: '42', api, online: () => 7, poll: false });
+  const say = (chat: number, text: string) => bot.handle({ update_id: 1, message: { text, chat: { id: chat } } });
+  const a = await Browser.open(); const jpg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(500, 1)]);
+  const { id: image } = await a.post('ads/image', jpg);
+  const bid = (await a.rpc('place_bid', { slot: 3, title: 'Тест', subtitle: '', link_url: null, image, contact: 'a@b.co', amount: 900000 }))[0].id as string;
+  await bot.handle({ update_id: 4, callback_query: { id: 'c', data: `bid:${bid}:approved`, message: { chat: { id: 42 }, message_id: 1 } } });
+  // The bid card moves on to the next step, up to the end of the lifecycle.
+  const tap = (data: string) => bot.handle({ update_id: 6, callback_query: { id: 'x', data, message: { chat: { id: 42 }, message_id: 9 } } });
+  const toast = () => String(sent.filter((m) => m.method === 'answerCallbackQuery').at(-1)!.body.text);
+  const keysOf = () => JSON.stringify(sent.filter((m) => m.method === 'editMessageText').at(-1)!.body.reply_markup);
+  assert.match(keysOf(), new RegExp(`bid:${bid}:paid`));
+  await tap(`bid:${bid}:paid`); assert.equal(toast(), 'Оплату підтверджено');
+  await tap(`bid:${bid}:ended`); assert.equal(toast(), 'Завершено'); assert.doesNotMatch(keysOf(), /bid:/);
+  // A player card with quick actions: VIP, block, a gift, and search by name.
+  await a.rpc('my_profile');
+  const uid = String((await db.query(`select user_id from public.profiles order by created_at desc limit 1`)).rows[0].user_id), wallet = async () => Number((await db.query('select wallet from public.profiles where user_id = $1', [uid])).rows[0].wallet);
+  const before = await wallet();
+  await tap(`p:${uid}`); assert.match(String(sent.filter((m) => m.method === 'sendMessage').at(-1)!.body.text), /👤/);
+  await tap(`vip:${uid}:1`); assert.equal(toast(), 'Тепер VIP 💎'); assert.equal((await db.query('select vip from public.profiles where user_id = $1', [uid])).rows[0].vip, true);
+  await tap(`blk:${uid}:1`); assert.equal(toast(), 'Заблоковано'); assert.equal((await db.query('select blocked from public.profiles where user_id = $1', [uid])).rows[0].blocked, true);
+  await tap(`blk:${uid}:0`); assert.equal(toast(), 'Розблоковано');
+  await tap(`w:${uid}:100`); assert.equal(await wallet(), before + 100);
+  await tap(`vip:${uid}:0`); assert.equal(toast(), 'VIP знято');
+  for (const screen of ['stats', 'ads', 'new', 'visits', 'vip', 'blocked', 'src', 'act', 'menu']) { sent.length = 0; await tap(`m:${screen}`); assert.ok(sent.some((m) => m.method === 'editMessageText' || m.method === 'sendMessage'), screen); }
+  sent.length = 0; await say(42, '/find'); assert.match(texts()[0], /дві літери/);
+  await say(42, 'Боto'); await say(42, '/menu'); assert.ok(sent.length >= 2);
+  bot.close(); fake.close();
+});
