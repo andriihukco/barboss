@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BASE, DOORWAYS, applyPlan, checkPlan, currentPlanConfig, planItems, sanitizePlan, zoneOf, type PlanCheck } from '../game/layout';
+import { BASE, DEFAULT_DOORS, DOORWAYS, applyPlan, checkPlan, currentPlanConfig, planItems, sanitizePlan, zoneOf, type PlanCheck } from '../game/layout';
 import { CATALOG, CATALOG_BY_MODEL, DOOR_MATERIALS, DOOR_NAMES, EMPTY_PLAN, KIND_NAMES, sameKind, type DoorMaterial, type Kind, type PlanConfig, type PlanPose } from '../game/plan-types';
 import { Pack } from '../models/pack';
 import { randomPlan } from '../game/randomize';
@@ -174,8 +174,8 @@ export function PlanEditor({ onError, initial, title, onSave, random = false }: 
             <legend className="px-1 font-black">Двері</legend>
             {DOORWAYS.map((d) => (
               <label key={d.id} className="grid gap-1 text-sm font-bold">{d.label}
-                <select className="field" value={draft.doors[d.id] ?? 'open'} onFocus={() => { setMode('3d'); view.current?.focus((d.axis === 'x' ? (d.from + d.to) / 2 : d.at), (d.axis === 'x' ? d.at : (d.from + d.to) / 2), 7); }}
-                  onChange={(e) => { const doors = { ...draft.doors }, m = e.target.value as DoorMaterial; if (m === 'open') delete doors[d.id]; else doors[d.id] = m; commit({ ...draft, doors }); }}>
+                <select className="field" value={draft.doors[d.id] ?? DEFAULT_DOORS[d.id] ?? 'open'} onFocus={() => { setMode('3d'); view.current?.focus((d.axis === 'x' ? (d.from + d.to) / 2 : d.at), (d.axis === 'x' ? d.at : (d.from + d.to) / 2), 7); }}
+                  onChange={(e) => { const doors = { ...draft.doors }, m = e.target.value as DoorMaterial; doors[d.id] = m; commit({ ...draft, doors }); }}>
                   {DOOR_MATERIALS.map((m) => <option key={m} value={m}>{DOOR_NAMES[m]}</option>)}
                 </select></label>))}
             <p className="text-xs opacity-70">Усі двері розсувні й стоять збоку від проходу: гості проходять завжди.</p>

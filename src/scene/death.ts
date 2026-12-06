@@ -4,9 +4,11 @@ import { FAR, RIGHT } from '../game/layout';
 import { daylight, sunAt } from '../game/time';
 import type { Pack } from '../models/pack';
 import type { Sim } from './Sim';
+import { Soul } from './soul';
+import { calm } from './emotes';
 
 /** Seconds of film time: the spirit leaves the body at BORN, the sky whitens from FADE_AT, the summary opens at END. */
-export const FADE_AT = 10.5, END = 12.5, BORN = 2;
+export const FADE_AT = 12, END = 14, BORN = 2;
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const outQuart = (k: number) => 1 - (1 - clamp(k, 0, 1)) ** 4, smooth = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 /** The street between the houses: the camera only moves here while buildings are around, so nothing covers the picture. */
@@ -34,20 +36,26 @@ function cloud(seed: number): THREE.BufferGeometry {
   return g;
 }
 
-/** Limp arms and legs for a body on the ground, and the hand pressed to the chest just before a faint. */
-const LIMP: Record<string, [number, number, number]> = { RightArm: [-0.15, 0, 0.95], RightForeArm: [0, 0.35, 0], LeftArm: [-0.35, 0, -1.15], LeftForeArm: [0, -0.25, 0], Head: [0.12, 0.55, 0.18], Spine: [0, -0.1, 0.08], LeftUpLeg: [-0.05, 0, 0.28], RightUpLeg: [0.1, 0, -0.22], LeftLeg: [0.25, 0, 0], RightLeg: [0.12, 0, 0] };
+/** Limp arms and legs for a body on the ground (the upper arm rests along the side, not up in the air), and the hand pressed to the chest just before a faint. */
+const LIMP: Record<string, [number, number, number]> = { RightArm: [0, 0, 1.45], RightForeArm: [0, 0.3, 0], LeftArm: [-0.35, 0, -1.15], LeftForeArm: [0, -0.25, 0], Head: [0.12, 0.55, 0.18], Spine: [0, -0.1, 0.08], LeftUpLeg: [-0.05, 0, 0.28], RightUpLeg: [0.1, 0, -0.22], LeftLeg: [0.25, 0, 0], RightLeg: [0.12, 0, 0] };
+/** The knees give way first in a faint, before the body tips over. */
+const KNEES: Record<string, [number, number, number]> = { LeftUpLeg: [-0.95, 0, 0.1], RightUpLeg: [-0.75, 0, -0.1], LeftLeg: [1.35, 0, 0], RightLeg: [1.1, 0, 0], Spine: [0.25, 0, 0], Head: [0.35, 0, 0] };
 const CLUTCH: Record<string, [number, number, number]> = { RightArm: [-0.8, 0, 1.05], RightForeArm: [0, 2.1, 0], LeftArm: [-0.2, 0, -0.5], Head: [0.3, 0, 0] };
-const eu = new THREE.Euler(), qa = new THREE.Quaternion();
+const eu = new THREE.Euler(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qUp = new THREE.Quaternion(), vBody = new THREE.Vector3();
+/** Seconds for the spirit to rise from lying in the body to standing over it, and then to look down at it. */
+const STAND = 1.4, LOOK = 1.6;
 
-/** The end of a life, as a short film: the body falls, time slows, the picture pulls back along the street, a polymolly ghost leaves
- *  the body and climbs through low-poly clouds into the sky of the real time of day. If it happens inside, the ghost drifts through the
+/** The end of a life, as a short film: the body falls, time slows, the picture pulls back along the street, the spirit (the same person,
+ *  made of pale light) rises out of the body, looks down at it, opens its arms and climbs through low-poly clouds into the sky of the real time of day. If it happens inside, the spirit drifts through the
  *  wall and the film cuts to the street. */
 export class Death {
   t = 0;
   private real = 0;
   private readonly P: THREE.Vector3; private readonly sx: number; private readonly zc: number;
   private readonly indoor: boolean; private readonly hold: number; private readonly cut: number;
-  private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private glow: THREE.Sprite;
+  private soul: Soul; private glow: THREE.Sprite; private still = calm();
+  /** From where the feet were to the middle of the body on the ground: the spirit stands up over the body, not beside its feet. */
+  private mid: THREE.Vector3 | null = null;
   private trail: THREE.InstancedMesh; private history: THREE.Vector3[] = []; private since = 0;
   private clouds: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[] = [];
   private veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; private vignette: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -57,19 +65,18 @@ export class Death {
 
   constructor(private scene: THREE.Scene, pack: Pack, private sim: Sim, readonly cause: 'car' | 'health', private dir: number, private speed: number, private cam: THREE.PerspectiveCamera, private left: number) {
     this.P = sim.pos.clone(); this.start = sim.pos.clone(); this.cam0 = cam.position.clone(); this.fov0 = cam.fov; this.speed = clamp(speed, 3, 11);
-    this.indoor = sim.pos.z < 5.1; this.hold = this.indoor ? 2.4 : 0; this.cut = BORN + this.hold + 0.7;
+    this.indoor = sim.pos.z < 5.1; this.hold = this.indoor ? 2.4 : 0; this.cut = BORN + STAND + LOOK + this.hold + 0.7;
     this.zc = clamp(sim.pos.z, ZC_MIN, ZC_MAX); this.sx = cam.position.x >= sim.pos.x ? 1 : -1;
     this.away.set(cam.position.x - sim.pos.x, 0, cam.position.z - sim.pos.z); if (this.away.length() < 0.5) this.away.set(0, 0, 1); this.away.normalize();
     if (dir) { sim.yaw = -dir * Math.PI / 2; sim.holder.rotation.y = sim.yaw; }
     sim.animator.pose = 'idle';
     const s = sunAt(new Date()); this.day = daylight(s.height); this.dusk = Math.max(0, 1 - Math.abs(s.height) / 9);
 
-    this.ghost = new THREE.Mesh(pack.asset('ghost'), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, fog: false }));
-    this.ghost.renderOrder = 6; this.ghost.visible = false;
+    this.soul = new Soul(pack, sim.appearance);
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowArt(), transparent: true, depthWrite: false, fog: false, opacity: 0, blending: THREE.AdditiveBlending })); this.glow.renderOrder = 5;
     this.trail = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: '#d8eeff', transparent: true, opacity: 0.55, depthWrite: false, fog: false }), 22);
     this.trail.frustumCulled = false; this.trail.count = 0; this.trail.renderOrder = 4;
-    scene.add(this.ghost, this.glow, this.trail);
+    scene.add(this.soul.group, this.glow, this.trail);
 
     const tint = new THREE.Color('#46557c').lerp(new THREE.Color('#ffffff'), this.day).lerp(new THREE.Color('#ffd9c0'), this.dusk * 0.22);
     for (let i = 0; i < 14; i++) {
@@ -90,7 +97,7 @@ export class Death {
 
   /** Where the spirit is. */
   private ghostAt(): THREE.Vector3 {
-    const u = Math.max(0, this.t - BORN), uh = Math.min(u, this.hold), up = Math.max(0, u - this.hold), p = smooth(u / (this.hold + 2.6));
+    const u = Math.max(0, this.t - BORN - STAND - LOOK), uh = Math.min(u, this.hold), up = Math.max(0, u - this.hold), p = smooth(u / (this.hold + 2.6));
     const y = 0.7 + 0.32 * uh + 0.5 * up + 0.42 * up * up, sway = Math.min(1, u);
     const x = this.P.x + Math.sin(u * 0.8) * 0.45 * sway, z = this.indoor ? lerp(this.P.z, this.zc, p) : this.P.z + Math.cos(u * 0.9) * 0.3 * sway;
     return new THREE.Vector3(x, y, z);
@@ -100,7 +107,7 @@ export class Death {
     // Time slows at the moment of the fall.
     this.real += dt; this.t = Math.min(this.t + dt * (this.real < 1.1 ? 0.42 : 1), END + 3);
     const t = this.t, sim = this.sim, g = sim.person.group, bones = sim.person.bones;
-    let limp = 0, clutch = 0;
+    let limp = 0, clutch = 0, knees = 0;
     if (this.dir) {
       // A car throws the body forward along the road: it flies, lands, slides and rocks to a stop.
       const k = outQuart(t / 0.75), slide = (this.speed * (1 - Math.exp(-Math.min(t, 1.6) * 3))) / 3, air = Math.sin(Math.PI * clamp(t / 0.7, 0, 1)), settle = t > 0.7 ? Math.exp(-(t - 0.7) * 5) * Math.sin((t - 0.7) * 16) * 0.05 : 0;
@@ -110,28 +117,39 @@ export class Death {
       // Faintness: a hand to the chest, a lean, the knees give way, the body topples to the side and settles.
       const lean = smooth(t / 0.8), fall = clamp((t - 0.7) / 0.95, 0, 1), e = fall * fall, rock = fall >= 1 ? Math.exp(-(t - 1.65) * 5) * Math.sin((t - 1.65) * 14) * 0.06 : 0;
       g.rotation.x = 0.22 * lean * (1 - e) - 0.3 * e; g.rotation.z = -(Math.PI / 2) * e + rock; g.position.y = -0.1 * lean * (1 - e) + (0.19 + 0.05 * Math.abs(rock)) * e;
-      sim.holder.position.x = this.start.x - 0.25 * e; clutch = 1 - smooth((t - 0.65) / 0.3); limp = smooth((t - 0.8) / 0.9);
+      sim.holder.position.x = this.start.x - 0.25 * e; clutch = 1 - smooth((t - 0.65) / 0.3); limp = smooth((t - 1.05) / 0.8);
+      knees = smooth((t - 0.45) / 0.4) * (1 - limp); g.position.y -= 0.32 * knees * (1 - e);
     }
     // The skeleton goes slack. The animator has already drawn this frame, so the pose is laid over it.
     for (const [name, [x, y, z]] of Object.entries(LIMP)) {
-      const b = bones[name], c = CLUTCH[name];
+      const b = bones[name], c = CLUTCH[name], kn = KNEES[name];
       if (!b) continue;
+      if (kn && knees > 0.01) b.quaternion.slerp(qb.setFromEuler(eu.set(kn[0], kn[1], kn[2])), knees);
       qa.setFromEuler(eu.set(x, y, z));
       if (c && clutch > 0.01) { b.quaternion.setFromEuler(eu.set(c[0], c[1], c[2])); if (limp > 0) b.quaternion.slerp(qa, limp); }
       else if (limp > 0.001) b.quaternion.slerp(qa, limp);
     }
     // The spirit comes out of the chest, glows, and climbs; the trail remembers where it has been.
-    const at = this.ghostAt(), born = smooth((t - BORN) / 1.1), gone = 1 - smooth((t - FADE_AT) / 1.8), a = born * gone, wobble = Math.sin(t * 2.6) * 0.06;
-    this.ghost.visible = born > 0.01; this.ghost.position.copy(at); this.glow.position.copy(at).y += 0.45;
-    const face = Math.atan2(this.cam.position.x - at.x, this.cam.position.z - at.z);
-    this.ghost.rotation.set(wobble * 0.6, face + Math.sin(t * 0.9) * 0.1, wobble); this.ghost.scale.setScalar(1.55 * (0.35 + 0.85 * born) * (1 + Math.sin(t * 3) * 0.02));
-    this.ghost.material.opacity = a * 0.96; (this.glow.material as THREE.SpriteMaterial).opacity = a * 0.75; this.glow.scale.setScalar((3.8 + Math.sin(t * 2.2) * 0.2) * (0.5 + born * 0.5));
+    const at = this.ghostAt(), born = smooth((t - BORN) / 0.9), gone = 1 - smooth((t - FADE_AT) / 1.8), a = born * gone;
+    // It rises out of the body: from lying where the body lies to standing over it, turning about its feet, then bows its head to look.
+    const u = t - BORN, up = smooth(u / STAND), bow = smooth((u - STAND) / 0.5) * (1 - smooth((u - STAND - LOOK + 0.3) / 0.5)), open = smooth((u - STAND - LOOK) / 1.2);
+    const face = Math.atan2(this.cam.position.x - at.x, this.cam.position.z - at.z), feet = Math.max(0.04, at.y - 0.66);
+    g.getWorldQuaternion(qa); g.getWorldPosition(vBody);
+    if (!this.mid && u >= 0) { const head = new THREE.Vector3(0, 1, 0).applyQuaternion(qa).setY(0); this.mid = vBody.clone().addScaledVector(head, 0.8).sub(this.P).setY(0); }
+    const mx = this.mid?.x ?? 0, mz = this.mid?.z ?? 0;
+    qUp.setFromEuler(eu.set(0, sim.yaw, 0)); qb.setFromEuler(eu.set(0, face, 0)); qUp.slerp(qb, open);
+    this.soul.group.quaternion.copy(qa).slerp(qUp, up);
+    this.soul.group.position.set(lerp(vBody.x, at.x + mx, up), lerp(vBody.y + 0.04, feet, up), lerp(vBody.z, at.z + mz, up));
+    this.soul.group.scale.setScalar(1.02 + Math.sin(t * 1.3) * 0.01);
+    this.soul.pose(t, bow, open, a * 0.95);
+    this.glow.position.copy(this.soul.group.position).y += 1.05 * up + 0.2;
+    (this.glow.material as THREE.SpriteMaterial).opacity = a * 0.55; this.glow.scale.setScalar((3.2 + Math.sin(t * 2.2) * 0.2) * (0.5 + born * 0.5));
     this.since += dt;
-    if (born > 0.05 && this.since > 0.09) { this.since = 0; this.history.unshift(at.clone().add(new THREE.Vector3(0, 0.5, 0))); if (this.history.length > 22) this.history.pop(); }
+    if (open > 0.05 && this.since > 0.09) { this.since = 0; this.history.unshift(this.soul.group.position.clone().add(new THREE.Vector3(0, 0.25, 0))); if (this.history.length > 22) this.history.pop(); }
     this.trail.count = this.history.length;
-    this.history.forEach((h, i) => { const k = 1 - i / 22; this.dummy.position.set(h.x + Math.sin(i * 1.7 + t) * 0.12, h.y - i * 0.02, h.z + Math.cos(i * 1.3 + t) * 0.12); this.dummy.scale.setScalar(k * k * 1.2 * gone); this.dummy.updateMatrix(); this.trail.setMatrixAt(i, this.dummy.matrix); });
+    this.history.forEach((h, i) => { const k = 1 - i / 22; this.dummy.position.set(h.x + Math.sin(i * 1.7 + t) * 0.12, h.y - i * 0.02, h.z + Math.cos(i * 1.3 + t) * 0.12); this.dummy.scale.setScalar(k * k * 0.9 * gone); this.dummy.updateMatrix(); this.trail.setMatrixAt(i, this.dummy.matrix); });
     this.trail.instanceMatrix.needsUpdate = true;
-    const show = smooth((t - BORN - 0.5) / 2);
+    const show = smooth((t - BORN - STAND - LOOK) / 2);
     this.clouds.forEach((c, i) => { c.material.opacity = show * 0.96; c.visible = show > 0.01; c.position.x += dt * (0.25 + (i % 3) * 0.12); });
   }
 
@@ -157,7 +175,8 @@ export class Death {
       look.copy(P).setY(0.3).lerp(ghost.clone().setY(ghost.y + 0.5), w);
       roll = 0.07 * Math.sin(te * 0.45) * smooth(te / 3); if (!this.indoor) fov = this.fov0 + 24 * Math.sin(Math.PI * clamp(te / 1.6, 0, 1));
     }
-    if (this.cause === 'car' && t < 0.8) pos.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(0.12 * (1 - t / 0.8)));
+    if (this.cause === 'car' && t < 0.8 && !this.still) pos.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(0.12 * (1 - t / 0.8)));
+    if (this.still) { roll = 0; fov = this.fov0; }
     cam.position.copy(pos); cam.up.set(Math.sin(roll), Math.cos(roll), 0); cam.lookAt(look); cam.fov = fov; cam.updateProjectionMatrix();
     // The cover over the picture: an impact flash, the flash of the cut, the dark edges of sight, the white at the end.
     const h = 2 * 0.2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 1.06, impact = this.cause === 'car' ? Math.max(0, 1 - this.real / 0.28) * 0.85 : 0;
@@ -170,7 +189,8 @@ export class Death {
   dispose(cam: THREE.PerspectiveCamera): void {
     for (const m of [this.veil, this.vignette]) { cam.remove(m); (m.material.map)?.dispose(); m.material.dispose(); }
     this.scene.remove(cam);
-    for (const o of [this.ghost, this.glow, this.trail, ...this.clouds]) { o.removeFromParent(); if (o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } else (o.material as THREE.SpriteMaterial).map?.dispose(); }
+    this.soul.dispose();
+    for (const o of [this.glow, this.trail, ...this.clouds]) { o.removeFromParent(); if (o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } else (o.material as THREE.SpriteMaterial).map?.dispose(); }
     this.sim.person.group.rotation.set(0, 0, 0); this.sim.person.group.position.y = 0;
     cam.up.set(0, 1, 0); cam.fov = this.fov0; cam.updateProjectionMatrix();
   }

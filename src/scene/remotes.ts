@@ -10,17 +10,19 @@ import type { PlayerState } from './Engine';
 
 /** Another player's figure, when it was last heard from and the last thing it was told. */
 export type Remote = { sim: Sim; seen: number; last: string };
+/** People heard from whose figure is not built yet, with the newest thing they said. */
+export type Waiting = Map<string, PlayerState>;
+type Env = { scene: THREE.Scene; pack: Pack; stage: number; bikes: Bikes };
+/** Building a figure takes a few milliseconds; a whole hall arriving at once would freeze a frame for a third of a second. */
+const BUILD_MS = 4;
 
-/** Others announce where they are going; their figure walks there by itself. */
-export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: { scene: THREE.Scene; pack: Pack; stage: number; bikes: Bikes }): void {
+/** Others announce where they are going; their figure walks there by itself. A newcomer waits in `waiting` until `buildWaiting` makes them. */
+export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: Env, waiting: Waiting): void {
   const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', nav = navForFloor(floor, env.stage);
-  let r = remotes.get(s.id);
-  if (!r) {
-    if (!s.a || remotes.size >= 40) return;
-    const sim = new Sim(env.pack, s.a, s.id);
-    sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); env.scene.add(sim.holder);
-    remotes.set(s.id, (r = { sim, seen: 0, last: '' }));
-  } else if (s.a && JSON.stringify(s.a) !== JSON.stringify(r.sim.appearance)) r.sim.setAppearance(s.a);
+  const r = remotes.get(s.id);
+  if (!r) { if (s.a) waiting.set(s.id, s); return; }
+  // The look object only changes when the player changes clothes: comparing the reference is enough.
+  if (s.a && s.a !== r.sim.appearance) r.sim.setAppearance(s.a);
   r.seen = performance.now();
   // Somebody riding the bus is not on the street for the others.
   const away = (s.pose as string) === 'away';
@@ -40,4 +42,18 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: { 
     sim.animator.pose = s.pose; sim.smoking = isSmoking(s.pose); if (sim.smoking) sim.hold('cig'); else if (s.pose === 'flick') sim.hold(null);
   };
   if (far > 0.25 && !(s.h && sim.seat)) sim.walk(nav, { x: s.tx, z: s.tz }, act); else { if (!s.h) sim.stop(); act(); }
+}
+
+/** Builds waiting figures until the frame's budget is spent, at least one a frame, oldest first. They grow in from small, so a late one is not noticed. */
+export function buildWaiting(remotes: Map<string, Remote>, waiting: Waiting, env: Env): void {
+  const began = performance.now();
+  for (const [id, s] of waiting) {
+    waiting.delete(id);
+    if (remotes.size >= 40 || !s.a) continue;
+    const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', sim = new Sim(env.pack, s.a, s.id);
+    sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); env.scene.add(sim.holder);
+    remotes.set(id, { sim, seen: 0, last: '' });
+    syncRemote(remotes, s, env, waiting);
+    if (performance.now() - began > BUILD_MS) break;
+  }
 }

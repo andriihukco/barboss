@@ -1,3 +1,4 @@
+import { syncClock } from './net/clock';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
 import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
@@ -12,7 +13,7 @@ import { store, testMoney, type Profile, type PublicProfile } from './net/store'
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
-import { SmokeBar } from './ui/Health';
+import { SmokeBar } from './ui/SmokeBar';
 import { Hud } from './ui/Hud';
 import { Chat } from './ui/Chat';
 import { Listener } from './net/listen';
@@ -55,7 +56,7 @@ import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
-import { ding, doorbell, muffle, setDeaf, setMusic } from './ui/sound';
+import { ding, doorbell, knock, muffle, setDeaf, setMusic } from './ui/sound';
 import { Jukebox } from './ui/Jukebox';
 import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
@@ -70,7 +71,7 @@ import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' | 'fined' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -92,7 +93,7 @@ export default function App() {
   const [agreed, setAgreed] = useState(readRules);
   const [hud, setHud] = useState<HudState | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [open, setOpen] = useState<Open>(null), [onBus, setOnBus] = useState(false), [phone, setPhone] = useState(false);
+  const [open, setOpen] = useState<Open>(null), [onBus, setOnBus] = useState<string | null>(null), [phone, setPhone] = useState(false);
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
@@ -101,7 +102,7 @@ export default function App() {
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
   const [mic, setMic] = useState(false), [ear, setEar] = useState(true), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => { void adminApi.signedIn().then(setIsAdmin); }, []);
+  useEffect(() => { void adminApi.signedIn().then(setIsAdmin); void syncClock(); }, []);
   const [email, setEmail] = useState<string | null>(null), [signin, setSignin] = useState(false), [micGate, setMicGate] = useState<{ problem: MicProblem | null; busy: boolean } | null>(null), [entering, setEntering] = useState(false), [startError, setStartError] = useState('');
   const refreshMail = useCallback(() => { void mailState().then((m) => setEmail(m.email), () => setEmail(null)); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
@@ -185,6 +186,14 @@ export default function App() {
     if (e.type === 'music') return setOpen(e);
     if (e.type === 'mic') return void toggleMic();
     if (e.type === 'mute') return say(voice.current?.mute(e.simId) ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено');
+    // The server says what the butt did to the aura; the line names the result first.
+    if (e.type === 'butt') return void store.dropButt(e.place).then((r) => {
+      setProfile((p) => p && { ...p, aura: r.aura });
+      if (r.delta > 0) ding(); else knock();
+      say({ bin: `+${r.delta} аури. Бичок в урні`, street: `${r.delta} аури. Бичок на тротуарі`, early: 'Бичок в урні. Аура — за цигарку, яку курили хоча б 30 секунд', limit: 'Бичок в урні. Аура за урну — до 5 разів на добу' }[r.why]);
+    }, (x: Error) => say(x.message));
+    // The officer saw it: the server checks the light, the place and his distance again, and takes the aura.
+    if (e.type === 'fined') return void store.fineCrossing().then((r) => { if (r.delta < 0) { setProfile((p) => p && { ...p, aura: r.aura }); knock(); say(`${r.delta} аури. Штраф за червоне світло`); } }, () => undefined);
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
     if (e.type === 'clean') return say('Увесь посуд чистий');
@@ -201,7 +210,7 @@ export default function App() {
       ding(); say('Пиш воду');
       engine.current?.feed(WATER_EFFECT.gives);
     } else if (e.type === 'endWork') setOpen((o) => (o?.type === 'work' ? null : o));
-    else if (e.type === 'bus') setOnBus(e.on);
+    else if (e.type === 'bus') setOnBus(e.on ? e.to ?? '' : null);
     else if (isMatch(e.type)) setOpen({ type: 'table', game: e.type });
     else { if (['dice', 'catch', 'snake', 'pinball', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
   };
@@ -309,7 +318,8 @@ export default function App() {
   useEffect(() => jukebox.subscribe(() => { if (jukebox.now) setMusicOn(jukebox.playing); }), []);
   useEffect(() => () => jukebox.dispose(), []);
   // The title screen is the bar on a busy night.
-  useEffect(() => { if (ready) engine.current?.simulate(screen === 'title' ? 16 : null, screen === 'title' ? 0 : null); }, [ready, screen]);
+  // Only the barman works in the bar: no computer guests, not even on the title screen. Strangers ride the bus (src/scene/busride.ts).
+  useEffect(() => { if (ready) engine.current?.simulate(null, screen === 'title' ? 0 : null); }, [ready, screen]);
   const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next); };
 
   /** Goes into the bar as the hero on the badge. The microphone is not needed: without it the player listens, and is asked when they try to talk. */
@@ -414,7 +424,7 @@ export default function App() {
       )}
       {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
-      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onToss={() => engine.current?.tossButt()} />}
+      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onDrop={(place) => engine.current?.dropButt(place)} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
@@ -438,7 +448,7 @@ export default function App() {
       {open?.type === 'karaoke' && <Karaoke onClose={close} stage={(c) => engine.current?.sing(c) ?? null} intro={(c) => engine.current?.intro(c) ?? null} name={profile?.nick || 'Гість'} onWin={() => { engine.current?.applause(); void reward('karaoke'); }} onHear={(l) => engine.current?.heard(l)} onShare={(k) => hall.current?.sing(k ? { on: true, ...k } : { on: false, title: '', artist: '', url: '', off: 0, sec: 0 })} voice={{ on: mic, toggle: () => void toggleMic() }} line={line} lineBusy={lineBusy} lineError={lineError} onLine={move} />}
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
-      {onBus && playing && <BusRide onLeave={() => engine.current?.endRide()} />}
+      {onBus !== null && playing && <BusRide to={onBus} onLeave={() => engine.current?.endRide()} />}
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => setOpen({ type: 'vs', game: open.game })} onGuests={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>

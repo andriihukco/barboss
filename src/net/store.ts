@@ -13,11 +13,11 @@ export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 
 const MESSAGES: Record<string, string> = {
   telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.', telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й прив’яжи його в кроці «Про тебе».',
-  nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на 60 днів', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
+  nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на добу', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
   bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
   profile_unavailable: 'Цей гравець уже не в залі.',
   review_new: 'Відгук можна залишити після 10 хвилин гри і з нікнеймом', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
-  low_aura: 'Для цього замало аури', gone: 'Цього гравця вже немає поруч', aura_new: 'Ауру можна дарувати після 10 хвилин гри', aura_again: 'Ви вже дали цьому гравцю ауру сьогодні', aura_limit: 'На сьогодні все: 3 аури на добу', aura_self: 'Собі ауру не дають',
+  low_aura: 'Для цього замало аури', gone: 'Цього гравця вже немає поруч', aura_new: 'Ауру можна дарувати після 10 хвилин гри', aura_again: 'Ви вже дали цьому гравцю ауру сьогодні', aura_limit: 'На сьогодні все: 3 аури на добу', aura_self: 'Собі ауру не дають', far_bin: 'Урна далеко. Підійдіть до неї', no_butt: 'Бичок уже викинуто',
   no_glass: 'Чистих склянок немає. Помийте посуд за баром', no_dirty: 'Увесь посуд уже чистий',
   no_money: 'Не вистачає гривень', queue_full: 'У вас уже є дві пісні в черзі. Дочекайтеся однієї', no_hall: 'Зайдіть до зали, щоб замовити пісню', no_item: 'Цю пісню не можна замовити', no_stock: 'У вас цього немає', too_fast: 'Зачекайте трохи', bad_stake: 'Неправильна ставка', blocked: 'Цей профіль заблоковано', not_found: 'Оплату ще не підключено' };
 async function rpc<T extends object = object>(fn: string, args: object = {}): Promise<Profile & T> {
@@ -77,6 +77,10 @@ export const store = {
   book: () => call<Book>('guest_reviews').catch(() => { throw new Error('Книга відгуків зараз недоступна'); }),
   review: (scale: Scale, rating: number, note: string) => call<Book>('leave_review', { scale, rating, note }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   withdrawReview: () => call<Book>('withdraw_review').catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
+  /** Where the butt of the cigarette just smoked ended up; the server decides what it does to the aura. */
+  dropButt: (place: 'bin' | 'street') => call<{ aura: number; delta: number; why: 'bin' | 'street' | 'early' | 'limit' }>('drop_butt', { place }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
+  /** The officer fined the player for crossing on red; the server decides whether it holds and what it costs. */
+  fineCrossing: () => call<{ aura: number; delta: number; why: 'fine' | 'cooldown' }>('fine_crossing', {}),
   giveAura: (target: string) => call<{ aura: number }>('give_aura', { target }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   saveAppearance: (look: Appearance) => rpc('save_appearance', { look }),
 };

@@ -65,7 +65,7 @@ export function melody(step: number, strong: boolean): void {
   o.connect(g).connect(bus()); o.start(t); o.stop(t + 0.55);
   pluck(f * 2, t, 0.05, 0.8); if (strong) pluck(110, t, 0.16, 1.4);
 }
-/** The end of a life: a horn and a thud, or a failing heartbeat; then a soft chord and a whoosh while the spirit climbs. Returns a way to hush it. */
+/** The end of a life: a horn and a thud, or a failing heartbeat; then a soft chord as the spirit rises out of the body, and a whoosh once it climbs. Returns a way to hush it. */
 export function deathScore(kind: 'car' | 'health'): () => void {
   ctx ??= new AudioContext(); void ctx.resume();
   const c = ctx, t0 = c.currentTime, master = c.createGain(); master.connect(c.destination);
@@ -86,8 +86,8 @@ export function deathScore(kind: 'car' | 'health'): () => void {
   if (kind === 'car') { tone('sawtooth', 415, 410, 0, 0.55, 0.07); tone('sawtooth', 523, 520, 0, 0.55, 0.06); noise(0.02, 0.4, 0.5, 1800, 300, 'lowpass'); tone('sine', 95, 32, 0.02, 0.5, 0.6, 0.01); }
   else for (const [at, g] of [[0, 0.55], [0.35, 0.4], [1.05, 0.45], [1.5, 0.3], [2.5, 0.35]]) { tone('sine', 62, 38, at, 0.2, g, 0.02); tone('sine', 52, 34, at + 0.17, 0.2, g * 0.6, 0.02); }
   tone('sine', 1000, 1000, kind === 'car' ? 0.8 : 3, 2.4, 0.03, 0.2);
-  for (const f of [220, 261.6, 329.6, 440]) tone('sine', f, f * 1.008, 2, 9.5, 0.03, 2.2);
-  noise(2.2, 7, 0.07, 300, 4200, 'bandpass');
+  for (const f of [220, 261.6, 329.6, 440]) tone('sine', f, f * 1.008, 2, 11, 0.03, 2.2);
+  noise(4.8, 7, 0.07, 300, 4200, 'bandpass'); // the whoosh starts as the spirit opens its arms and climbs
   return () => { master.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(() => master.disconnect(), 1200); };
 }
 export function setMusic(on: boolean, xmas = false): void {

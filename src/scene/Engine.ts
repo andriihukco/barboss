@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { type Ad, type Cocktail } from '../game/content';
-import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { FLOOR_HEIGHT, FLOORS, STAIR_LANDING, navForFloor, type InteriorFloor } from '../game/interior';
@@ -17,7 +17,9 @@ import { InteriorWorld } from './InteriorWorld';
 import { Bikes, type Bike } from './Bikes';
 import { vehicle } from './snowmobile';
 import { Barrier } from './barrier';
-import { Cigarette, type CigState } from './cigarette';
+import { Cigarette, type ButtPlace, type CigState } from './cigarette';
+import { SmokerHand } from './hand';
+import { EMOTES } from './emotes';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
@@ -31,7 +33,8 @@ import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
 import { bindInput, KEYS } from './input';
-import { syncRemote, type Remote } from './remotes';
+import { BusCabin, RIDE_SECONDS } from './busride';
+import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
 import { Sim } from './Sim';
 import { Smoke } from './smoke';
 import { Stage, type Mode } from './Stage';
@@ -42,7 +45,10 @@ import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
 import { loadInteriorConfig } from '../net/interior';
-import { FAR, ROAD, currentPlanConfig } from '../game/layout';
+import { BIN_REACH, FAR, ROAD, currentPlanConfig, nearestBin, onZebra } from '../game/layout';
+import { redFor } from '../game/lights';
+import { COP_SIGHT } from '../game/patrol';
+import { serverNow } from '../net/clock';
 import { buildDoors } from './doors';
 import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
@@ -52,7 +58,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace } | { type: 'fined' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -87,6 +93,8 @@ export class Engine {
   private player!: Sim;
   private crowd!: Crowd;
   private remotes = new Map<string, Remote>();
+  /** Players heard from whose figures are still to be built, a few a frame. */
+  private waiting: Waiting = new Map();
   private clickables: THREE.Object3D[] = [];
   private pianoKeys = new PianoKeys();
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 40.4).rotateX(-Math.PI / 2).translate(-10, 0, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
@@ -110,6 +118,10 @@ export class Engine {
   private hudIn = 0;
   private body = readBody();
   private cig: Cigarette | null = null;
+  /** The smoker's own hand, seen in first person while a cigarette is lit. */
+  private hand: SmokerHand | null = null;
+  /** Smoking switched the view to first person; it goes back to behind the player when the cigarette is over. */
+  private smokeEyes = false;
   private talking = new Set<string>();
   /** The first-visit scene: no walking or clicking, and the barman talks. */
   private locked = false;
@@ -188,8 +200,8 @@ export class Engine {
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, data: object) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); m.userData = { ...data, floorLayer: 'ground' }; this.scene.add(m); this.clickables.push(m); };
     for (const s of STATIONS) { const [x, y, z, w, h, d] = s.box; box(w, h, d, x, y, z, { station: s.id }); }
     for (const s of [...SEATS, ...OUTSEATS]) box(0.55, s.h + 0.45, 0.55, s.x, (s.h + 0.45) / 2, s.z, { seat: s });
-    box(1.2, 2.4, 0.3, DOOR_X, 1.2, 5.1, { door: true });
-    // The street wall stops clicks on either side.
+    for (const e of ENTRIES) box(1.2, 2.4, 0.3, e, 1.2, 5.1, { door: true, entry: e });
+    // The street wall stops clicks on either side of the door.
     box(DOOR_X - 0.6 + 30, WALL_H, 0.1, (DOOR_X - 0.6 - 30) / 2, WALL_H / 2, 5.1, { wall: true }); box(8, WALL_H, 0.1, DOOR_X + 4.6, WALL_H / 2, 5.1, { wall: true });
     // So does the back wall, except in its doorways.
     { let from = -30; for (const [a, e] of [...BACKROOMS.map((r) => r.door), [13, 13]]) { box(a - from, WALL_H, 0.1, (a + from) / 2, WALL_H / 2, -5.1, { wall: true }); from = e; } }
@@ -253,7 +265,7 @@ export class Engine {
     const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
       if (o.userData.floorLayer && o.userData.floorLayer !== this.currentFloor) return false;
       if (o.userData.floorPick) return this.currentFloor === 'ground'
-        ? (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || Math.abs(point.x - DOOR_X) < 0.6
+        ? (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || nearEntry(point.x) !== null
         : this.nav.isFree(point.x, point.z);
       if (this.currentFloor !== 'ground' && (o.userData.station || o.userData.seat || o.userData.mover || o.userData.slot || o.userData.door)) return false;
       if (o.userData.mover !== undefined) return !out && o.userData.mover <= open && this.stage.room.untidy;
@@ -268,7 +280,7 @@ export class Engine {
     if (d.wall) return;
     if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
-    else if (d.door) this.go(out ? { x: DOOR_X, z: 3.2 } : { x: DOOR_X, z: 6.9 });
+    else if (d.door) this.go(out ? { x: d.entry, z: 3.2 } : { x: d.entry, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
     else if (d.bike !== undefined) menu(vehicle().name, [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
@@ -309,15 +321,32 @@ export class Engine {
   // ---- the bus ----
   /** On the bus: where it started, and for how long. Nobody controls anything until it ends. */
   private ride: { from: number; t: number } | null = null;
-  private static readonly TOUR = 7.5;
+  /** The inside of the bus, drawn instead of the street during a ride; built on the first ride. */
+  private cabin: BusCabin | null = null;
+  /** Tapped the bus: walk to its doors, then get on. */
   private boardBus(stop: number): void {
-    const traffic = this.stage.street.traffic;
     this.go({ x: STOPS[stop].doors.x, z: STOPS[stop].doors.z }, () => {
-      if (!traffic.boardable(stop)) return this.cb.onHint('Автобус уже поїхав. Зачекайте наступний');
-      this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null);
-      traffic.board(stop); this.ride = { from: stop, t: 0 }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
-      this.cb.onEvent({ type: 'bus', on: true });
+      if (!this.stage.street.traffic.boardable(stop)) return this.cb.onHint('Автобус уже поїхав. Зачекайте наступний');
+      this.startRide(stop);
     });
+  }
+  /** Walked through the open doors of a waiting bus: that is getting on too. */
+  private stepOnBus(): void {
+    if (this.ride || !this.outside || !(this.player.moving || this.walkingKeys)) return;
+    const traffic = this.stage.street.traffic, p = this.player.pos;
+    STOPS.forEach((st, stop) => {
+      if (this.ride || !traffic.boardable(stop) || Math.hypot(p.x - st.doors.x, p.z - st.doors.z) > 0.55) return;
+      // Facing the road (the bus), not walking past the stop or away from it.
+      const toBus = st.dir < 0 ? 1 : -1;
+      if (Math.cos(this.player.yaw) * toBus > 0.3) this.startRide(stop);
+    });
+  }
+  private startRide(stop: number): void {
+    const traffic = this.stage.street.traffic;
+    this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null); this.marker.visible = false;
+    traffic.board(stop); this.ride = { from: stop, t: 0 }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
+    (this.cabin ??= new BusCabin(this.pack)).open();
+    this.cb.onEvent({ type: 'bus', on: true, to: STOPS[1 - stop].name });
   }
   /** The ride is over (or skipped): step out of the bus waiting at the other stop. */
   endRide(): void {
@@ -336,7 +365,7 @@ export class Engine {
   private takeBike(b: Bike): void {
     this.getOff();
     const side = Math.cos(b.yaw) * (this.player.pos.x - b.x) - Math.sin(b.yaw) * (this.player.pos.z - b.z) < 0 ? -0.5 : 0.5;
-    this.go({ x: b.x + Math.cos(b.yaw) * side, z: b.z - Math.sin(b.yaw) * side }, () => { if (!b.by) { this.cig?.toss(); this.player.yaw = b.yaw; this.askBike({ on: b.id }); } });
+    this.go({ x: b.x + Math.cos(b.yaw) * side, z: b.z - Math.sin(b.yaw) * side }, () => { if (!b.by) { this.cig?.toss('street'); this.player.yaw = b.yaw; this.askBike({ on: b.id }); } });
   }
   /** Leaves the bicycle right here, for whoever wants it next. */
   private getOff(): void {
@@ -372,8 +401,10 @@ export class Engine {
     if (target === 'stray') this.cat.cuddle();
     const c = pet.pos, d = Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) || 1, k = 0.6 / d;
     this.go({ x: c.x + (this.player.pos.x - c.x) * k, z: c.z + (this.player.pos.z - c.z) * k }, () => {
-      this.player.yaw = Math.atan2(c.x - this.player.pos.x, c.z - this.player.pos.z); this.player.stroke(c.clone().setY(c.y + 0.12), 2.8);
-      pet.eat(); this.needs = addNeeds(this.needs, FEED_NEEDS);
+      // Bend down and put the bowl in front of the pet's nose, between it and the player; it eats once the bowl is down.
+      const me = this.player.pos, dd = Math.hypot(me.x - c.x, me.z - c.z) || 1, bowl = { x: c.x + ((me.x - c.x) / dd) * 0.3, z: c.z + ((me.z - c.z) / dd) * 0.3 };
+      this.player.yaw = Math.atan2(bowl.x - me.x, bowl.z - me.z); this.player.stroke(new THREE.Vector3(bowl.x, c.y + 0.06, bowl.z), 1.4);
+      pet.serve(bowl, 0.7); this.needs = addNeeds(this.needs, FEED_NEEDS);
     });
   }
   private strokeCat(): void {
@@ -518,7 +549,7 @@ export class Engine {
       this.glide(dt, dx * speed, dz * speed);
       const end = this.outside ? this.nav.edge(p.x + dx * 0.15, p.z + dz * 0.15) : null;
       if (end !== null && dx * Math.sin(end) + dz * Math.cos(end) > 0.6) this.bump(end);
-      this.crossing = Math.abs(this.player.pos.x - DOOR_X) < 0.7 && Math.abs(this.player.pos.z - OUT_Z) < 0.9;
+      this.crossing = nearEntry(this.player.pos.x, 0.7) !== null && Math.abs(this.player.pos.z - OUT_Z) < 0.9;
     } else if (!this.player.moving && Math.hypot(this.vel.x, this.vel.z) > 0.5 && !this.singing) { this.glide(dt, 0, 0); return; }
     else if (this.walkingKeys && !this.player.moving) { this.player.animator.pose = 'idle'; this.player.pace = 0; this.vel = { x: 0, z: 0 }; }
     this.walkingKeys = on;
@@ -567,13 +598,29 @@ export class Engine {
   }
   // ---- smoking and health ----
   private hurt(d: Partial<Body>): void { this.body = change(this.body, d); saveBody(this.body); }
-  smokeCigarette(): void { this.getOff(); this.cig = new Cigarette(this.player); track.cig(); }
+  smokeCigarette(): void {
+    this.getOff(); this.cig = new Cigarette(this.player); track.cig();
+    // A cigarette is smoked through the player's own eyes: the hand brings it to the lips.
+    this.smokeEyes = !this.stage.first; if (this.smokeEyes) this.stage.setFirst(true);
+    this.hand?.dispose(); this.hand = new SmokerHand(this.player.appearance); this.scene.add(this.hand.group);
+  }
   puff(): void { if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
   tapAsh(): void { this.cig?.tap(); }
-  tossButt(): void { this.cig?.toss(); }
+  /** The butt goes on the street (a flick), or into the nearest urn: dropped in at once beside one, else carried there first. */
+  dropButt(place: ButtPlace): void {
+    const c = this.cig;
+    if (!c || c.state.busy) return;
+    if (place === 'street') return c.toss('street');
+    const p = this.player.pos, { bin, d } = nearestBin(p), face = () => { this.player.yaw = Math.atan2(bin.x - p.x, bin.z - p.z); };
+    if (d <= BIN_REACH - 0.4) { face(); c.toss('bin'); return; }
+    // Walk up to the urn, stopping short of it on the side the player comes from.
+    const k = Math.max(0, (d - 0.7) / d);
+    c.carrying = true;
+    this.go({ x: p.x + (bin.x - p.x) * k, z: p.z + (bin.z - p.z) * k }, () => { if (this.cig === c) { face(); c.toss('bin'); } });
+  }
   /** What the player can do right where they stand. */
   gestures(x: number, y: number): void {
-    const acts: [string, string][] = [['wave', 'Помахати'], ['dance', 'Танцювати'], ['emote', 'Емоції'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
+    const acts: [string, string][] = [['emote', 'Емоції'], ['dance', 'Танцювати'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
     if (this.outside) acts.push(['smoke', 'Закурити']);
     this.cb.onMenu({ x, y, title: 'Дії', actions: acts, run: (id) => {
       if (id === 'mic') return this.cb.onEvent({ type: 'mic' });
@@ -586,8 +633,9 @@ export class Engine {
   }
   /** The feelings a person can show; the others in the hall see them too. */
   emotes(x: number, y: number): void {
-    const acts: [string, string][] = [['cheer', 'Радіти'], ['clap', 'Аплодувати'], ['laugh', 'Сміятися'], ['shrug', 'Знизати плечима'], ['think', 'Задуматися'], ['facepalm', 'Фейспалм'], ['sad', 'Сумувати'], ['bow', 'Вклонитися'], ['salute', 'Віддати честь']];
-    this.cb.onMenu({ x, y, title: 'Емоції', actions: acts, run: (id) => { this.endWork(); if (this.player.moving) this.player.stop(); this.player.act(id as Pose, 4); } });
+    // Eight, one for each slot of the wheel: the ring has six or eight and a ninth would not fit.
+    const acts = EMOTES.map(([id, label]) => [id, label] as [string, string]);
+    this.cb.onMenu({ x, y, title: 'Емоції', actions: acts, run: (id) => { this.endWork(); if (this.player.moving) this.player.stop(); this.player.act(id as Pose, EMOTES.find((m) => m[0] === id)?.[2] ?? 4); } });
   }
   // ---- voices ----
   /** Distance to every player; a wall between two people counts as a few metres. */
@@ -732,11 +780,20 @@ export class Engine {
     if (Number.isFinite(this.lastPos.x)) { const d = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.y); if (d < 1.5) track.walk(d); }
     this.lastPos.set(p.x, p.z);
     if (p.z > ROAD.z0 - 0.1 && p.z < ROAD.z1 + 0.1) { const h = this.stage.street.traffic.hit(p); if (h) return this.die('car', h.dir, h.v); }
+    this.jaywalk(dt, p);
     if (Math.min(this.body.lungs, this.body.liver) < 1) { this.crit = (this.crit ?? LAST) - dt; if (this.crit <= 0) this.die('health'); } else this.crit = null;
+  }
+  private fineWait = 0;
+  /** On the zebra against the red light, with the officer close enough to see: he whistles and the server takes the aura (it checks all of this again). */
+  private jaywalk(dt: number, p: THREE.Vector3): void {
+    this.fineWait = Math.max(0, this.fineWait - dt);
+    const st = this.stage.street;
+    if (this.fineWait > 0 || !this.outside || this.riding || this.ride || !onZebra(p) || !redFor(serverNow()) || st.crossing.distance(p) > COP_SIGHT) return;
+    this.fineWait = 65; st.crossing.fine(); this.cb.onEvent({ type: 'fined' });
   }
   private die(cause: 'car' | 'health', dir = 0, speed = 0): void {
     if (this.death) return;
-    this.getOff(); this.cig?.toss(); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
+    this.getOff(); this.cig?.toss(null); this.endWork(); this.keys.clear(); this.stick = { x: 0, y: 0 }; this.cb.onMenu(null); this.crit = null;
     this.singing = false; this.stage.shot = 'follow'; this.stage.room.play(null);
     this.player.stop(); this.player.hold(null);
     this.death = new Death(this.scene, this.pack, this.player, cause, dir, speed, this.camera, this.stage.room.left);
@@ -826,9 +883,10 @@ export class Engine {
     return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
   }
   /** Others announce where they are going; their figure walks there by itself. */
-  remote(s: PlayerState): void { syncRemote(this.remotes, s, { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }); }
+  private get remoteEnv() { return { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }; }
+  remote(s: PlayerState): void { syncRemote(this.remotes, s, this.remoteEnv, this.waiting); }
   relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
-  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } this.av.delete(id); }
+  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } this.waiting.delete(id); this.av.delete(id); }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
 
   /** The hall from above, as it is right now. People on the street are not on the plan. */
@@ -879,9 +937,24 @@ export class Engine {
       if (this.slow > 0.024 && pr > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, pr - 0.25)); }
       else if (this.slow < 0.0185 && pr < top) { this.tuned = t; this.renderer.setPixelRatio(Math.min(top, pr + 0.25)); }
     }
-    if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > Engine.TOUR) this.endRide(); }
+    if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > RIDE_SECONDS) this.endRide(); else this.cabin?.update(dt, this.ride.t / RIDE_SECONDS, this.camera.aspect); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
-    if (this.cig) { this.cig.update(dt); if (this.cig.gone) this.cig = null; }
+    if (this.cig) {
+      const c = this.cig;
+      c.update(dt);
+      // Stopped on the way to the urn (another tap, a wall): the cigarette stays in the hand.
+      if (c.carrying && !this.player.moving) c.rest();
+      if (c.gone) {
+        this.cig = null;
+        if (c.butt) this.cb.onEvent({ type: 'butt', place: c.butt });
+        if (this.smokeEyes) { this.smokeEyes = false; this.stage.setFirst(false); }
+      }
+    }
+    if (this.hand) {
+      const pose = this.player.animator.pose, on = !!this.cig && this.stage.eyes && !this.ride;
+      this.hand.update(dt, this.camera, on, this.cig?.carrying && (pose === 'walk' || pose === 'run' || pose === 'idle') ? 'cig' : pose, this.cig?.state.left ?? 0, this.cig?.state.ash ?? 0, this.player.moving || this.walkingKeys);
+      if (!this.cig && !on) { this.hand.dispose(); this.hand = null; }
+    }
     this.snow.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
     this.neonSign?.update(dt); // Update neon sign animation
     updateStreetNeon(this.streetNeon, dt); // Update street decorations
@@ -901,11 +974,13 @@ export class Engine {
     this.crowd.keepers[0].speak(this.keeperTalks && !this.crowd.playerWorks);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.pianoKeys.update(dt); this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
+    if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     avoid(everyone, dt, this.player, this.walkingKeys, this.stage.room.stage); this.smoke.update(dt, everyone);
+    this.stepOnBus();
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
@@ -934,7 +1009,7 @@ export class Engine {
       this.renderer.setRenderTarget(rt); this.renderer.render(this.scene, cam); this.renderer.setRenderTarget(null);
       scr.visible = true; card.visible = true;
     }
-    if (!this.covered) this.renderer.render(this.scene, this.camera);
+    if (!this.covered) { if (this.ride && this.cabin) this.cabin.render(this.renderer); else this.renderer.render(this.scene, this.camera); }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
   }
@@ -958,5 +1033,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.hand?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }

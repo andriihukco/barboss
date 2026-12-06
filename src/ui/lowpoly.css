@@ -3,14 +3,15 @@
 
 /* A shape sets --c (the size of its cut corners); the polygon below turns that into a chamfer. */
 .panel, .btn, .chip, .field, .pick, .hud-key, .hud-pop, .hud-eye, .swatch, .stick, .stick span,
-.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-full, .inv-empty {
+.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-full, .inv-empty, .chat-badge {
   border-radius: 0;
   clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
 }
 .panel, .hud-pop { --c: 16px; border-radius: 0 !important; }
 .btn, .chip, .field, .hud-key { --c: 8px; }
 .pick { --c: 10px; }
-.rounded-full { --c: min(30%, 14px); } .inv-empty { --c: 16px; }
+/* Pills and dots were round: now cut at the corners, by at most a third of their own size so a thin bar stays a bar. */
+.rounded-full, .chat-badge { --c: min(5px, 30%); } .inv-empty { --c: 16px; }
 .rounded-md, .rounded-lg { --c: 6px; } .rounded-xl { --c: 9px; } .rounded-2xl { --c: 12px; } .rounded-3xl { --c: 16px; }
 .swatch, .hud-eye, .stick, .stick span { --c: 30%; }
 .btn:focus-visible, .chip:focus-visible, .hud-key:focus-visible, .pick:focus-visible, .field:focus-visible { outline: 2px solid var(--color-cherry); outline-offset: -4px; }

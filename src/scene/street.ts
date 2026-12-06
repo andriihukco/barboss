@@ -1,3 +1,6 @@
+import { signalAt, type Signal } from '../game/lights';
+import { serverNow } from '../net/clock';
+import { Crossing } from './crossing';
 import * as THREE from 'three';
 import { ATM_X, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
@@ -5,6 +8,7 @@ import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
 import { Snowfall, drifts, lightString, snowman, wreath } from './christmas';
 import { Door } from './door';
+import { lowPolyProp } from './street-props';
 import type { Sim } from './Sim';
 import { neonSign, sign } from './textures';
 import { Traffic } from './traffic';
@@ -15,8 +19,11 @@ const GREEN = '#2f5d50', BRICK = '#97573a', STONE = '#d9cbb0', FRONT = HALF_D + 
 /** Houses stand on both sides and close the street at its ends, so there is always something to see. */
 export class Street {
   readonly root = new THREE.Group();
-  private door: Door;
+  private doors: Door[];
   readonly traffic: Traffic;
+  readonly crossing: Crossing;
+  /** The colours of the lights right now. */
+  signal: Signal = signalAt(0);
   private snow: Snowfall | null = null;
 
   constructor(pack: Pack) {
@@ -39,7 +46,11 @@ export class Street {
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Автобус', '#ffffff'), transparent: true }));
       plate.position.set(x, 2.55, z + (yaw ? -0.03 : 0.03)); plate.rotation.y = yaw; this.root.add(plate);
     }
-    b.box('#1c1a18', 0.55, 0.06, 0.4, CAT_HOLE_POS.x, 0.03, CAT_HOLE_POS.z);
+    // The cat's burrow: a low faceted mound of earth (snow in winter) with a dark opening towards the road, where the cat comes and goes.
+    { const { x, z } = CAT_HOLE_POS;
+      b.add(new THREE.DodecahedronGeometry(0.4, 0).scale(1.25, 0.55, 1.05).translate(x, 0.08, z + 0.2), pick('#6b4f36', '#eef2f6'));
+      b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 7, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(x, 0.02, z - 0.16), '#1c1a18');
+      for (const [dx, dz, r] of [[-0.42, -0.05, 0.07], [0.4, 0.1, 0.06], [0.3, -0.22, 0.045]] as const) b.add(new THREE.DodecahedronGeometry(r, 0).translate(x + dx, r * 0.5, z + dz), '#8d8a84'); }
     if (X) {
       snowman(b, 6.4, 24.1 + FAR); snowman(b, 11.1, 24.1 + FAR);
       // Drifts: along both kerbs and the foot of the bar's wall far from the door, plus big ones in the park's corners and at the street's ends.
@@ -62,7 +73,9 @@ export class Street {
       for (let i = 0, n = Math.round(w / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(w / n, 0.03, 1.05).rotateX(0.5).translate(a + ((i + 0.5) * w) / n, 3.02, FRONT + 0.45), i % 2 ? '#f0e6d2' : '#a03448');
       if (X) b.add(new THREE.BoxGeometry(w, 0.07, 1.0).rotateX(0.5).translate(c, 3.075, FRONT + 0.44), '#f8fafc');
     }
-    b.box(GREEN, 0.14, 2.4, 0.3, DOOR_X - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, DOOR_X + 0.67, 1.2, z);
+    for (const e of [DOOR_X]) { b.box(GREEN, 0.14, 2.4, 0.3, e - 0.67, 1.2, z); b.box(GREEN, 0.14, 2.4, 0.3, e + 0.67, 1.2, z); }
+    // A stone step in each doorway, and a brass sill.
+    for (const e of [DOOR_X]) { b.box(STONE, 1.5, 0.05, 0.5, e, 0.025, FRONT + 0.15); b.box('#c79a4e', 1.2, 0.02, 0.1, e, 0.06, z); }
     // Upper floors of the bar's own house.
     const W = RIGHT + 0.2 - L, C = (L + RIGHT + 0.2) / 2;
     if (X) {
@@ -76,27 +89,25 @@ export class Street {
       const lit = Math.abs(Math.sin(x * 3.7 + f * 9)) < 0.45, y = WALL_H + 1.75 + f * 3.1;
       b.box(STONE, 1.2, 1.9, 0.08, x, y, FRONT + 0.02); b.box(lit ? '#ffcf85' : '#33445a', 0.96, 1.66, 0.04, x, y, FRONT + 0.06, true); b.box(STONE, 0.06, 1.66, 0.05, x, y, FRONT + 0.07); b.box(STONE, 1.36, 0.1, 0.26, x, y - 0.98, FRONT + 0.1);
     }
-    for (const p of PROPS) if (p.z > HALF_D) b.model(p.model, p.x, 0, p.z, p.yaw);
+    for (const p of PROPS) if (p.z > HALF_D && !lowPolyProp(b, p.model, p.x, p.z, p.yaw)) b.model(p.model, p.x, 0, p.z, p.yaw);
     // Pharmacy next door: a green cross towards the street and one towards people walking by.
     const GLOW = '#35d873', cross = (x: number, y: number, z: number, w: number, d: number) => { b.box(GLOW, w * 3 || d, 0.2, w ? d : 0.6, x, y, z, true); b.box(GLOW, w || d, 0.6, w ? d : 0.2, x, y, z, true); };
     b.box('#1c5238', 4.4, 0.72, 0.08, PHARMACY_X, 3.48, FRONT + 0.02); cross(PHARMACY_X - 1.6, 3.48, FRONT + 0.08, 0.2, 0.06); cross(PHARMACY_X - 2.8, 3.48, FRONT + 0.4, 0, 0.08);
     // The pharmacy is a real shop behind its window: floor, walls, shelves, a counter and lamps. The door stays shut, nobody goes in.
     {
-      const X0 = RIGHT + 0.25, X1 = X0 + 6.02, wx0 = PHARMACY_X - 1.2, wx1 = PHARMACY_X + 2.2, wc = (wx0 + wx1) / 2, ww = wx1 - wx0, trim = '#39734f', zf = HALF_D + 0.1;
+      const X0 = RIGHT + 0.25, X1 = X0 + 6.02, wx0 = PHARMACY_X - 1.86, wx1 = PHARMACY_X + 1.54, wc = (wx0 + wx1) / 2, ww = wx1 - wx0, trim = '#39734f', zf = HALF_D + 0.1;
       const seg = (c: string, a: number, e: number, y0: number, y1: number) => b.box(c, e - a, y1 - y0, T, (a + e) / 2, (y0 + y1) / 2, zf);
-      const doorX = X0 + 0.92, doorW = 1.05, doorL = doorX - doorW / 2, doorR = doorX + doorW / 2;
+      const doorX = X1 - 0.72, doorW = 1.2, doorL = doorX - doorW / 2, doorR = doorX + doorW / 2;
       const facade = '#d7e5d7';
-      seg(facade, X0, doorL, 0, WALL_H); seg(facade, doorR, wx0, 0, WALL_H); seg(facade, doorL, doorR, 2.4, WALL_H);
-      seg(facade, wx0, wx1, 0, 0.95); seg(facade, wx0, wx1, 2.85, WALL_H); seg(facade, wx1, X1, 0, WALL_H);
+      seg(facade, X0, wx0, 0, WALL_H); seg(facade, wx1, doorL, 0, WALL_H); seg(facade, doorL, doorR, 2.4, WALL_H); seg(facade, doorR, X1, 0, WALL_H);
+      seg(facade, wx0, wx1, 0, 0.95); seg(facade, wx0, wx1, 2.85, WALL_H);
       b.box(STONE, ww + 0.2, 0.08, 0.36, wc, 0.93, zf + 0.04); b.box(trim, ww, 0.06, 0.1, wc, 0.98, zf); b.box(trim, ww, 0.06, 0.1, wc, 2.82, zf);
       for (let i = 0; i <= 2; i++) b.box(trim, 0.06, 1.9, 0.1, wx0 + (ww * i) / 2, 1.9, zf);
       // The closed entrance is decorative; the street navigation wall keeps people outside.
       for (const x of [doorL, doorR]) b.box(STONE, 0.12, 2.5, 0.18, x, 1.25, zf + 0.1);
       b.box(STONE, doorW + 0.12, 0.12, 0.18, doorX, 2.42, zf + 0.1);
-      b.box('#286947', doorW - 0.08, 2.27, 0.08, doorX, 1.14, zf + 0.17);
-      b.box('#194b34', 0.58, 0.68, 0.04, doorX, 1.7, zf + 0.23);
-      b.box('#d4eddd', 0.5, 0.6, 0.02, doorX, 1.7, zf + 0.26);
-      b.box('#d8b25a', 0.06, 0.22, 0.06, doorX + 0.31, 1.02, zf + 0.24);
+      // A steel-framed glass door in the right bay. It stays shut.
+      const glassDoor = new Door(pack, doorX, 'glass'); this.root.add(glassDoor.root);
       b.box(STONE, 1.35, 0.08, 0.48, doorX, 0.04, zf + 0.28);
       for (let i = 0, n = Math.round(ww / 0.4); i < n; i++) b.add(new THREE.BoxGeometry(ww / n, 0.03, 1.05).rotateX(0.5).translate(wx0 + ((i + 0.5) * ww) / n, 3.02, FRONT + 0.45), i % 2 ? '#ecf5e9' : '#49a66b');
       // The rooms behind the glass.
@@ -206,15 +217,19 @@ export class Street {
     // The zoo's sign faces the park.
     const zoo = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Зоомагазин', '#ffffff'), transparent: true }));
     zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
-    this.door = new Door(pack); this.root.add(this.door.root);
+    this.doors = [new Door(pack, DOOR_X, 'wood')]; for (const d of this.doors) this.root.add(d.root);
     this.traffic = new Traffic(pack, this.root);
+    this.crossing = new Crossing(pack); this.root.add(this.crossing.root);
     if (X) { this.snow = new Snowfall(); this.root.add(this.snow.points); }
   }
 
   /** @returns true on the frame the door starts to open. */
   update(dt: number, people: Sim[], cam: THREE.Vector3): boolean {
-    this.traffic.update(dt, cam, people[0].pos);
+    this.signal = signalAt(serverNow());
+    this.traffic.update(dt, cam, people[0].pos, this.signal);
+    this.crossing.update(dt, this.signal, people[0].pos, cam);
     this.snow?.update(dt, cam);
-    return this.door.update(dt, people);
+    for (const p of people) p.held = false;
+    return this.doors.map((d) => d.update(dt, people)).some(Boolean);
   }
 }
