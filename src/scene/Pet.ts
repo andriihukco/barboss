@@ -72,7 +72,12 @@ export class Pet {
     });
     // Clothes are drawn to measure and skinned to the body or the head, so they move with the pet.
     const tint = new THREE.Color();
-    for (const { geo, colour, bone } of petWearPieces({ body: front && box('body'), head }, wear)) {
+    // Where the skull really ends between the ears, so a hat sits on it and does not float over it.
+    const hg = pack.asset(`${kind}:head`), hp = hg.getAttribute('position'), cz = head.min[2] + head.size[2] * 0.42;
+    let crown = -Infinity;
+    for (let i = 0; i < hp.count; i++) if (Math.abs(hp.getX(i)) < head.size[0] * 0.3 && Math.abs(hp.getZ(i) - cz) < head.size[2] * 0.25) crown = Math.max(crown, hp.getY(i));
+    hg.dispose();
+    for (const { geo, colour, bone } of petWearPieces({ body: front && box('body'), head: { min: head.min, size: head.size, crown: Number.isFinite(crown) ? crown : undefined } }, wear)) {
       const base = pos.length / 3, n = geo.getAttribute('position').count, nrm = geo.getAttribute('normal');
       pos.push(...geo.getAttribute('position').array); nor.push(...nrm.array); tint.set(colour);
       for (let i = 0; i < n; i++) { col.push(tint.r, tint.g, tint.b); joint.push(bone, 0, 0, 0); weight.push(1, 0, 0, 0); }

@@ -72,6 +72,14 @@ export class Person {
     }
     if (coat) {
       pos.set(coat.pos, v0 * 3); nor.set(coat.nor, v0 * 3); col.set(coat.col, v0 * 3); ji.set(coat.ji, v0 * 4); wi.set(coat.wi, v0 * 4);
+      // The garment moves with the body under it: every point takes the bones and weights of the nearest body vertex, so a seated or bent hero does not stretch or fold the cloth.
+      const nb = body.c[1];
+      for (let c = 0, n = coat.col.length / 3; c < n; c++) {
+        let best = 0, bd = Infinity;
+        const x = coat.pos[c * 3], y = coat.pos[c * 3 + 1], z = coat.pos[c * 3 + 2];
+        for (let b = 0; b < nb; b++) { const dx = pos[b * 3] - x, dy = pos[b * 3 + 1] - y, dz = pos[b * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = b; } }
+        for (let k = 0; k < 4; k++) { ji[(v0 + c) * 4 + k] = ji[best * 4 + k]; wi[(v0 + c) * 4 + k] = wi[best * 4 + k]; }
+      }
       for (let i = 0; i < coat.idx.length; i++) idx[t0 + i] = coat.idx[i] + v0;
     }
     const g = new THREE.BufferGeometry();

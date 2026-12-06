@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PetWear } from './pets';
 
 /** Size and place of the two parts a pet's clothes hang on, as the model pack measures them. */
-export interface PetFit { body: { min: number[]; size: number[] }; head: { min: number[]; size: number[] } }
+export interface PetFit { body: { min: number[]; size: number[] }; head: { min: number[]; size: number[]; /** Height of the skull where a hat sits, without the ears: the box top is too high on pets with tall ears. */ crown?: number } }
 /** One piece of clothing as vertex data, skinned to a single bone (0 = body, 1 = head). */
 export interface WearPiece { geo: THREE.BufferGeometry; colour: string; bone: 0 | 1 }
 
@@ -30,7 +30,7 @@ export function petWearPieces(fit: PetFit, wear: PetWear): WearPiece[] {
     scarf.forEach((c, i) => out.push(tube(r, r * 1.08, step, [0, y, z + (i - (scarf.length - 1) / 2) * step], c)));
     out.push({ geo: new THREE.BoxGeometry(0.045, r * 1.1, 0.03).translate(r * 0.7, y - r * 0.85, z + 0.04), colour: scarf[0], bone: 0 });
   }
-  const top = head.min[1] + head.size[1], cz = head.min[2] + head.size[2] * 0.42, s = head.size[0] * 0.42;
+  const top = head.crown ?? head.min[1] + head.size[1], cz = head.min[2] + head.size[2] * 0.42, s = head.size[0] * 0.42;
   if (wear.hat === 'cap') {
     out.push({ geo: new THREE.SphereGeometry(s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1.05).translate(0, top - 0.025, cz), colour: '#2f6fc4', bone: 1 });
     out.push({ geo: new THREE.BoxGeometry(s * 1.5, 0.018, s * 0.9).translate(0, top - 0.03, cz + s * 1.1), colour: '#1d4a8a', bone: 1 });
