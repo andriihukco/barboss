@@ -21,7 +21,7 @@ export function useSheet(snaps: number[], start: number, dismiss?: () => void, p
     setI(tall.reduce((best, s, k) => (Math.abs(s - want) < Math.abs(tall[best] - want) ? k : best), 0));
   };
   const style: CSSProperties = { [prop]: live !== null ? `${live}px` : `${snaps[i]}dvh`, transition: live !== null ? 'none' : `${prop === 'height' ? 'height' : 'max-height'} .28s cubic-bezier(.2,.8,.2,1)` };
-  return { style, index: i, set: setI, handle: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
+  return { style, index: i, set: setI, /** The share of the screen height the sheet covers now, also while it is dragged. */ share: (live !== null ? live : px(snaps[i])) / innerHeight, handle: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
 }
 
 /** The grab bar on top of a sheet. The touch area is much bigger than the bar itself. */

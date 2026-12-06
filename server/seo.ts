@@ -5,13 +5,14 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repl
 function meta(html: string, key: string, value: string): string {
   return html.replace(new RegExp(`(<meta (?:property|name)="${key}" content=")[^"]*(")`), (_, a: string, b: string) => `${a}${esc(value)}${b}`);
 }
-export interface Card { title: string; description: string; path: string; invite?: boolean }
+export interface Card { title: string; description: string; path: string; invite?: boolean; /** A picture for the link card (1200 by 630), instead of the bar's sign. */ image?: { url: string; alt: string } }
 
 export function withCard(html: string, c: Card): string {
   const url = `${SITE}${c.path}`;
   let out = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(c.title)}</title>`);
   for (const [k, v] of [['description', c.description], ['og:title', c.title], ['og:description', c.description], ['og:url', url], ['twitter:title', c.title], ['twitter:description', c.description]] as const) out = meta(out, k, v);
   out = out.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${SITE}/$2`);
+  if (c.image) for (const [k, v] of [['og:image', c.image.url], ['og:image:alt', c.image.alt], ['twitter:image', c.image.url]] as const) out = meta(out, k, v);
   if (c.invite) out = out.replace(/(<meta name="robots" content=")[^"]*(")/, '$1noindex, follow$2');
   return out;
 }

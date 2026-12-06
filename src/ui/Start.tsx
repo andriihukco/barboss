@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Appearance } from '../models/look';
+import type { Inviter } from '../net/invite';
+import { InviteBanner } from './InviteBanner';
 import { Shot } from './Shot';
 import { MailIcon, TelegramButton } from './TelegramLink';
 
@@ -17,8 +19,8 @@ export interface Badge { /** The hero has no hobbies, character, age or city yet
  * The first screen. One column that scrolls when the window is short, so nothing is cut off.
  * Someone with a hero sees the badge first; someone new sees the way to make one. Both can come back by e-mail.
  */
-export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
-  badge: Badge | null; busy?: boolean; error?: string; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
+export function Start({ badge, inviter = null, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
+  badge: Badge | null; /** Who sent the friend link that was opened, if any. */ inviter?: Inviter | null; busy?: boolean; error?: string; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
 }) {
   const [sure, setSure] = useState(false);
   return (
@@ -27,13 +29,15 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
         <h1 className="mx-auto w-[min(17rem,70vw)] lg:w-[min(20rem,100%)]"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-full drop-shadow-[0_0_24px_rgba(28,140,255,.35)]" /></h1>
         <p className="text-center text-sm font-bold opacity-90 md:text-base">Український онлайн-бар для живих зустрічей, музики та вечорів із друзями.</p>
 
+        {inviter && <InviteBanner inviter={inviter} dark />}
+
         {badge && (
           <section aria-label="Твій герой" className="flex items-center gap-3 rounded-2xl border border-[#e2a93b]/40 bg-white/[0.07] p-3">
             <Shot of={{ look: badge.look, frame: 'face' }} className="size-16 shrink-0 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/30 p-1" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-lg font-black">{badge.nick}</div>
               <div className="text-xs font-bold text-[#f1c86b]">✦ {badge.aura} аури</div>
-              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Герой збережений: його можна повернути</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережений: прив’язати пошту</button>}
+              {badge.saved ? <div className="text-xs font-semibold text-cream/65">Героя збережено. Його можна повернути</div> : <button className="text-left text-xs font-bold text-[#f1c86b] underline underline-offset-2" onClick={onSave}>Не збережено. Прив’язати пошту</button>}
             </div>
           </section>
         )}
@@ -61,7 +65,7 @@ export function Start({ badge, busy = false, error = '', onEnter, onCreate, onNe
         <ul className="grid grid-cols-2 gap-2 max-[900px]:hidden [@media(max-height:760px)]:hidden" aria-label="Про бар">
           {ABOUT.map(([title, detail]) => <li key={title} className="rounded-xl border border-white/10 bg-white/[0.05] p-2.5"><h2 className="text-sm font-extrabold">{title}</h2><p className="mt-0.5 text-xs leading-snug text-cream/70">{detail}</p></li>)}
         </ul>
-        <p className="text-center text-xs leading-relaxed text-cream/55">18+ · Мікрофон не обов’язковий: без нього ти слухаєш, а заговорити зможеш у барі. Гроші в грі вигадані.</p>
+        <p className="text-center text-xs leading-relaxed text-cream/55">18+. Мікрофон не потрібен. Без нього ти слухаєш, а говорити можна вже в барі. Гроші в грі вигадані.</p>
       </div>
     </aside>
   );

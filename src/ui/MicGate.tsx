@@ -15,7 +15,7 @@ export function MicGate({ problem, busy = false, onTry, onClose }: { problem: Mi
     <Modal title="Голосовий чат" onClose={onClose}>
       <h3 className="text-lg font-black">{title}</h3>
       <p className={`mt-1 text-sm font-semibold ${problem ? 'text-cherry' : 'text-wood/75'}`} role={problem ? 'alert' : undefined}>{hint}</p>
-      <button className="btn btn-primary mt-4 w-full !min-h-12" disabled={busy} onClick={onTry}>{busy ? 'Чекаємо на відповідь браузера…' : problem ? 'Спробувати ще' : 'Дозволити мікрофон'}</button>
+      <button className="btn btn-primary mt-4 w-full !min-h-12" disabled={busy} onClick={onTry}>{busy ? 'Чекаємо на відповідь браузера' : problem ? 'Спробувати ще' : 'Дозволити мікрофон'}</button>
       <button className="btn btn-ghost mt-2 w-full !min-h-12" onClick={onClose}>Слухати без мікрофона</button>
     </Modal>
   );

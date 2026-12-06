@@ -35,14 +35,14 @@ export function Atm({ wallet, nick, test, onPay, onClose, start = 'card' }: { wa
 
   const say: Record<Page, ReactNode> = {
     card: <><h2>Банкомат</h2><p>Вставте картку, щоб почати</p></>,
-    reading: <><h2>Зчитуємо картку…</h2><p>Не виймайте її</p></>,
-    home: <><h2>Гаманець: {nick || 'гість'}</h2><p>На рахунку</p><strong>{uah(wallet)}</strong></>,
-    amount: <><h2>Оберіть суму</h2><p>{test ? 'Тестовий режим: справжні гроші не списуються' : 'Оплату ще не підключено'}</p></>,
+    reading: <><h2>Зчитуємо картку</h2><p>Не виймайте її</p></>,
+    home: <><h2>Гаманець {nick || 'гість'}</h2><p>На рахунку</p><strong>{uah(wallet)}</strong></>,
+    amount: <><h2>Оберіть суму</h2><p>{test ? 'Тестовий режим. Справжні гроші не списуються' : 'Оплату ще не підключено'}</p></>,
     how: <><h2>Поповнення на {uah(amount)}</h2><p>Чим платите?</p></>,
-    working: <><h2>Виконуємо операцію…</h2><p>Зачекайте, будь ласка</p></>,
-    done: <><h2>Готово! Заберіть чек</h2><p>Тепер на рахунку</p><strong>{uah(wallet)}</strong></>,
+    working: <><h2>Виконуємо операцію</h2><p>Зачекайте, будь ласка</p></>,
+    done: <><h2>Готово. Заберіть чек</h2><p>Тепер на рахунку</p><strong>{uah(wallet)}</strong></>,
     failed: <div role="alert"><h2>Операцію не виконано</h2><p>Гроші не зараховано</p></div>,
-    list: <><h2>Останні операції</h2>{lost ? <p role="alert">Виписка не завантажилася</p> : !st ? <p>Завантажуємо…</p> : !st.items.length ? <p>Операцій ще не було</p>
+    list: <><h2>Останні операції</h2>{lost ? <p role="alert">Виписка не завантажилася</p> : !st ? <p>Завантажуємо</p> : !st.items.length ? <p>Операцій ще не було</p>
       : <ul className="atm-list">{st.items.slice(0, 20).map((t) => <li key={t.id}><span>{title(t)[0]}<small>{time(t.created_at)}</small></span><b data-in={t.amount > 0}>{money(t.amount)}</b></li>)}</ul>}</>,
   };
   const inside = page !== 'card';

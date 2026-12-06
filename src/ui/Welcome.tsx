@@ -5,9 +5,9 @@ import { Passport } from './Passport';
 
 export type Beat = 'lore' | 'id' | 'drink' | 'save';
 const LORE = [
-  'Вітаю в BarBoss! Це бар, де всі живі: люди, музика й вечори до ранку.',
-  'Наливай коктейлі, співай караоке, грай у кубики. Гроші тут вигадані, а друзі справжні.',
-  'Є одне правило: заходять лише з 18 років. Покажи посвідчення?',
+  'Привіт. Це BarBoss, бар, де всі гості справжні. Тут музика, розмови й вечори до ранку.',
+  'Тут можна замовити коктейль, заспівати в караоке й зіграти в кубики. Гроші вигадані, люди справжні.',
+  'Одне правило. Заходять з 18 років. Покажеш посвідчення?',
 ];
 
 /** The barman greets a new guest: a short story of the place, a look at the ID card, a free first cocktail, and a hint to save the hero. */
@@ -26,16 +26,16 @@ export function Welcome({ look, passport, details, beat = 'lore', drinking = fal
         <button className="btn btn-primary !min-h-12" onClick={() => (last ? setNow('id') : setLine(line + 1))}>{last ? 'Показати посвідчення' : 'Далі'}</button>
       </>}
       {now === 'id' && <>
-        <p className="text-base font-bold leading-snug">{passport.age && passport.city ? `Так-так, ${look.name}… ${passport.age} років, ${passport.city}. Усе чесно, тобі є 18.` : `Так-так, ${look.name}… Тобі є 18, це головне. Решту посвідчення допишеш, коли буде час.`}</p>
+        <p className="text-base font-bold leading-snug">{passport.age && passport.city ? `${look.name}, ${passport.age} років, ${passport.city}. Усе добре, заходь.` : `${look.name}, тобі є 18, цього досить. Решту допишеш потім.`}</p>
         <Passport look={look} passport={passport} details={details} />
-        <button className="btn btn-primary !min-h-12" onClick={() => { setNow('drink'); onDrink(); }}>Дякую, Панасе</button>
+        <button className="btn btn-primary !min-h-12" onClick={() => { setNow('drink'); onDrink(); }}>Дякую</button>
       </>}
       {now === 'drink' && <>
-        <p className="text-base font-bold leading-snug">Тримай «Три вишні» за рахунок закладу. Перший коктейль завжди безкоштовний.</p>
-        <button className="btn btn-primary !min-h-12" disabled={drinking} onClick={() => setNow('save')}>{drinking ? 'Смакуємо…' : 'Смачного!'}</button>
+        <p className="text-base font-bold leading-snug">Тримай «Три вишні». Перший коктейль безкоштовний.</p>
+        <button className="btn btn-primary !min-h-12" disabled={drinking} onClick={() => setNow('save')}>{drinking ? 'Смакуємо' : 'Смачного'}</button>
       </>}
       {now === 'save' && <>
-        <p className="text-base font-bold leading-snug">І порада: додай пошту, щоб герой і гривні не зникли, коли змінюєш пристрій.</p>
+        <p className="text-base font-bold leading-snug">Додай пошту, і герой та гривні не зникнуть, якщо змінити пристрій.</p>
         <div className="grid grid-cols-2 gap-2"><button className="btn btn-ghost !min-h-12" onClick={onDone}>Пізніше</button><button className="btn btn-primary !min-h-12" onClick={onSave}>Зберегти героя</button></div>
       </>}
     </aside>

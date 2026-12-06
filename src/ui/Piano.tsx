@@ -134,7 +134,7 @@ export function Piano({ onClose, onNote, onView, onLight, onSong, initial, error
           <div className="flex items-center gap-2">
             <button className="chip" onClick={back} aria-label="До списку пісень">‹</button>
             <div className="min-w-0 flex-1" role="status">
-              <b className="block truncate text-sm leading-tight">{idle >= IDLE - 20 ? `Ви ще тут? ${Math.max(0, Math.ceil(IDLE - idle))}` : done ? (paid?.pay ? `Браво! +${paid.pay} ₴` : paid ? 'Без нагороди' : 'Рахуємо…') : mode === 'free' ? 'Вільна гра' : mode === 'learn' ? `${song.title} · ₴` : song.title}</b>
+              <b className="block truncate text-sm leading-tight">{idle >= IDLE - 20 ? `Ви ще тут? ${Math.max(0, Math.ceil(IDLE - idle))}` : done ? (paid?.pay ? `Браво, +${paid.pay} ₴` : paid ? 'Без нагороди' : 'Рахуємо') : mode === 'free' ? 'Вільна гра' : mode === 'learn' ? `${song.title} · ₴` : song.title}</b>
               {mode !== 'free' && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-wood/15" aria-hidden><div className="h-full transition-[width]" style={{ width: `${(step / total) * 100}%`, background: color.gold }} /></div>}
             </div>
             {mode !== 'free' && <button className="chip" aria-pressed={slow} onClick={() => setSlow(!slow)} aria-label="Повільніше">🐢</button>}

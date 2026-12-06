@@ -15,9 +15,9 @@ export const cartCount = (cart: Cart) => Object.values(cart).reduce((t, n) => t 
 export function Stepper({ n, name, disabled, onChange }: { n: number; name: string; disabled?: boolean; onChange: (n: number) => void }) {
   return (
     <div className="qty" role="group" aria-label={name}>
-      <button type="button" aria-label={`Менше: ${name}`} disabled={disabled || n <= 0} onClick={() => onChange(n - 1)}>−</button>
+      <button type="button" aria-label={`Менше ${name}`} disabled={disabled || n <= 0} onClick={() => onChange(n - 1)}>−</button>
       <output aria-live="polite" data-on={n > 0}>{n}</output>
-      <button type="button" aria-label={`Більше: ${name}`} disabled={disabled || n >= MAX_EACH} onClick={() => onChange(n + 1)}>+</button>
+      <button type="button" aria-label={`Більше ${name}`} disabled={disabled || n >= MAX_EACH} onClick={() => onChange(n + 1)}>+</button>
     </div>
   );
 }
@@ -62,12 +62,12 @@ export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab
             <div className={`vend-shelf grid grid-cols-2 gap-x-3 gap-y-2 p-3 ${goods.length % 4 === 0 ? 'xl:grid-cols-4' : 'md:grid-cols-3 xl:grid-cols-4'}`}>
               {goods.map((g, i) => (
                 <div key={g.id} className="vend-slot" data-on={!!cart[g.id]}>
-                  <button className="group w-full" aria-label={`Додати: ${g.name}, ${g.price} ₴`} disabled={busy || (cart[g.id] ?? 0) >= MAX_EACH} onClick={() => set(g.id, (cart[g.id] ?? 0) + 1)}>
+                  <button className="group w-full" aria-label={`Додати ${g.name}, ${g.price} ₴`} disabled={busy || (cart[g.id] ?? 0) >= MAX_EACH} onClick={() => set(g.id, (cart[g.id] ?? 0) + 1)}>
                     <Shot of={{ goods: g.id }} className="h-24 w-full transition-transform group-hover:scale-105 group-active:translate-y-1 md:h-28" />
                   </button>
                   <span className="vend-tag"><span>{cab.tag}{i + 1}</span><span>{g.price} ₴</span></span>
                   <b className="mt-1 text-[13px] leading-tight">{g.name}</b><span className="text-xs opacity-80">{g.note}</span>
-                  <span className="text-xs font-bold">{cab.have(g.id) > 0 ? `У інвентарі: ${cab.have(g.id)}` : '\u00a0'}</span>
+                  <span className="text-xs font-bold">{cab.have(g.id) > 0 ? `В інвентарі ${cab.have(g.id)}` : '\u00a0'}</span>
                   <Stepper n={cart[g.id] ?? 0} name={g.name} disabled={busy} onChange={(n) => set(g.id, n)} />
                 </div>
               ))}

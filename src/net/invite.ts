@@ -1,3 +1,4 @@
+import type { Appearance } from '../models/look';
 import { rpc } from './api';
 
 /** Friend links look like barboss.bar/i/<code>. Opening one is remembered here until the new player has a session. */
@@ -19,6 +20,18 @@ export async function claimInvite(): Promise<void> {
   if (!code) return;
   await rpc('claim_invite', { code }).then(() => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }, () => undefined);
 }
+
+/** What a friend link shows about the person who sent it. */
+export interface Inviter { nick: string; aura: number; joined: number; city: string; trait: string; appearance: Appearance }
+/** The code of a link opened on this device that has not been used yet. */
+export function waitingInvite(): string | null { try { return localStorage.getItem(KEY); } catch { return null; } }
+/** Who sent the link: their hero and a few numbers. Null when the link is old or the server cannot say. */
+export async function inviterOf(code: string): Promise<Inviter | null> {
+  const r = await fetch(`/api/invite/${code}`).catch(() => null);
+  return r?.ok ? (await r.json().catch(() => null)) as Inviter | null : null;
+}
+/** Keeps the picture that messengers show for this player's link. A failure is fine: the link then shows the bar's sign. */
+export async function saveInviteCard(png: Blob): Promise<void> { await fetch('/api/invite-card', { method: 'POST', body: png }).catch(() => undefined); }
 
 export const myInvite = () => rpc<{ code: string; joined: number }>('my_invite');
 
