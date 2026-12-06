@@ -14,6 +14,16 @@ export const nearEntry = (x: number, r = 0.6): number | null => ENTRIES.find((e)
  */
 export const FAR = 2.25;
 export const ROAD = { z0: 8.4, z1: 14.6 + FAR, mid: 11.5 + FAR / 2, laneN: 10.55, laneS: 14.65 };
+/**
+ * The zebra across the road, 3 m wide, running 1.5 m onto each pavement; it ends at the park. Cars stop 1.5 m before it, and a police officer
+ * stands beside it. Standing on the road part of it while the people's light is red is a fine.
+ */
+export const CROSSING = { x: 9.9, w: 3, z0: 6.9, z1: 18.35 };
+export const COP = { x: 12.45, z: 7.5, sight: 12 };
+/** Where a car going in direction `dir` (+1 east, -1 west) stops: the x its nose may not pass. */
+export const stopLine = (dir: 1 | -1): number => (dir > 0 ? CROSSING.x - CROSSING.w / 2 - 1.5 : CROSSING.x + CROSSING.w / 2 + 1.5);
+/** True on the stripes between the kerbs, where the cars drive. */
+export const onZebra = (p: { x: number; z: number }): boolean => Math.abs(p.x - CROSSING.x) < CROSSING.w / 2 && p.z > ROAD.z0 && p.z < ROAD.z1;
 export const leftEdge = (stage: number) => -7 - BAY * stage;
 
 /** Sections open before the room feels full, and close only well below that, so the wall does not flap. */
@@ -141,7 +151,7 @@ for (const [x, z] of PARK_LAMPS) fixedSolid.push({ x, z, w: 0.35, d: 0.35, stage
 /** Trees on the bar's side of the road. The bus shelter spans x -13.3 to -8.7 and a crown reaches 2.5 m, so none stands closer than that. */
 export const TREES_NEAR = [-22, -18.6, 13.6, 21];
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
-for (const [x, z, w, d] of [...TREES_NEAR.map((x) => [x, 7.75, 0.5, 0.5] as [number, number, number, number]), [-14, 15.5 + FAR, 0.5, 0.5], [-1, 15.5 + FAR, 0.5, 0.5], [13, 15.5 + FAR, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6 + FAR, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9 + FAR, 1.0, 1.7], [13.9, 15.9 + FAR, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
+for (const [x, z, w, d] of [...TREES_NEAR.map((x) => [x, 7.75, 0.5, 0.5] as [number, number, number, number]), [-14, 15.5 + FAR, 0.5, 0.5], [-1, 15.5 + FAR, 0.5, 0.5], [13, 15.5 + FAR, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6 + FAR, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [COP.x, COP.z, 0.5, 0.5], [-11.1, 15.9 + FAR, 1.0, 1.7], [13.9, 15.9 + FAR, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));

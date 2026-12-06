@@ -1,3 +1,4 @@
+import { syncClock } from './net/clock';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
 import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
@@ -69,7 +70,7 @@ import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' | 'fined' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -100,7 +101,7 @@ export default function App() {
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
   const [mic, setMic] = useState(false), [ear, setEar] = useState(true), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => { void adminApi.signedIn().then(setIsAdmin); }, []);
+  useEffect(() => { void adminApi.signedIn().then(setIsAdmin); void syncClock(); }, []);
   const [email, setEmail] = useState<string | null>(null), [signin, setSignin] = useState(false), [micGate, setMicGate] = useState<{ problem: MicProblem | null; busy: boolean } | null>(null), [entering, setEntering] = useState(false), [startError, setStartError] = useState('');
   const refreshMail = useCallback(() => { void mailState().then((m) => setEmail(m.email), () => setEmail(null)); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
@@ -190,6 +191,8 @@ export default function App() {
       if (r.delta > 0) ding(); else knock();
       say({ bin: `+${r.delta} аури. Бичок в урні`, street: `${r.delta} аури. Бичок на тротуарі`, early: 'Бичок в урні. Аура — за цигарку, яку курили хоча б 30 секунд', limit: 'Бичок в урні. Аура за урну — до 5 разів на добу' }[r.why]);
     }, (x: Error) => say(x.message));
+    // The officer saw it: the server checks the light, the place and his distance again, and takes the aura.
+    if (e.type === 'fined') return void store.fineCrossing().then((r) => { if (r.delta < 0) { setProfile((p) => p && { ...p, aura: r.aura }); knock(); say(`${r.delta} аури. Штраф за червоне світло`); } }, () => undefined);
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
     if (e.type === 'clean') return say('Увесь посуд чистий');
