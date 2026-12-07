@@ -8,6 +8,7 @@ import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { gamesRoom } from './gamesroom';
 import { staffDoor } from './office';
+import { BrokenCrane, darkMaterial } from './brokencrane';
 
 const WALL = HALF_D + 0.2, LOW = 2.7;
 
@@ -40,17 +41,17 @@ function stripes(b: Builder, axis: 'x' | 'z', at: number, n: 1 | -1, from: numbe
     if (axis === 'z') b.box(c, 0.02, h, 0.15, at + n * 0.01, y, t); else b.box(c, 0.15, h, 0.02, t, y, at + n * 0.01);
   }
 }
-/** A wall lamp: a brass bracket and a glowing shade, `n` points into the room. */
-function sconce(b: Builder, axis: 'x' | 'z', x: number, y: number, z: number, n: 1 | -1): void {
+/** A wall lamp: a brass bracket and a glowing shade, `n` points into the room. An unlit one has a dull grey shade. */
+function sconce(b: Builder, axis: 'x' | 'z', x: number, y: number, z: number, n: 1 | -1, lit = true): void {
   const [dx, dz] = axis === 'z' ? [n, 0] : [0, n];
   b.box(BRASS, axis === 'z' ? 0.06 : 0.1, 0.22, axis === 'z' ? 0.1 : 0.06, x + dx * 0.03, y, z + dz * 0.03);
-  b.box(GLOW, axis === 'z' ? 0.12 : 0.16, 0.24, axis === 'z' ? 0.16 : 0.12, x + dx * 0.11, y + 0.06, z + dz * 0.11, true);
+  b.box(lit ? GLOW : '#4e4640', axis === 'z' ? 0.12 : 0.16, 0.24, axis === 'z' ? 0.16 : 0.12, x + dx * 0.11, y + 0.06, z + dz * 0.11, lit);
   b.box(BRASS, axis === 'z' ? 0.14 : 0.18, 0.03, axis === 'z' ? 0.18 : 0.14, x + dx * 0.11, y + 0.2, z + dz * 0.11);
 }
 
 export class Backrooms {
   readonly root = new THREE.Group();
-  private dirty: THREE.InstancedMesh; private clean: THREE.InstancedMesh; private onBar: THREE.InstancedMesh;
+  private dirty: THREE.InstancedMesh; private clean: THREE.InstancedMesh; private onBar: THREE.InstancedMesh; private crane!: BrokenCrane;
 
   constructor(pack: Pack) {
     const room = (id: string) => BACKROOMS.find((r) => r.id === id)!, scullery = room('scullery'), passage = room('passage'), b = new Builder(pack, solidMaterial);
@@ -78,22 +79,31 @@ export class Backrooms {
       x.build(this.root, false);
     }
 
-    // The passage to the staff door: burgundy striped paper over a walnut dado, brass rails, wall lamps and a red runner. Lit like a speakeasy, not dark.
-    const d = new Builder(pack, solidMaterial);
-    shell(d, passage, '#7a3445', WALNUT, '#3d2a2e', '#3a2a30', LOW, LOOP.passageSide);
-    stripes(d, 'z', passage.x0, 1, passage.z, -WALL, 1.22, LOW - 0.1, '#7a3445', '#8f4356'); stripes(d, 'z', passage.x1, -1, passage.z, -WALL, 1.22, LOW - 0.1, '#7a3445', '#8f4356', LOOP.passageSide);
-    stripes(d, 'x', passage.z, 1, passage.x0, passage.x1, 1.22, LOW - 0.1, '#7a3445', '#8f4356');
-    for (const [x, n] of [[passage.x0, 1], [passage.x1, -1]] as const) { d.box(BRASS, 0.04, 0.04, -WALL - passage.z, x + n * 0.02, 1.22, (passage.z - WALL) / 2); d.box(BRASS, 0.05, 0.05, -WALL - passage.z, x + n * 0.025, LOW - 0.08, (passage.z - WALL) / 2); }
-    d.box('#8a2c3c', 1.0, 0.012, -WALL - passage.z - 0.4, (passage.x0 + passage.x1) / 2, 0.006, (passage.z - WALL) / 2 - 0.1); for (const k of [-0.46, 0.46]) d.box(BRASS, 0.03, 0.014, -WALL - passage.z - 0.4, (passage.x0 + passage.x1) / 2 + k, 0.007, (passage.z - WALL) / 2 - 0.1);
-    for (const z of [-6.1, -8.0]) sconce(d, 'z', passage.x0, 1.95, z, 1);
-    for (const z of [-5.6, -9.0]) sconce(d, 'z', passage.x1, 1.95, z, -1);
-    d.box(GLOW, 0.14, 0.03, -WALL - passage.z - 0.6, (passage.x0 + passage.x1) / 2, LOW - 0.03, (passage.z - WALL) / 2, true);
+    // The passage to the staff door: the lights are out. Burgundy striped paper over a walnut dado, brass rails and a red runner, all in the dark;
+    // dead wall lamps, and the only light is the broken crane's bulb. The staff door keeps its key pad and red strip, so it can still be found.
+    const d = new Builder(pack, darkMaterial), [paper, paper2, rail] = ['#7a3445', '#8f4356', BRASS];
+    shell(d, passage, paper, WALNUT, '#3d2a2e', '#3a2a30', LOW, LOOP.passageSide);
+    stripes(d, 'z', passage.x0, 1, passage.z, -WALL, 1.22, LOW - 0.1, paper, paper2); stripes(d, 'z', passage.x1, -1, passage.z, -WALL, 1.22, LOW - 0.1, paper, paper2, LOOP.passageSide);
+    stripes(d, 'x', passage.z, 1, passage.x0, passage.x1, 1.22, LOW - 0.1, paper, paper2);
+    // The low rail stops at the pass-through to the lounge on the east wall; the crown runs above it.
+    const [s0, s1] = LOOP.passageSide;
+    for (const [x, n] of [[passage.x0, 1], [passage.x1, -1]] as const) {
+      for (const [a, e] of n > 0 ? [[passage.z, -WALL]] : [[passage.z, s0], [s1, -WALL]]) d.box(rail, 0.04, 0.04, e - a, x + n * 0.02, 1.22, (a + e) / 2);
+      d.box(rail, 0.05, 0.05, -WALL - passage.z, x + n * 0.025, LOW - 0.08, (passage.z - WALL) / 2);
+    }
+    d.box('#8a2c3c', 1.0, 0.012, -WALL - passage.z - 0.4, (passage.x0 + passage.x1) / 2, 0.006, (passage.z - WALL) / 2 - 0.1); for (const k of [-0.46, 0.46]) d.box(rail, 0.03, 0.014, -WALL - passage.z - 0.4, (passage.x0 + passage.x1) / 2 + k, 0.007, (passage.z - WALL) / 2 - 0.1);
+    for (const z of [-6.1, -8.0]) sconce(d, 'z', passage.x0, 1.95, z, 1, false);
+    for (const z of [-5.6, -9.0]) sconce(d, 'z', passage.x1, 1.95, z, -1, false);
+    // The ceiling strip is dead too.
+    d.box('#3a3436', 0.14, 0.03, -WALL - passage.z - 0.6, (passage.x0 + passage.x1) / 2, LOW - 0.03, (passage.z - WALL) / 2);
     d.model('framed-art', passage.x0 + 0.04, 1.78, -7.0, Math.PI / 2);
-    // An old crane machine nobody plugs in any more, and crates.
-    d.model('claw-crane', 6.08, 0, -6.35, -Math.PI / 2); d.box('#6b4a30', 0.5, 0.36, 0.42, 4.9, 0.18, -9.05); d.box('#7a5638', 0.44, 0.34, 0.4, 4.88, 0.53, -9.06);
+    // Crates.
+    d.box('#6b4a30', 0.5, 0.36, 0.42, 4.9, 0.18, -9.05); d.box('#7a5638', 0.44, 0.34, 0.4, 4.88, 0.53, -9.06);
     d.build(this.root, false);
+    // The old crane machine, broken, with the one bulb that still catches.
+    this.crane = new BrokenCrane(pack, 6.08, -6.35, -Math.PI / 2); this.root.add(this.crane.root);
     this.rear(pack);
-    const door = staffDoor(pack, solidMaterial); door.position.set(STAFF_DOOR.x, 0, passage.z + 0.06); this.root.add(door);
+    const door = staffDoor(pack, darkMaterial); door.position.set(STAFF_DOOR.x, 0, passage.z + 0.06); this.root.add(door);
 
     const glass = new THREE.CylinderGeometry(0.036, 0.029, 0.12, 8).translate(0, 0.06, 0), set = (color: string, n: number, at: (i: number) => [number, number, number]) => {
       const m = new THREE.InstancedMesh(glass, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.72 }), n), t = new THREE.Matrix4();
@@ -106,6 +116,8 @@ export class Backrooms {
     this.onBar = set('#b98a4a', GLASSES / 2, (i) => [-0.9 + i * 0.28, 1.07, -3.08 + (i % 2) * 0.1]);
     this.show(0);
   }
+  /** The crane's bulb flickers. */
+  update(dt: number): void { this.crane.update(dt); }
   show(dirty: number): void { this.dirty.count = dirty; this.clean.count = GLASSES - dirty; this.onBar.count = Math.max(0, dirty - GLASSES / 2); }
 
   /** The service corridor behind every room, and the lounge at its east end. */

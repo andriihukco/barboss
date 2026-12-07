@@ -1,0 +1,78 @@
+/* The bus, blue low-poly like the karaoke (dvd.css): navy facets, cut corners, a gold bus on a faceted route. No round corners, no soft shadows. */
+.bus {
+  --b-navy: #0b1a45; --b-ink: #17306e; --b-blue: #2563eb; --b-blue-hi: #3a7bff; --b-blue-lo: #123a99; --b-sky: #9ccaff; --b-pale: #f3f8ff; --b-pale2: #e3edff; --b-line: #c5d5f2; --b-gold: #ffd66b; --b-gold-lo: #c99a1e;
+  --c: 14px;
+  position: relative; width: min(100%, 360px); padding: 12px 16px 14px; color: #fff;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0 30%, transparent 30%), linear-gradient(160deg, var(--b-blue-lo) 0 48%, var(--b-navy) 48%);
+  box-shadow: inset 0 0 0 2px rgba(156, 202, 255, 0.35), inset 0 -5px 0 rgba(0, 0, 0, 0.25);
+}
+.bus-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.bus-to { margin: 0; font-weight: 900; font-size: 16px; letter-spacing: 0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bus-left { margin: 0; flex: none; font-weight: 900; font-size: 22px; color: var(--b-gold); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 var(--b-navy); }
+.bus-what { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--b-sky); }
+
+/* The route: a faceted track between two octagon stops, filled up to the bus, which rides on it. */
+.bus-route { position: relative; height: 34px; margin: 12px 6px 0; }
+.bus-track { position: absolute; left: 0; right: 0; top: 13px; height: 8px; background: rgba(156, 202, 255, 0.22); clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 50%, calc(100% - 4px) 100%, 4px 100%, 0 50%); }
+.bus-fill { position: absolute; left: 0; top: 13px; height: 8px; background: linear-gradient(180deg, var(--b-gold) 0 50%, var(--b-gold-lo) 50%); clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 50%, calc(100% - 4px) 100%, 4px 100%, 0 50%); transition: width 0.25s linear; }
+.bus-node { position: absolute; top: 8px; width: 18px; height: 18px; margin-left: -9px; background: var(--b-pale); box-shadow: inset 0 0 0 3px var(--b-blue); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.bus-node.is-to { background: var(--b-gold); box-shadow: inset 0 0 0 3px var(--b-gold-lo); }
+.bus-icon { position: absolute; top: 0; width: 40px; height: 26px; margin-left: -20px; transition: left 0.25s linear; }
+.bus-icon .body { position: absolute; inset: 0 0 5px; background: linear-gradient(135deg, #ffffff 0 50%, var(--b-pale2) 50%); box-shadow: inset 0 0 0 2px var(--b-ink); clip-path: polygon(0 18%, 8% 0, 82% 0, 100% 34%, 100% 100%, 0 100%); }
+.bus-icon .win { position: absolute; top: 4px; height: 7px; width: 7px; background: var(--b-blue); }
+.bus-icon .wheel { position: absolute; bottom: 0; width: 9px; height: 9px; background: var(--b-navy); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.bus-names { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 12px; font-weight: 800; color: var(--b-sky); }
+.bus-names span:last-child { color: var(--b-gold); text-align: right; }
+.bus.is-moving .bus-icon .body { animation: bus-bob 0.5s steps(2, jump-none) infinite; }
+@keyframes bus-bob { from { transform: translateY(0); } to { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .bus.is-moving .bus-icon .body { animation: none; } .bus-fill, .bus-icon { transition: none; } }
+
+/* The one button: two flat facets and a thick lower edge that squashes when pressed (dvd.css's .dvd-btn). */
+.bus-btn {
+  --c: 8px; min-height: 44px; padding: 0 20px; font-weight: 800; font-size: 15px; color: var(--b-ink, #17306e); cursor: pointer; border: 0;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+  background: linear-gradient(135deg, #ffffff 0 50%, #e3edff 50%); box-shadow: inset 0 0 0 2px #c5d5f2, inset 0 -4px 0 #c5d5f2;
+}
+.bus-btn:hover:enabled, .bus-btn:focus-visible { outline: none; background: linear-gradient(135deg, #ffffff 0 50%, #d6e4ff 50%); box-shadow: inset 0 0 0 2px #2563eb, inset 0 -4px 0 #c5d5f2; }
+.bus-btn:active:enabled { transform: translateY(2px); box-shadow: inset 0 0 0 2px #c5d5f2, inset 0 -1px 0 #c5d5f2; }
+.bus-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* The stop's timetable: the next bus big, the two after it small. */
+.bus-rows { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.bus-row { --c: 6px; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 30px; padding: 0 10px; font-weight: 800; font-size: 14px; color: var(--b-ink);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+  background: linear-gradient(135deg, var(--b-pale) 0 50%, var(--b-pale2) 50%); }
+.bus-row b { font-variant-numeric: tabular-nums; }
+.bus-row.is-now { color: var(--b-navy); background: linear-gradient(135deg, #ffe08a 0 50%, var(--b-gold) 50%); }
+.bus-row small { font-weight: 700; opacity: 0.75; }
+
+/* The full timetable screen: the karaoke's faceted navy backdrop, a route map and a card per stop. */
+.bus-screen {
+  --b-navy: #0b1a45; --b-ink: #17306e; --b-blue: #2563eb; --b-blue-hi: #3a7bff; --b-blue-lo: #123a99; --b-sky: #9ccaff; --b-pale: #f3f8ff; --b-pale2: #e3edff; --b-line: #c5d5f2; --b-gold: #ffd66b; --b-gold-lo: #c99a1e;
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; color: #fff; overflow-y: auto; overscroll-behavior: contain;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 25%, transparent 25% 50%, rgba(255, 255, 255, 0.035) 50% 75%, transparent 75%) 0 0 / 220px 220px,
+    linear-gradient(160deg, #123a99 0 50%, #0b1a45 50%);
+}
+.bus-screen-head { display: flex; align-items: center; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 16px 8px; }
+.bus-screen-head h2 { margin: 0; flex: 1; min-width: 0; font-weight: 900; font-size: clamp(20px, 4vw, 30px); letter-spacing: 0.06em; color: var(--b-sky); text-shadow: 0 3px 0 var(--b-blue-lo); }
+.bus-screen-head h2 small { display: block; font-size: 0.45em; letter-spacing: 0.2em; color: #fff; text-shadow: none; opacity: 0.8; }
+.bus-screen-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; padding: 0 16px 12px; width: 100%; max-width: 1100px; margin: 0 auto; }
+.bus-screen-side { display: grid; gap: 12px; align-content: start; }
+.bus-screen-main > .bus-panel { align-self: start; }
+@media (max-width: 760px) { .bus-screen-main { grid-template-columns: minmax(0, 1fr); } }
+.bus-panel { --c: 16px; padding: 14px; color: var(--b-ink); background: linear-gradient(135deg, var(--b-pale) 0 50%, var(--b-pale2) 50%); box-shadow: inset 0 0 0 2px var(--b-ink), inset 0 -6px 0 rgba(23, 48, 110, 0.14);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+.bus-panel h3 { margin: 0 0 6px; font-size: 13px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--b-blue); display: flex; align-items: center; gap: 8px; }
+.bus-here { --c: 4px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.06em; color: var(--b-navy); background: var(--b-gold);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+.bus-status { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 0 8px; }
+.bus-status p { margin: 0; font-weight: 800; font-size: 15px; }
+.bus-status b { font-size: 30px; font-weight: 900; color: var(--b-blue-lo); font-variant-numeric: tabular-nums; }
+.bus-panel .bus-rows { margin: 0; }
+.bus-panel .bus-row { background: linear-gradient(135deg, #ffffff 0 50%, #eef4ff 50%); box-shadow: inset 0 0 0 2px var(--b-line); }
+.bus-map { display: block; width: 100%; height: auto; }
+.bus-map text { font-family: system-ui, sans-serif; font-weight: 800; }
+.bus-facts { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 8px 20px max(14px, env(safe-area-inset-bottom)); font-size: 13px; font-weight: 700; color: #bcd6ff; }
+.bus-facts b { color: var(--b-gold); }
