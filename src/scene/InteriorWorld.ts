@@ -342,12 +342,11 @@ export class InteriorWorld {
     lowerB.cyl(column, 0.15, 0.2, 3.8, cx, -1.9, cz, 6); upperB.cyl(column, 0.15, 0.2, 3.8, cx, 1.9, cz, 6);
     // A collar where the column meets each floor.
     for (const [b, y] of [[lowerB, -3.8], [lowerB, -0.02], [upperB, 0.02], [upperB, 3.8]] as const) b.cyl(nosing, 0.26, 0.26, 0.08, cx, y + (y > 0 ? -0.04 : 0.04), cz, 6);
-    // A pipe up the stairwell's north-east corner, with brackets: the shaft is a service way, not a hall.
+    // A pipe up the cellar stairwell's north-east corner, with brackets: down there the shaft is a service way, not a hall.
+    // (Not on the flight above: that one is also seen from the ground floor's corridor, where the pipe would stand loose in the way.)
     const { x0, x1, z0, z1 } = STAIRWELL, px = x1 - 0.2, pz = z0 + 0.2;
-    for (const [b, y0] of [[lowerB, -3.8], [upperB, 0]] as const) {
-      b.cyl('#6f7d82', 0.045, 0.045, 3.8, px, y0 + 1.9, pz, 6);
-      for (const y of [0.9, 2.5]) b.box('#3b4246', 0.14, 0.05, 0.14, px, y0 + y, pz);
-    }
+    lowerB.cyl('#6f7d82', 0.045, 0.045, 3.8, px, -1.9, pz, 6);
+    for (const y of [0.9, 2.5]) lowerB.box('#3b4246', 0.14, 0.05, 0.14, px, -3.8 + y, pz);
     // One lamp a floor on the north wall: cool in the cellar, warm upstairs.
     for (const [b, y, glow] of [[lowerB, -3.8, '#a9dcec'], [upperB, 3.8, '#ffd9a0']] as const) {
       b.box('#2b2622', 0.34, 0.06, 0.16, -0.75, y + 2.3, z0 + 0.12); b.box(glow, 0.26, 0.14, 0.12, -0.75, y + 2.2, z0 + 0.14, true);
@@ -362,9 +361,11 @@ export class InteriorWorld {
     this.upper.add(new THREE.Mesh(plaquesGeometry([{ text: '2 ПОВЕРХ', x: 0.45, y: 3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
     // On the ground floor the stairs rise through a hole in the corridor's ceiling into a dark shaft; beside them a hatch leads down.
     const c = LOOP.corridor, d = c.z1 - c.z0, mid = (c.z0 + c.z1) / 2, wallZ = c.z1 + 0.05;
-    for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 1.4, d, x, 3.4, mid);
-    for (const z of [c.z0 - 0.05, wallZ]) footB.box('#2b2230', 2.1, 1.4, 0.1, 0, 3.4, z);
-    footB.box('#2b2230', 2.1, 0.1, d + 0.1, 0, 4.1, mid);
+    // The shaft is tall enough for the lens to look down on the hero from inside it (Stage keeps the lens under 5.2 m here).
+    // Nothing else is drawn above the ground floor's ceiling, so its height costs nothing.
+    for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 2.75, d, x, 4.075, mid);
+    for (const z of [c.z0 - 0.05, wallZ]) footB.box('#2b2230', 2.1, 2.75, 0.1, 0, 4.075, z);
+    footB.box('#2b2230', 2.1, 0.1, d + 0.1, 0, 5.45, mid);
     footB.box('#3b2a1c', 0.95, 0.03, 1.1, HATCH_X, 0.015, mid); footB.box('#5a4130', 0.8, 0.034, 0.95, HATCH_X, 0.017, mid);
     for (const z of [-0.3, 0, 0.3]) footB.box('#3b2a1c', 0.8, 0.036, 0.02, HATCH_X, 0.018, mid + z);
     footB.cyl('#d8b25a', 0.06, 0.06, 0.03, HATCH_X, 0.04, mid, 10);
