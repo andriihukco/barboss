@@ -13,7 +13,7 @@ export type PeopleKind = 'all' | 'registered' | 'guest' | 'admin' | 'blocked' | 
 export interface Track { id: number; title: string; artist: string; year: number | null; country: string; category: string; duration: number; for_jukebox: boolean; for_karaoke: boolean; enabled: boolean; has_lyrics: boolean; synced: boolean; lyrics: string; created_at: string }
 export type TrackFacts = Pick<Track, 'title' | 'artist' | 'year' | 'country' | 'category' | 'for_jukebox' | 'for_karaoke' | 'enabled'>;
 /** What the music machine plays when nobody has paid. */
-export interface BarPlaylist { mode: 'all' | 'list' | 'loop'; songs: number[] }
+export interface BarPlaylist { mode: 'all' | 'list' | 'loop'; songs: number[]; playing?: boolean; volume?: number }
 export type BulkAction = 'block' | 'unblock' | 'admin' | 'member' | 'remove' | 'vip' | 'unvip';
 /** Everything the admin knows about one player. */
 export interface Dossier {
@@ -32,7 +32,7 @@ export interface Overview { users: number; today: number; income: number; halls:
 /** What guests did: counts all time and since midnight, by kind of act. */
 export interface Activity { guests_all: number; guests_today: number; kinds: Record<string, { all: number; today: number }> }
 
-const MESSAGES: Record<string, string> = { blocked_interior: 'План поверху не прийнято: меблі заважають проходу, або до кімнати не можна дійти', bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено', bad_playlist: 'Додайте до списку хоча б одну пісню', bad_wallet: 'Баланс має бути цілим числом від 0 до 10 000 000' };
+const MESSAGES: Record<string, string> = { blocked_interior: 'План поверху не прийнято: меблі заважають проходу, або до кімнати не можна дійти', bad_plan: 'План не прийнято: щось у ньому не так', blocked_plan: 'До якогось місця чи автомата не можна дійти: звільніть прохід', not_admin: 'Увійдіть ще раз', bad_step: 'Статус уже змінився. Оновіть сторінку', bad_password: 'Неправильний пароль', bad_pin: 'Невірний код', no_admin: 'На сервері не задано ADMIN_PASSWORD', too_fast: 'Забагато спроб. Зачекайте 15 хвилин', bad_interior_settings: 'Налаштування інтер’єру некоректні', weak_password: 'Пароль має бути від 10 до 100 символів', bad_pin_format: 'Код: дві латинські літери і дві цифри, наприклад AB12', nothing_to_change: 'Нічого не змінено: введіть новий пароль або код', bad_theme: 'Не вдалося змінити тему', bad_growth: 'Налаштування зростання некоректні', no_player: 'Гравця не знайдено', bad_role: 'Не вдалося змінити роль', bad_audio: 'Це не аудіофайл. Потрібен MP3, M4A, OGG, WAV або WebM', bad_song: 'У пісні має бути назва', too_big: 'Файл завеликий: до 12 МБ', no_song: 'Пісню вже видалено', bad_playlist: 'Додайте до списку хоча б одну пісню', bad_wallet: 'Баланс має бути цілим числом від 0 до 10 000 000', bad_nick: 'Ім’я: від 1 до 24 символів, без службових знаків', nick_taken: 'Це ім’я вже зайняте' };
 const say = (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Сервер не відповідає'); };
 const rpc = <T>(fn: string, args: object = {}): Promise<T> => call<T>(fn, args).catch(say);
 
@@ -56,6 +56,8 @@ export const api = {
   setGrowth: (growth: Growth) => rpc<Growth>('admin_growth_set', { enabled: growth.enabled, rooms: growth.rooms }),
   visits: () => rpc<Visit[]>('admin_visits'),
   setWallet: (id: string, wallet: number) => rpc<number>('admin_set_wallet', { id, wallet }), setVip: (id: string, vip: boolean) => rpc('admin_set_vip', { id, vip }),
+  /** Any name from 1 to 24 characters, with no waiting time. */
+  setNick: (id: string, nick: string) => rpc<string>('admin_set_nick', { id, nick }),
   player: (id: string) => rpc<Dossier>('admin_player', { id }), sources: () => rpc<SourceRow[]>('admin_sources'),
   bulk: (ids: string[], action: BulkAction) => rpc<number>('admin_people_bulk', { ids, action }),
   tracks: async () => { const r = await fetch('/api/admin/library'), d = await r.json().catch(() => ({})) as Track[] & { error?: string }; if (!r.ok) say(new ApiError(d.error ?? 'offline')); return d; },

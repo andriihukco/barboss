@@ -28,6 +28,8 @@ export class Parties {
   private timer: NodeJS.Timeout | null = null;
 
   /** `won` pays a winner and says how much; `busy` says whether the player is in a game for two. */
+  /** Somebody got up from a table while the game was on. */
+  left: (uid: string) => void = () => undefined;
   constructor(private won: (uid: string, game: PartyGame) => Promise<number>, private busy: (m: Member) => boolean = () => false, private rand: () => number = Math.random, private clock: () => number = Date.now) {}
 
   join(m: Member): void { this.online.set(m.id, m); }
@@ -108,7 +110,7 @@ export class Parties {
     if (!t) return;
     this.at.delete(m);
     t.people = t.people.filter((x) => x !== m); t.teams.delete(m);
-    if (t.phase === 'play') { const seat = t.seats.indexOf(m); if (seat >= 0) { RULES[t.game].leave(t.state, seat, this.clock()); this.after(t, this.clock()); } }
+    if (t.phase === 'play') { const seat = t.seats.indexOf(m); if (seat >= 0) { this.left(m.uid); RULES[t.game].leave(t.state, seat, this.clock()); this.after(t, this.clock()); } }
     if (!t.people.length) { this.tables.delete(t.id); if (![...this.tables.values()].some((x) => x.phase === 'play')) this.close(); return; }
     if (t.host === m) t.host = t.people[0];
     this.show(t);

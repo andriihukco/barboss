@@ -348,7 +348,7 @@ export const DOORWAYS: Doorway[] = [
 ];
 
 /** The door each doorway gets until the plan says otherwise: glass into the games room so the lights show, frosted glass for the scullery, dark oak into the dark passage and the lounge. */
-export const DEFAULT_DOORS: Record<string, DoorMaterial> = { games: 'glass', scullery: 'frosted', passage: 'oak', gamesBack: 'wood', loungeBack: 'oak', passageSide: 'wood' };
+export const DEFAULT_DOORS: Record<string, DoorMaterial> = { games: 'glass', scullery: 'frosted', passage: 'oak', gamesBack: 'glass', loungeBack: 'oak', passageSide: 'wood' };
 
 let currentPlan: PlanConfig = EMPTY_PLAN;
 export const currentPlanConfig = (): PlanConfig => currentPlan;

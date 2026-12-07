@@ -1,15 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { linesOf, isSynced } from '../src/game/lrc';
-import { LIB_BASE } from '../src/game/queue';
+import { LIB_BASE, MAX_PLAY } from '../src/game/queue';
 import type { Db } from './db';
 import type { LibTrack } from './songs';
 
 /** Library songs are ordered in the music machine under this number plus their id. */
-export { LIB_BASE };
+export { LIB_BASE, MAX_PLAY };
 /** The biggest audio file an admin may upload. */
 export const MAX_AUDIO = 12_000_000;
-/** One song plays at most this long in the music machine, even when the file is longer. */
-export const MAX_PLAY = 300;
 
 /** What a file really is, from its first bytes (the browser's say-so is not trusted). */
 export function sniffAudio(b: Buffer): string | null {
@@ -93,29 +91,34 @@ export async function stream(db: Db, id: number, req: IncomingMessage, res: Serv
 
 /** What plays when nobody has paid: 'all' shuffles every track, 'list' plays the admin's songs in order, 'loop' repeats one song. */
 export type BarMode = 'all' | 'list' | 'loop';
-export interface BarPlaylist { mode: BarMode; songs: number[] }
+export interface BarPlaylist { mode: BarMode; songs: number[]; /** The bar's own music plays; paid songs play either way. */ playing: boolean; /** How loud the music is for everybody, 0 to 100. */ volume: number }
 const MODES: BarMode[] = ['all', 'list', 'loop'];
-/** The admin's choice as a form sends it, cleaned: known ids only matter later, here only their shape. @returns null when it makes no sense. */
-export function barInput(v: Record<string, unknown>): BarPlaylist | null {
-  const mode = MODES.find((m) => m === v.mode), raw = Array.isArray(v.songs) ? v.songs : null;
-  if (!mode || !raw) return null;
+/** The admin's change, as a form sends it, laid over what is saved: every field is optional. @returns null when it makes no sense. */
+export function barInput(v: Record<string, unknown>, cur: BarPlaylist): BarPlaylist | null {
+  const mode = v.mode === undefined ? cur.mode : MODES.find((m) => m === v.mode);
+  const raw = v.songs === undefined ? cur.songs : Array.isArray(v.songs) ? v.songs : null;
+  const playing = v.playing === undefined ? cur.playing : typeof v.playing === 'boolean' ? v.playing : null;
+  const volume = v.volume === undefined ? cur.volume : Number.isInteger(v.volume) && Number(v.volume) >= 0 && Number(v.volume) <= 100 ? Number(v.volume) : null;
+  if (!mode || !raw || playing === null || volume === null) return null;
   const songs = [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
   if (mode !== 'all' && !songs.length) return null;
-  return { mode, songs: mode === 'loop' ? songs.slice(0, 1) : songs };
+  return { mode, songs: mode === 'loop' ? songs.slice(0, 1) : songs, playing, volume };
 }
 export async function barGet(db: Db): Promise<BarPlaylist> {
-  const r = (await db.query('select mode, songs from public.bar_playlist where one')).rows[0];
-  return r ? { mode: r.mode as BarMode, songs: (r.songs as string[]).map(Number) } : { mode: 'all', songs: [] };
+  const r = (await db.query('select mode, songs, playing, volume from public.bar_playlist where one')).rows[0];
+  return r ? { mode: r.mode as BarMode, songs: (r.songs as string[]).map(Number), playing: Boolean(r.playing), volume: Number(r.volume) } : { mode: 'all', songs: [], playing: true, volume: 100 };
 }
 export async function barSet(db: Db, p: BarPlaylist): Promise<void> {
-  await db.query('insert into public.bar_playlist (one, mode, songs, updated_at) values (true, $1, $2, now()) on conflict (one) do update set mode = $1, songs = $2, updated_at = now()', [p.mode, p.songs]);
+  await db.query('insert into public.bar_playlist (one, mode, songs, playing, volume, updated_at) values (true, $1, $2, $3, $4, now()) on conflict (one) do update set mode = $1, songs = $2, playing = $3, volume = $4, updated_at = now()', [p.mode, p.songs, p.playing, p.volume]);
 }
+/** What the hall plays when nobody has paid. */
+export interface BarSound { mode: BarMode; tracks: LibTrack[]; playing: boolean; volume: number }
 /** The chosen songs as the machine plays them, in the admin's order; songs switched off or with no length are skipped. */
-export async function barTracks(db: Db): Promise<{ mode: BarMode; tracks: LibTrack[] }> {
-  const p = await barGet(db);
-  if (p.mode === 'all' || !p.songs.length) return { mode: 'all', tracks: [] };
+export async function barTracks(db: Db): Promise<BarSound> {
+  const p = await barGet(db), base = { playing: p.playing, volume: p.volume };
+  if (p.mode === 'all' || !p.songs.length) return { mode: 'all', tracks: [], ...base };
   const { rows } = await db.query('select id, title, artist, duration from public.library_songs where id = any($1::bigint[]) and enabled and duration > 0', [p.songs]);
   const by = new Map(rows.map((r) => [Number(r.id), r]));
   const tracks = p.songs.flatMap((id) => { const r = by.get(id); return r ? [{ id: `lib-${id}`, title: String(r.title), artist: String(r.artist), url: `/api/library/${id}/audio`, duration: Math.min(MAX_PLAY, Number(r.duration)) }] : []; });
-  return { mode: tracks.length ? p.mode : 'all', tracks };
+  return { mode: tracks.length ? p.mode : 'all', tracks, ...base };
 }

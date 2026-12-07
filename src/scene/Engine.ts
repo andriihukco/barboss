@@ -1135,7 +1135,7 @@ export class Engine {
       this.hand.update(dt, this.camera, on, pose === 'walk' || pose === 'run' || pose === 'idle' ? 'cig' : pose, this.cig?.state.left ?? 0, this.cig?.state.ash ?? 0, this.player.moving || this.walkingKeys);
       if (!this.cig && !on) { this.hand.dispose(); this.hand = null; }
     }
-    this.snow.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
+    this.snow.update(dt); this.back.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }
     this.neonSign?.update(dt); // Update neon sign animation
     updateStreetNeon(this.streetNeon, dt); // Update street decorations
     

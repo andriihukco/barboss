@@ -77,3 +77,34 @@ test('a friend invited by a link counts as an invite', async () => {
   const rows = (await admin.rpc('admin_people', { search: '', kind: 'all', page: 0 })).rows as Any[];
   assert.ok(rows.some((r) => r.source === 'invite'));
 });
+
+test('the admin gives any short name; profiles by name carry stats; the guest list and aura rules work', async () => {
+  const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  const a = new Browser(); await a.post('session'); const id = (await a.rpc('my_profile')).user_id as string;
+  const b = new Browser(); await b.post('session'); const other = (await b.rpc('my_profile')).user_id as string;
+  await assert.rejects(() => a.rpc('set_nick', { nick: 'A' }), /nick_form/, 'a player cannot pick a one-letter name');
+  assert.equal(await admin.rpc('admin_set_nick', { id, nick: ' A ' }), 'A');
+  await assert.rejects(() => admin.rpc('admin_set_nick', { id: other, nick: 'a' }), /nick_taken/, 'names stay unique whatever the case');
+  await assert.rejects(() => admin.rpc('admin_set_nick', { id: other, nick: '' }), /bad_nick/);
+  await assert.rejects(() => a.rpc('admin_set_nick', { id, nick: 'M' }), /not_admin/);
+  assert.equal((await a.rpc('my_profile')).nick, 'A');
+
+  await db.query(`insert into public.visits (user_id, ip_hash, device, kind, first) values ($1, 'x', 'Mac', 'desktop', true)`, [id]);
+  await db.query(`insert into public.activity (user_id, kind) values ($1, 'floor_upper'), ($1, 'match_played')`, [id]);
+  await admin.rpc('admin_set_nick', { id: other, nick: 'J' });
+  const card = await b.post('profile/card', { nick: 'a' });
+  assert.equal(card.nick, 'A'); assert.equal(card.me, false);
+  assert.equal(card.stats.visits, 1); assert.equal(card.stats.acts.floor_upper, 1); assert.equal(card.stats.wallet, undefined, 'no money on a public card');
+  await assert.rejects(() => b.post('profile/card', { nick: 'nobody-here' }), /profile_unavailable/);
+  const guests = (await db.query('select public.recent_guests() r')).rows[0].r as Any[];
+  assert.ok(guests.some((g) => g.nick === 'A' && g.day));
+
+  // A rule with a daily cap, and aura never below zero.
+  const ev = async (kind: string, delta: number, cap: number) => (await db.query('select public.aura_event($1, $2, $3, $4) r', [id, kind, delta, cap])).rows[0].r as Any;
+  const start = (await a.rpc('my_profile')).aura as number;
+  assert.equal((await ev('t_plus', 2, 1)).delta, 2);
+  assert.equal((await ev('t_plus', 2, 1)).delta, 0, 'past the cap nothing changes');
+  assert.equal((await ev('t_minus', -1000, 5)).aura, 0);
+  assert.equal((await ev('t_minus', -1, 5)).delta, 0, 'nothing to take below zero');
+  assert.ok(start >= 0);
+});

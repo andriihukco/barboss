@@ -31,7 +31,7 @@ export const clothe = (look: unknown, c: Card) => {
 };
 /** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
 export interface Order { drink: string; at: number }
-export interface Member { /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number }; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -71,6 +71,8 @@ export class Halls {
   /** Pays for a song sung on the karaoke stage, and for a drink served against an order the server handed out. Each answers with the amount (0 when refused). */
   karaokePay: (uid: string) => Promise<number> = () => Promise.resolve(0);
   servePay: (uid: string, kind: 'serve_perfect' | 'serve_ok') => Promise<number> = () => Promise.resolve(0);
+  /** Something a player did that the server saw itself: a move to another floor, a flood of chat lines. */
+  onAct: (uid: string, kind: string) => void = () => undefined;
   /** Messages delivered and received so far, and what the once-a-second tick has cost; the load test reads them. */
   sent = 0; received = 0; ticks = 0; tickMs = 0; tickMax = 0;
   /** The last lines of the bar's chat: every hall shares one chat, and a newcomer reads what was said before. */
@@ -81,12 +83,24 @@ export class Halls {
   anySeason = false;
   /** The bar's uploaded songs for the music machine; the server refreshes it when the admin changes the library. */
   library: LibTrack[] = [];
+  /** The bar's own music runs on one clock for the whole bar, even while no hall has anybody in it: a reload picks the song up where it is. */
+  radio = (() => { const r = new Playlist(); r.xmas = () => this.winter; r.library = () => this.library; r.bar = () => this.bar; return r; })();
   /** The admin's bar playlist (server/library.ts barTracks). */
-  bar: { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[] } = { mode: 'all', tracks: [] };
+  bar: { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[]; playing: boolean; volume: number } = { mode: 'all', tracks: [], playing: true, volume: 100 };
   /** The bar playlist changed: every hall drops its filler and starts the new choice now. */
   setBar(bar: Halls['bar'], at = Date.now()): void {
+    // A new volume only reaches the browsers; a new choice of music starts it over.
+    const same = JSON.stringify({ ...this.bar, volume: 0 }) === JSON.stringify({ ...bar, volume: 0 });
     this.bar = bar;
-    for (const [h, room] of this.rooms) if (room.play.restart(at)) this.music(h, at);
+    if (!same) this.radio.restart(at);
+    for (const [h, room] of this.rooms) { room.play.tick(at); this.music(h, at); }
+  }
+  /** The admin skips the bar's own song in every hall. @returns how many halls moved on. */
+  skipBar(at = Date.now()): number {
+    let n = 0;
+    this.radio.skip(at);
+    for (const [h, room] of this.rooms) if (room.play.tick(at)) { n++; this.music(h, at); }
+    return n;
   }
 
   /** A line for everybody in every hall; rude words are starred out. */
@@ -127,6 +141,7 @@ export class Halls {
   tick(at = Date.now()): void {
     const began = performance.now();
     this.flushComings(at);
+    this.radio.tick(at);
     for (const [h, room] of this.rooms) {
       const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
       if (moved) this.mute(h, singer, room);
@@ -173,7 +188,7 @@ export class Halls {
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
-    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; room.play.library = () => this.library; room.play.bar = () => this.bar; this.rooms.set(best, room);
+    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; room.play.library = () => this.library; room.play.bar = () => this.bar; room.play.radio = () => { this.radio.tick(Date.now()); return this.radio.now; }; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
@@ -270,6 +285,9 @@ export class Halls {
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
+      const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
+      // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
+      if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
       m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'go') {
@@ -281,8 +299,9 @@ export class Halls {
       // The chat of the whole bar: the name always comes from the server. A line goes to every player, so it has a budget of its own.
       const c = m.chat ??= { n: CHAT_BURST, at: now };
       c.n = Math.min(CHAT_BURST, c.n + ((now - c.at) / 1000) * CHAT_RATE); c.at = now;
-      if (c.n < 1) return;
-      c.n--;
+      // Every fifth line lost to the budget costs aura: one fast line is not a flood.
+      if (c.n < 1) { c.drop = (c.drop ?? 0) + 1; if (c.drop % 5 === 0) this.onAct(m.uid, 'chat_flood'); return; }
+      c.n--; c.drop = 0;
       this.say('say', m.card.nick ?? 'Гість', p.text, now);
     } else if (p?.t === 'say') {
       // What a player said aloud, written down by their own browser: heard by the hall, never kept.
