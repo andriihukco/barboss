@@ -60,7 +60,8 @@ export function buildDoor(d: Doorway, material: DoorMaterial, swing = false): TH
       for (const s of [-1, 1]) part(aluminium, 0.06, lh, 0.04, s * (lw / 2 - 0.03), 0, 0);
       part(aluminium, lw, 0.06, 0.04, 0, lh / 2 - 0.03, 0);
       part(rail, lw, 0.36, 0.05, 0, -lh / 2 + 0.18, 0); part(brass, lw - 0.1, 0.025, 0.055, 0, -lh / 2 + 0.375, 0);
-      for (const f of [-1, 1]) part(steel, 0.025, 0.55, 0.03, hx * lw * 0.95, 0, f * 0.05);
+      // The pulls sit on the latch stile: a bar standing free in the middle of the glass reads as a panel that should not be there.
+      for (const f of [-1, 1]) part(steel, 0.025, 0.55, 0.03, Math.sign(hx) * (lw / 2 - 0.03), 0, f * 0.045);
     }
     // The rail the leaf hangs on.
     if (!swing) box(mat('#2b2b2f', { metal: 0.6, rough: 0.5 }), w + lw + 0.2, 0.05, 0.05, lw / 2, h + 0.1, z);

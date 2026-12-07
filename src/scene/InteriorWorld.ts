@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
 import { LOOP } from '../game/layout';
-import { CELL, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
+import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { FloorStyle, InteriorConfig } from '../game/interior-style';
@@ -12,7 +12,9 @@ import { Builder, glowMaterial, solidMaterial } from './build';
 import { SwingDoor } from './swingdoor';
 import type { Sim } from './Sim';
 
-const HEIGHT = 2.85, WALL = 0.12, TILE = 2.4;
+const HEIGHT = 2.85, WALL = 0.12, TILE = 2.4, POST = 0.16;
+/** The top of a door frame: the leaf is 2.3 m and the lintel 8 cm. */
+const DOOR_TOP = 2.38;
 const PALETTE = {
   upper: { wall: '#527b74', trim: '#c79a4e', ceiling: '#d8cbb1', light: '#ffe2a8', floor: ['#927654', '#a88a64', '#786148'] },
   basement: { wall: '#4d5964', trim: '#b08c54', ceiling: '#333a43', light: '#c4e0cf', floor: ['#62686b', '#777977', '#51565d'] },
@@ -152,8 +154,8 @@ function floorSlab(group: THREE.Group, texture: THREE.Texture, hole: boolean, ro
 }
 
 /** A wall block whose wallpaper is laid out in metres, so the pattern is the same size on a short wall and a long one. */
-function wallBlock(w: number, h: number, d: number, x: number, z: number): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d).translate(x, h / 2, z), p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+function wallBlock(w: number, h: number, d: number, x: number, z: number, y0 = 0): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d).translate(x, y0 + h / 2, z), p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const across = Math.abs(n.getX(i)) > 0.5, top = Math.abs(n.getY(i)) > 0.5;
     uv.setXY(i, (across ? p.getZ(i) : p.getX(i)) / TILE, (top ? p.getZ(i) : p.getY(i)) / TILE);
@@ -245,16 +247,21 @@ export class InteriorWorld {
     if (room) shell.position.set(room.x0 + (room.cols * CELL) / 2, HEIGHT, room.z0 + (room.rows * CELL) / 2); else shell.position.set(0, HEIGHT, -4.75);
     group.add(shell);
     const wallMaterial = new THREE.MeshLambertMaterial({ color: style.wall, map: wallpaper });
-    const blocks = plan.walls.map((wall) => wallBlock(wall.w, HEIGHT, wall.d, wall.x, wall.z));
+    // The wall over every doorway, from the top of the door frame to the ceiling: without it the room next door shows through a slot.
+    const headers = plan.doors.map((door) => door.axis === 'x' ? wallBlock(DOOR, HEIGHT - DOOR_TOP, WALL, door.center, door.at, DOOR_TOP) : wallBlock(WALL, HEIGHT - DOOR_TOP, DOOR, door.at, door.center, DOOR_TOP));
+    const blocks = [...plan.walls.map((wall) => wallBlock(wall.w, HEIGHT, wall.d, wall.x, wall.z)), ...headers];
     const merged = mergeGeometries(blocks);
-    if (merged) { const mesh = new THREE.Mesh(merged, wallMaterial); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); }
+    // Indoor walls cast the sun's shadow but do not take it: the floors upstairs and the rooms sit under a ceiling, and the shadows of the houses
+    // outside fell through it onto the wallpaper as moving squares.
+    if (merged) { const mesh = new THREE.Mesh(merged, wallMaterial); mesh.castShadow = true; mesh.receiveShadow = false; group.add(mesh); }
     blocks.forEach((block) => block.dispose());
     for (const wall of plan.walls) {
       if (wall.axis === 'x') b.box(style.trim, wall.w, 0.08, wall.d + 0.02, wall.x, 0.12, wall.z);
       else b.box(style.trim, wall.w + 0.02, 0.08, wall.d, wall.x, 0.12, wall.z);
       // A post at each end of a wall: corners and the jambs of every doorway.
       const [ax, az, ex, ez] = wall.axis === 'x' ? [wall.x - wall.w / 2, wall.z, wall.x + wall.w / 2, wall.z] : [wall.x, wall.z - wall.d / 2, wall.x, wall.z + wall.d / 2];
-      b.box(style.trim, 0.14, HEIGHT, 0.14, ax, HEIGHT / 2, az); b.box(style.trim, 0.14, HEIGHT, 0.14, ex, HEIGHT / 2, ez);
+      // 16 cm, wider than a door frame's post (14 cm deep): two faces in one plane flicker.
+      b.box(style.trim, POST, HEIGHT, POST, ax, HEIGHT / 2, az); b.box(style.trim, POST, HEIGHT, POST, ex, HEIGHT / 2, ez);
     }
     // Dado: walnut panelling on both faces of every wall, with a brass rail on top and a brass crown under the ceiling.
     for (const wall of plan.walls) for (const k of [-1, 1]) {
@@ -263,6 +270,11 @@ export class InteriorWorld {
       b.box('#5f3d29', bw, 1.05, bd, wall.x + ox, 0.55, wall.z + oz);
       b.box(palette.trim, long ? wall.w : 0.06, 0.04, long ? 0.06 : wall.d, wall.x + ox, 1.1, wall.z + oz);
       b.box(palette.trim, long ? wall.w : 0.06, 0.06, long ? 0.06 : wall.d, wall.x + ox, HEIGHT - 0.04, wall.z + oz);
+    }
+    // The brass crown runs on over each doorway's header.
+    for (const door of plan.doors) for (const k of [-1, 1]) {
+      if (door.axis === 'x') b.box(palette.trim, DOOR, 0.06, 0.06, door.center, HEIGHT - 0.04, door.at + k * (WALL / 2 + 0.02));
+      else b.box(palette.trim, 0.06, 0.06, DOOR, door.at + k * (WALL / 2 + 0.02), HEIGHT - 0.04, door.center);
     }
     // Every doorway has a door that stands shut until somebody takes the handle, as at the entrance.
     const leaves: DoorMaterial[] = floor === 'upper' ? ['wood', 'glass', 'oak', 'frosted'] : ['oak', 'metal', 'wood'], swing: SwingDoor[] = [];
