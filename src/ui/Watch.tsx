@@ -13,6 +13,8 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
   useEffect(() => {
     const canvas = document.createElement('canvas'); canvas.width = 768; canvas.height = 432;
     const c = canvas.getContext('2d')!, paint = api.current.tv(canvas), audio = new Audio(song.url), began = performance.now() - (song.ago ?? 0) * 1000;
+    // A preview runs 30 seconds; a song of the bar's own library runs whole.
+    const length = Math.max(30, song.sec || 0);
     let raf = 0, lyrics: Lyrics | null = null, last = 0;
     pauseMusic(true);
     // The singer's song is karaoke in the mixer.
@@ -27,7 +29,7 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
     else {
       if (shows) { setRibbon({ count: 0 }); endTimer = window.setTimeout(() => { api.current.intro(null); setRibbon(null); }, (RIBBON_AFTER - late) * 1000); }
       // Somebody who comes in late joins the song where it has got to.
-      if (song.ago && song.ago < 29) audio.addEventListener('loadedmetadata', () => { audio.currentTime = song.ago!; }, { once: true });
+      if (song.ago && song.ago < length - 1) audio.addEventListener('loadedmetadata', () => { audio.currentTime = song.ago!; }, { once: true });
       void audio.play().catch(() => undefined);
     }
     void findLyrics(song.title, song.artist, song.sec).then((l) => { lyrics = l; });
@@ -52,13 +54,13 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
         };
         if (lines.length) { row(i - 1, 120, 28, 'rgba(255,255,255,0.35)'); row(i, 190, 46, '#ffd66b'); row(i + 1, 262, 32, 'rgba(255,255,255,0.7)'); row(i + 2, 316, 26, 'rgba(255,255,255,0.35)'); }
         else { c.font = '800 30px Nunito, sans-serif'; c.fillStyle = '#fff'; c.fillText(lyrics ? '' : 'Шукаю слова…', 384, 200); }
-        c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(32, 396, 704, 8); c.fillStyle = '#5aa0ff'; c.fillRect(32, 396, 704 * Math.min(1, Math.max(0, performance.now() - began) / 1000 / 30), 8);
+        c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(32, 396, 704, 8); c.fillStyle = '#5aa0ff'; c.fillRect(32, 396, 704 * Math.min(1, Math.max(0, performance.now() - began) / 1000 / length), 8);
         paint?.();
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    const end = setTimeout(() => audio.pause(), Math.max(1000, 31000 - (song.ago ?? 0) * 1000));
+    const end = setTimeout(() => audio.pause(), Math.max(1000, (length + 1 - (song.ago ?? 0)) * 1000));
     return () => { cancelAnimationFrame(raf); clearTimeout(end); clearTimeout(startTimer); clearTimeout(endTimer); api.current.intro(null); setRibbon(null); audio.pause(); unmix(); pauseMusic(false); api.current.tv(null); };
   }, [song.url, song.title, song.artist, song.sec, name]);
   return ribbon ? <SongRibbon name={name} title={song.title} artist={song.artist} count={ribbon.count} /> : null;
