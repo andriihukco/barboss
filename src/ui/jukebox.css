@@ -24,7 +24,7 @@
 .jukebox .dvd-item[aria-selected='true'] { background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue) 50%); }
 .jukebox .dvd-item[aria-selected='true'] .num { color: #ffd9e2; }
 
-/* The machine, phone first: a small header, what plays as one strip, tabs in one scrolling row, the list taking all the height, and ordering pinned to the bottom. */
+/* The machine, phone first: a small header, what plays as one strip, the shelves in one scrolling row, the list taking all the height, and ordering pinned to the bottom. */
 .jb { overflow: hidden; }
 .jb-head { display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 14px 6px; }
 .jb-head .dvd-disc { width: 28px; height: 28px; flex: none; }
@@ -39,9 +39,8 @@
 .jb-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; opacity: 0.78; }
 .jb-sound { flex: none; padding: 0 14px; font-size: 14px; }
 
-.jb-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 0 14px 8px; scrollbar-width: none; scroll-snap-type: x proximity; }
-.jb-tabs::-webkit-scrollbar { display: none; }
-.jb-tabs .dvd-btn { flex: none; scroll-snap-align: start; min-height: 40px; padding: 0 14px; font-size: 15px; }
+/* The shelves keep their own height on a phone; the list takes the rest. */
+.jb-main .shelf-nav { flex: none; }
 
 .jb-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 14px 8px; }
 .jb-col { flex: 1; min-height: 0; padding: 10px; gap: 8px; }
@@ -81,8 +80,7 @@
 @media (min-width: 900px) {
   .jb-head { padding: 16px 20px 8px; }
   .jb-now { margin: 0 20px 10px; }
-  .jb-tabs { padding: 0 20px 10px; }
-  .jb-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr); padding: 0 20px 10px; }
+  .jb-main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 0 20px 10px; }
   .jb-queue { align-self: start; max-height: 100%; overflow-y: auto; }
   .jb-order { padding: 12px 20px 14px; }
   .jb-scrim { align-items: center; }

@@ -80,7 +80,7 @@ export function Karaoke({ stage, intro, name, onWin, onClose, onHear, onShare, v
         <button className="dvd-btn" onClick={onClose}>✕ Закрити</button>
       </header>}
       <>
-        {!song && result === null && <SingAlong line={line} lineBusy={lineBusy} lineError={lineError} onLine={onLine} onDone={() => onLine('done')} onLeave={leave} intro={intro} name={name} onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onRhythm={setSong} onClose={onClose} />}
+        {!song && result === null && <SingAlong line={line} lineBusy={lineBusy} lineError={lineError} onLine={onLine} onDone={() => onLine('done')} onLeave={leave} intro={intro} name={name} onPhase={setSinging} stage={stage} onWin={onWin} onHear={onHear} onShare={onShare} voice={voice} onClose={onClose} />}
         {song && result === null && (
           <>
             <canvas ref={ref} width={768} height={432} style={{ display: 'none' }} />
