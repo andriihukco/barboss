@@ -59,6 +59,7 @@ import { DISH_TABLE, FAR, ROAD, SNOW_MAX, THROW_MAX, buttPlace, currentPlanConfi
 import { redFor } from '../game/lights';
 import { COP_SIGHT } from '../game/patrol';
 import { serverNow } from '../net/clock';
+import { behindCounter, type Counter } from '../game/barman';
 import { buildDoors, type DoorSet } from './swingdoor';
 import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
@@ -68,10 +69,12 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+/** Where a guest orders at the first counter, Пилип's. */
+const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
+export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
-export interface Hud { body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
+export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
 /** What other players need to show somebody: where they are, where they go and what they do there. */
 export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; floor: InteriorFloor; a?: Appearance }
 interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
@@ -532,6 +535,7 @@ export class Engine {
   }
   private meet(sim: Sim, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const i = this.crowd.keepers.indexOf(sim), real = this.remotes.has(sim.id);
+    if (i === 0 && this.crowd.barman.duty !== 'duty') return menu(sim.appearance.name, [['talk', 'Побалакати'], ['wave', 'Помахати']], (id) => { if (id === 'wave') { this.player.yaw = this.facing(sim); this.player.act('wave', 2.5); } else this.approach(sim, () => this.talk(sim)); });
     if (i >= 0) { const s = STATIONS.find((x) => x.id === `bar${i}`)!.spot; return menu(`За стійкою ${sim.appearance.name}`, [['order', 'Замовити коктейль'], ['talk', 'Побалакати']], (id) => this.go(s, () => { this.player.yaw = s.yaw; if (id === 'order') this.doStation('order'); else this.talk(sim); })); }
     const acts: [string, string][] = real ? [['profile', 'Профіль'], ['aura', '+1 аура'], ['wave', 'Помахати'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['games', 'Грати разом'], ['wave', 'Помахати']];
     if (!real) acts.push(['treat', 'Пригостити']);
@@ -747,7 +751,9 @@ export class Engine {
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 9999); this.cb.onEvent({ type: 'dishwash' }); }
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
-    else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
+    else if (id === 'work') { this.working = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
+    // Nobody behind the first counter: ordering there rings the bell for Пилип instead.
+    else if (id === 'order' && this.counterEmpty() && spot === BAR0) { this.ringBell(); this.cb.onEvent({ type: 'bell' }); }
     else if (id.startsWith('timetable')) this.cb.onEvent({ type: 'timetable', stop: Number(id.slice(9)) });
     else this.cb.onEvent({ type: id } as GameEvent);
   }
@@ -755,7 +761,11 @@ export class Engine {
   private did(what: Goal): void { this.cb.onEvent({ type: 'did', what }); }
 
   // ---- commands from the UI ----
-  endWork(): void { if (this.working) { this.working = this.crowd.playerWorks = false; this.cb.onEvent({ type: 'endWork' }); } }
+  endWork(): void { if (this.working) { this.working = false; this.cb.onEvent({ type: 'endWork' }); } }
+  /** Nobody keeps the first counter: Пилип is out and no player stands behind it. */
+  private counterEmpty(): boolean { return this.crowd.barman.counter(this.crowd.counterTaken) !== null; }
+  /** The bell on the first counter: Пилип comes back. */
+  ringBell(): void { this.crowd.barman.call(); }
   /** The bought glass goes into the hand, seen through the player's own eyes; it is sipped with «Відпити» and carried anywhere. */
   drink(c: Cocktail): void {
     this.getOff();
@@ -959,7 +969,7 @@ export class Engine {
   pianoView(on: boolean): void { if (on) this.stage.shot = 'piano'; else if (this.stage.shot === 'piano') this.stage.shot = 'follow'; }
   private pushHud(): void {
     const d = this.death;
-    this.cb.onHud({ body: this.body, cig: this.cig?.state ?? null, glass: this.glass?.state ?? null, needs: this.needs, orders: [...this.crowd.orders], busy: this.player.busy, out: this.outside, people: Math.max(this.population, this.remotes.size + 1), over: d ? { cause: d.cause, done: d.done, fade: d.fading } : null, last: this.crit === null ? null : Math.max(1, Math.ceil(this.crit)) });
+    this.cb.onHud({ counter: this.currentFloor === 'ground' && !this.outside ? this.crowd.barman.counter(this.crowd.counterTaken) : null, body: this.body, cig: this.cig?.state ?? null, glass: this.glass?.state ?? null, needs: this.needs, orders: [...this.crowd.orders], busy: this.player.busy, out: this.outside, people: Math.max(this.population, this.remotes.size + 1), over: d ? { cause: d.cause, done: d.done, fade: d.fading } : null, last: this.crit === null ? null : Math.max(1, Math.ceil(this.crit)) });
   }
   // ---- the end of a life ----
   /** Distance walked, cars on the road, and the last seven seconds after an organ fails. */
@@ -1169,7 +1179,9 @@ export class Engine {
     // Anything done on the spot, like waving or sitting down, is done on foot.
     if (this.riding && (this.player.seat || (this.player.busy && !this.player.moving))) this.getOff();
     { const r = this.riders; r.length = 0; r.push(this.player); for (const m of this.remotes.values()) r.push(m.sim); this.bikes.update(r); }
-    this.crowd.keepers[0].speak(this.keeperTalks && !this.crowd.playerWorks);
+    // Пилип keeps the counter unless a player stands behind it, here or in another browser. Never during the welcome: he greets the newcomer.
+    this.crowd.counterTaken = !this.locked && (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
+    this.crowd.keepers[0].speak(this.keeperTalks && this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb) this.seeFromStairs(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
