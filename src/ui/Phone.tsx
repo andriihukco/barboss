@@ -31,7 +31,8 @@ const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Acti
   { id: 'wallet', label: 'Гаманець', icon: 'wallet', act: 'wallet' },
   { id: 'sound', label: 'Звук', icon: 'speaker', go: 'sound' },
   { id: 'contacts', label: 'Друзі', icon: 'person', go: 'contacts' },
-  { id: 'room', label: 'Моя кімната', icon: 'games', act: 'room' },
+  // Rooms are hidden for now; uncomment to bring «Моя кімната» back (the invite links in App.tsx go with it).
+  // { id: 'room', label: 'Моя кімната', icon: 'games', act: 'room' },
   { id: 'profile', label: 'Профіль', icon: 'shirt', go: 'profile' },
   { id: 'wardrobe', label: 'Гардероб', icon: 'shirt', act: 'wardrobe' },
   { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },

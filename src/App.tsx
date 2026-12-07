@@ -284,8 +284,9 @@ export default function App() {
     const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on));
     hall.current = h; voice.current = v;
     // A link to somebody's room: «#room=<id>» or «#room=<id>:<key>». Followed once, when the bar is entered.
-    const invite = /^#room=([0-9a-f-]{36})(?::([\w-]{1,80}))?$/.exec(location.hash);
-    if (invite) { h.go(invite[1], invite[2]); history.replaceState(null, '', location.pathname + location.search); }
+    // Rooms are hidden for now; uncomment to bring the invite links back (the phone app in Phone.tsx goes with them).
+    // const invite = /^#room=([0-9a-f-]{36})(?::([\w-]{1,80}))?$/.exec(location.hash);
+    // if (invite) { h.go(invite[1], invite[2]); history.replaceState(null, '', location.pathname + location.search); }
     // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
     let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
     if (want) void v.start().then(() => setMic(true), () => undefined);
