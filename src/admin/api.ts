@@ -13,7 +13,7 @@ export type PeopleKind = 'all' | 'registered' | 'guest' | 'admin' | 'blocked' | 
 export interface Track { id: number; title: string; artist: string; year: number | null; country: string; category: string; duration: number; for_jukebox: boolean; for_karaoke: boolean; enabled: boolean; has_lyrics: boolean; synced: boolean; lyrics: string; created_at: string }
 export type TrackFacts = Pick<Track, 'title' | 'artist' | 'year' | 'country' | 'category' | 'for_jukebox' | 'for_karaoke' | 'enabled'>;
 /** What the music machine plays when nobody has paid. */
-export interface BarPlaylist { mode: 'all' | 'list' | 'loop'; songs: number[] }
+export interface BarPlaylist { mode: 'all' | 'list' | 'loop'; songs: number[]; playing?: boolean; volume?: number }
 export type BulkAction = 'block' | 'unblock' | 'admin' | 'member' | 'remove' | 'vip' | 'unvip';
 /** Everything the admin knows about one player. */
 export interface Dossier {

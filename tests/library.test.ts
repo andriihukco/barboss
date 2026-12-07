@@ -126,15 +126,42 @@ test('the bar playlist: the admin\'s list plays in order, one song loops, paid s
 test('the bar playlist API: only admins, a list needs a song, the choice is kept', async () => {
   const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
   const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
-  assert.deepEqual(await admin.get('admin/library/playlist'), { mode: 'all', songs: [] });
+  assert.deepEqual(await admin.get('admin/library/playlist'), { mode: 'all', songs: [], playing: true, volume: 100 });
   await assert.rejects(() => guest.post('admin/library/playlist', { mode: 'all', songs: [] }), /not_admin/);
   await assert.rejects(() => admin.post('admin/library/playlist', { mode: 'list', songs: [] }), /bad_playlist/);
   const q = new URLSearchParams({ title: 'Своя', duration: '60' }), { id } = await admin.post(`admin/library/upload?${q}`, mp3());
-  assert.deepEqual(await admin.post('admin/library/playlist', { mode: 'loop', songs: [id, 999] }), { mode: 'loop', songs: [id] });
+  assert.deepEqual(await admin.post('admin/library/playlist', { mode: 'loop', songs: [id, 999] }), { mode: 'loop', songs: [id], playing: true, volume: 100 });
   assert.equal(app.halls.bar.mode, 'loop'); assert.equal(app.halls.bar.tracks[0].title, 'Своя');
   await admin.post('admin/library/delete', { id });
   assert.equal(app.halls.bar.mode, 'all', 'a deleted song leaves the shuffle playing');
   await admin.post('admin/library/playlist', { mode: 'all', songs: [] });
+});
+
+test('the hall switches: music off is silence until somebody pays, volume reaches every browser, skip moves the bar on but never a paid song', async () => {
+  const { Playlist } = await import('../server/songs');
+  const t = (n: number) => ({ id: `lib-${n}`, title: `s${n}`, artist: '', url: `/api/library/${n}/audio`, duration: 10 });
+  let bar = { mode: 'list' as const, tracks: [t(1), t(2)], playing: true, volume: 40 };
+  const p = new Playlist(); p.bar = () => bar;
+  p.tick(0); assert.equal(p.now!.track.title, 's1'); assert.equal(p.view(0, 'u').vol, 0.4);
+  assert.ok(p.skip(1)); assert.equal(p.now!.track.title, 's2', 'skip plays the next of the list');
+  bar = { ...bar, playing: false }; assert.ok(p.restart(2)); assert.equal(p.now, null); assert.equal(p.view(2, 'u').barOn, false);
+  p.add({ id: 9, uid: 'u', by: 'u', hit: 1, title: 'paid', artist: '', apple: 1 }, 3);
+  assert.equal(p.now!.track.src, 'paid', 'a paid song plays even with the bar music off');
+  assert.equal(p.skip(4), false, 'a paid song is never skipped');
+  p.tick(p.now!.end); assert.equal(p.now, null, 'back to silence after it');
+});
+
+test('the hall switches API: a partial change keeps the rest, bad values are refused, the in-game admin may use it', async () => {
+  const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  assert.deepEqual(await admin.post('admin/library/playlist', { volume: 30 }), { mode: 'all', songs: [], playing: true, volume: 30 });
+  assert.deepEqual(await admin.post('admin/library/playlist', { playing: false }), { mode: 'all', songs: [], playing: false, volume: 30 });
+  assert.equal(app.halls.bar.volume, 30); assert.equal(app.halls.bar.playing, false);
+  await assert.rejects(() => admin.post('admin/library/playlist', { volume: 101 }), /bad_playlist/);
+  await assert.rejects(() => admin.post('admin/library/playlist', { playing: 'yes' }), /bad_playlist/);
+  assert.equal(typeof (await admin.post('admin/library/skip')).halls, 'number');
+  const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
+  await assert.rejects(() => guest.post('admin/library/skip'), /not_admin/);
+  await admin.post('admin/library/playlist', { playing: true, volume: 100 });
 });
 
 test('several players at once: block, make admin, remove', async () => {
