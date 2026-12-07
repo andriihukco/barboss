@@ -59,6 +59,10 @@ export const nearDishTable = (p: Point): boolean => p.x >= DISH_TABLE.x - 0.4 &&
 /** The bus shelter on the pavement and the info pillar across the road: x, z. */
 const SHELTER = [-11, 7.35] as const;
 export const PILLAR = [-3.6, 15.6 + FAR] as const;
+/** The timetable boards of the two bus stops, each on its own legs: between the shelter's bicycles and the planter on the bar's side, by the park's path across the road. */
+export const BUS_BOARDS = [{ x: -6.85, z: 6.6 }, { x: 2.6, z: 15.0 + FAR }] as const;
+/** The bench at the park's stop, facing the road. */
+const STOP_BENCH = [4.6, 15.85 + FAR] as const;
 /** Height of the bar top. */
 const COUNTER = 1.06;
 /** Ground size of each model: width, depth. */
@@ -146,7 +150,7 @@ fixedSolid.push({ x: ATM_X, z: 5.45, w: 0.7, d: 0.5, stage: 0 });
 for (const x of [-14, -1, 13]) fixedSolid.push({ x, z: 15.5 + FAR, w: 0.5, d: 0.5, stage: 0 });
 for (const x of [-11.1, 13.9]) fixedSolid.push({ x, z: 15.9 + FAR, w: 0.6, d: 1.9, stage: 0 });
 fixedSolid.push({ x: -3.6, z: 15.6 + FAR, w: 1.2, d: 1.2, stage: 0 });
-put(0, 'vending-machine', VENDING_X, 5.66); put(0, 'a-board', 3.3, 5.6); for (const b of BINS) put(0, 'ash-urn', b.x, b.z); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'planter-box', 0.6, 5.75);
+put(0, 'vending-machine', VENDING_X, 5.66); put(0, 'a-board', 3.3, 5.6); for (const b of BINS) put(0, 'ash-urn', b.x, b.z); put(0, 'street-bench', -2.6, 5.75); put(0, 'planter-box', -6.4, 5.75); put(0, 'flower-stand', -4.5, 5.75); put(0, 'bus-shelter', SHELTER[0], SHELTER[1]); put(0, 'street-bench', STOP_BENCH[0], STOP_BENCH[1], PI); put(0, 'planter-box', 0.6, 5.75);
 
 // ---- park: a real one on the far side of the road, with houses behind it ----
 /** Grass: centre x, centre z, width, depth. The kerb is at z = 14.75, the pavement slab ends at z = 24.7, and the houses stand behind it. */
@@ -174,11 +178,14 @@ for (const [x, z] of PARK_LAMPS) fixedSolid.push({ x, z, w: 0.35, d: 0.35, stage
 export const TREES_NEAR = [-22, -18.6, 13.6, 21];
 /** Street furniture that is built in the street scene, not placed as a prop: trees, lamps, the info pillar, the cash machine and the cafe sets across the road. Nobody walks through them. */
 for (const [x, z, w, d] of [...TREES_NEAR.map((x) => [x, 7.75, 0.5, 0.5] as [number, number, number, number]), [-14, 15.5 + FAR, 0.5, 0.5], [-1, 15.5 + FAR, 0.5, 0.5], [13, 15.5 + FAR, 0.5, 0.5], [-17, 8.1, 0.35, 0.35], [-4.4, 8.1, 0.35, 0.35], [8, 8.1, 0.35, 0.35], [19, 8.1, 0.35, 0.35], [-3.6, 15.6 + FAR, 0.55, 0.55], [ATM_X, 5.75, 0.85, 0.6], [-11.1, 15.9 + FAR, 1.0, 1.7], [13.9, 15.9 + FAR, 1.0, 1.7]]) fixedSolid.push({ x, z, w, d, stage: 0 });
+for (const b of BUS_BOARDS) fixedSolid.push({ x: b.x, z: b.z, w: 1.1, d: 0.3, stage: 0 });
 export const BENCH: Seat[] = [-0.5, 0.5].map((d) => ({ x: -2.6 + d, z: 5.78, yaw: 0, h: 0.46, kind: 'table', stage: 0 }));
 /** Park benches: two seats each, spread along the bench. */
 export const PARK_BENCHES: Seat[] = PARK_BENCH_AT.flatMap(([x, z, yaw]) => [-0.5, 0.5].map((d) => ({ x, z: z + d, yaw, h: 0.46, kind: 'table' as const, stage: 0 })));
-/** Seats outside that only players use: the bus stop, cafe chairs across the road, and park benches. */
-export const OUTSEATS: Seat[] = [...BENCH, ...PARK_BENCHES, ...[-0.9, 0.9].map((d) => ({ x: -11 + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-11.1, 13.9].flatMap((x) => [[15.25 + FAR, 0], [16.55 + FAR, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
+/** Seats at the bus stops: the shelter's bench on the bar's side, the bench by the park across the road. Both face the road. */
+export const STOP_SEATS: Seat[] = [...[-0.9, 0.9].map((d) => ({ x: SHELTER[0] + d, z: 7.0, yaw: 0, h: 0.46, kind: 'table' as const, stage: 0 })), ...[-0.5, 0.5].map((d) => ({ x: STOP_BENCH[0] + d, z: STOP_BENCH[1] - 0.03, yaw: PI, h: 0.46, kind: 'table' as const, stage: 0 }))];
+/** Seats outside that only players use: the bus stops, cafe chairs across the road, and park benches. */
+export const OUTSEATS: Seat[] = [...BENCH, ...PARK_BENCHES, ...STOP_SEATS, ...[-11.1, 13.9].flatMap((x) => [[15.25 + FAR, 0], [16.55 + FAR, Math.PI]].map(([z, yaw]) => ({ x, z, yaw, h: 0.46, kind: 'table' as const, stage: 0 })))];
 export const STREET_ENDS: Point[] = [{ x: -12.4, z: 5.9 }, { x: 12.4, z: 7.1 }];
 export const START_IN: Point = { x: 3.2, z: 1.9 };
 export const START_OUT: Point = { x: 3.9, z: 7.6 };
@@ -311,6 +318,8 @@ export const STATIONS: Station[] = [
   { id: 'zoo', title: 'Зоомагазин', outside: true, stage: 0, spot: { x: ZOO.x, z: 23.9 + FAR, yaw: 0 }, box: [ZOO.x, 1.3, ZOO.z + 0.1, 3.4, 2.6, 0.5], actions: [['petfood', 'Купити корм']] },
   { id: 'atm', title: 'ПублічнийБанк', outside: true, stage: 0, spot: { x: ATM_X, z: 6.25, yaw: PI }, box: [ATM_X, 0.95, 5.5, 0.7, 1.9, 0.6], actions: [['atm', 'Поповнити гаманець']] },
   { id: 'bench', title: 'Лавка', outside: true, stage: 0, spot: { x: -2.6, z: 6.4, yaw: 0 }, box: [-2.6, 0.45, 5.75, 1.8, 0.9, 0.6], actions: [['sit', 'Сісти']] },
+  // The timetable boards: read from the pavement side of the near one and from the park side of the far one (both are double-sided).
+  ...BUS_BOARDS.map((b, i): Station => ({ id: `timetable${i}`, title: 'Розклад автобусів', outside: true, stage: 0, spot: { x: b.x, z: b.z + 0.7, yaw: PI }, box: [b.x, 1.3, b.z, 1.1, 2.4, 0.25], actions: [[`timetable${i}`, 'Глянути розклад']] })),
   { id: 'smoke', title: 'Місце для куріння', outside: true, stage: 0, spot: { ...SMOKE, yaw: 0.5 }, box: [2.4, 0.4, 5.7, 0.5, 0.8, 0.5], actions: [['smoke', 'Покурити']] },
 ];
 

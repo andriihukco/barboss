@@ -8,6 +8,7 @@ import { GAP, PETS, Trail, isPet, petName } from '../src/models/pets';
 import { sanitizeAppearance } from '../src/models/look';
 import type { Pack } from '../src/models/pack';
 import { Traffic } from '../src/scene/traffic';
+import { boardingOpen, busAt } from '../src/game/bus';
 
 const list = JSON.parse(readFileSync(new URL('../scripts/models.json', import.meta.url), 'utf8'));
 const models = new Set(Object.keys({ ...list.characters, ...list.assets }));
@@ -97,10 +98,12 @@ test('companions from other players are checked', () => {
   assert.ok(isPet('') && petName('dog-corgi') === 'Коргі');
 });
 
+/** The street's clock in these runs: the buses keep the timetable by it, so it moves with the simulated time. */
+const T0 = Date.UTC(2026, 11, 7, 18, 0, 0);
 /** Half an hour of traffic, 30 steps a second. The street is drawn by the same class; only the models are empty here. */
 function street(player: THREE.Vector3, seconds: number, each: (cars: { m: THREE.Object3D; dir: number; half: number; v: number; z: number; wild?: boolean }[], t: Traffic) => void): void {
   const t = new Traffic({ asset: () => new THREE.BufferGeometry() } as unknown as Pack, new THREE.Group()), cam = new THREE.Vector3(0, 2, 20);
-  for (let i = 0; i < seconds * 30; i++) { t.update(1 / 30, cam, player); each((t as unknown as { cars: never[] }).cars, t); }
+  for (let i = 0; i < seconds * 30; i++) { t.update(1 / 30, cam, player, undefined, T0 + (i * 1000) / 30); each((t as unknown as { cars: never[] }).cars, t); }
 }
 test('cars keep to the right and never drive into each other', () => {
   let buses = 0, open = false;
@@ -124,18 +127,25 @@ test('cars drive round somebody standing on the road, and no careful driver touc
   assert.ok(passed >= 8, `cars got past the person ${passed} times in five minutes`);
 });
 
-test('both buses can be boarded, carry the passenger past the city, and wait at the opposite stop', () => {
+test('both buses can be boarded, leave on time with the passenger, and wait at the opposite stop when the ride ends', () => {
   const t = new Traffic({ asset: () => new THREE.BufferGeometry() } as unknown as Pack, new THREE.Group()), cam = new THREE.Vector3(0, 2, 20), me = new THREE.Vector3(-6, 0, 7.9);
+  let now = T0 + 21000; // just after the buses left: the next ones have to come down the street
+  const step = () => { now += 1000 / 30; t.update(1 / 30, cam, me, undefined, now); };
   for (const stop of [0, 1]) {
     let n = 0;
-    while (!t.boardable(stop) && n++ < 60 * 30) t.update(1 / 30, cam, me);
+    while (!t.boardable(stop) && n++ < 60 * 30) step();
     assert.ok(t.boardable(stop), `bus ${stop} stands at its stop within a minute`);
+    assert.equal(busAt(now).at, 'stop', 'and that is when the timetable has it there');
     t.board(stop);
     assert.ok(t.riding && !t.boardable(stop));
-    const from = t.carriedAt!.x;
-    for (let i = 0; i < 7.5 * 30; i++) t.update(1 / 30, cam, me);
-    assert.ok(Math.abs(t.carriedAt!.x - from) > 30, 'the bus drives off with the passenger');
+    const from = t.carriedAt!.x, depart = busAt(now).depart;
+    for (let i = 0; i < 30 && now < depart - 300; i++) step();
+    assert.ok(Math.abs(t.carriedAt!.x - from) < 0.5, 'nobody holds the bus, but it does not leave early either');
+    while (now < depart + 7500) step();
+    assert.ok(Math.abs(t.carriedAt!.x - from) > 30, 'the bus drives off with the passenger on time');
+    while (busAt(now).at !== 'stop') step();
     t.arrive(1 - stop);
+    while (!boardingOpen(now)) step();
     assert.ok(!t.riding && t.boardable(1 - stop), 'the other bus stands open at the opposite stop');
   }
 });
