@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { BAR_NAME, NPC_NAMES, PET_FOOD, REWARDS, RULES } from '../game/content';
 import { CONTACTS, SOCIALS, type Contact } from '../game/contacts';
-import { NOTE_MAX, SCALES, STEPS, isScale, reviewProblem, type Book, type Scale } from '../game/guestbook';
+import { NOTE_MAX, STEPS, reviewProblem, type Book, type Scale } from '../game/guestbook';
 import { MAX_STAGE, OPEN_AT, SEATS } from '../game/layout';
 import { CAT_COOLDOWN, FEED_NEEDS, PET_COOLDOWN } from '../game/feeding';
 import { SONG_PRICE } from '../game/queue';
@@ -203,19 +203,19 @@ const mean = (n: number) => n.toFixed(1).replace('.', ',');
 const day = (iso: string) => new Date(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
 
 /** A row of marks on one scale: `n` filled, the rest pale. */
-const Marks = ({ scale, n, size = 18 }: { scale: Scale; n: number; size?: number }) => <span className="inline-flex" role="img" aria-label={`${n} з 5, ${SCALES.find((s) => s.id === scale)?.name.toLowerCase()}`}>{[1, 2, 3, 4, 5].map((i) => <ScaleIcon key={i} scale={scale} on={i <= n} size={size} />)}</span>;
+const Marks = ({ n, size = 18 }: { n: number; size?: number }) => <span className="inline-flex" role="img" aria-label={`${n} з 5 зірок`}>{[1, 2, 3, 4, 5].map((i) => <ScaleIcon key={i} scale="star" on={i <= n} size={size} />)}</span>;
 
 function Guestbook({ shelf }: { shelf: Shelf }) {
   const { book, failed, busy, say } = shelf, mine = book?.mine ?? null;
-  const [scale, setScale] = useState<Scale>('glass'), [rating, setRating] = useState(0), [hover, setHover] = useState(0), [note, setNote] = useState(''), [touched, setTouched] = useState(false);
+  const scale: Scale = 'star', [rating, setRating] = useState(0), [hover, setHover] = useState(0), [note, setNote] = useState(''), [touched, setTouched] = useState(false);
   // My earlier entry fills the form once, so it can be changed.
-  useEffect(() => { if (mine && !touched) { setScale(isScale(mine.scale) ? mine.scale : 'glass'); setRating(mine.rating); setNote(mine.note); } }, [mine, touched]);
+  useEffect(() => { if (mine && !touched) { setRating(mine.rating); setNote(mine.note); } }, [mine, touched]);
   const problem = reviewProblem(note), shown = hover || rating;
   const edit = <T,>(f: (v: T) => void) => (v: T) => { setTouched(true); f(v); };
   const submit = () => { if (rating && !problem && !busy) void shelf.save(scale, rating, note.trim()).then((ok) => ok && setTouched(false)); };
   return <>
     <h2>Книга відгуків</h2>
-    <p className="mt-1 text-sm">Оцініть бар за шкалою, яка вам до смаку. Одна думка від людини: новий відгук замінює попередній.</p>
+    <p className="mt-1 text-sm">Оцініть бар від 1 до 5 зірок. Одна думка від людини: новий відгук замінює попередній.</p>
     {failed ? <div role="alert" className="mt-3 rounded-xl border border-cherry/30 bg-cherry/5 p-3 text-sm"><p>Книга відгуків зараз недоступна.</p><button className="btn btn-primary mt-2" onClick={shelf.load}>Спробувати ще раз</button></div>
       : !book ? <p className="mt-3 text-sm text-wood/70" role="status">Відкриваємо книгу…</p>
       : <div className="mt-3 flex items-center gap-3 rounded-xl bg-cream-2 p-3">
@@ -225,13 +225,7 @@ function Guestbook({ shelf }: { shelf: Shelf }) {
 
     <form className="book-form mt-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <fieldset>
-        <legend className="font-black">1. Чим оцінюєте</legend>
-        <div className="book-scales">
-          {SCALES.map((s) => <label key={s.id} data-on={s.id === scale ? '' : undefined}><input type="radio" name="scale" className="sr-only" checked={s.id === scale} onChange={() => edit(setScale)(s.id)} /><ScaleIcon scale={s.id} size={30} /><span>{s.name}</span></label>)}
-        </div>
-      </fieldset>
-      <fieldset className="mt-3">
-        <legend className="font-black">2. Скільки з 5</legend>
+        <legend className="font-black">1. Скільки зірок</legend>
         <div className="book-rate" onPointerLeave={() => setHover(0)}>
           {[1, 2, 3, 4, 5].map((i) => <label key={i} data-hot={i <= shown ? '' : undefined} onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(i)}>
             <input type="radio" name="rating" className="sr-only" checked={rating === i} onChange={() => edit(setRating)(i)} aria-label={`${i} з 5: ${STEPS[i - 1]}`} />
@@ -240,7 +234,7 @@ function Guestbook({ shelf }: { shelf: Shelf }) {
         </div>
         <p className="book-step-name" aria-live="polite">{shown ? `${shown} з 5: ${STEPS[shown - 1]}` : 'Оберіть оцінку'}</p>
       </fieldset>
-      <label className="mt-3 block"><span className="font-black">3. Кілька слів <span className="font-normal text-wood/60">(можна пропустити)</span></span>
+      <label className="mt-3 block"><span className="font-black">2. Кілька слів <span className="font-normal text-wood/60">(можна пропустити)</span></span>
         <textarea className="book-note" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => edit(setNote)(e.target.value)} placeholder="Що сподобалось у барі?" aria-invalid={!!problem} aria-describedby="book-note-help" />
       </label>
       <p id="book-note-help" className={`mt-1 text-[13px] ${problem ? 'font-semibold text-cherry' : 'text-wood/70'}`}>{problem === 'review_rude' ? 'Приберіть грубі слова.' : problem === 'review_link' ? 'Посилання й контакти не можна.' : problem ? 'Занадто довго.' : `${note.length} з ${NOTE_MAX}`}</p>
@@ -257,7 +251,7 @@ function Guestbook({ shelf }: { shelf: Shelf }) {
       <ul className="mt-1">
         {book.entries.map((r) => <li key={`${r.nick}${r.at}`} className="book-entry">
           <div className="flex flex-wrap items-center justify-between gap-x-3"><b>{r.nick}{r.me && <span className="book-me">ви</span>}</b><span className="text-[12px] text-wood/60">{day(r.at)}</span></div>
-          <Marks scale={r.scale} n={r.rating} />
+          <Marks n={r.rating} />
           {r.note && <p className="mt-0.5 text-sm">{r.note}</p>}
         </li>)}
       </ul>

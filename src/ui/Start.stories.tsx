@@ -7,6 +7,7 @@ const meta = { title: 'Вхід/Старт', component: Start, args: { badge: nu
 export default meta;
 type Story = StoryObj<typeof meta>;
 const hero = { look: { ...DEFAULT_APPEARANCE, pet: 'dog-corgi', petName: 'Рекс' }, nick: 'Оксана', aura: 7 };
+const card = { passport: { age: 27, city: 'Львів', trait: 'soul' as const }, telegram: 'oksana' };
 
 export const Default: Story = {};
 export const Hover: Story = { args: { badge: { ...hero, saved: true } }, parameters: { pseudo: { hover: true } } };
@@ -15,4 +16,6 @@ export const Loading: Story = { args: { badge: { ...hero, saved: true }, busy: t
 export const Error: Story = { args: { badge: { ...hero, saved: false }, error: 'Немає зв’язку з сервером.' } };
 export const GuestHero: Story = { args: { badge: { ...hero, saved: false } } };
 export const ShortWindow: Story = { args: { badge: { ...hero, saved: true } }, globals: { viewport: { value: 'mobile1' } } };
+export const SignedIn: Story = { args: { badge: { ...hero, ...card, saved: true } } };
+export const SignedInLoading: Story = { args: { badge: { ...hero, ...card, saved: true }, busy: true } };
 export const WithTelegram: Story = { args: { badge: null, onTelegram: () => undefined } };

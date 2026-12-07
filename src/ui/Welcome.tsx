@@ -3,17 +3,17 @@ import type { Appearance } from '../models/look';
 import type { Passport as Details, ProfileDetails } from '../models/profile';
 import { Passport } from './Passport';
 
-export type Beat = 'lore' | 'id' | 'drink' | 'save';
+export type Beat = 'lore' | 'id' | 'drink';
 const LORE = [
   'Привіт. Це BarBoss, бар, де всі гості справжні. Тут музика, розмови й вечори до ранку.',
   'Тут можна замовити коктейль, заспівати в караоке й зіграти в кубики. Гроші вигадані, люди справжні.',
   'Одне правило. Заходять з 18 років. Покажеш посвідчення?',
 ];
 
-/** The barman greets a new guest: a short story of the place, a look at the ID card, a free first cocktail, and a hint to save the hero. */
-export function Welcome({ look, passport, details, beat = 'lore', drinking = false, onDrink, onSave, onDone }: {
+/** The barman greets a new guest: a short story of the place, a look at the ID card, and a free first cocktail. Saving the hero is asked for on the sign-up, not here. */
+export function Welcome({ look, passport, details, beat = 'lore', drinking = false, onDrink, onDone }: {
   look: Appearance; passport: Details; details: Pick<ProfileDetails, 'hobbies'>; beat?: Beat; drinking?: boolean;
-  onDrink: () => void; onSave: () => void; onDone: () => void;
+  onDrink: () => void; onDone: () => void;
 }) {
   const [now, setNow] = useState<Beat>(beat), [line, setLine] = useState(0);
   useEffect(() => setNow(beat), [beat]);
@@ -32,11 +32,7 @@ export function Welcome({ look, passport, details, beat = 'lore', drinking = fal
       </>}
       {now === 'drink' && <>
         <p className="text-base font-bold leading-snug">Тримай «Три вишні». Перший коктейль безкоштовний.</p>
-        <button className="btn btn-primary !min-h-12" disabled={drinking} onClick={() => setNow('save')}>{drinking ? 'Смакуємо' : 'Смачного'}</button>
-      </>}
-      {now === 'save' && <>
-        <p className="text-base font-bold leading-snug">Додай пошту, і герой та гривні не зникнуть, якщо змінити пристрій.</p>
-        <div className="grid grid-cols-2 gap-2"><button className="btn btn-ghost !min-h-12" onClick={onDone}>Пізніше</button><button className="btn btn-primary !min-h-12" onClick={onSave}>Зберегти героя</button></div>
+        <button className="btn btn-primary !min-h-12" disabled={drinking} onClick={onDone}>{drinking ? 'Смакуємо' : 'Смачного'}</button>
       </>}
     </aside>
   );

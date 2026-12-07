@@ -16,12 +16,12 @@ export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 
 
 const MESSAGES: Record<string, string> = {
-  telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.', telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й прив’яжи його в кроці «Про тебе».',
+  telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', last_link: 'Спершу прив’яжи пошту або Telegram: героя має бути чим повернути.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.', telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й прив’яжи його в кроці «Про тебе».',
   nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на добу', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
   bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_goals: 'Перевір вибрані цілі.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
   profile_unavailable: 'Цей гравець уже не в залі.',
   friend_self: 'Себе в друзі не додають', friend_limit: 'На сьогодні досить запитів. Спробуйте завтра', friend_full: 'Список друзів повний', friend_gone: 'Цього запиту вже немає',
-  review_new: 'Відгук можна залишити після 10 хвилин гри і з нікнеймом', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
+  review_new: 'Щоб залишити відгук, спершу створи героя', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
   low_aura: 'Для цього замало аури', gone: 'Цього гравця вже немає поруч', aura_new: 'Ауру можна дарувати після 10 хвилин гри', aura_again: 'Ви вже дали цьому гравцю ауру сьогодні', aura_limit: 'На сьогодні все: 3 аури на добу', aura_self: 'Собі ауру не дають', far_bin: 'Бичок не долетів до урни', no_butt: 'Бичок уже викинуто', far_table: 'Склянка не на столі в мийній', glass_gone: 'Склянку вже поставили',
   no_glass: 'Чистих склянок немає. Помийте посуд за баром', no_dirty: 'Увесь посуд уже чистий',
   no_money: 'Не вистачає гривень', queue_full: 'У вас уже є дві пісні в черзі. Дочекайтеся однієї', no_hall: 'Зайдіть до зали, щоб замовити пісню', no_item: 'Цю пісню не можна замовити', song_gone: 'Цієї пісні вже немає в автоматі', no_preview: 'Для цієї пісні немає запису', no_season: 'Різдвяні пісні можна замовити лише взимку', no_stock: 'У вас цього немає', too_fast: 'Зачекайте трохи', bad_stake: 'Неправильна ставка', blocked: 'Цей профіль заблоковано', not_found: 'Оплату ще не підключено' };
@@ -41,6 +41,8 @@ export const store = {
     testMoney = (await post<{ testMoney: boolean }>('session', { ref: document.referrer, path: location.pathname, query: location.search }).catch(() => { throw new Error('Немає зв’язку з сервером'); })).testMoney;
     return rpc('my_profile');
   },
+  /** The profile as saved, without opening a new visit. */
+  profile: () => rpc('my_profile'),
   buy: (item: string) => rpc('buy_item', { item }),
   /** A cart: item id -> how many (1 to 9). One transaction on the server. */
   buyCart: (cart: Record<string, number>) => rpc('buy_cart', { cart }),

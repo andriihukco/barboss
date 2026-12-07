@@ -495,6 +495,15 @@ test('an e-mail saves the hero and brings it back on another device', async () =
     // A code is not good for another person's session.
     const c = await Browser.open(), d = await Browser.open(); await c.post('email/start', { email: 'x@example.com' });
     await assert.rejects(d.post('email/verify', { email: 'x@example.com', code: codeFor('x@example.com') }), /bad_code/);
+    // A created hero keeps one way back: the only link cannot be taken off.
+    const saved = `(select id from users where email = 'hero@example.com')`;
+    await db.query(`update profiles set nick = 'Збережений1', tg_id = null where user_id = ${saved}`);
+    await assert.rejects(b.post('email/unlink'), /last_link/);
+    await db.query(`update profiles set nick = null where user_id = ${saved}`);
+    // Without a hero yet the address can be taken off again.
+    assert.equal((await b.post('email/unlink')).email, null);
+    assert.equal((await b.post('email/state')).email, null);
+    await assert.rejects(new Browser().post('email/unlink'), /no_auth/);
   } finally { console.log = log; }
 });
 

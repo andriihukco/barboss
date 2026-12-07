@@ -31,7 +31,7 @@ import { MicGate } from './ui/MicGate';
 import { Start } from './ui/Start';
 import { useTelegram } from './ui/TelegramLink';
 import { askMic, type MicProblem } from './net/mic';
-import { logout, mailState } from './net/account';
+import { logout, mailState, mailUnlink } from './net/account';
 import { Dishwash } from './ui/Dishwash';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
@@ -136,6 +136,20 @@ export default function App() {
   const tgJob = async (job: () => Promise<Profile>) => { setTgBusy(true); setTgError(''); try { const p = await job(); setProfile((old) => old && { ...old, tg_username: p.tg_username ?? null, tg_id: p.tg_id ?? null }); setDetails((d) => ({ ...d, socials: p.socials, share_socials: d.share_socials })); } catch (e) { setTgError((e as Error).message); } finally { setTgBusy(false); } };
   // Signing in with a Telegram account that is already linked: the server swaps this device's session for that hero's.
   const tgIn = useTelegram(tgBot?.id ?? null, (u) => { setStartError(''); void store.telegramSignIn(u).then(() => location.reload(), (e: Error) => setStartError(e.message)); }, setStartError);
+  const [mailBusy, setMailBusy] = useState(false), [mailError, setMailError] = useState('');
+  const unlinkMail = async () => { setMailBusy(true); setMailError(''); try { await mailUnlink(); setEmail(null); } catch (e) { setMailError((e as { code?: string }).code === 'last_link' ? 'Спершу прив’яжи Telegram: героя має бути чим повернути.' : 'Не вдалося відв’язати пошту. Спробуй ще раз.'); } finally { setMailBusy(false); } };
+  // On the sign-up the links are read again whenever the page comes back into view: Telegram's window, another tab or the account window may have changed them.
+  useEffect(() => {
+    if (screen !== 'quick') return;
+    const sync = () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshMail();
+      void store.profile().then((p) => setProfile((old) => old && { ...old, tg_username: p.tg_username ?? null, tg_id: p.tg_id ?? null }), () => undefined);
+    };
+    sync();
+    addEventListener('focus', sync); document.addEventListener('visibilitychange', sync);
+    return () => { removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); };
+  }, [screen, refreshMail]);
   const linkTelegram = (u: object) => tgJob(() => store.linkTelegram(u));
   const unlinkTelegram = () => tgJob(() => store.unlinkTelegram());
   const [music, setMusicOn] = useState(false);
@@ -385,7 +399,7 @@ export default function App() {
   };
   /** Leaves this device's hero. Starting over as a guest drops the cookie; the page reloads into a clean start. */
   const leave = async (force: boolean) => { try { await logout(force); location.reload(); } catch { setStartError('Не вдалося вийти. Спробуй ще раз.'); } };
-  const finishWelcome = () => { engine.current?.unlock(); setWelcome(null); learn(['enter', 'drink']); void store.finishWelcome().then((p) => setProfile((old) => old && { ...old, welcomed: p.welcomed }), () => undefined); };
+  const finishWelcome = () => { engine.current?.unlock(); setWelcome(null); learn(ALL_GOALS); void store.finishWelcome().then((p) => setProfile((old) => old && { ...old, welcomed: p.welcomed }), () => undefined); };
   const change = (a: Appearance) => { if (JSON.stringify({ ...a, name: '' }) !== JSON.stringify({ ...look, name: '' })) engine.current?.setAppearance(a); setLook(a); };
   const done = async () => {
     const socials = details.socials.filter((link) => link.url.trim());
@@ -445,9 +459,9 @@ export default function App() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
-      {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || !!profile.tg_username } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onTelegram={tgBot ? () => void tgIn.ask() : undefined} telegramBusy={tgIn.asking} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
-      {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={() => setSaving(true)} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram() }} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
-      {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onSave={() => { finishWelcome(); setSaving(true); }} onDone={finishWelcome} />}
+      {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || !!profile.tg_username, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onTelegram={tgBot ? () => void tgIn.ask() : undefined} telegramBusy={tgIn.asking} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
+      {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={() => setSaving(true)} mail={{ busy: mailBusy, error: mailError, onUnlink: () => void unlinkMail() }} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram() }} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
+      {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
@@ -522,7 +536,7 @@ export default function App() {
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
-      {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} />}
+      {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, share: details.share_socials, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram(), onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && !profile?.tg_username} />}
       {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
