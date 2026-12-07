@@ -80,7 +80,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 import './ui/passport.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'fined' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -243,7 +243,6 @@ export default function App() {
       say({ bin: `+${r.delta} аури. Бичок в урні`, street: `${r.delta} аури. Бичок на тротуарі`, early: 'Бичок в урні. Аура — за цигарку, яку курили хоча б 30 секунд', limit: 'Бичок в урні. Аура за урну — до 5 разів на добу' }[r.why]);
     }, (x: Error) => say(x.message));
     // The officer saw it: the server checks the light, the place and his distance again, and takes the aura.
-    if (e.type === 'fined') return void store.fineCrossing().then((r) => { if (r.delta < 0) { setProfile((p) => p && { ...p, aura: r.aura }); knock(); say(`${r.delta} аури. Штраф за червоне світло`); } }, () => undefined);
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
     if (e.type === 'clean') return say('Увесь посуд чистий');
