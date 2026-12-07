@@ -18,6 +18,13 @@ const saveOff = (off: boolean) => { try { localStorage.setItem('bb-music-off', o
 export interface Heard { track: NowPlaying; found: Found | null }
 let audio: HTMLAudioElement | null = null, tapped = false, now: Heard | null = null, playing = false, ticket = 0, failed = false, muted = readOff();
 let carolOff: (() => void) | null = null;
+/** When the server's "how far in" arrived: the song is live, so a late start (a blocked autoplay, an unmute) jumps to where the hall is now. */
+let heardAt = 0;
+function catchUp(a: HTMLAudioElement): void {
+  if (!now || now.track.carol) return;
+  const at = now.track.ago + (performance.now() - heardAt) / 1000;
+  if (Number.isFinite(a.duration) && at < a.duration - 1 && Math.abs(a.currentTime - at) > 1.5) a.currentTime = at;
+}
 const listeners = new Set<() => void>(), emit = () => listeners.forEach((f) => f());
 
 function element(): HTMLAudioElement {
@@ -42,7 +49,7 @@ async function start(a: HTMLAudioElement, url: string, ago: number): Promise<boo
     return true;
   } catch (e) {
     // The browser holds the sound back until the first tap or key: ask again then, and do not treat it as a failure.
-    if ((e as Error).name === 'NotAllowedError') { const go = () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); if (now && !muted && a.paused) void a.play().then(() => { if (!tapped) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* no wall filter */ } } }).catch(() => undefined); }; addEventListener('pointerdown', go); addEventListener('keydown', go); return true; }
+    if ((e as Error).name === 'NotAllowedError') { const go = () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); if (now && !muted && a.paused) { catchUp(a); } if (now && !muted && a.paused) void a.play().then(() => { if (!tapped) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* no wall filter */ } } }).catch(() => undefined); }; addEventListener('pointerdown', go); addEventListener('keydown', go); return true; }
     return false;
   }
 }
@@ -57,10 +64,11 @@ export const jukebox = {
   async follow(t: NowPlaying | null): Promise<void> {
     if (!t) return jukebox.stop();
     if (now?.track.key === t.key) return;
+    const got = performance.now();
     if (t.carol) return jukebox.carol(t);
     const mine = ++ticket, found = t.src === 'paid' && t.apple ? await lookup(t.apple) : null, url = t.url ?? found?.url;
     if (mine !== ticket) return;
-    now = { track: t, found }; emit();
+    now = { track: t, found }; heardAt = got; emit();
     const a = element();
     if (!url) { a.pause(); return; }
     if (!(await start(a, url, t.ago)) && !muted && !failed && !tapped) {
@@ -84,7 +92,7 @@ export const jukebox = {
     muted = !muted; saveOff(muted);
     if (now?.track.carol) { carolOff?.(); carolOff = null; playing = false; if (!muted) jukebox.carol(now.track); else emit(); return; }
     if (muted) audio?.pause();
-    else if (audio && now) { const a = audio; void (async () => { await a.play().catch(() => undefined); if (!tapped && !a.paused) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* without the filter */ } } })(); }
+    else if (audio && now) { const a = audio; catchUp(a); void (async () => { await a.play().catch(() => undefined); if (!tapped && !a.paused) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* without the filter */ } } })(); }
     emit();
   },
   stop(): void { ticket++; audio?.pause(); carolOff?.(); carolOff = null; now = null; playing = false; emit(); },

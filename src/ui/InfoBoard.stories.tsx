@@ -1,3 +1,6 @@
+import { DEFAULT_APPEARANCE } from '../models/look';
+import { EMPTY_STATS } from '../game/ranks';
+import type { PastGuest } from '../net/store';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { leftEdge } from '../game/layout';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
@@ -32,6 +35,11 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Grown: Story = { args: { read: () => full } };
 export const MapPage: Story = { play: async ({ canvasElement }) => { await open(canvasElement, 'План зали'); await expect(await within(canvasElement).findByRole('img', { name: /План зали згори/ })).toBeInTheDocument(); } };
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }), earlier = '2026-11-28';
+const guest = (nick: string, day: string, aura: number, vip = false): PastGuest => ({ nick, day, aura, vip, at: `${day}T19:30:00Z`, look: { ...DEFAULT_APPEARANCE, name: nick } });
+const demo = { past: [guest('Оксана_7', today, 14, true), guest('Тарас', today, 3), guest('A', today, 120), guest('M', earlier, 0), guest('Юлька', earlier, 8)], mine: { ...EMPTY_STATS, since: '2026-11-01T00:00:00Z', days: 9, visits: 21, acts: { cocktail: 12, floor_upper: 1, match_played: 4 }, aura: 14 } };
+export const Guests: Story = { args: { demo, onProfile: () => undefined }, play: async ({ canvasElement }) => { await open(canvasElement, 'Гості'); await expect(await within(canvasElement).findByText('Сьогодні')).toBeInTheDocument(); } };
+export const Guide: Story = { args: { demo }, play: async ({ canvasElement }) => { await open(canvasElement, 'Довідник'); await expect(await within(canvasElement).findByText('Аура: мінус')).toBeInTheDocument(); } };
 export const Contacts: Story = { play: async ({ canvasElement }) => { await open(canvasElement, 'Контакти'); } };
 export const Mechanics: Story = { play: async ({ canvasElement }) => { await open(canvasElement, 'Механіка'); await expect(await within(canvasElement).findByText('Погодуй кота')).toBeInTheDocument(); } };
 /** The next button turns the page, and the new tab is lit once the leaf has landed. */

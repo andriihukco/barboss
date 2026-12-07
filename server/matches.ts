@@ -40,6 +40,8 @@ export class Matches {
 
   /** `won` pays the winner of a match (the loser is named so the same pair cannot trade wins all day) and says how much it was; `away` says whether the player sits at a company table;
    * `duelWon` pays a duel won against a computer guest; `pace` shortens the waits in tests. */
+  /** A game for two is over: who played, whether it counted, and who walked away from it. */
+  ended: (uids: string[], real: boolean, leaver: string | null) => void = () => undefined;
   constructor(private won: (uid: string, game: MatchGame, loser: string) => Promise<number>, private away: (m: Member) => boolean = () => false, private duelWon: (uid: string) => Promise<number> = () => Promise.resolve(0), private pace = 1) {}
   /** Is this player in a game for two? */
   has(m: Member): boolean { return this.busy.has(m); }
@@ -169,6 +171,7 @@ export class Matches {
     if (!this.busy.size) this.close();
     // A rival who gives up at once is no victory.
     const real = why === 'won' || x.moves >= 4 || x.hockey.score[0] + x.hockey.score[1] >= 3, pay = winner !== null && real;
+    this.ended(x.who.map((m) => m.uid), real && why !== 'left', why === 'left' && x.moves > 0 && winner !== null ? x.who[1 - winner].uid : null);
     const send = (prize: number) => x.who.forEach((m, s) => this.tell(m, { is: 'end', winner, why, prize: s === winner ? prize : 0 }));
     if (!pay) return send(0);
     this.won(x.who[winner!].uid, x.game, x.who[1 - winner!].uid).then(send, (e: Error) => { console.error('match', e.message); send(0); });

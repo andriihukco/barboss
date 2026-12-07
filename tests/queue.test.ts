@@ -219,3 +219,16 @@ test('a carol can be ordered like a hit, only while it is Christmas', async () =
   app.halls.winter = false;
   b.ws!.close();
 });
+
+test('the bar\'s own music is one live clock: an empty hall loses nothing, and a reload picks the song up where it is', () => {
+  const h = new Halls(), a: Any[] = [], A = member('a', a);
+  h.join(A, undefined, true); h.tick(0);
+  const first = h.radio.now!; assert.ok(first, 'something plays');
+  h.leave(A, true); h.tick(first.start + 5 * S);
+  const b: Any[] = [], B = member('b', b); h.join(B, undefined, true);
+  const seen = b.filter((m) => m.t === 'j').at(-1);
+  assert.equal(seen.now.key, first.track.key, 'the same song after the hall emptied');
+  assert.ok(seen.now.ago >= 0 && seen.now.start === undefined, 'told how far in it is');
+  const c: Any[] = [], C = member('c', c); h.join(C, undefined, true);
+  for (const [, room] of (h as Any).rooms as Map<number, Any>) assert.equal(room.play.now?.track.key, first.track.key, 'every hall hears the same song');
+});
