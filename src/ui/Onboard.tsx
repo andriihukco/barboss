@@ -6,7 +6,6 @@ import { OUTFITS, type Appearance, type Gender } from '../models/look';
 import { Builder, Suits } from './Builder';
 import { Grabber, useSheet } from './Sheet';
 import { EarnList } from './Earn';
-import { Install } from './Install';
 import { PetPick, PetWearPicker } from './Companion';
 import { Nick } from './Nick';
 import { Passport } from './Passport';
@@ -176,8 +175,6 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
         {step === LAST && <>
           <Title hint="Бармен перевірить його біля дверей.">Твоє посвідчення</Title>
           <Passport look={look} passport={passport} details={details} telegram={telegram?.username ?? null} />
-          <Install hint="Іконка на екрані й гра без адресного рядка." />
-          <p className="text-xs font-semibold text-wood/65">Мікрофон не потрібен. Без нього ти слухаєш, а говорити можна будь-коли кнопкою вгорі.</p>
         </>}
       </div>
       <footer className="border-t border-[var(--edge)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
