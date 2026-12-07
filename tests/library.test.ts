@@ -66,6 +66,8 @@ test('the library: an admin uploads, players list, hear and sing it, and order i
   assert.ok(id > 0);
   assert.equal((await admin.get('admin/library')).length, 1);
   assert.equal((await guest.get('library'))[0].title, 'Ніч яка місячна');
+  assert.equal(typeof (await guest.get('library'))[0].id, 'number', 'ids are numbers, so 100000 + id stays a number');
+  assert.equal(typeof (await admin.get('admin/library'))[0].id, 'number');
 
   const lrc = '[00:01.00]а\n[00:02.00]б\n[00:03.00]в\n[00:04.00]г';
   await admin.post('admin/library/update', { id, title: 'Ніч яка місячна', artist: 'Народна', year: 1900, country: 'Україна', category: 'Фольк', lyrics: lrc });
@@ -107,10 +109,10 @@ test('the music machine plays the library when nobody has paid', async () => {
   assert.equal(p.now!.track.url, '/api/library/1/audio');
 });
 
-test('the bar playlist: the admin\'s list plays in order, one song loops, paid songs still cut in, and christmas gives way', async () => {
+test('the bar playlist: the admin\'s list plays in order, one song loops, paid songs still cut in', async () => {
   const { Playlist } = await import('../server/songs');
   const t = (n: number) => ({ id: `lib-${n}`, title: `s${n}`, artist: '', url: `/api/library/${n}/audio`, duration: 10 });
-  const p = new Playlist(); p.xmas = () => true;
+  const p = new Playlist(); p.library = () => [t(7)];
   let bar: { mode: 'all' | 'list' | 'loop'; tracks: ReturnType<typeof t>[] } = { mode: 'list', tracks: [t(1), t(2), t(3)] }; p.bar = () => bar;
   const titles: string[] = [];
   for (let i = 0; i < 4; i++) { p.tick(p.now?.end ?? 0); titles.push(p.now!.track.title); }
@@ -120,21 +122,54 @@ test('the bar playlist: the admin\'s list plays in order, one song loops, paid s
   bar = { mode: 'loop', tracks: [t(5)] };
   p.tick(p.now!.end); const a = p.now!.track.key; p.tick(p.now!.end);
   assert.equal(p.now!.track.title, 's5'); assert.notEqual(p.now!.track.key, a, 'each repeat is a new play, so browsers start it again');
-  bar = { mode: 'all', tracks: [] }; assert.ok(p.restart(p.now!.start + 1)); assert.ok(p.now!.track.carol, 'back to the carols');
+  bar = { mode: 'all', tracks: [] }; assert.ok(p.restart(p.now!.start + 1)); assert.equal(p.now!.track.title, 's7', 'back to the library shuffle');
 });
 
 test('the bar playlist API: only admins, a list needs a song, the choice is kept', async () => {
   const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
   const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
-  assert.deepEqual(await admin.get('admin/library/playlist'), { mode: 'all', songs: [], playing: true, volume: 100 });
+  assert.deepEqual(await admin.get('admin/library/playlist'), { mode: 'all', songs: [], playlist: null, playing: true, volume: 100 });
   await assert.rejects(() => guest.post('admin/library/playlist', { mode: 'all', songs: [] }), /not_admin/);
   await assert.rejects(() => admin.post('admin/library/playlist', { mode: 'list', songs: [] }), /bad_playlist/);
   const q = new URLSearchParams({ title: 'Своя', duration: '60' }), { id } = await admin.post(`admin/library/upload?${q}`, mp3());
-  assert.deepEqual(await admin.post('admin/library/playlist', { mode: 'loop', songs: [id, 999] }), { mode: 'loop', songs: [id], playing: true, volume: 100 });
+  assert.deepEqual(await admin.post('admin/library/playlist', { mode: 'loop', songs: [id, 999] }), { mode: 'loop', songs: [id], playlist: null, playing: true, volume: 100 });
   assert.equal(app.halls.bar.mode, 'loop'); assert.equal(app.halls.bar.tracks[0].title, 'Своя');
   await admin.post('admin/library/delete', { id });
   assert.equal(app.halls.bar.mode, 'all', 'a deleted song leaves the shuffle playing');
   await admin.post('admin/library/playlist', { mode: 'all', songs: [] });
+});
+
+test('playlists: the admin makes, orders and removes them; players see only songs they may use; the bar can follow one', async () => {
+  const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
+  const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  const up = async (title: string) => (await admin.post(`admin/library/upload?${new URLSearchParams({ title, duration: '40' })}`, mp3())).id as number;
+  const a = await up('Щедрик'), b = await up('Добрий вечір');
+  await assert.rejects(() => guest.post('admin/library/playlists/save', { name: 'x', songs: [] }), /not_admin/);
+  await assert.rejects(() => admin.post('admin/library/playlists/save', { name: ' ', songs: [a] }), /bad_playlist/);
+  const { id: xmas } = await admin.post('admin/library/playlists/save', { name: 'Різдво', songs: [b, a, b] });
+  const { id: chill } = await admin.post('admin/library/playlists/save', { name: 'Спокійне', songs: [a] });
+  assert.deepEqual((await admin.get('admin/library/playlists')).map((p: Any) => [p.name, p.songs]), [['Різдво', [b, a]], ['Спокійне', [a]]]);
+  await admin.post('admin/library/playlists/order', { ids: [chill, xmas] });
+  assert.deepEqual((await guest.get('library/playlists')).map((p: Any) => p.name), ['Спокійне', 'Різдво'], 'the admin\'s order, pinned');
+  // A switched-off song leaves the playlist players see; a playlist left empty is not shown.
+  await admin.post('admin/library/update', { id: a, title: 'Щедрик', enabled: false });
+  assert.deepEqual((await guest.get('library/playlists')).map((p: Any) => [p.name, p.songs]), [['Різдво', [b]]]);
+  await admin.post('admin/library/update', { id: a, title: 'Щедрик', enabled: true });
+  // The bar follows a playlist in its order; deleting the playlist falls back to the shuffle.
+  await assert.rejects(() => admin.post('admin/library/playlist', { mode: 'playlist', playlist: null }), /bad_playlist/);
+  await admin.post('admin/library/playlist', { mode: 'playlist', playlist: xmas });
+  assert.equal(app.halls.bar.mode, 'list'); assert.deepEqual(app.halls.bar.tracks.map((t: Any) => t.title), ['Добрий вечір', 'Щедрик']);
+  await admin.post('admin/library/playlists/delete', { id: xmas });
+  assert.equal(app.halls.bar.mode, 'all');
+  await admin.post('admin/library/playlists/delete', { id: chill });
+  await admin.post('admin/library/playlist', { mode: 'all', songs: [] });
+  await admin.post('admin/library/delete', { id: a }); await admin.post('admin/library/delete', { id: b });
+});
+
+test('the built-in hits are gone: only library songs can be ordered', async () => {
+  const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
+  await assert.rejects(() => guest.rpc('order_song', { hit: 1 }), /song_gone/);
+  await assert.rejects(() => guest.rpc('order_song', { hit: 101 }), /song_gone/);
 });
 
 test('the hall switches: music off is silence until somebody pays, volume reaches every browser, skip moves the bar on but never a paid song', async () => {
@@ -153,8 +188,8 @@ test('the hall switches: music off is silence until somebody pays, volume reache
 
 test('the hall switches API: a partial change keeps the rest, bad values are refused, the in-game admin may use it', async () => {
   const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
-  assert.deepEqual(await admin.post('admin/library/playlist', { volume: 30 }), { mode: 'all', songs: [], playing: true, volume: 30 });
-  assert.deepEqual(await admin.post('admin/library/playlist', { playing: false }), { mode: 'all', songs: [], playing: false, volume: 30 });
+  assert.deepEqual(await admin.post('admin/library/playlist', { volume: 30 }), { mode: 'all', songs: [], playlist: null, playing: true, volume: 30 });
+  assert.deepEqual(await admin.post('admin/library/playlist', { playing: false }), { mode: 'all', songs: [], playlist: null, playing: false, volume: 30 });
   assert.equal(app.halls.bar.volume, 30); assert.equal(app.halls.bar.playing, false);
   await assert.rejects(() => admin.post('admin/library/playlist', { volume: 101 }), /bad_playlist/);
   await assert.rejects(() => admin.post('admin/library/playlist', { playing: 'yes' }), /bad_playlist/);

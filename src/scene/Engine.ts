@@ -4,7 +4,7 @@ import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { FLOOR_HEIGHT, FLOORS, landingFor, nearStairs, navForFloor, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, FLOORS, floorSeenAt, landingFor, nearStairs, navForFloor, stairWay, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, STAIR_CENTER, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -342,7 +342,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.death || this.staff || this.locked || this.ride || this.pianoKeys.active) return;
+    if (this.death || this.staff || this.locked || this.ride || this.pianoKeys.active || this.climb) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
@@ -396,15 +396,33 @@ export class Engine {
     // In a room of one's own the stairs lead only back to the bar.
     if (this.inRoom) return menu('Кімната', [['exit', 'Вийти до бару']], () => this.cb.onEvent({ type: 'roomexit' }));
     const links = this.floorLinks(), actions: [string, string][] = links.map(([floor, label]) => [floor, label]);
-    menu('Сходи', actions, (id) => { const next = links.find(([floor]) => floor === id)?.[0]; if (next) this.changeFloor(next); });
+    menu('Сходи', actions, (id) => { const next = links.find(([floor]) => floor === id)?.[0]; if (next) this.walkStairs(next); });
   }
-  private changeFloor(floor: InteriorFloor, force = false): void {
+  /** The floor the player is walking the stairs to, while they walk. Nothing else can be done meanwhile. */
+  private climb: InteriorFloor | null = null;
+  /** The hero walks the spiral stairs round the column to the chosen floor; the floor they reach is drawn as their head passes its slab. */
+  private walkStairs(to: InteriorFloor): void {
+    if (this.climb || to === this.currentFloor || !FLOORS.includes(to)) return;
+    const from = this.currentFloor;
+    this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.marker.visible = false; this.cb.onMenu(null);
+    this.climb = to; this.stage.stairs = true;
+    this.player.climb(stairWay(from, to), () => this.changeFloor(to, true, false));
+  }
+  /** While on the stairs: show the floor whose slab is under the hero's eyes. */
+  private seeFromStairs(): void {
+    const seen = floorSeenAt(this.player.pos.y + 1.2);
+    if (seen === this.currentFloor) return;
+    this.currentFloor = seen; this.player.floor = seen; this.interior.setFloor(seen); this.stage.shadowDirty = true;
+  }
+  /** `place` false keeps the hero where they stand (they walked there by the stairs). */
+  private changeFloor(floor: InteriorFloor, force = false, place = true): void {
     if ((floor === this.currentFloor && !force) || !FLOORS.includes(floor)) return;
+    if (this.climb) { this.climb = null; this.stage.stairs = false; this.player.unclimb(); }
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
     this.interior.setFloor(floor);
-    this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw);
-    this.marker.visible = false; this.stage.snap = true; this.stage.shadowDirty = true;
+    if (place) { this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw); } else { this.player.floor = floor; this.player.pos.y = FLOOR_HEIGHT[floor]; }
+    this.marker.visible = false; this.stage.snap = place; this.stage.shadowDirty = true;
   }
   // ---- the bus ----
   /** On the bus: the stop it left from, and when it leaves and arrives by the timetable (server ms). Nobody controls anything until it ends. */
@@ -533,7 +551,7 @@ export class Engine {
   }
   /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
   act(): void {
-    if (this.pianoKeys.active) return;
+    if (this.pianoKeys.active || this.climb) return;
     if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
@@ -551,7 +569,7 @@ export class Engine {
     const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
     this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: this.pick(this.seen, everyone, (s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.pick(this.loose, this.bikes.list, (b) => this.currentFloor === 'ground' && !b.by), width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
     // At the foot of the stairs, on any floor: the stairs are the thing to use, with the choice of up or down.
-    const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && nearStairs(this.player.pos, this.currentFloor);
+    const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const f = this.hints.focus, text = stairs ? 'Сходи' : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(STAIR_CENTER.x, FLOOR_HEIGHT[this.currentFloor] + 1.5, STAIR_CENTER.z)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
@@ -678,7 +696,7 @@ export class Engine {
   }
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
-    if (this.staff || this.locked || this.pianoKeys.active) return;
+    if (this.staff || this.locked || this.pianoKeys.active || this.climb) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
@@ -1165,7 +1183,7 @@ export class Engine {
     this.crowd.counterTaken = !this.locked && (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.crowd.keepers[0].speak(this.keeperTalks && this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    this.pianoKeys.update(dt); this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
+    this.pianoKeys.update(dt); this.player.update(dt); if (this.climb) this.seeFromStairs(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
     const everyone = this.all; everyone.length = 0; everyone.push(this.player); for (const g of this.crowd.sims.values()) everyone.push(g); for (const m of this.remotes.values()) everyone.push(m.sim);
@@ -1207,7 +1225,7 @@ export class Engine {
     }
     if (!this.covered) { if (this.ride && this.cabin) this.cabin.render(this.renderer); else this.renderer.render(this.scene, this.camera); }
     this.watchAds(dt); this.streetSound(dt);
-    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); if (!this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8) this.stage.room.showPlan(this.plan()!); }
+    if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); const plan = !this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8 ? this.plan() : null; if (plan) this.stage.room.showPlan(plan); }
   }
 
   private point(t: number): void {

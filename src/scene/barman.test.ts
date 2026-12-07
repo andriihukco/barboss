@@ -19,7 +19,8 @@ function fake() {
 }
 const room = { nav: {} as never, freeSeat: () => undefined };
 
-test('a player behind the counter sends Пилип out through the staff door, the empty counter brings him back', () => {
+test('a player behind the counter sends Пилип out through the staff door, the empty counter brings him back', (t) => {
+  const real = Math.random; Math.random = () => 0; t.after(() => { Math.random = real; }); // errands are smokes, never the bus
   const s = fake(), b = new Barman(s as unknown as Sim, room);
   b.update(0.1, false); assert.equal(b.duty, 'duty'); assert.equal(b.counter(false), null);
   b.update(0.1, true);

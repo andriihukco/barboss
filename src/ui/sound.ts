@@ -1,5 +1,4 @@
 /** Quiet plucked-string loop and small effects, synthesised so there is nothing to license. */
-import { CAROLS, carolLength, carolTimes, type Carol } from '../game/carols';
 let ctx: AudioContext | null = null;
 let timer = 0;
 let out: BiquadFilterNode | null = null;
@@ -151,10 +150,9 @@ export function deathScore(kind: 'car' | 'health'): () => void {
   noise(4.8, 7, 0.07, 300, 4200, 'bandpass'); // the whoosh starts as the spirit opens its arms and climbs
   return () => { master.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(() => master.disconnect(), 1200); };
 }
-export function setMusic(on: boolean, xmas = false): void {
-  clearInterval(timer); setCarols(false);
+export function setMusic(on: boolean): void {
+  clearInterval(timer);
   if (!on) return;
-  if (xmas) return setCarols(true);
   ctx ??= new AudioContext();
   void ctx.resume();
   let bar = 0;
@@ -200,53 +198,6 @@ export function counterBell(): void { if (ctx) { const t = ctx.currentTime, fx =
 export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9, channel('fx')); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9, channel('fx')); } }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }
-
-/** A bell: a sine with a bright, inharmonic overtone that rings out and fades. */
-function bell(f: number, when: number, gain: number, len = 1.8): void {
-  const c = ctx!, g = c.createGain();
-  g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, when + len);
-  for (const [k, a] of [[1, 1], [2.76, 0.35], [5.4, 0.12]] as const) { const o = c.createOscillator(), h = c.createGain(); o.type = 'sine'; o.frequency.value = f * k; h.gain.value = a; o.connect(h).connect(g); o.start(when); o.stop(when + len + 0.05); }
-  g.connect(bus());
-}
-/** Plays a Christmas song in bells from the second `ago` on, again and again, until the returned function is called. */
-export function playCarol(carol: Carol, ago: number): () => void {
-  ctx ??= new AudioContext(); void ctx.resume();
-  const run = carolLength(carol) + 1.2, times = carolTimes(carol), began = ctx.currentTime - ago;
-  let done = 0, stopped = false;
-  const tick = () => {
-    if (stopped || !ctx) return;
-    const now = ctx.currentTime - began, horizon = now + 0.7;
-    for (;;) {
-      const lap = Math.floor(done / times.length), e = times[done % times.length], at = lap * run + e.at;
-      if (at > horizon) break;
-      if (at >= now - 0.05 && !quiet) {
-        const f = 440 * 2 ** ((e.note[0] - 69) / 12), t = began + at;
-        bell(f, Math.max(t, ctx.currentTime), 0.09, Math.min(2.4, 0.6 + e.note[1] * carol.beat * 1.6));
-        if (e.note[2]) bell(f / 2, Math.max(t, ctx.currentTime), 0.12, 1.4);
-      }
-      done++;
-    }
-  };
-  // Start from the right place in the song: skip the laps and notes that are already over.
-  const lapsDone = Math.floor(ago / run), within = ago - lapsDone * run, first = times.findIndex((t) => t.at >= within - 0.05);
-  done = lapsDone * times.length + (first < 0 ? times.length : first);
-  const timer = window.setInterval(tick, 200); tick();
-  return () => { stopped = true; clearInterval(timer); };
-}
-
-/** One level of the bar's background music: carols while it is Christmas, otherwise the plucked loop. */
-let carolStop: (() => void) | null = null;
-export function setCarols(on: boolean): void {
-  carolStop?.(); carolStop = null; if (!on) return;
-  ctx ??= new AudioContext(); void ctx.resume();
-  let i = Math.floor(Math.random() * CAROLS.length);
-  const next = () => {
-    carolStop?.();
-    const c = CAROLS[i++ % CAROLS.length], stop = playCarol(c, 0), again = window.setTimeout(next, (carolLength(c) * 2 + 1.5) * 1000);
-    carolStop = () => { stop(); clearTimeout(again); };
-  };
-  next();
-}
 
 /**
  * Street sounds, all made here from noise and tones: the hum of the road, a car going by, a cat, and at Christmas sleigh bells and a cold wind.
@@ -311,6 +262,6 @@ export function sleighBells(pan = 0): void {
   }
 }
 
-/** The browser keeps every sound silent until the person taps or presses a key once; then the street and the carols may start. */
+/** The browser keeps every sound silent until the person taps or presses a key once; then the street may start. */
 addEventListener('pointerdown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });
 addEventListener('keydown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });

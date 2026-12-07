@@ -17,68 +17,56 @@ function design(prefix: string, rooms: [name: string, cells: Cell[]][], doors: [
   return layout;
 }
 
+/*
+ * Each floor is a small labyrinth: a corridor winds from the stairs round the floor, and four rooms open off it, some also into each other,
+ * so there is more than one way round. Upstairs the corridor is a gallery that circles the whole floor; in the cellar a tunnel snakes down it.
+ */
 const UPPER = design('u', [
-  ['Хол', [[3, 0], [2, 0], [4, 0]]], ['Гардероб', [[0, 0], [1, 0]]], ['Кабінет', [[5, 0], [6, 0]]],
-  ['Бібліотека', [[3, 1], [2, 1], [4, 1]]], ['Затишна кімната', [[0, 1], [1, 1], [0, 2], [1, 2]]], ['Зала відпочинку', [[5, 1], [6, 1], [5, 2], [6, 2]]],
-  ['Вітальня', [[3, 2], [2, 2], [4, 2]]], ['Гостьова', [[0, 3], [1, 3], [0, 4], [1, 4]]],
-  ['Салон', [[3, 3], [2, 3], [4, 3], [2, 4], [3, 4], [4, 4]]], ['Музична кімната', [[5, 3], [6, 3], [5, 4], [6, 4]]],
+  ['Галерея', [[3, 0], [2, 0], [1, 0], [0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [6, 3], [6, 2], [6, 1], [6, 0], [5, 0], [4, 0]]],
+  ['Бібліотека', [[1, 1], [2, 1], [1, 2], [2, 2]]], ['Вітальня', [[3, 1], [4, 1], [5, 1]]],
+  ['Салон', [[3, 2], [4, 2], [5, 2], [3, 3], [4, 3], [5, 3]]], ['Музична кімната', [[1, 3], [2, 3]]],
 ], [
-  [[1, 0], [2, 0]], [[4, 0], [5, 0]], [[3, 0], [3, 1]], [[1, 1], [2, 1]], [[4, 1], [5, 1]], [[3, 1], [3, 2]], [[1, 2], [2, 2]], [[4, 2], [5, 2]],
-  [[3, 2], [3, 3]], [[1, 3], [2, 3]], [[4, 3], [5, 3]], [[0, 0], [0, 1]], [[0, 2], [0, 3]], [[6, 0], [6, 1]], [[6, 2], [6, 3]],
+  [[0, 2], [1, 2]], [[4, 0], [4, 1]], [[6, 3], [5, 3]], [[1, 4], [1, 3]],
+  [[1, 2], [1, 3]], [[4, 1], [4, 2]],
 ], [
-  // Хол
-  ['coat-stand', 2, 0, 'n', 0.6], ['torchiere-lamp', 2, 0, 'n', -0.3], ['coat-stand', 4, 0, 'n', -0.6], ['torchiere-lamp', 4, 0, 'n', 1],
-  ['lobby-sofa', 2, 0, 's', 0], ['lobby-table', 2, 0, 's', 0, 0.95], ['lobby-sofa', 4, 0, 's', 0], ['lobby-table', 4, 0, 's', 0, 0.95],
-  ['floor-planter', 2, 0, 'w', -1.1], ['parlour-plant', 4, 0, 'e', 1.1], ['carpet', 3, 0, 'c'],
-  // Гардероб
-  ['shelf-unit', 0, 0, 'n'], ['shelf-unit', 1, 0, 'n'], ['torchiere-lamp', 0, 0, 'w', -1], ['coat-stand', 1, 0, 's', 0.9], ['floor-planter', 1, 0, 'e', -1.1],
-  // Кабінет
-  ['shelf-unit', 5, 0, 'n'], ['back-shelf', 6, 0, 'n'], ['upright-cabinet', 6, 0, 'e', 0], ['lobby-table', 6, 0, 'c', -0.2, 0.3], ['armchair', 6, 0, 'c', -0.2, -0.55, 0], ['parlour-plant', 5, 0, 's', -1.1],
+  // Галерея
+  ['carpet', 3, 0, 'c'], ['coat-stand', 2, 0, 'n', 0.8], ['coat-stand', 4, 0, 'n', -0.8], ['torchiere-lamp', 1, 0, 'n'], ['parlour-plant', 0, 0, 'n', -1.1],
+  ['shelf-unit', 0, 1, 'w'], ['lobby-sofa', 0, 3, 'w'], ['floor-planter', 0, 4, 's', -1.1],
+  ['shelf-unit', 2, 4, 's'], ['lobby-sofa', 3, 4, 's'], ['shelf-unit', 4, 4, 's'], ['parlour-plant', 6, 4, 's', 1.1],
+  ['armchair', 6, 2, 'e'], ['torchiere-lamp', 6, 1, 'e'], ['floor-planter', 6, 0, 'n', 1.1], ['upright-cabinet', 5, 0, 'n'],
   // Бібліотека
-  ['back-shelf', 2, 1, 'n'], ['shelf-unit', 4, 1, 'n'], ['shelf-unit', 2, 1, 's'], ['back-shelf', 4, 1, 's'], ['lobby-table', 3, 1, 'c', 0, 0, 0], ['armchair', 3, 1, 'c', -1.1, 0.05, 1], ['armchair', 3, 1, 'c', 1.1, 0.05, 3], ['carpet-blue', 3, 1, 'c'],
-  // Затишна кімната
-  ['lobby-sofa-3', 0, 1, 'w', 0.6], ['armchair', 0, 2, 'w', -0.3], ['shelf-unit', 1, 1, 'n', 0.2], ['parlour-plant', 1, 2, 's', 0.9], ['lobby-table', 0, 1, 'w', 0.2, 1],
-  // Зала відпочинку
-  ['lobby-sofa', 6, 1, 'e'], ['lobby-sofa', 6, 2, 'e'], ['lobby-table', 6, 1, 'e', 0.8, 1], ['shelf-unit', 5, 1, 'n', 0.3], ['manor-fireplace', 5, 2, 's', 0.3], ['parlour-plant', 5, 2, 'w', -1.1],
+  ['back-shelf', 1, 1, 'n'], ['back-shelf', 2, 1, 'n'], ['shelf-unit', 2, 1, 'e'], ['shelf-unit', 2, 2, 'e'], ['torchiere-lamp', 1, 1, 'w', -1],
+  ['lobby-table', 2, 2, 'c', 0, -0.2], ['armchair', 2, 2, 'c', 0, 0.65, 0], ['parlour-plant', 2, 2, 's', 1.1],
   // Вітальня
-  ['manor-fireplace', 2, 2, 's', 0.4], ['lobby-sofa', 4, 2, 's'], ['armchair', 2, 2, 'n', 0.3], ['armchair', 4, 2, 'n', -0.3], ['parlour-plant', 2, 2, 'w', -1.1], ['floor-planter', 4, 2, 'e', -1.1],
-  // Гостьова
-  ['lobby-sofa-3', 0, 3, 'w', 0.3], ['armchair', 0, 4, 'w'], ['shelf-unit', 0, 4, 's', 0.2], ['shelf-unit', 1, 4, 's', -0.2], ['upright-cabinet', 1, 3, 'n', -0.7], ['torchiere-lamp', 0, 3, 'n', -1.1], ['parlour-plant', 1, 4, 'e', 0.9],
+  ['manor-fireplace', 3, 1, 'w'], ['armchair', 3, 1, 's', 0.3], ['lobby-sofa', 5, 1, 'e'], ['lobby-table', 5, 1, 'e', 0, 1], ['parlour-plant', 5, 1, 's', 1.1], ['floor-planter', 5, 1, 'n', 1.1],
   // Салон
-  ['grand-piano', 3, 4, 's'], ['lobby-sofa', 2, 4, 's', 0.3], ['lobby-sofa', 4, 4, 's', -0.3], ['shelf-unit', 2, 3, 'n'], ['shelf-unit', 4, 3, 'n'], ['floor-planter', 2, 4, 'w', 0.9], ['parlour-plant', 4, 4, 'e', 0.9],
-  ['lobby-table', 3, 3, 'c', -1.1, 0.3], ['armchair', 3, 3, 'c', -1.1, 1.15, 0], ['lobby-table', 3, 3, 'c', 1.1, 0.3], ['armchair', 3, 3, 'c', 1.1, 1.15, 0],
+  ['grand-piano', 3, 3, 's'], ['shelf-unit', 3, 2, 'w'], ['parlour-plant', 3, 2, 'n', -1.1], ['lobby-sofa', 5, 2, 'e'], ['lobby-table', 5, 2, 'e', 0, 1],
+  ['lobby-table', 4, 3, 'c', 0, 0.3], ['armchair', 4, 3, 'c', 0, 1.15, 0], ['floor-planter', 5, 3, 's', 0.9],
   // Музична кімната
-  ['upright-cabinet', 6, 3, 'e', 0.5], ['pa-speaker', 6, 4, 'e'], ['music-box', 5, 4, 's'], ['armchair', 6, 4, 's'], ['shelf-unit', 5, 3, 'n'], ['parlour-plant', 5, 4, 'w', 0.9], ['hifi-stack', 5, 3, 'n', 1],
+  ['hifi-stack', 2, 3, 'e'], ['music-box', 2, 3, 'n'], ['armchair', 1, 3, 'w'], ['pa-speaker', 2, 3, 's', 0.9],
 ]);
 
 const BASEMENT = design('b', [
-  ['Передпокій', [[3, 0], [2, 0], [4, 0]]], ['Комора', [[0, 0], [1, 0]]], ['Котельня', [[5, 0], [6, 0]]],
-  ['Винний льох', [[3, 1], [2, 1], [4, 1], [2, 2], [3, 2], [4, 2]]], ['Сховище', [[0, 1], [1, 1], [0, 2], [1, 2]]], ['Стара шахта', [[5, 1], [6, 1], [5, 2], [6, 2]]],
-  ['Склад', [[0, 3], [1, 3], [0, 4], [1, 4]]], ['Дегустаційна зала', [[3, 3], [2, 3], [4, 3], [2, 4], [3, 4], [4, 4]]], ['Кімната відпочинку', [[5, 3], [6, 3], [5, 4], [6, 4]]],
+  ['Тунель', [[3, 0], [2, 0], [1, 0], [0, 0], [0, 1], [0, 2], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [6, 3], [6, 4], [5, 4], [4, 4], [3, 4]]],
+  ['Винний льох', [[4, 0], [5, 0], [6, 0], [4, 1], [5, 1], [6, 1]]], ['Сховище', [[1, 1], [2, 1], [3, 1]]],
+  ['Дегустаційна зала', [[0, 3], [1, 3], [2, 3], [0, 4], [1, 4], [2, 4]]], ['Кімната відпочинку', [[3, 3], [4, 3], [5, 3]]],
 ], [
-  [[1, 0], [2, 0]], [[4, 0], [5, 0]], [[3, 0], [3, 1]], [[1, 1], [2, 1]], [[4, 1], [5, 1]], [[3, 2], [3, 3]], [[1, 3], [2, 3]], [[4, 3], [5, 3]],
-  [[0, 0], [0, 1]], [[0, 2], [0, 3]], [[6, 0], [6, 1]], [[6, 2], [6, 3]],
+  [[4, 2], [4, 1]], [[2, 2], [2, 1]], [[0, 2], [0, 3]], [[3, 4], [3, 3]],
+  [[3, 1], [4, 1]], [[2, 3], [3, 3]],
 ], [
-  // Передпокій
-  ['coat-stand', 2, 0, 'n', 0.5], ['torchiere-lamp', 2, 0, 'n', -1], ['coat-stand', 4, 0, 'n', -0.5], ['torchiere-lamp', 4, 0, 'n', 1], ['shelf-unit', 2, 0, 's'], ['shelf-unit', 4, 0, 's'], ['carpet', 3, 0, 'c'],
-  // Комора
-  ['shelf-unit', 0, 0, 'n'], ['shelf-unit', 1, 0, 'n'], ['medicine-cabinet', 0, 0, 'w'], ['shelf-unit', 1, 0, 's'],
-  // Котельня
-  ['upright-cabinet', 5, 0, 'n', 0.5], ['upright-cabinet', 6, 0, 'n', -0.5], ['vending-machine', 6, 0, 'e', -0.6], ['shelf-unit', 5, 0, 's'],
+  // Тунель
+  ['coat-stand', 2, 0, 'n'], ['torchiere-lamp', 0, 0, 'n', -1], ['vending-machine', 0, 1, 'w'], ['shelf-unit', 3, 2, 'n'], ['upright-cabinet', 6, 2, 'e'],
+  ['shelf-unit', 6, 4, 's'], ['torchiere-lamp', 4, 4, 's', 1], ['floor-planter', 3, 4, 'w'],
   // Винний льох
-  ['back-shelf', 2, 1, 'n'], ['back-shelf', 4, 1, 'n'], ['shelf-unit', 2, 2, 'w'], ['shelf-unit', 4, 2, 'e'], ['back-shelf', 2, 2, 's'], ['back-shelf', 4, 2, 's'],
-  ['bistro-table', 3, 1, 'c', -0.9, 0.2], ['bistro-chair', 3, 1, 'c', -0.9, 0.75, 0], ['bistro-table', 3, 2, 'c', 0.9, -0.2], ['bistro-chair', 3, 2, 'c', 0.9, -0.75, 2],
+  ['back-shelf', 4, 0, 'n'], ['back-shelf', 5, 0, 'n'], ['back-shelf', 6, 0, 'n'], ['shelf-unit', 6, 0, 'e'], ['shelf-unit', 6, 1, 'e'], ['shelf-unit', 4, 0, 'w'],
+  ['bistro-table', 5, 1, 'c', 0, -0.2], ['bistro-chair', 5, 1, 'c', 0, -0.75, 2], ['bistro-table', 5, 0, 'c', 0, 0.3], ['bistro-chair', 5, 0, 'c', 0, 0.85, 0],
   // Сховище
-  ['shelf-unit', 0, 1, 'w', -0.5], ['shelf-unit', 0, 2, 'w', 0.5], ['upright-cabinet', 1, 1, 'n', -0.7], ['shelf-unit', 1, 2, 'e'], ['medicine-cabinet', 1, 2, 's'],
-  // Стара шахта
-  ['shelf-unit', 6, 1, 'e'], ['shelf-unit', 6, 2, 'e'], ['upright-cabinet', 5, 1, 'n', 0.5], ['torchiere-lamp', 5, 2, 'w', -1], ['floor-planter', 5, 2, 's', -1],
-  // Склад
-  ['shelf-unit', 0, 3, 'w'], ['shelf-unit', 0, 4, 'w'], ['back-shelf', 0, 4, 's'], ['back-shelf', 1, 4, 's'], ['upright-cabinet', 1, 3, 'n', -0.7], ['fridge-cooler', 1, 4, 'e'],
+  ['shelf-unit', 1, 1, 'w'], ['upright-cabinet', 1, 1, 'n'], ['shelf-unit', 3, 1, 'n'], ['medicine-cabinet', 1, 1, 's'], ['shelf-unit', 3, 1, 's'],
   // Дегустаційна зала
-  ['back-shelf', 2, 4, 's'], ['back-shelf', 4, 4, 's'], ['shelf-unit', 2, 3, 'n'], ['shelf-unit', 4, 3, 'n'],
-  ['bistro-table', 3, 3, 'c', -1, 0.3], ['bistro-chair', 3, 3, 'c', -1, 0.85, 0], ['bistro-table', 3, 3, 'c', 1, 0.3], ['bistro-chair', 3, 3, 'c', 1, 0.85, 0], ['bistro-table', 3, 4, 'c', 0, -0.1],
+  ['back-shelf', 1, 4, 's'], ['back-shelf', 2, 4, 's'], ['shelf-unit', 0, 4, 'w'], ['fridge-cooler', 2, 3, 'n'],
+  ['bistro-table', 1, 3, 'c', 0, 0.3], ['bistro-chair', 1, 3, 'c', 0, 0.85, 0], ['bistro-table', 2, 4, 'c', 0, -0.4], ['bistro-chair', 2, 4, 'c', 0, -0.95, 2],
   // Кімната відпочинку
-  ['lobby-sofa', 6, 3, 'e'], ['lobby-sofa', 6, 4, 'e'], ['lobby-table', 6, 3, 'e', 0.9, 1], ['hifi-stack', 5, 4, 's', 0.6], ['armchair', 6, 4, 's', -0.6], ['shelf-unit', 5, 3, 'n'], ['torchiere-lamp', 5, 4, 'w', 0.9],
+  ['lobby-sofa', 5, 3, 'e'], ['lobby-table', 5, 3, 'e', 0, 1], ['hifi-stack', 4, 3, 'n'], ['armchair', 4, 3, 's'], ['torchiere-lamp', 3, 3, 'w', -1],
 ]);
 
 export const DEFAULT_LAYOUTS: Record<FloorId, FloorLayout> = { upper: UPPER, basement: BASEMENT };

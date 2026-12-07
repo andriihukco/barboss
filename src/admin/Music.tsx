@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSynced, parseLrc, plainRows, spread, toLrc } from '../game/lrc';
 import { findLyrics } from '../ui/lyrics';
-import { api, type BarPlaylist, type Track, type TrackFacts } from './api';
+import { api, type BarPlaylist, type SongList, type Track, type TrackFacts } from './api';
 
 const CATEGORIES = ['Поп', 'Рок', 'Фольк', 'Хіп-хоп', 'Танцювальна', 'Балада', 'Інді', 'Електроніка', 'Різдвяна', 'Інше'];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -29,7 +29,7 @@ function Facts({ value, onChange }: { value: TrackFacts; onChange: (f: TrackFact
       <Field label="Виконавець"><input className="field" maxLength={120} value={value.artist} onChange={(e) => set({ artist: e.target.value })} /></Field>
       <Field label="Рік"><input className="field" inputMode="numeric" min={1900} max={2100} type="number" value={value.year ?? ''} onChange={(e) => set({ year: e.target.value ? Number(e.target.value) : null })} /></Field>
       <Field label="Країна"><input className="field" maxLength={60} value={value.country} onChange={(e) => set({ country: e.target.value })} /></Field>
-      <Field label="Категорія"><input className="field" maxLength={40} list="music-categories" value={value.category} onChange={(e) => set({ category: e.target.value })} /></Field>
+      <Field label="Жанр"><input className="field" maxLength={40} list="music-categories" value={value.category} onChange={(e) => set({ category: e.target.value })} /></Field>
       <fieldset className="flex flex-wrap items-end gap-x-4 gap-y-2 pb-1"><legend className="sr-only">Де грає</legend>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><input type="checkbox" className="h-5 w-5" checked={value.for_jukebox} onChange={(e) => set({ for_jukebox: e.target.checked })} />Музичний автомат</label>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><input type="checkbox" className="h-5 w-5" checked={value.for_karaoke} onChange={(e) => set({ for_karaoke: e.target.checked })} />Караоке</label>
@@ -157,20 +157,23 @@ const MODES: { mode: BarPlaylist['mode']; name: string; hint: string }[] = [
   { mode: 'all', name: 'Усі пісні вперемішку', hint: 'Грають усі пісні автомата у випадковому порядку.' },
   { mode: 'list', name: 'Мій список по черзі', hint: 'Грають лише вибрані пісні, одна за одною, і знову з початку.' },
   { mode: 'loop', name: 'Одна пісня по колу', hint: 'Одна вибрана пісня грає без кінця.' },
+  { mode: 'playlist', name: 'Плейлист', hint: 'Грає один із ваших плейлистів по черзі, наприклад «Різдво».' },
 ];
 /** What the music machine plays when nobody has paid. Paid songs always come first. */
-function BarList({ tracks, onError }: { tracks: Track[]; onError: (m: string) => void }) {
-  const [saved, setSaved] = useState<BarPlaylist | null>(null), [p, setP] = useState<BarPlaylist>({ mode: 'all', songs: [] }), [busy, setBusy] = useState(false), [note, setNote] = useState(''), [pick, setPick] = useState('');
+/** Why a song of a list does not play, or nothing when it does. */
+const silent = (t: Track | undefined) => (!t ? 'пісню видалено' : !t.enabled ? 'не грає: вимкнена' : !t.duration ? 'не грає: невідома тривалість, завантажте файл ще раз' : '');
+function BarList({ tracks, lists, onError }: { tracks: Track[]; lists: SongList[]; onError: (m: string) => void }) {
+  const [saved, setSaved] = useState<BarPlaylist | null>(null), [p, setP] = useState<BarPlaylist>({ mode: 'all', songs: [], playlist: null }), [busy, setBusy] = useState(false), [note, setNote] = useState(''), [pick, setPick] = useState('');
   useEffect(() => { void api.barPlaylist().then((x) => { setSaved(x); setP(x); }).catch((e: Error) => onError(e.message)); }, [onError]);
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const playable = tracks.filter((t) => t.enabled && t.duration > 0);
   const songs = p.mode === 'loop' ? p.songs.slice(0, 1) : p.songs;
-  const dirty = !!saved && JSON.stringify({ mode: p.mode, songs }) !== JSON.stringify({ mode: saved.mode, songs: saved.songs });
+  const dirty = !!saved && JSON.stringify({ mode: p.mode, songs, playlist: p.playlist ?? null }) !== JSON.stringify({ mode: saved.mode, songs: saved.songs, playlist: saved.playlist ?? null });
   const set = (x: Partial<BarPlaylist>) => { setP({ ...p, ...x }); setNote(''); };
   const move = (i: number, d: number) => { const s = [...songs]; [s[i], s[i + d]] = [s[i + d], s[i]]; set({ songs: s }); };
   const add = () => { const id = Number(pick); if (!id) return; set({ songs: p.mode === 'loop' ? [id] : [...songs.filter((x) => x !== id), id] }); setPick(''); };
-  const save = () => { setBusy(true); onError(''); void api.setBarPlaylist({ mode: p.mode, songs }).then(() => { setSaved({ mode: p.mode, songs }); setNote('Збережено. У барі вже грає новий вибір.'); }).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
-  const needs = p.mode !== 'all' && !songs.length;
+  const save = () => { setBusy(true); onError(''); void api.setBarPlaylist({ mode: p.mode, songs, playlist: p.playlist ?? null }).then(() => { setSaved({ mode: p.mode, songs, playlist: p.playlist ?? null }); setNote('Збережено. У барі вже грає новий вибір.'); }).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
+  const needs = p.mode === 'playlist' ? !p.playlist : p.mode !== 'all' && !songs.length;
   return (
     <section className="grid gap-3 rounded-xl border-2 border-wood/30 p-3" aria-labelledby="bar-playlist">
       <h3 id="bar-playlist" className="text-lg font-black">Музика бару</h3>
@@ -184,12 +187,18 @@ function BarList({ tracks, onError }: { tracks: Track[]; onError: (m: string) =>
             </label>
           ))}
         </fieldset>
-        {p.mode !== 'all' && <>
+        {p.mode === 'playlist' && (lists.length
+          ? <select aria-label="Плейлист для бару" className="field" value={p.playlist ?? ''} onChange={(e) => set({ playlist: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">Вибрати плейлист</option>
+            {lists.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.songs.length}){l.enabled ? '' : ', вимкнений'}</option>)}
+          </select>
+          : <p className="font-bold text-cherry" role="alert">Плейлистів ще немає. Створіть плейлист нижче.</p>)}
+        {(p.mode === 'list' || p.mode === 'loop') && <>
           {songs.length ? (
-            <ol className="grid gap-1">{songs.map((id, i) => { const t = byId.get(id), off = !t || !t.enabled || !t.duration; return (
+            <ol className="grid gap-1">{songs.map((id, i) => { const t = byId.get(id), off = silent(t); return (
               <li key={id} className="flex items-center gap-2 rounded-lg bg-cream-2 px-2">
                 <span className="w-6 text-right font-black">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate font-bold">{t ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'Пісню видалено'}{off && <small className="ml-2 text-cherry">не грає: вимкнена</small>}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">{t ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'Пісню видалено'}{t && off && <small className="ml-2 text-cherry">{off}</small>}</span>
                 {p.mode === 'list' && <>
                   <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Вище" disabled={!i} onClick={() => move(i, -1)}>↑</button>
                   <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Нижче" disabled={i === songs.length - 1} onClick={() => move(i, 1)}>↓</button>
@@ -214,10 +223,70 @@ function BarList({ tracks, onError }: { tracks: Track[]; onError: (m: string) =>
   );
 }
 
+/** One playlist, open for changes: its name, its songs in order, and songs to add. */
+function ListEditor({ list, tracks, onDone, onError }: { list: SongList | null; tracks: Track[]; onDone: () => void; onError: (m: string) => void }) {
+  const [name, setName] = useState(list?.name ?? ''), [songs, setSongs] = useState<number[]>(list?.songs ?? []), [pick, setPick] = useState(''), [busy, setBusy] = useState(false);
+  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  const move = (i: number, d: number) => { const x = [...songs]; [x[i], x[i + d]] = [x[i + d], x[i]]; setSongs(x); };
+  const add = () => { const id = Number(pick); if (id) setSongs([...songs.filter((x) => x !== id), id]); setPick(''); };
+  const save = () => { setBusy(true); onError(''); void api.saveSongList({ ...(list ? { id: list.id } : {}), name: name.trim(), songs, enabled: list?.enabled ?? true }).then(onDone).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
+  return (
+    <div className="grid gap-2 border-t border-wood/15 pt-3">
+      <Field label="Назва плейлиста"><input className="field" maxLength={40} placeholder="Наприклад, Різдво" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      {songs.length ? <ol className="grid gap-1">{songs.map((id, i) => { const t = byId.get(id), off = silent(t); return (
+        <li key={id} className="flex items-center gap-2 rounded-lg bg-cream-2 px-2">
+          <span className="w-6 text-right font-black">{i + 1}</span>
+          <span className="min-w-0 flex-1 truncate font-bold">{t ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'Пісню видалено'}{t && off && <small className="ml-2 text-cherry">{off}</small>}</span>
+          <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Вище" disabled={!i} onClick={() => move(i, -1)}>↑</button>
+          <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Нижче" disabled={i === songs.length - 1} onClick={() => move(i, 1)}>↓</button>
+          <button className="btn btn-ghost !min-h-11 !px-3" aria-label={`Прибрати ${t?.title ?? 'пісню'}`} onClick={() => setSongs(songs.filter((x) => x !== id))}>✕</button>
+        </li>); })}</ol> : <p className="text-sm font-bold text-wood/70">У плейлисті ще немає пісень.</p>}
+      <div className="flex flex-wrap gap-2">
+        <select aria-label="Пісня для плейлиста" className="field min-w-0 flex-1" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Додати пісню</option>
+          {tracks.filter((t) => t.enabled && !songs.includes(t.id)).map((t) => <option key={t.id} value={t.id}>{t.title}{t.artist ? ` · ${t.artist}` : ''}{t.year ? `, ${t.year}` : ''}</option>)}
+        </select>
+        <button className="btn btn-ghost" disabled={!pick} onClick={add}>Додати</button>
+      </div>
+      <div><button className="btn btn-primary" disabled={busy || !name.trim() || !songs.length} onClick={save}>{busy ? 'Зберігаю…' : list ? 'Зберегти плейлист' : 'Створити плейлист'}</button></div>
+    </div>
+  );
+}
+
+/** The admin's playlists: shown first in the music machine and the karaoke, in this order. */
+function SongLists({ tracks, lists, onChanged, onError }: { tracks: Track[]; lists: SongList[]; onChanged: () => void; onError: (m: string) => void }) {
+  const [open, setOpen] = useState<number | 'new' | null>(null), [busy, setBusy] = useState(false);
+  const act = (p: Promise<unknown>) => { setBusy(true); onError(''); void p.then(onChanged).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
+  const move = (i: number, d: number) => { const ids = lists.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; act(api.orderSongLists(ids)); };
+  return (
+    <section className="grid gap-3 rounded-xl border-2 border-wood/30 p-3" aria-labelledby="song-lists">
+      <h3 id="song-lists" className="text-lg font-black">Плейлисти</h3>
+      <p className="text-sm font-bold text-wood/75">Стоять першими в музичному автоматі й караоке, у цьому порядку. Гравці бачать лише увімкнені пісні.</p>
+      {lists.length > 0 && <ul className="grid gap-2">{lists.map((l, i) => (
+        <li key={l.id} className={`grid gap-2 rounded-xl border p-2 ${l.enabled ? 'border-wood/20' : 'border-wood/10 opacity-70'}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="mr-auto min-w-0 truncate">{l.name} <small className="font-bold text-wood/70">· {l.songs.length} пісень</small></b>
+            <label className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={l.enabled} onChange={(e) => act(api.saveSongList({ id: l.id, name: l.name, songs: l.songs, enabled: e.target.checked }))} />Показувати</label>
+            <button className="btn btn-ghost !min-h-11 !px-3" aria-label={`${l.name}: вище`} disabled={busy || !i} onClick={() => move(i, -1)}>↑</button>
+            <button className="btn btn-ghost !min-h-11 !px-3" aria-label={`${l.name}: нижче`} disabled={busy || i === lists.length - 1} onClick={() => move(i, 1)}>↓</button>
+            <button className="btn btn-ghost" aria-expanded={open === l.id} onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Згорнути' : 'Редагувати'}</button>
+            <button className="btn btn-ghost" disabled={busy} onClick={() => { if (confirm(`Видалити плейлист «${l.name}»? Пісні залишаться в бібліотеці.`)) act(api.removeSongList(l.id)); }}>Видалити</button>
+          </div>
+          {open === l.id && <ListEditor key={l.id} list={l} tracks={tracks} onDone={() => { setOpen(null); onChanged(); }} onError={onError} />}
+        </li>))}</ul>}
+      {open === 'new' ? <ListEditor list={null} tracks={tracks} onDone={() => { setOpen(null); onChanged(); }} onError={onError} />
+        : <div><button className="btn btn-ghost" disabled={!tracks.length} onClick={() => setOpen('new')}>Новий плейлист</button>{!tracks.length && <span className="ml-3 text-sm font-bold text-wood/70">Спершу додайте пісні нижче.</span>}</div>}
+    </section>
+  );
+}
+
 /** The bar's song library: the same songs play in the music machine and in the karaoke. */
 export function Music({ onError }: { onError: (m: string) => void }) {
   const [tracks, setTracks] = useState<Track[] | null>(null), [q, setQ] = useState(''), [cat, setCat] = useState(''), [open, setOpen] = useState<number | null>(null);
+  const [lists, setLists] = useState<SongList[]>([]);
   const load = useCallback(() => api.tracks().then(setTracks).catch((e: Error) => onError(e.message)), [onError]);
+  const loadLists = useCallback(() => api.songLists().then(setLists).catch((e: Error) => onError(e.message)), [onError]);
+  useEffect(() => { void loadLists(); }, [loadLists]);
   useEffect(() => { void load(); }, [load]);
   const cats = useMemo(() => [...new Set((tracks ?? []).map((t) => t.category).filter(Boolean))].sort(), [tracks]);
   const list = (tracks ?? []).filter((t) => (!cat || t.category === cat) && (!q || `${t.title} ${t.artist} ${t.country}`.toLocaleLowerCase('uk').includes(q.toLocaleLowerCase('uk'))));
@@ -225,7 +294,8 @@ export function Music({ onError }: { onError: (m: string) => void }) {
     <section className="grid gap-4">
       <datalist id="music-categories">{[...new Set([...CATEGORIES, ...cats])].map((c) => <option key={c} value={c} />)}</datalist>
       <p className="text-sm font-bold text-wood/75">Завантажуйте лише пісні, які маєте право грати.</p>
-      {tracks && <BarList tracks={tracks} onError={onError} />}
+      {tracks && <BarList tracks={tracks} lists={lists} onError={onError} />}
+      {tracks && <SongLists tracks={tracks} lists={lists} onChanged={() => void loadLists()} onError={onError} />}
       <Upload onDone={() => void load()} onError={onError} />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Фільтри">
         <button className="chip" aria-pressed={!cat} onClick={() => setCat('')}>Усі: {tracks?.length ?? 0}</button>

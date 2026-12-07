@@ -60,7 +60,6 @@ import { DebugTools } from './ui/DebugTools';
 import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
-import { THEME } from './game/theme';
 import { counterBell, ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
 import { useFriends } from './ui/useFriends';
 import { Jukebox, hallSound } from './ui/Jukebox';
@@ -385,7 +384,7 @@ export default function App() {
   keyRef.current = (code) => { if (!playing || open || rival || office || inGame || welcome) return; if (code === 'KeyQ') { if (menu) setMenu(null); else gestures(); } else if (code === 'KeyE') { if (!menu) engine.current?.act(); } else if (code === 'KeyC') setFirst((v) => !v); else if (code === 'KeyV') void toggleMic(); else if (code === 'KeyH') setBare((b) => !b); else if (code === 'KeyI') setOpen({ type: 'inventory' }); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.repeat && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest?.('input,textarea,select')) keyRef.current(e.code); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   useEffect(() => { if (line?.you === 'asking') { ding(); say('Ваша черга на караоке! Натисніть «Почати» за 10 секунд'); setOpen((o) => o ?? ({ type: 'karaoke' } as Open)); } }, [line?.you]); // eslint-disable-line react-hooks/exhaustive-deps
-  const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music, THEME.christmas); setMusicOn(!music); };
+  const toggleMusic = () => { if (jukebox.now) { setMusic(false); return jukebox.toggle(); } setMusic(!music); setMusicOn(!music); };
   const order = (n: number) => { setOrdering(n); setOrderError(''); void store.orderSong(n).then((p) => { setProfile(p); ding(); if (jukebox.muted) jukebox.toggle(); }, (e: Error) => setOrderError(e.message)).finally(() => setOrdering(null)); };
   /** The song was sung well enough: said with the end of the turn, which the server pays only if the hall heard the song. */
   const sungWell = useRef(false);

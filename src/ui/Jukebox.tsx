@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { library, orderNumber, sub as libSub, type LibSong } from '../net/library';
+import { library, orderNumber, playlists, type LibPlaylist, type LibSong } from '../net/library';
 import { post } from '../net/api';
-import { CAROLS } from '../game/carols';
-import { HITS } from '../game/hits';
-import { MAX_PLAY, PREVIEW_SECONDS, SONG_LIMIT, SONG_PRICE, type JukeboxState } from '../game/queue';
-import { THEME } from '../game/theme';
+import { MAX_PLAY, SONG_LIMIT, SONG_PRICE, type JukeboxState } from '../game/queue';
 import type { Heard } from './hitplayer';
+import { GenreChips, ShelfNav, useShelves } from './Shelves';
 import { Volume } from './Volume';
 import './dvd.css';
 import './jukebox.css';
 import './volume.css';
 
-type Tab = 'xmas' | 'bar' | 'all' | 'a' | 'b' | 'c';
-const TABS: [Tab, string, number, number][] = [['all', 'Усі хіти', 0, 3000], ['a', '1991–1999', 1991, 1999], ['b', '2000–2009', 2000, 2009], ['c', '2010–2021', 2010, 2021]];
-const lower = (s: string) => s.toLocaleLowerCase('uk');
 const length = (s: number) => (s < 60 ? `${s} с` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
 interface Row { n: number; title: string; sub: string; sec: number }
+/** What the machine has to offer: the library's songs for the machine and the admin's playlists. Null while it loads. */
+export interface Catalog { songs: LibSong[]; lists: LibPlaylist[] }
+const EMPTY: LibSong[] = [], NO_LISTS: LibPlaylist[] = [];
 
 /** The admin's switches for the whole hall. The server checks the admin's role; a player never sees them. */
 export interface HallSound { onSet: (p: { playing?: boolean; volume?: number }) => Promise<unknown>; onSkip: () => Promise<unknown> }
@@ -29,7 +27,7 @@ export const hallSound: HallSound = {
  * The music machine of the hall. The list of songs takes the screen; what plays sits small at the top; ordering is fixed at the bottom.
  * Ordering is for the whole hall. The sound settings say plainly what is only yours and what changes for everybody.
  */
-export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onMute, onClose, musicVol, onMusicVol, admin, startSound = false }: {
+export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onMute, onClose, musicVol, onMusicVol, admin, startSound = false, catalog: given }: {
   state: JukeboxState | null; heard: Heard | null; wallet: number; muted: boolean;
   /** The number of the song being paid for right now. */
   busy: number | null; error: string; onOrder: (hit: number) => void; onMute: () => void; onClose: () => void;
@@ -39,17 +37,19 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
   admin?: HallSound;
   /** Opens with the sound settings shown (for the stories). */
   startSound?: boolean;
+  /** The songs and playlists to show instead of asking the server (for the stories); null shows the loading state. */
+  catalog?: Catalog | null;
 }) {
-  const [tab, setTab] = useState<Tab>(THEME.christmas ? 'xmas' : 'all'), [q, setQ] = useState(''), [sel, setSel] = useState<number | null>(null);
-  const [own, setOwn] = useState<LibSong[]>([]), [sound, setSound] = useState(startSound);
-  useEffect(() => { let on = true; void library().then((l) => on && setOwn(l.filter((s) => s.for_jukebox))).catch(() => undefined); return () => { on = false; }; }, []);
-  const tabs: [Tab, string][] = [...(THEME.christmas ? [['xmas', 'Різдво'] as [Tab, string]] : []), ...(own.length ? [['bar', 'Бібліотека бару'] as [Tab, string]] : []), ...TABS.map(([t, name]) => [t, name] as [Tab, string])];
-  const rows = useMemo<Row[]>(() => {
-    if (tab === 'xmas') return CAROLS.map((c) => ({ n: c.n, title: c.title, sub: c.artist, sec: PREVIEW_SECONDS }));
-    if (tab === 'bar') return own.filter((s) => !q || lower(`${s.title} ${s.artist}`).includes(lower(q))).map((s) => ({ n: orderNumber(s), title: s.title, sub: [libSub(s), s.category].filter(Boolean).join(' · '), sec: Math.max(10, Math.min(MAX_PLAY, Math.round(s.duration) || 30)) }));
-    const [, , from, to] = TABS.find((t) => t[0] === tab)!;
-    return HITS.filter((h) => h.apple && h.year >= from && h.year <= to && (!q || lower(`${h.title} ${h.artist}`).includes(lower(q)))).map((h) => ({ n: h.n, title: h.title, sub: `${h.artist}, ${h.year}`, sec: PREVIEW_SECONDS }));
-  }, [tab, q, own]);
+  const [sel, setSel] = useState<number | null>(null), [sound, setSound] = useState(startSound);
+  const [fetched, setFetched] = useState<Catalog | null>(null), cat = given === undefined ? fetched : given;
+  useEffect(() => {
+    if (given !== undefined) return;
+    let on = true;
+    void Promise.all([library(), playlists()]).then(([l, lists]) => on && setFetched({ songs: l.filter((s) => s.for_jukebox), lists })).catch(() => on && setFetched({ songs: [], lists: [] }));
+    return () => { on = false; };
+  }, [given]);
+  const sh = useShelves(cat?.songs ?? EMPTY, cat?.lists ?? NO_LISTS), q = sh.query;
+  const rows = useMemo<Row[]>(() => sh.rows.map((s) => ({ n: orderNumber(s), title: s.title, sub: [s.artist, s.year, s.category].filter(Boolean).join(' · '), sec: Math.max(10, Math.min(MAX_PLAY, Math.round(s.duration) || 30)) })), [sh.rows]);
   const mine = state?.mine ?? 0, full = mine >= SONG_LIMIT, poor = wallet < SONG_PRICE, now = state?.now ?? null, pick = rows.find((r) => r.n === sel) ?? null;
   const waiting = state?.queue.length ?? 0, next = state?.queue[0];
   const why = error || (full ? `У вас уже ${SONG_LIMIT} пісні в черзі` : poor ? `Не вистачає ${SONG_PRICE - wallet} ₴` : '');
@@ -64,7 +64,7 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
       </header>
 
       <div className="jb-now" aria-label="Зараз грає">
-        <div className="dvd-art jb-art" aria-hidden>{heard?.found?.art ? <img src={heard.found.art} alt="" /> : now?.carol ? '🔔' : '♪'}</div>
+        <div className="dvd-art jb-art" aria-hidden>{heard?.found?.art ? <img src={heard.found.art} alt="" /> : '♪'}</div>
         <div className="min-w-0 flex-1">
           <b className="jb-title">{now ? now.title : 'Тиша'}</b>
           <span className="jb-sub">{nowLine}</span>
@@ -72,20 +72,19 @@ export function Jukebox({ state, heard, wallet, muted, busy, error, onOrder, onM
         <button className="dvd-btn jb-sound" aria-haspopup="dialog" aria-expanded={sound} onClick={() => setSound(true)}>{muted ? 'Звук вимкнено' : 'Звук'}</button>
       </div>
 
-      <div className="dvd-tabs jb-tabs" role="tablist" aria-label="Розділи музики">
-        {tabs.map(([t, name]) => <button key={t} role="tab" aria-selected={tab === t} className="dvd-btn" onClick={() => { setTab(t); setQ(''); setSel(null); }}>{name}</button>)}
-      </div>
-
       <div className="jb-main">
+        <ShelfNav shelves={sh.all} current={sh.shelf?.key} searching={!!q.trim()} onPick={(k) => { sh.pickShelf(k); setSel(null); }} />
         <div className="dvd-col jb-col">
-          {tab !== 'xmas' && <input className="dvd-search" type="search" placeholder="Пісня або виконавець" aria-label="Пошук пісні" value={q} onChange={(e) => setQ(e.target.value)} />}
-          <div className="dvd-list jb-list" role="listbox" aria-label="Пісні">
+          {cat && cat.songs.length > 0 && <input className="dvd-search" type="search" placeholder="Пісня, виконавець, рік або жанр" aria-label="Пошук пісні" value={q} onChange={(e) => sh.setQuery(e.target.value)} />}
+          {!q.trim() && <GenreChips genres={sh.genres} genre={sh.genre} onPick={(g) => { sh.setGenre(g); setSel(null); }} />}
+          <div className="dvd-list jb-list" role="listbox" aria-label={q.trim() ? 'Знайдені пісні' : sh.shelf ? `Пісні: ${sh.shelf.name}` : 'Пісні'} aria-busy={!cat}>
             {rows.map((r) => (
               <button key={r.n} role="option" aria-selected={r.n === sel} className="dvd-item jb-item" onClick={() => setSel(r.n === sel ? null : r.n)}>
                 <span className="t">{r.title}<small>{r.sub}</small></span><span className="jb-len">{length(r.sec)}</span>
               </button>
             ))}
-            {!rows.length && <p className="p-3 text-sm font-bold">{q ? 'Нічого не знайдено. Спробуйте іншу назву' : 'Тут поки немає пісень'}</p>}
+            {!cat ? <p className="p-3 text-sm font-bold" role="status">Завантажую пісні…</p>
+              : !rows.length && <p className="p-3 text-sm font-bold">{q.trim() ? 'Нічого не знайдено. Спробуйте іншу назву' : 'В автоматі поки немає пісень'}</p>}
           </div>
         </div>
         <details className="dvd-card jb-queue">

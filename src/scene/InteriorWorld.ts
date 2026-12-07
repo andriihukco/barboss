@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, stairAngle, type InteriorFloor } from '../game/interior';
 import { LOOP } from '../game/layout';
 import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
@@ -23,6 +23,8 @@ const PALETTE = {
 const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД'];
 /** The opening in the upper floor round the stairs, and the hatch beside the stairs on the ground floor. */
 const HOLE_HALF = 0.95, HOLE_FRONT = -12.7, HATCH_X = 1.55;
+/** Half the gap in the front rail upstairs. */
+const GAP = 0.45;
 
 function floorTexture(floor: 'upper' | 'basement', kind: FloorStyle['floorTexture']): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -294,8 +296,9 @@ export class InteriorWorld {
     // The stairwell opening upstairs gets a brass balustrade round its open sides.
     if (floor === 'upper' && !room) {
       const z = HOLE_FRONT, x = HOLE_HALF, rail = (a: THREE.Vector3Tuple, c: THREE.Vector3Tuple) => b.rod(palette.trim, a, c, 0.025);
-      rail([-x, 1, z], [x, 1, z]); rail([-x, 1, z], [-x, 1, -14.4]); rail([x, 1, z], [x, 1, -14.4]);
-      for (const [px, pz] of [[-x, z], [0, z], [x, z], [-x, -13.5], [x, -13.5]]) b.cyl(palette.trim, 0.03, 0.03, 1, px, 0.5, pz, 6);
+      // The front rail has a gap in the middle: the top step is there, and people walk through it onto the floor.
+      rail([-x, 1, z], [-GAP, 1, z]); rail([GAP, 1, z], [x, 1, z]); rail([-x, 1, z], [-x, 1, -14.4]); rail([x, 1, z], [x, 1, -14.4]);
+      for (const [px, pz] of [[-x, z], [-GAP, z], [GAP, z], [x, z], [-x, -13.5], [x, -13.5]]) b.cyl(palette.trim, 0.03, 0.03, 1, px, 0.5, pz, 6);
     }
     // Signs: every room's name on its north wall, and the stairs' own on the stairwell's door wall.
     const cellOf = (col: number, row: number) => plan.rooms.find((p) => p.col === col && p.row === row)!;
@@ -321,7 +324,8 @@ export class InteriorWorld {
     for (const g of [this.lower, this.upper, this.foot]) this.clear(g);
     const cx = STAIR_CENTER.x, cz = STAIR_CENTER.z, total = 32, rise = 7.6 / total, R = 0.83, lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack);
     for (let i = 0; i < total; i++) {
-      const b = i < total / 2 ? lowerB : upperB, a = -Math.PI / 2 + (i * Math.PI) / 8, top = -3.8 + (i + 1) * rise - 0.01, a2 = a + Math.PI / 8;
+      // Each step lies at the angle its height has on the way (`stairAngle`), so a floor's top step is due south, where people step on and off.
+      const b = i < total / 2 ? lowerB : upperB, top = -3.8 + (i + 1) * rise - 0.01, a = stairAngle(top + 0.01), a2 = a + Math.PI / 8;
       const x = cx + Math.cos(a) * 0.465, z = cz + Math.sin(a) * 0.465;
       // Every step lies along its own radius, so the flight winds round the column.
       b.add(new THREE.BoxGeometry(0.73, 0.14, 0.36).rotateY(-a).translate(x, top - 0.07, z), i % 2 ? '#68442f' : '#795336');
@@ -331,6 +335,10 @@ export class InteriorWorld {
       }
     }
     lowerB.cyl('#553c2e', 0.12, 0.18, 3.8, cx, -1.9, cz, 12); upperB.cyl('#553c2e', 0.12, 0.18, 3.8, cx, 1.9, cz, 12);
+    // The shaft between the cellar's ceiling and the ground floor: walking the stairs, the lens passes through it and would see the sky.
+    const gap = FLOOR_HEIGHT.basement + HEIGHT, gh = -gap, gy = gap / 2, { x0, x1, z0, z1 } = STAIRWELL;
+    lowerB.box('#3a3f46', WALL, gh, z1 - z0, x0, gy, (z0 + z1) / 2); lowerB.box('#3a3f46', WALL, gh, z1 - z0, x1, gy, (z0 + z1) / 2);
+    lowerB.box('#3a3f46', x1 - x0, gh, WALL, 0, gy, z0); lowerB.box('#3a3f46', x1 - x0, gh, WALL, 0, gy, z1);
     lowerB.build(this.lower, false); upperB.build(this.upper, false);
     // On the ground floor the stairs rise through a hole in the corridor's ceiling into a dark shaft; beside them a hatch leads down.
     const c = LOOP.corridor, d = c.z1 - c.z0, mid = (c.z0 + c.z1) / 2, wallZ = c.z1 + 0.05;

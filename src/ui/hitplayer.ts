@@ -1,6 +1,5 @@
 import type { NowPlaying } from '../game/queue';
-import { carolById } from '../game/carols';
-import { joinBus, playCarol, setHallVolume, unjoinBus } from './sound';
+import { joinBus, setHallVolume, unjoinBus } from './sound';
 
 /** Answer of Apple's public search for one track: a 30-second preview and a page of the whole song. */
 export interface Found { url: string; page: string; art: string }
@@ -17,11 +16,10 @@ const saveOff = (off: boolean) => { try { localStorage.setItem('bb-music-off', o
 
 export interface Heard { track: NowPlaying; found: Found | null }
 let audio: HTMLAudioElement | null = null, tapped = false, now: Heard | null = null, playing = false, ticket = 0, failed = false, muted = readOff();
-let carolOff: (() => void) | null = null;
 /** When the server's "how far in" arrived: the song is live, so a late start (a blocked autoplay, an unmute) jumps to where the hall is now. */
 let heardAt = 0;
 function catchUp(a: HTMLAudioElement): void {
-  if (!now || now.track.carol) return;
+  if (!now) return;
   const at = now.track.ago + (performance.now() - heardAt) / 1000;
   if (Number.isFinite(a.duration) && at < a.duration - 1 && Math.abs(a.currentTime - at) > 1.5) a.currentTime = at;
 }
@@ -65,7 +63,6 @@ export const jukebox = {
     if (!t) return jukebox.stop();
     if (now?.track.key === t.key) return;
     const got = performance.now();
-    if (t.carol) return jukebox.carol(t);
     const mine = ++ticket, found = t.src === 'paid' && t.apple ? await lookup(t.apple) : null, url = t.url ?? found?.url;
     if (mine !== ticket) return;
     now = { track: t, found }; heardAt = got; emit();
@@ -77,24 +74,15 @@ export const jukebox = {
     }
     emit();
   },
-  /** A Christmas song: the browser plays it itself, in bells, from where the hall has got to. */
-  carol(t: NowPlaying): void {
-    ticket++; audio?.pause(); carolOff?.(); carolOff = null;
-    now = { track: t, found: null }; playing = false;
-    const c = carolById(t.carol ?? '');
-    if (c && !muted) { carolOff = playCarol(c, t.ago); playing = true; }
-    emit();
-  },
   /** The admin's volume for everybody in the hall, 0 to 1. Before the first tap the song is not on the sound bus yet, so the element itself is turned down. */
   hall(v: number): void { setHallVolume(v); if (audio && !tapped) audio.volume = Math.min(1, Math.max(0, v)); },
   /** The player's own switch: silence this browser, or hear the machine again. */
   toggle(): void {
     muted = !muted; saveOff(muted);
-    if (now?.track.carol) { carolOff?.(); carolOff = null; playing = false; if (!muted) jukebox.carol(now.track); else emit(); return; }
     if (muted) audio?.pause();
     else if (audio && now) { const a = audio; catchUp(a); void (async () => { await a.play().catch(() => undefined); if (!tapped && !a.paused) { tapped = true; try { joinBus(a, (on) => { if (on) a.pause(); else if (now && !muted) void a.play().catch(() => undefined); }); } catch { /* without the filter */ } } })(); }
     emit();
   },
-  stop(): void { ticket++; audio?.pause(); carolOff?.(); carolOff = null; now = null; playing = false; emit(); },
+  stop(): void { ticket++; audio?.pause(); now = null; playing = false; emit(); },
   dispose(): void { jukebox.stop(); unjoinBus(); },
 };

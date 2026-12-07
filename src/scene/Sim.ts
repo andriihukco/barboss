@@ -3,6 +3,7 @@ import type { Cocktail } from '../game/content';
 import { FLOOR_HEIGHT, type InteriorFloor } from '../game/interior';
 import { podiumY, type Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
+import type { StairPoint } from '../game/interior';
 import { Animator, oneSip, sip, type Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
@@ -16,6 +17,8 @@ import { isSmoking } from './smoke';
 import { vehicle } from './snowmobile';
 import { blob, caption, nameTag, voiceBubble, type Av } from './textures';
 import { calm, emoteMaterial } from './emotes';
+/** Metres a second on the stairs: slower than a walk across a room. */
+const STAIR_PACE = 1.25;
 
 const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.87, 0), pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
@@ -84,7 +87,14 @@ export class Sim {
   get pos() { return this.holder.position; }
   get moving() { return this.path.length > 0; }
   get dest(): Point | null { return this.path.at(-1) ?? null; }
-  get busy() { return this.moving || this.timer > 0; }
+  get busy() { return this.moving || this.timer > 0 || !!this.stairs; }
+  /** Walking the stairs: a way of points that each have their own height, and what to do at its end. */
+  private stairs: { way: StairPoint[]; done: () => void } | null = null;
+  get climbing(): boolean { return !!this.stairs; }
+  /** Walks up or down the stairs step by step; `done` runs on the last point. */
+  climb(way: StairPoint[], done: () => void): void { this.path = []; this.arrive = null; this.stairs = { way: [...way], done }; }
+  /** Stops a walk on the stairs where it is, without running its end. */
+  unclimb(): void { this.stairs = null; }
 
   setAppearance(a: Appearance): void {
     const old = this.animator;
@@ -202,7 +212,19 @@ export class Sim {
     if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.03 : 0.3); }
     this.pushing -= dt;
     if (this.glow) { const on = this.holding === 'phone' ? 1.4 : 0; this.glow.intensity += (on - this.glow.intensity) * Math.min(1, dt * 8); this.glow.position.set(0, this.person.height - 0.12, 0.38); }
-    if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
+    if (this.stairs) {
+      // On the stairs: a steady pace along the steps, the height following the way.
+      const way = this.stairs.way;
+      this.pace += Math.max(-16 * dt, Math.min(7 * dt, STAIR_PACE - this.pace));
+      let step = this.pace * dt;
+      while (step > 0 && way.length) {
+        const t = way[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, dz = t.z - this.pos.z, d = Math.hypot(dx, dy, dz);
+        if (Math.hypot(dx, dz) > 0.02) this.yaw = Math.atan2(dx, dz);
+        if (d <= step) { this.pos.set(t.x, t.y, t.z); way.shift(); step -= d; } else { this.pos.x += (dx / d) * step; this.pos.y += (dy / d) * step; this.pos.z += (dz / d) * step; step = 0; }
+      }
+      this.animator.pose = 'walk';
+      if (!way.length) { this.animator.pose = 'idle'; this.pace = 0; const f = this.stairs.done; this.stairs = null; f(); }
+    } else if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
       // Pick up speed, and slow down before the end of the way.
       let left = 0, at: Point = this.pos;
@@ -218,7 +240,7 @@ export class Sim {
       this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
       if (!this.path.length) { this.animator.pose = 'idle'; const f = this.arrive; this.arrive = null; f?.(); }
     } else if (this.timer > 0 && (this.timer -= dt) <= 0) { this.animator.pose = 'idle'; this.smoking = false; const f = this.done; this.done = null; this.hold(null); f?.(); }
-    if (this.floor === 'ground' && !this.seat && this.pos.z < 5) { const to = podiumY(this.pos.x, this.pos.z); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
+    if (this.floor === 'ground' && !this.seat && !this.stairs && this.pos.z < 5) { const to = podiumY(this.pos.x, this.pos.z); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
     if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
