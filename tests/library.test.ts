@@ -107,6 +107,36 @@ test('the music machine plays the library when nobody has paid', async () => {
   assert.equal(p.now!.track.url, '/api/library/1/audio');
 });
 
+test('the bar playlist: the admin\'s list plays in order, one song loops, paid songs still cut in, and christmas gives way', async () => {
+  const { Playlist } = await import('../server/songs');
+  const t = (n: number) => ({ id: `lib-${n}`, title: `s${n}`, artist: '', url: `/api/library/${n}/audio`, duration: 10 });
+  const p = new Playlist(); p.xmas = () => true;
+  let bar: { mode: 'all' | 'list' | 'loop'; tracks: ReturnType<typeof t>[] } = { mode: 'list', tracks: [t(1), t(2), t(3)] }; p.bar = () => bar;
+  const titles: string[] = [];
+  for (let i = 0; i < 4; i++) { p.tick(p.now?.end ?? 0); titles.push(p.now!.track.title); }
+  assert.deepEqual(titles, ['s1', 's2', 's3', 's1']);
+  p.add({ id: 9, uid: 'u', by: 'u', hit: 1, title: 'paid', artist: '', apple: 1 }, p.now!.start + 1);
+  assert.equal(p.now!.track.src, 'paid', 'money beats the bar playlist');
+  bar = { mode: 'loop', tracks: [t(5)] };
+  p.tick(p.now!.end); const a = p.now!.track.key; p.tick(p.now!.end);
+  assert.equal(p.now!.track.title, 's5'); assert.notEqual(p.now!.track.key, a, 'each repeat is a new play, so browsers start it again');
+  bar = { mode: 'all', tracks: [] }; assert.ok(p.restart(p.now!.start + 1)); assert.ok(p.now!.track.carol, 'back to the carols');
+});
+
+test('the bar playlist API: only admins, a list needs a song, the choice is kept', async () => {
+  const guest = new Browser(); await guest.post('session'); await guest.rpc('my_profile');
+  const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
+  assert.deepEqual(await admin.get('admin/library/playlist'), { mode: 'all', songs: [] });
+  await assert.rejects(() => guest.post('admin/library/playlist', { mode: 'all', songs: [] }), /not_admin/);
+  await assert.rejects(() => admin.post('admin/library/playlist', { mode: 'list', songs: [] }), /bad_playlist/);
+  const q = new URLSearchParams({ title: 'Своя', duration: '60' }), { id } = await admin.post(`admin/library/upload?${q}`, mp3());
+  assert.deepEqual(await admin.post('admin/library/playlist', { mode: 'loop', songs: [id, 999] }), { mode: 'loop', songs: [id] });
+  assert.equal(app.halls.bar.mode, 'loop'); assert.equal(app.halls.bar.tracks[0].title, 'Своя');
+  await admin.post('admin/library/delete', { id });
+  assert.equal(app.halls.bar.mode, 'all', 'a deleted song leaves the shuffle playing');
+  await admin.post('admin/library/playlist', { mode: 'all', songs: [] });
+});
+
 test('several players at once: block, make admin, remove', async () => {
   const admin = new Browser(); await admin.post('admin/login', { password: 'test-only' });
   const people: Browser[] = []; for (let i = 0; i < 3; i++) { const b = new Browser(); await b.post('session'); await b.rpc('my_profile'); people.push(b); }

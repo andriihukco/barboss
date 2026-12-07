@@ -16,6 +16,10 @@ export class Playlist {
   xmas: () => boolean = () => false;
   /** The bar's own uploaded songs, played in turn with the built-in ones. */
   library: () => LibTrack[] = () => [];
+  /** The admin's bar playlist: 'list' plays these tracks in order, 'loop' repeats the first; 'all' (or none left) falls back to the shuffle. */
+  bar: () => { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[] } = () => ({ mode: 'all', tracks: [] });
+  /** Where the bar playlist is, and a count that makes each play a new key (so a repeated song starts again in every browser). */
+  private step = -1; private plays = 0;
   constructor(private random: () => number = Math.random) {}
 
   /** Waiting and playing songs of one player. */
@@ -25,6 +29,12 @@ export class Playlist {
     const seen = new Map<string, number>(this.now?.uid ? [[this.now.uid, 1]] : []), rank = new Map<Song, number>();
     for (const s of this.queue) { const r = seen.get(s.uid) ?? 0; seen.set(s.uid, r + 1); rank.set(s, r); }
     this.queue = this.queue.map((s, i) => ({ s, i })).sort((a, b) => rank.get(a.s)! - rank.get(b.s)! || a.i - b.i).map(({ s }) => s);
+  }
+  /** The admin changed the bar playlist: the filler stops and the new choice starts from its top. Paid songs are not touched. */
+  restart(at: number): boolean {
+    this.step = -1;
+    if (this.now?.uid) return false;
+    this.now = null; return this.tick(at);
   }
   add(song: Song, at: number): void {
     this.queue.push(song); this.order();
@@ -37,7 +47,14 @@ export class Playlist {
     if (this.now && at < this.now.end) return false;
     const song = this.queue.shift();
     if (song) { const sec = song.url && song.sec ? song.sec : PREVIEW_SECONDS; this.now = { uid: song.uid, start: at, end: at + (sec + GAP_SECONDS) * 1000, track: { src: 'paid', key: `paid-${song.id}`, title: song.title, artist: song.artist, apple: song.apple, ...(song.carol ? { carol: song.carol } : {}), ...(song.url ? { url: song.url } : {}), by: song.by, sec } }; return true; }
-    const last = this.now?.track.key;
+    const last = this.now?.track.key, bar = this.bar();
+    // The admin's choice wins over the shuffle and over the Christmas carols.
+    if (bar.mode !== 'all' && bar.tracks.length) {
+      this.step = bar.mode === 'loop' ? 0 : (this.step + 1) % bar.tracks.length;
+      const t = bar.tracks[this.step] ?? bar.tracks[0];
+      this.now = { start: at, end: at + (t.duration + GAP_SECONDS) * 1000, track: { src: 'own', key: `${t.id}~${++this.plays}`, title: t.title, artist: t.artist, url: t.url, sec: t.duration } };
+      return true;
+    }
     if (this.xmas()) {
       const c = CAROLS.filter((x) => x.id !== last)[Math.floor(this.random() * (CAROLS.length - 1))] ?? CAROLS[0], sec = Math.max(30, Math.round(carolLength(c) * 2));
       this.now = { start: at, end: at + (sec + GAP_SECONDS) * 1000, track: { src: 'own', key: c.id, title: c.title, artist: c.artist, carol: c.id, sec } };

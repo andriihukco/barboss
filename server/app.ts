@@ -129,7 +129,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   };
   void refreshPlan(false).catch((e: Error) => console.error('plan', e.message));
   /** The uploaded songs the music machine may play by itself. */
-  const refreshLibrary = async (): Promise<void> => { halls.library = await lib.jukeboxTracks(db); };
+  const refreshLibrary = async (): Promise<void> => {
+    const [all, bar] = await Promise.all([lib.jukeboxTracks(db), lib.barTracks(db)]);
+    halls.library = all;
+    // A changed bar playlist restarts the filler in every hall; an unchanged one is left playing.
+    if (JSON.stringify(bar) !== JSON.stringify(halls.bar)) halls.setBar(bar);
+  };
   void refreshLibrary().catch((e: Error) => console.error('library', e.message));
   // A paid song that never got to play (its hall emptied): the money comes back once.
   halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
@@ -262,7 +267,15 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!(await who(req, true))) throw new Refuse(403, 'not_admin');
       const sub = path.slice('/api/admin/library'.length), q = new URL(req.url ?? '/', 'http://x').searchParams;
       if (sub === '' && req.method === 'GET') return await lib.listAdmin(db);
+      if (sub === '/playlist' && req.method === 'GET') return await lib.barGet(db);
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      if (sub === '/playlist') {
+        // What plays when nobody has paid: everything shuffled, the admin's list in order, or one song on repeat.
+        const p = lib.barInput(JSON.parse((await body(req, 20_000)).toString() || '{}') as Record<string, unknown>);
+        if (!p) throw new Refuse(400, 'bad_playlist');
+        await lib.barSet(db, p); await refreshLibrary();
+        return await lib.barGet(db);
+      }
       if (sub === '/upload') {
         const data = await body(req, lib.MAX_AUDIO), mime = lib.sniffAudio(data), f = lib.facts(Object.fromEntries(q));
         if (!mime) throw new Refuse(400, 'bad_audio');

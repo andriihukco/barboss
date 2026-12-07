@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSynced, parseLrc, plainRows, spread, toLrc } from '../game/lrc';
 import { findLyrics } from '../ui/lyrics';
-import { api, type Track, type TrackFacts } from './api';
+import { api, type BarPlaylist, type Track, type TrackFacts } from './api';
 
 const CATEGORIES = ['Поп', 'Рок', 'Фольк', 'Хіп-хоп', 'Танцювальна', 'Балада', 'Інді', 'Електроніка', 'Різдвяна', 'Інше'];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -153,6 +153,67 @@ function Upload({ onDone, onError }: { onDone: () => void; onError: (m: string) 
   );
 }
 
+const MODES: { mode: BarPlaylist['mode']; name: string; hint: string }[] = [
+  { mode: 'all', name: 'Усі пісні вперемішку', hint: 'Грають усі пісні автомата у випадковому порядку.' },
+  { mode: 'list', name: 'Мій список по черзі', hint: 'Грають лише вибрані пісні, одна за одною, і знову з початку.' },
+  { mode: 'loop', name: 'Одна пісня по колу', hint: 'Одна вибрана пісня грає без кінця.' },
+];
+/** What the music machine plays when nobody has paid. Paid songs always come first. */
+function BarList({ tracks, onError }: { tracks: Track[]; onError: (m: string) => void }) {
+  const [saved, setSaved] = useState<BarPlaylist | null>(null), [p, setP] = useState<BarPlaylist>({ mode: 'all', songs: [] }), [busy, setBusy] = useState(false), [note, setNote] = useState(''), [pick, setPick] = useState('');
+  useEffect(() => { void api.barPlaylist().then((x) => { setSaved(x); setP(x); }).catch((e: Error) => onError(e.message)); }, [onError]);
+  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  const playable = tracks.filter((t) => t.enabled && t.duration > 0);
+  const songs = p.mode === 'loop' ? p.songs.slice(0, 1) : p.songs;
+  const dirty = !!saved && JSON.stringify({ ...p, songs }) !== JSON.stringify(saved);
+  const set = (x: Partial<BarPlaylist>) => { setP({ ...p, ...x }); setNote(''); };
+  const move = (i: number, d: number) => { const s = [...songs]; [s[i], s[i + d]] = [s[i + d], s[i]]; set({ songs: s }); };
+  const add = () => { const id = Number(pick); if (!id) return; set({ songs: p.mode === 'loop' ? [id] : [...songs.filter((x) => x !== id), id] }); setPick(''); };
+  const save = () => { setBusy(true); onError(''); void api.setBarPlaylist({ mode: p.mode, songs }).then(() => { setSaved({ mode: p.mode, songs }); setNote('Збережено. У барі вже грає новий вибір.'); }).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
+  const needs = p.mode !== 'all' && !songs.length;
+  return (
+    <section className="grid gap-3 rounded-xl border-2 border-wood/30 p-3" aria-labelledby="bar-playlist">
+      <h3 id="bar-playlist" className="text-lg font-black">Музика бару</h3>
+      <p className="text-sm font-bold text-wood/75">Грає, коли ніхто не замовив пісню. Замовлені пісні завжди йдуть першими.</p>
+      {!saved ? <p className="font-bold">Завантажую…</p> : <>
+        <fieldset className="grid gap-1"><legend className="sr-only">Що грає</legend>
+          {MODES.map((m) => (
+            <label key={m.mode} className="flex min-h-11 cursor-pointer items-start gap-2 py-1">
+              <input type="radio" name="bar-mode" className="mt-1 h-5 w-5" checked={p.mode === m.mode} onChange={() => set({ mode: m.mode })} />
+              <span><b className="block">{m.name}</b><small className="font-bold text-wood/70">{m.hint}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        {p.mode !== 'all' && <>
+          {songs.length ? (
+            <ol className="grid gap-1">{songs.map((id, i) => { const t = byId.get(id), off = !t || !t.enabled || !t.duration; return (
+              <li key={id} className="flex items-center gap-2 rounded-lg bg-cream-2 px-2">
+                <span className="w-6 text-right font-black">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">{t ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'Пісню видалено'}{off && <small className="ml-2 text-cherry">не грає: вимкнена</small>}</span>
+                {p.mode === 'list' && <>
+                  <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Вище" disabled={!i} onClick={() => move(i, -1)}>↑</button>
+                  <button className="btn btn-ghost !min-h-11 !px-3" aria-label="Нижче" disabled={i === songs.length - 1} onClick={() => move(i, 1)}>↓</button>
+                </>}
+                <button className="btn btn-ghost !min-h-11 !px-3" aria-label={`Прибрати ${t?.title ?? 'пісню'}`} onClick={() => set({ songs: songs.filter((x) => x !== id) })}>✕</button>
+              </li>); })}</ol>
+          ) : <p className="font-bold text-cherry" role="alert">{playable.length ? 'Виберіть пісню нижче.' : 'У бібліотеці немає пісень, які можна грати. Додайте пісню нижче.'}</p>}
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Пісня з бібліотеки" className="field min-w-0 flex-1" value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">{p.mode === 'loop' ? 'Вибрати пісню' : 'Додати пісню до списку'}</option>
+              {playable.filter((t) => !songs.includes(t.id)).map((t) => <option key={t.id} value={t.id}>{t.title}{t.artist ? ` · ${t.artist}` : ''} ({mmss(t.duration)})</option>)}
+            </select>
+            <button className="btn btn-ghost" disabled={!pick} onClick={add}>{p.mode === 'loop' ? 'Вибрати' : 'Додати'}</button>
+          </div>
+        </>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn btn-primary" disabled={busy || !dirty || needs} onClick={save}>{busy ? 'Зберігаю…' : 'Зберегти музику бару'}</button>
+          {note && <p role="status" className="text-sm font-bold">{note}</p>}
+        </div>
+      </>}
+    </section>
+  );
+}
+
 /** The bar's song library: the same songs play in the music machine and in the karaoke. */
 export function Music({ onError }: { onError: (m: string) => void }) {
   const [tracks, setTracks] = useState<Track[] | null>(null), [q, setQ] = useState(''), [cat, setCat] = useState(''), [open, setOpen] = useState<number | null>(null);
@@ -164,6 +225,7 @@ export function Music({ onError }: { onError: (m: string) => void }) {
     <section className="grid gap-4">
       <datalist id="music-categories">{[...new Set([...CATEGORIES, ...cats])].map((c) => <option key={c} value={c} />)}</datalist>
       <p className="text-sm font-bold text-wood/75">Завантажуйте лише пісні, які маєте право грати.</p>
+      {tracks && <BarList tracks={tracks} onError={onError} />}
       <Upload onDone={() => void load()} onError={onError} />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Фільтри">
         <button className="chip" aria-pressed={!cat} onClick={() => setCat('')}>Усі: {tracks?.length ?? 0}</button>
