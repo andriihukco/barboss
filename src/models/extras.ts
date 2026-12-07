@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const mat = (color: string, glow = false) => (glow ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color }));
 /** Accessories in head sizes: the crown of the head is near y = 1, the face looks along z. */
@@ -52,12 +53,34 @@ const MAKE: Record<string, () => THREE.Group> = {
   },
   halo: () => { const g = new THREE.Group(), r = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 28).rotateX(Math.PI / 2), mat('#ffe08a', true)); r.position.set(0, 1.5, 0.05); r.rotation.x = 0.12; g.add(r); return g; },
 };
-const made = new Map<string, THREE.Group>();
-/** Shapes are shared between everybody who wears them. */
+/** One mesh with one geometry (every part carries its colour in the vertices) and one of four shared materials: an accessory is a single draw, and its wearers share all of it. */
+const SHARED = { lit: new THREE.MeshLambertMaterial({ vertexColors: true }), litBoth: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), glowBoth: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }) };
+for (const m of Object.values(SHARED)) m.userData.shared = true;
+export function flatten(root: THREE.Object3D): THREE.Mesh {
+  root.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = []; let glow = false, both = false;
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.MeshLambertMaterial | THREE.MeshBasicMaterial, g = m.geometry.clone().applyMatrix4(m.matrixWorld), n = g.getAttribute('position').count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) mat.color.toArray(col, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    glow ||= mat instanceof THREE.MeshBasicMaterial; both ||= mat.side === THREE.DoubleSide;
+    parts.push(g);
+  });
+  const geometry = mergeGeometries(parts, false);
+  if (!geometry) throw new Error('an accessory has no shape');
+  geometry.userData.shared = true;
+  return new THREE.Mesh(geometry, glow ? (both ? SHARED.glowBoth : SHARED.glow) : both ? SHARED.litBoth : SHARED.lit);
+}
+const made = new Map<string, THREE.Object3D>();
+/** The ids of every accessory. */
+export const EXTRA_IDS = Object.keys(MAKE);
+/** Shapes are shared between everybody who wears them: a wearer gets a clone that points at the same geometry and material. */
 export function extra(id: string, size: number): THREE.Object3D | null {
   if (!Object.hasOwn(MAKE, id)) return null;
   let g = made.get(id);
-  if (!g) made.set(id, (g = new THREE.Group().add(MAKE[id]())));
+  if (!g) made.set(id, (g = flatten(MAKE[id]())));
   const own = g.clone(); own.scale.setScalar(size);
   return own;
 }

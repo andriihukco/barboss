@@ -148,6 +148,8 @@ export class Engine {
   private adWatch = new AdWatcher();
   /** A game fills the whole screen: the bar goes on, but nobody needs to draw it. */
   covered = false;
+  /** Lists refilled in place every frame, so the loop makes no garbage. */
+  private all: Sim[] = []; private riders: Sim[] = []; private onGround: Sim[] = []; private onFloor: Sim[] = []; private seen: Sim[] = []; private loose: Bike[] = []; private introIn = 0;
   private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
   private back!: Backrooms; private dirty = 0;
   private interior!: InteriorWorld; private doors!: DoorSet;
@@ -464,9 +466,11 @@ export class Engine {
     else if (f.station.actions.length === 1) this.use(f.station, f.station.actions[0][0]);
     else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
   }
+  /** Fills `into` with what passes `keep`, reusing the array. */
+  private pick<T>(into: T[], from: readonly T[], keep: (x: T) => boolean): T[] { into.length = 0; for (const x of from) if (keep(x)) into.push(x); return into; }
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
     const c = this.renderer.domElement, free = play && this.currentFloor === 'ground' && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked;
-    this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: everyone.filter((s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.currentFloor === 'ground' ? this.bikes.list.filter((b) => !b.by) : [], width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
+    this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: this.pick(this.seen, everyone, (s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.pick(this.loose, this.bikes.list, (b) => this.currentFloor === 'ground' && !b.by), width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
     // At the foot of the stairs, on any floor: the stairs are the thing to use, with the choice of up or down.
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && nearStairs(this.player.pos, this.currentFloor);
     const f = this.hints.focus, text = stairs ? 'Сходи' : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
@@ -1066,21 +1070,21 @@ export class Engine {
     const cam = this.camera.position;
     // Anything done on the spot, like waving or sitting down, is done on foot.
     if (this.riding && (this.player.seat || (this.player.busy && !this.player.moving))) this.getOff();
-    this.bikes.update([this.player, ...[...this.remotes.values()].map((r) => r.sim)]);
+    { const r = this.riders; r.length = 0; r.push(this.player); for (const m of this.remotes.values()) r.push(m.sim); this.bikes.update(r); }
     this.crowd.keepers[0].speak(this.keeperTalks && !this.crowd.playerWorks);
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.pianoKeys.update(dt); this.player.update(dt); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
-    const everyone = [this.player, ...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)];
+    const everyone = this.all; everyone.length = 0; everyone.push(this.player); for (const g of this.crowd.sims.values()) everyone.push(g); for (const m of this.remotes.values()) everyone.push(m.sim);
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
     avoid(everyone, dt, this.player, this.walkingKeys, this.stage.room.stage); this.smoke.update(dt, everyone);
     this.stepOnBus();
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
-    this.doors.update(dt, this.currentFloor === 'ground' ? everyone.filter((s) => s.floor === 'ground') : []);
-    this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), everyone.filter((s) => s.floor === this.currentFloor && s.holder.visible));
+    this.doors.update(dt, this.pick(this.onGround, everyone, (s) => this.currentFloor === 'ground' && s.floor === 'ground'));
+    this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;
     this.barrier.update(dt); this.bumpIn -= dt;
@@ -1100,7 +1104,9 @@ export class Engine {
     for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
     this.hint(dt, play, everyone);
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
-    if (this.tvIntro && !this.covered) {
+    // The close-up on the big screen is a picture, not a window: ten a second is enough, and it saves a whole extra pass over the scene.
+    if (this.tvIntro && !this.covered && (this.introIn -= dt) <= 0) {
+      this.introIn = 0.1;
       const { rt, cam, card } = this.tvIntro, scr = this.stage.room.screen;
       // The screen cannot be drawn while it is being drawn into: hide it (and its card) for this one pass.
       scr.visible = false; card.visible = false;
