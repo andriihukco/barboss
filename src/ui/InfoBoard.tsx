@@ -7,8 +7,8 @@ import { CAT_COOLDOWN, FEED_NEEDS, PET_COOLDOWN } from '../game/feeding';
 import { SONG_PRICE } from '../game/queue';
 import { store, type PastGuest } from '../net/store';
 import type { Appearance } from '../models/look';
-import { AURA, AURA_FIXED, BADGES, EMPTY_STATS, LEVEL_TITLES, auraLine, type PlayerStats } from '../game/ranks';
-import { Ranks } from './PlayerCard';
+import { AURA, AURA_FIXED, BADGES, EMPTY_STATS, LEVEL_TITLES, achievements, auraLine, type PlayerStats } from '../game/ranks';
+import { AchievementGrid } from './Achievements';
 import { Shot } from './Shot';
 import { EarnList } from './Earn';
 import { ArtAura, ArtEarn, ArtFeed, ArtHall, ScaleIcon } from './BookArt';
@@ -236,8 +236,8 @@ function Guide({ mine }: { mine: PlayerStats | null }) {
     <h3 className="mt-4 font-black">Ролі на профілі</h3>
     <ul className="mt-1 text-sm">{Object.values(BADGES).map((b) => <li key={b.label} className="border-b border-wood/10 py-1.5 last:border-0"><b>{b.label}</b>: {b.text}</li>)}</ul>
     <h3 className="mt-4 font-black">Досягнення</h3>
-    <p className="mt-1 text-sm">{mine ? 'Ваш поступ — праворуч від кожного.' : 'Відкрийте книгу в барі під своїм ім’ям, щоб бачити свій поступ.'}</p>
-    <Ranks stats={mine ?? EMPTY_STATS} open />
+    <p className="mt-1 mb-2 text-sm">{mine ? 'Під кожним — ваш поступ.' : 'Відкрийте книгу в барі під своїм ім’ям, щоб бачити свій поступ.'}</p>
+    <AchievementGrid list={achievements(mine ?? EMPTY_STATS)} />
   </>;
 }
 
