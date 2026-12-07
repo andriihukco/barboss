@@ -1,0 +1,13 @@
+// The JavaScript a player downloads before the first screen, compressed: everything in dist/assets except the Admin panel, which loads only for admins.
+// Fails above the limit (default 550 kB), so a heavy dependency cannot slip in. Needs `npm run build` first. Usage: node scripts/bundle-size.mjs [limit in kB]
+import { readdirSync, readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+
+const limit = Number(process.argv[2] ?? 550), dir = 'dist/assets';
+let files;
+try { files = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.startsWith('Admin-')); } catch { console.error('Build first: npm run build'); process.exit(2); }
+const sizes = files.map((f) => [f, gzipSync(readFileSync(`${dir}/${f}`), { level: 9 }).length]).sort((a, b) => b[1] - a[1]);
+const total = sizes.reduce((a, [, n]) => a + n, 0) / 1000;
+for (const [f, n] of sizes) console.log(`${(n / 1000).toFixed(0).padStart(5)} kB  ${f}`);
+console.log(`${total.toFixed(0)} kB gzip in total (limit ${limit} kB)`);
+if (total > limit) { console.error(`First-screen JavaScript is ${total.toFixed(0)} kB gzip, above ${limit} kB. Lazy-load the new code or drop the dependency.`); process.exit(1); }
