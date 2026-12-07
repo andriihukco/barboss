@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
-import { BASE, GAMES_PROPS, SEATS, STATIONS, TABLES, applyPlan, checkPlan, planItems, sanitizePlan, zoneOf } from './layout';
+import { BASE, GAMES_PROPS, SEATS, STATIONS, TABLES, applyPlan, checkPlan, planItems, sanitizePlan, zoneOf, PODIUM, podiumY } from './layout';
 import { EMPTY_PLAN, type PlanConfig } from './plan-types';
 
 afterEach(() => applyPlan(EMPTY_PLAN));
@@ -61,4 +61,21 @@ test('every grand piano, built-in or added, can be played from in front of its k
   assert.ok(Math.abs(added.spot.z - 1.55) < 1e-6 && Math.abs(added.spot.yaw - Math.PI) < 1e-6, 'a piano at yaw 0 is played from the +z side, facing back');
   applyPlan(plan({ removed: [piano.id] }));
   assert.equal(STATIONS.filter((s) => s.id.startsWith('piano')).length, 0);
+});
+
+test('every bar keeps a music machine in the hall and one in the games room, even if a saved plan removes them', () => {
+  const boxes = BASE.filter((b) => b.model === 'music-box');
+  assert.deepEqual(boxes.map((b) => b.group).sort(), ['games', 'hall']);
+  const clean = sanitizePlan(plan({ removed: boxes.map((b) => b.id) }));
+  assert.deepEqual(clean.removed, []);
+  applyPlan(clean);
+  assert.equal(planItems().filter((i) => i.model === 'music-box').length, 2);
+  assert.ok(STATIONS.some((s) => s.id === 'music' && s.stage === 0) && STATIONS.some((s) => s.id === 'music2' && s.stage === 0));
+});
+
+test('the stage is raised, and the DJ stands on it behind the singer', () => {
+  assert.equal(podiumY(PODIUM.x0 + 0.5, 1), PODIUM.h);
+  assert.equal(podiumY(3, 1), 0);
+  const dj = planItems().find((i) => i.model === 'dj-booth')!;
+  assert.ok(dj.x > 5.45 && podiumY(dj.x, dj.z) === PODIUM.h);
 });

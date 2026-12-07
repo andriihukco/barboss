@@ -15,8 +15,6 @@ export class Door {
   readonly root = new THREE.Group();
   private open = 0;
   private swing = 1;
-  private opener: Sim | null = null;
-  private held = 0;
   private handle = new THREE.Vector3();
 
   /** `cx` is the middle of the opening on the street wall. */
@@ -56,27 +54,17 @@ export class Door {
     this.root.position.set(cx - 0.58, 0, Z);
   }
 
-  /** Marks the people who hold this door's handle (`held`) and swings the leaf. @returns true on the frame the door starts to open. */
+  /** Opens for anyone about to cross, without stopping them. @returns true on the frame the door starts to open. */
   update(dt: number, people: Sim[]): boolean {
-    let next: Sim | null = null, busy = false;
+    let who: Sim | null = null;
     for (const s of people) {
       const side = Math.abs(s.pos.x - this.cx), dz = Math.abs(s.pos.z - Z);
-      const holds = this.open < 0.6 && side < 0.75 && dz < 0.5 && dz > 0.12 && s.headsAcross(Z);
-      if (holds) s.held = true;
-      if (holds && (!next || s === this.opener)) next = s;
-      if (side < 0.7 && dz < 0.6 && this.open > 0.3) busy = true;
+      if (side < 0.9 && dz < 1.6 && (dz < 0.5 || s.headsAcross(Z))) who = s;
     }
-    if (next !== this.opener) { this.opener = next; this.held = 0; }
-    if (next) {
-      this.held += dt;
-      const out = next.pos.z > Z;
-      if (this.open < 0.02) this.swing = out ? 1 : -1;
-      next.yaw = out ? Math.PI : 0;
-      next.pos.x += (this.cx + 0.12 - next.pos.x) * (1 - Math.exp(-dt * 6));
-      next.reach(this.root.localToWorld(this.handle.set(1.08, 1.13, out ? 0.08 : -0.08)), 0.12);
-    }
+    if (who && this.open < 0.02) this.swing = who.pos.z > Z ? 1 : -1;
+    if (who && Math.abs(who.pos.z - Z) < 0.8 && this.open < 0.5) who.reach(this.root.localToWorld(this.handle.set(1.08, 1.13, who.pos.z > Z ? 0.08 : -0.08)), 0.1);
     const before = this.open;
-    this.open = this.held > 0.32 || busy ? Math.min(1, this.open + dt * 2.2) : Math.max(0, this.open - dt * 1.1);
+    this.open = who ? Math.min(1, this.open + dt * 3.6) : Math.max(0, this.open - dt * 1.2);
     this.root.rotation.y = this.swing * this.open * this.open * (3 - 2 * this.open) * 1.7;
     return before === 0 && this.open > 0;
   }
