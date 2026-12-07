@@ -116,14 +116,9 @@ const on = (stage: number, model: string, x: number, y: number, z: number, yaw =
 on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI);
 // The bar's back edge, between the stools: a till, bottles, a cocktail tray and champagne on ice.
 on(0, 'pos-terminal', 0.2, COUNTER, -3.06, PI); on(0, 'bottle-row', 1.0, COUNTER, -3.18, PI); on(0, 'cocktail-tray', -1.1, COUNTER, -3.08, PI); on(0, 'champagne-bucket', -2.05, COUNTER, -3.12, PI);
-/** The DJ corner: the booth against the right wall on the stage behind the singer, facing the hall, with two decks and a mixer. */
-const DJ_BOOTH = { x: 6.2, z: 1, yaw: -PI / 2 };
-/** The stage: a low platform along the right wall under the karaoke screen. The singer stands at its front edge, the DJ behind them. Everything standing on it, and everybody walking on it, is lifted by `h`. */
+/** The stage: a low platform along the right wall under the karaoke screen. The singer stands at its front edge. Everything standing on it, and everybody walking on it, is lifted by `h`. */
 export const PODIUM = { x0: 4.15, x1: RIGHT, z0: -0.4, z1: 2.6, h: 0.3 };
 export const podiumY = (x: number, z: number): number => (x >= PODIUM.x0 && x <= PODIUM.x1 && z >= PODIUM.z0 && z <= PODIUM.z1 ? PODIUM.h : 0);
-put(0, 'dj-booth', DJ_BOOTH.x, DJ_BOOTH.z, DJ_BOOTH.yaw);
-for (const dz of [-0.42, 0.42]) on(0, 'turntable', DJ_BOOTH.x - 0.05, 0.95, DJ_BOOTH.z + dz, PI / 2);
-on(0, 'dj-mixer', DJ_BOOTH.x - 0.05, 0.95, DJ_BOOTH.z, PI / 2);
 // A mirror ball over the dance floor, lamps either side of the fireplace, a banner by the games.
 on(0, 'mirror-ball', 3.6, WALL_H - 0.9, 0.9);
 for (const x of [-6.35, -4.05]) on(0, 'globe-sconce-single', x, 1.75, -4.99);

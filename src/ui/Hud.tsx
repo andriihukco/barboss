@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Need } from '../game/logic';
 import { Gem } from '../admin/Gem';
 import { mood } from '../game/logic';
@@ -19,10 +20,13 @@ interface HudProps {
   hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; /** Only for admins: opens the staff panel from anywhere. */ onAdmin?: () => void; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onRoom?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
-/** One job per corner: the profile card opens the phone, three buttons on the right, camera at the bottom left, the pocket at the bottom right. */
+/** One job per corner: the profile card opens the phone, microphone, sound and chat on the right with a menu under them, camera at the bottom left, the pocket at the bottom right. */
 export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile, look, music, calm, canTime, mic, onAdmin, unread, called, onChat, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onRoom, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
   const v = mood(hud.needs), alarm = Math.min(hud.body.lungs, hud.body.liver, ...NEEDS.map(([k]) => hud.needs[k])) <= 30;
   const stuff = carriedCount(profile);
+  const [menu, setMenu] = useState(false);
+  /** A menu row: the picture and its name, so nothing is a guess. The menu closes after the choice. */
+  const row = (name: PolyName, label: string, act: () => void, on?: boolean) => <button className="hud-row" aria-pressed={on} onClick={() => { setMenu(false); act(); }}><Poly name={name} size={28} /><span>{label}</span></button>;
   /** Outside navigation: colourful low-poly icons for the things you reach for while walking. */
   const nav = (name: PolyName, label: string, act: () => void) => <button className="hud-key hud-nav" aria-label={label} title={label} onClick={act}><Poly name={name} size={30} /></button>;
   const onAction = (a: 'wallet' | 'ads' | 'wardrobe') => ({ wallet: onWallet, ads: onAds, wardrobe: onEdit })[a]();
@@ -39,9 +43,12 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
         <button className="hud-key hud-nav" aria-pressed={mic} aria-label={mic ? 'Вимкнути мікрофон (V)' : 'Увімкнути мікрофон (V)'} title={mic ? 'Мікрофон увімкнено (V)' : 'Мікрофон вимкнено (V)'} onClick={onMic}><Poly name="mic" size={30} />{!mic && <i className="hud-off" aria-hidden />}</button>
         <button className="hud-key hud-nav" aria-pressed={ear} aria-label={ear ? 'Вимкнути звук' : 'Увімкнути звук'} title={ear ? 'Звук увімкнено. Чути інших і музику' : 'Звук вимкнено'} onClick={onSound}><Poly name="speaker" size={30} />{!ear && <i className="hud-off" aria-hidden />}</button>
         <ChatButton unread={unread} called={called} onClick={onChat} />
-        {nav('smile', 'Емоції (Q)', onGestures)}
-        {onAdmin && <button className="hud-key hud-nav" aria-label="Панель адміна" title="Панель адміна. Гравці онлайн і статистика" onClick={onAdmin}><Poly name="person" size={30} /></button>}
-        <button className="hud-key hud-nav" aria-pressed={first} aria-label="Вид від першої особи (C)" title="Вид від першої чи третьої особи (C)" onClick={onView}><Poly name="view" size={30} /></button>
+        <button className="hud-key hud-nav" aria-expanded={menu} aria-haspopup="true" aria-label="Меню" title="Меню" onClick={() => setMenu((m) => !m)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M5 7h14M5 12h14M5 17h14" /></svg></button>
+        {menu && <div className="hud-pop hud-menu" role="menu" aria-label="Меню">
+          {row('smile', 'Емоції (Q)', onGestures)}
+          {row('view', first ? 'Вид від третьої особи (C)' : 'Вид від першої особи (C)', onView, first)}
+          {onAdmin && row('person', 'Панель адміна', onAdmin)}
+        </div>}
       </div>}
       <div className="hud hud-bl" role="group" aria-label="Камера">
         {nav('turnL', 'Повернути камеру ліворуч', () => onTurn(90))}{nav('turnR', 'Повернути камеру праворуч', () => onTurn(-90))}
