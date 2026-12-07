@@ -45,8 +45,8 @@ export function Suits({ look, owned, onChange, lockPaid, cols = 3, wallet }: { l
 }
 
 /** Every look option in one place: four tabs, and under each tab all its options in grids, paid things last. `extra` adds one more tab (the editor puts the profile there). */
-export function Builder({ look, owned, onChange, lockPaid = false, extra, wallet, hideLook = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; extra?: { label: string; node: ReactNode }; wallet?: number; /** The sign-up shows gender and dice itself. */ hideLook?: boolean }) {
-  const [tab, setTab] = useState<string>('Людина');
+export function Builder({ look, owned, onChange, lockPaid = false, extra, startTab, wallet, hideLook = false }: { look: Appearance; owned: readonly string[]; onChange: (a: Appearance) => void; lockPaid?: boolean; extra?: { label: string; node: ReactNode }; /** The tab that opens first, e.g. the profile from the phone. */ startTab?: string; wallet?: number; /** The sign-up shows gender and dice itself. */ hideLook?: boolean }) {
+  const [tab, setTab] = useState<string>(startTab ?? 'Людина');
   const colours = (title: string, key: Colour, list: readonly string[]) => {
     const sorted = [...list].sort((a, b) => Number(!has(owned, `colour:${a}`)) - Number(!has(owned, `colour:${b}`)));
     return (

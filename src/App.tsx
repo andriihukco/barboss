@@ -40,7 +40,7 @@ import { catchInvite, catchTable, claimInvite, inviterOf, takeTable, waitingInvi
 import { BusRide } from './ui/BusRide';
 import { BusSchedule } from './ui/BusSchedule';
 import { Party, TableCall } from './ui/Party';
-import { GamePicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
+import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { MATCHES, isMatch, isSolo, type MatchGame } from './game/games';
 import { match } from './net/match';
@@ -82,7 +82,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 import './ui/passport.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -112,7 +112,7 @@ export default function App() {
   const chatOpenRef = useRef(false), nickRef = useRef<string | null>(null);
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
   const [mic, setMic] = useState(false), [ear, setEar] = useState(() => !mixer.get().off), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [inviter, setInviter] = useState<Inviter | null>(null), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
-  const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
+  const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [editAbout, setEditAbout] = useState(false), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); void syncClock(); }, []);
   // A friend link was opened on this device: show who sent it on the first screen.
   useEffect(() => { const code = waitingInvite(); if (code) void inviterOf(code).then(setInviter); }, []);
@@ -199,7 +199,7 @@ export default function App() {
   const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { const paid = p.wallet - purse.current; ding(); track.earn(paid); say(paid ? `+${paid} ₴` : 'Каса порожня: сьогодні без зарплати'); } }), [run, say]);
 
   // Games with other people: the server runs them, this only shows them.
-  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
+  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), online = useSyncExternalStore(match.subscribe, match.getPeople), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
   const full = inGame || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || (!!open && isSolo(open.type));
@@ -477,13 +477,13 @@ export default function App() {
       {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || !!profile.tg_username, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onTelegram={tgBot ? () => void tgIn.ask() : undefined} telegramBusy={tgIn.asking} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
       {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={() => setSaving(true)} mail={{ busy: mailBusy, error: mailError, onUnlink: () => void unlinkMail() }} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram() }} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
-      {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
+      {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} startProfile={editFrom === 'play' && editAbout} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onAdmin={isAdmin ? () => { setOpen(null); setOffice(true); engine.current?.enterOffice(); } : undefined} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)} friends={friends}
-          first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
+          first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={(about) => { setEditFrom('play'); setEditAbout(!!about); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}
       {playing && !bare && !office && chatOpen && <Chat lines={chatLines} me={profile?.nick ?? ''} names={[...new Set(chatLines.filter((l) => l.kind !== 'sys').map((l) => l.from))]} onSend={(t) => hall.current?.chat(t)} onClose={() => setChatOpen(false)} />}
@@ -523,7 +523,7 @@ export default function App() {
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} />}
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} />}
-      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} onDice={() => { track.game('dice'); setOpen({ type: 'dice' }); }} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
+      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
       {atTable.phase !== 'idle' && <Party state={atTable} look={look} nick={profile?.nick ?? look.name} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} />}
       {playing && tableCall && atTable.phase === 'idle' && game.phase !== 'play' && <TableCall call={tableCall} onYes={() => party.accept()} onNo={() => party.decline()} />}
       {game.phase !== 'idle' && <Match state={game} me={profile?.nick ?? ''} look={look} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
@@ -534,7 +534,9 @@ export default function App() {
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {onBus !== null && playing && <BusRide {...onBus} onLeave={() => engine.current?.leaveBus()} />}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}
-      {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => setOpen({ type: 'vs', game: open.game })} onGuests={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
+      {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => { if (open.game === 'dice') { track.game('dice'); setOpen({ type: 'dice' }); } else setOpen({ type: 'vs', game: open.game }); }} onGuests={() => { match.who(); setOpen({ type: 'invite', game: open.game }); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
+      {open?.type === 'invite' && <PlayerPicker game={open.game} people={online} onRetry={() => match.who()} onBack={() => setOpen({ type: 'table', game: open.game })}
+        onInvite={(to) => { track.game(open.game); setOpen(null); match.askMany(open.game, to); }} onAll={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>
         {/* Every game for two: the table games need a live player, the quick duels work with a computer guest too. */}

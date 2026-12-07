@@ -16,7 +16,9 @@ function face(n: number, body: string, dot: string): THREE.CanvasTexture {
 }
 /** Two dice that give this sum. */
 const split = (sum: number): number[] => { const lo = Math.max(1, sum - 6), hi = Math.min(6, sum - 1), a = lo + Math.floor(Math.random() * (hi - lo + 1)); return [a, sum - a]; };
-export interface Roll { mine: number; house: number }
+/** A sum is split into two random faces; exact faces are shown as they are. A side left out stays where it lies. */
+export interface Roll { mine?: number | number[]; house?: number | number[] }
+const pair = (v: number | number[] | undefined) => (v === undefined ? null : Array.isArray(v) ? v : split(v));
 
 /** Four real dice on a felt tray: red for the player, ivory for the rival. */
 export function DiceTable({ roll, onRest }: { roll: Roll | null; onRest: () => void }) {
@@ -35,7 +37,7 @@ export function DiceTable({ roll, onRest }: { roll: Roll | null; onRest: () => v
     const dice = [0, 1, 2, 3].map((i) => {
       const mine = i < 2, m = new THREE.Mesh(new RoundedBoxGeometry(SIZE, SIZE, SIZE, 5, 0.08), FACES.map((n) => new THREE.MeshPhysicalMaterial({ map: face(n, mine ? '#b3123d' : '#f3ead6', mine ? '#fff7ea' : '#2a1712'), roughness: 0.22, clearcoat: 0.8 })));
       m.castShadow = m.receiveShadow = true; scene.add(m);
-      return { m, from: new THREE.Vector3(), to: new THREE.Vector3((mine ? -1.15 : 1.15) + (i % 2 ? 0.45 : -0.45), SIZE / 2, i % 2 ? 0.35 : -0.3), q: new THREE.Quaternion(), axis: new THREE.Vector3(), spin: 0, wait: 0, hits: 0 };
+      return { m, from: new THREE.Vector3(), to: new THREE.Vector3((mine ? -1.15 : 1.15) + (i % 2 ? 0.45 : -0.45), SIZE / 2, i % 2 ? 0.35 : -0.3), q: new THREE.Quaternion(), axis: new THREE.Vector3(), spin: 0, wait: 0, hits: 0, still: false };
     });
     const settle = (d: (typeof dice)[0], v: number) => { d.q.setFromUnitVectors(NORMALS[FACES.indexOf(v)], UP).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 1.2 - 0.6)); };
     dice.forEach((d, i) => { settle(d, [5, 3, 2, 6][i]); d.m.position.copy(d.to); d.m.quaternion.copy(d.q); });
@@ -45,6 +47,7 @@ export function DiceTable({ roll, onRest }: { roll: Roll | null; onRest: () => v
       start ||= t;
       let moving = false;
       for (const d of dice) {
+        if (d.still) continue;
         const k = Math.min(1, Math.max(0, ((t - start) / 1000 - d.wait) / 1.25)), far = 1 - (1 - k) ** 2.2, hop = Math.abs(Math.cos(k * Math.PI * 2.5)) * (1 - k) ** 1.6;
         d.m.position.lerpVectors(d.from, d.to, far); d.m.position.y = SIZE / 2 + hop * 1.5 + Math.sin(Math.min(1, (1 - k) * 2.5) * Math.PI / 2) * 0.17;
         d.m.quaternion.copy(d.q).premultiply(spin.setFromAxisAngle(d.axis, d.spin * (1 - far)));
@@ -55,7 +58,9 @@ export function DiceTable({ roll, onRest }: { roll: Roll | null; onRest: () => v
       if (moving) raf = requestAnimationFrame(frame); else rest.current();
     };
     toss.current = (v) => {
-      [...split(v.mine), ...split(v.house)].forEach((n, i) => { const d = dice[i], s = i < 2 ? -1 : 1; settle(d, n); d.from.set(s * 2.9, 0, 1.2 - (i % 2) * 0.7); d.axis.set(Math.random() - 0.5, 0.3, s).normalize(); d.spin = 11 + Math.random() * 5; d.wait = (i % 2) * 0.09 + (i > 1 ? 0.25 : 0); d.hits = 0; });
+      const all = [pair(v.mine), pair(v.house)];
+      dice.forEach((d) => { d.still = true; });
+      all.flatMap((p, k) => (p ? p.map((n, j) => [k * 2 + j, n]) : [])).forEach(([i, n]) => { const d = dice[i], s = i < 2 ? -1 : 1; d.still = false; settle(d, n); d.from.set(s * 2.9, 0, 1.2 - (i % 2) * 0.7); d.axis.set(Math.random() - 0.5, 0.3, s).normalize(); d.spin = 11 + Math.random() * 5; d.wait = (i % 2) * 0.09 + (i > 1 ? 0.25 : 0); d.hits = 0; });
       cancelAnimationFrame(raf); start = 0; raf = requestAnimationFrame(frame);
     };
     const watch = new ResizeObserver(fit); watch.observe(el); fit();

@@ -189,6 +189,12 @@ export function setRoomMusic(on: boolean): void {
 export function knock(): void { if (ctx) pluck(170 + Math.random() * 120, ctx.currentTime, 0.12, 0.07, channel('fx')); }
 export function ding(): void { if (ctx) { pluck(1046, ctx.currentTime, 0.1, 0.5, channel('fx')); pluck(1568, ctx.currentTime + 0.08, 0.1, 0.6, channel('fx')); } }
 /** Small brass bell above the door. */
+/** The end of a game: three rising notes for a win, two falling ones for a loss, one soft note for a draw. Its visual twin is the result panel. */
+export function outcome(kind: 'won' | 'lost' | 'draw'): void {
+  if (!ctx) return;
+  const at = ctx.currentTime, notes = kind === 'won' ? [784, 988, 1175] : kind === 'lost' ? [523, 392] : [659];
+  notes.forEach((f, i) => pluck(f, at + i * 0.11, 0.1, kind === 'won' ? 0.55 : 0.4, channel('fx')));
+}
 export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9, channel('fx')); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9, channel('fx')); } }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }

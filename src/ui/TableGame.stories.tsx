@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { GamePicker, TableGame, VsComputer } from './TableGame';
+import { GamePicker, PlayerPicker, TableGame, VsComputer } from './TableGame';
 
 const no = () => undefined;
 const meta = { title: 'Ігри/Гра за столиком', component: TableGame, args: { game: 'ttt', onComputer: no, onGuests: no, onLink: no, onClose: no } } satisfies Meta<typeof TableGame>;
@@ -11,6 +11,8 @@ export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
 /** The link is being made: the buttons wait. */
 export const Loading: Story = { args: { busy: true } };
+/** Dice: the computer is the bar, played for a stake. */
+export const Dice: Story = { args: { game: 'dice' } };
 export const Error: Story = { args: { game: 'four', note: 'Не вдалося створити посилання. Спробуйте ще раз.' } };
 /** The same table, played against the computer. */
 export const TicTacToeAgainstComputer: Story = { render: () => <VsComputer game="ttt" onClose={no} /> };
@@ -20,3 +22,11 @@ export const HockeyAgainstComputer: Story = { render: () => <VsComputer game="ho
 export const PoolMode: Story = { args: { game: 'pool' } };
 /** The menu of a games machine. */
 export const MachineMenu: Story = { render: () => <GamePicker onSolo={no} onTable={no} onClose={no} /> };
+
+const people = [{ id: '1', name: 'Оксана', here: true, busy: false }, { id: '2', name: 'Тарас', here: true, busy: true }, { id: '3', name: 'Ірина', here: false, busy: false }, { id: '4', name: 'Богдан', here: false, busy: false }];
+const pick = { game: 'dice' as const, onInvite: no, onAll: no, onRetry: no, onLink: no, onBack: no };
+/** Calling players by name: everyone online in the bar, this hall first. */
+export const InvitePlayers: Story = { render: () => <PlayerPicker {...pick} people={people} /> };
+/** The list is on its way; after five seconds without it the picker offers to try again (its Error state). */
+export const InvitePlayersLoading: Story = { render: () => <PlayerPicker {...pick} people={null} /> };
+export const InvitePlayersEmpty: Story = { render: () => <PlayerPicker {...pick} people={[]} /> };

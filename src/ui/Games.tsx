@@ -5,20 +5,21 @@ import type { SoloGame } from '../game/games';
 import { rpc } from '../net/api';
 import type { Profile } from '../net/store';
 import { useTable } from './canvas';
-import { DiceTable, type Roll } from './DiceTable';
+import { DiceTable } from './DiceTable';
 import { GameScreen, Leaders } from './GameScreen';
-import { clack } from './sound';
+import { clack, outcome } from './sound';
 
 const STAKES = [[10, '#2f5f86'], [25, '#3f7d3a'], [50, '#b3123d']] as const;
-export function Dice({ profile, busy, roll, onClose }: { profile: Profile; busy: boolean; roll: (n: number) => Promise<Roll | null>; onClose: () => void }) {
-  const [res, setRes] = useState<Roll | null>(null), [rolling, setRolling] = useState(false), [purse, setPurse] = useState(profile.wallet);
-  const play = async (n: number) => { setRolling(true); const r = await roll(n); if (r) setRes({ mine: r.mine, house: r.house }); else setRolling(false); };
+export function Dice({ profile, busy, roll, onClose }: { profile: Profile; busy: boolean; roll: (n: number) => Promise<{ mine: number; house: number } | null>; onClose: () => void }) {
+  const [res, setRes] = useState<{ mine: number; house: number; stake: number } | null>(null), [rolling, setRolling] = useState(false), [purse, setPurse] = useState(profile.wallet);
+  const play = async (n: number) => { setRolling(true); const r = await roll(n); if (r) setRes({ mine: r.mine, house: r.house, stake: n }); else setRolling(false); };
+  const rest = () => { setRolling(false); setPurse(profile.wallet); if (res) outcome(res.mine > res.house ? 'won' : res.mine < res.house ? 'lost' : 'draw'); };
   return (
-    <GameScreen title="Кості" onClose={onClose}>
+    <GameScreen title="Кості проти бару" onClose={onClose}>
       <div className="flex min-h-0 w-full flex-1 flex-col">
-      <div className="game-table"><DiceTable roll={res} onRest={() => { setRolling(false); setPurse(profile.wallet); }} /></div>
+      <div className="game-table"><DiceTable roll={res} onRest={rest} /></div>
       <div className="my-3 text-center" aria-live="polite">
-        <b className="text-lg">{rolling ? 'Кості котяться' : !res ? 'Більша сума виграє' : res.mine > res.house ? 'Ви виграли' : res.mine < res.house ? 'Ви програли' : 'Нічия'}</b>
+        <b className="text-lg">{rolling ? 'Кості котяться' : !res ? 'Більша сума забирає ставку' : res.mine > res.house ? `Виграш +${res.stake} ₴` : res.mine < res.house ? `Програш −${res.stake} ₴` : 'Нічия. Ставка ваша'}</b>
         <div className="font-bold">{res && !rolling ? `Ваші червоні кості ${res.mine}, суперника ${res.house}.` : 'Ваші кості червоні.'} У гаманці {rolling ? purse : profile.wallet} ₴</div>
       </div>
       <div className="flex justify-center gap-4 pb-4">{STAKES.map(([n, c]) => <button key={n} aria-label={`Поставити ${n} ₴`} className="poker" style={{ background: c }} disabled={busy || rolling || profile.wallet < n} onClick={() => void play(n)}><span>{n} ₴</span></button>)}</div>

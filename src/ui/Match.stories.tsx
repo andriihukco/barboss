@@ -21,3 +21,5 @@ export const Loading: Story = { args: { state: { ...EMPTY, phase: 'wait', game: 
 export const WaitingForFriend: Story = { args: { state: { ...EMPTY, phase: 'wait', game: 'four', link: 'a1b2c3d4' } } };
 export const Won: Story = { args: { state: { ...play, phase: 'end', game: 'ttt', end: { winner: 0, why: 'won', prize: 20 } } } };
 export const Error: Story = { args: { state: { ...play, phase: 'end', game: 'four', end: { winner: null, why: 'left', prize: 0 } } } };
+/** Dice for two, the player's throw: the rival has thrown 7, the round waits for the player. */
+export const Dice: Story = { args: { state: { ...play, game: 'dice', turn: 0, dice: { rolls: [null, [3, 4]], last: [[6, 2], [1, 3]], score: [1, 0], round: 1, turn: 0, winner: null } } } };
