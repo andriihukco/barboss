@@ -32,8 +32,8 @@ export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onCl
   );
 }
 
-/** The menu of a games machine: every game in the bar, alone for records or against somebody. */
-export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onClose: () => void }) { return <Launcher {...props} />; }
+/** The start screen of the games: every game in the bar at a games machine, the table games at a bar table. */
+export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onDice?: () => void; onClose: () => void; at?: 'machine' | 'table' }) { return <Launcher {...props} />; }
 
 /** The result of a game against the computer; null while it goes on. */
 export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: readonly Disc[]): 'won' | 'lost' | 'draw' | null => {

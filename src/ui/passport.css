@@ -2,7 +2,7 @@
 .idc {
   --ink: #1f2a33; --soft: #5d6b73; --red: #a3123a;
   position: relative; container-type: inline-size; width: 100%; max-width: 400px; margin: 0 auto; aspect-ratio: 85.6 / 54; overflow: hidden;
-  border-radius: 3.7cqw; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'IBM Plex Sans', system-ui, sans-serif;
+  border-radius: 1.2cqw; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'IBM Plex Sans', system-ui, sans-serif;
   background: radial-gradient(120% 90% at 78% 30%, #f4ecef 0%, transparent 55%), linear-gradient(160deg, #eef2ef 0%, #f6f3ec 48%, #ece9e1 100%);
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 1px 1px rgba(0, 0, 0, 0.12), 0 14px 30px rgba(0, 0, 0, 0.38);
 }

@@ -387,7 +387,7 @@ function rebuild(items: PlanItem[]): void {
     if (it.sit) for (const [a, b, h] of SEATS_OF[it.model] ?? []) SEATS.push({ x: it.x + a * c + b * n, z: it.z - a * n + b * c, yaw: it.yaw, h, kind: h > 0.6 ? 'bar' : 'table', stage: it.stage });
     if (it.table) TABLES.push(it.model === 'lobby-table' ? { x: it.x, z: it.z, stage: it.stage, spot: { x: it.x + 0.95 * c, z: it.z - 0.95 * n, yaw: it.yaw - PI / 2 } } : { x: it.x, z: it.z, stage: it.stage });
   }
-  TABLES.forEach((t, i) => STATIONS.push({ id: `table${i}`, title: 'Столик', stage: t.stage, spot: t.spot ?? { x: t.x, z: t.z - 0.75, yaw: 0 }, box: [t.x, 0.4, t.z, 0.65, 0.8, 0.65], actions: [['sit', 'Сісти'], ['ttt', 'Хрестики-нулики'], ['four', 'Чотири в ряд'], ['dice', 'Кості']] }));
+  TABLES.forEach((t, i) => STATIONS.push({ id: `table${i}`, title: 'Столик', stage: t.stage, spot: t.spot ?? { x: t.x, z: t.z - 0.75, yaw: 0 }, box: [t.x, 0.4, t.z, 0.65, 0.8, 0.65], actions: [['sit', 'Сісти'], ['tablegames', 'Ігри']] }));
   // Every grand piano can be played from the bench in front of its keys (the keys are on the model's front, +z).
   items.filter((it) => it.model === 'grand-piano' && it.y === undefined).forEach((it, i) => {
     const c = Math.cos(it.yaw), n = Math.sin(it.yaw);
