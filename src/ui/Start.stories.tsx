@@ -19,3 +19,7 @@ export const ShortWindow: Story = { args: { badge: { ...hero, saved: true } }, g
 export const SignedIn: Story = { args: { badge: { ...hero, ...card, saved: true } } };
 export const SignedInLoading: Story = { args: { badge: { ...hero, ...card, saved: true }, busy: true } };
 export const WithTelegram: Story = { args: { badge: null, onTelegram: () => undefined } };
+/** The hero is already in the bar on another device: the button takes control here. */
+export const SignedInElsewhere: Story = { args: { badge: { ...hero, ...card, saved: true }, elsewhere: 'open' } };
+/** Another device took control: this one is back at the ID card. */
+export const SignedInTaken: Story = { args: { badge: { ...hero, ...card, saved: true }, elsewhere: 'taken' } };
