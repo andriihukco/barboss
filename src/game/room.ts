@@ -1,5 +1,4 @@
-import { DEFAULT_LAYOUTS } from './floor-designs';
-import { layoutProblems, sanitizeLayout, type FloorLayout } from './floor-layout';
+import { ROOM_GRID, layoutProblems, linkKey, sanitizeLayout, type FloorLayout, type Link } from './floor-layout';
 import { sanitizeFloorStyle, type FloorStyle } from './interior-style';
 import { isRude } from './names';
 
@@ -26,12 +25,24 @@ export function roomName(value: unknown): string {
  * `bad_prop` for a thing that belongs to the main bar, and `blocked_room` when a guest could not walk to every part of it.
  */
 export function sanitizeRoom(layout: unknown, style: unknown): RoomDraft {
-  const clean = sanitizeLayout(layout), look = sanitizeFloorStyle(style);
+  const clean = sanitizeLayout(layout, ROOM_GRID), look = sanitizeFloorStyle(style);
   if (clean.props.length > ROOM_PROPS) throw new Error('too_many_props');
   if (clean.props.some((p) => ROOM_BANNED.has(p.model))) throw new Error('bad_prop');
-  if (layoutProblems('upper', clean).length) throw new Error('blocked_room');
+  if (layoutProblems('upper', clean, ROOM_GRID, false).length) throw new Error('blocked_room');
   return { layout: clean, style: look };
 }
 
-/** A new room starts as the upper floor looks now, without the things that belong to the bar. */
-export const STARTER: FloorLayout = { ...DEFAULT_LAYOUTS.upper, props: DEFAULT_LAYOUTS.upper.props.filter((p) => !ROOM_BANNED.has(p.model)).slice(0, ROOM_PROPS) };
+/** A new room starts as one open hall of 15 by 12 metres with a sofa, a table and a plant: every inner wall is taken away, and the walls can be put back. */
+const OPEN: Record<string, Link> = {};
+for (let row = 0; row < ROOM_GRID.rows; row++) for (let col = 0; col < ROOM_GRID.cols; col++) {
+  if (col < ROOM_GRID.cols - 1) OPEN[linkKey(col, row, 'e')] = 'open';
+  if (row < ROOM_GRID.rows - 1) OPEN[linkKey(col, row, 's')] = 'open';
+}
+export const STARTER: FloorLayout = {
+  names: {}, links: OPEN,
+  props: [
+    { id: 's1', model: 'lobby-sofa', col: 2, row: 0, side: 'n', shift: 0, inward: 0, turn: 0 },
+    { id: 's2', model: 'lobby-table', col: 2, row: 1, side: 'c', shift: 0, inward: 0, turn: 0 },
+    { id: 's3', model: 'parlour-plant', col: 0, row: 0, side: 'w', shift: 0, inward: 0, turn: 0 },
+  ],
+};

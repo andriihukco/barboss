@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { DEFAULT_LAYOUTS } from '../game/floor-designs';
+import { ROOM_GRID } from '../game/floor-layout';
 import { DEFAULT_INTERIOR_CONFIG } from '../game/interior-style';
 import { ROOM_BANNED, STARTER } from '../game/room';
 import { FloorEditor } from './FloorEditor';
 
 const meta = {
   title: 'Кімната/Редактор поверху', component: FloorEditor,
-  args: { floor: 'upper', title: 'Тихий куток', layout: STARTER, style: DEFAULT_INTERIOR_CONFIG.floors.upper, reset: DEFAULT_LAYOUTS.upper, allow: (m: string) => !ROOM_BANNED.has(m), onLayout: () => undefined, onStyle: () => undefined },
+  args: { floor: 'upper', title: 'Тихий куток', layout: STARTER, style: DEFAULT_INTERIOR_CONFIG.floors.upper, reset: STARTER, grid: ROOM_GRID, allow: (m: string) => !ROOM_BANNED.has(m), onLayout: () => undefined, onStyle: () => undefined },
 } satisfies Meta<typeof FloorEditor>;
 export default meta;
 type Story = StoryObj<typeof meta>;

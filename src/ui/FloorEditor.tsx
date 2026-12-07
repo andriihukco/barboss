@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { CELL, COLS, ROWS, X0, Z0, buildPlan, knownModel, linkKey, sizeOf, type FloorId, type FloorLayout, type LayoutProp, type Link, type Side } from '../game/floor-layout';
+import { ADMIN_GRID, CELL, buildPlan, knownModel, linkKey, sizeOf, type FloorId, type FloorLayout, type GridSize, type LayoutProp, type Link, type Side } from '../game/floor-layout';
 import type { FloorStyle, FloorTexture, Wallpaper } from '../game/interior-style';
 import { CATALOG, KIND_NAMES, type Kind } from '../game/plan-types';
 
@@ -22,7 +22,7 @@ const hex = (h: number, s: number, l: number): string => {
 const randomStyle = () => { const h = Math.random() * 360; return { wall: hex(h, 0.35, 0.55), trim: hex(h, 0.3, 0.3), ceiling: hex(h, 0.2, 0.85), wallpaper: pickOf(Object.keys(WALLPAPER_NAMES) as Wallpaper[]), floorTexture: pickOf(Object.keys(FLOOR_TEXTURE_NAMES) as FloorTexture[]) }; };
 
 /** The wall between a cell and its neighbour on one side, as the key `links` uses; null on the outer wall. */
-function edgeKey(col: number, row: number, side: 'n' | 'e' | 's' | 'w'): string | null {
+function edgeKey(col: number, row: number, side: 'n' | 'e' | 's' | 'w', COLS: number, ROWS: number): string | null {
   if (side === 'e') return col < COLS - 1 ? linkKey(col, row, 'e') : null;
   if (side === 's') return row < ROWS - 1 ? linkKey(col, row, 's') : null;
   if (side === 'w') return col > 0 ? linkKey(col - 1, row, 'e') : null;
@@ -32,13 +32,13 @@ const NEXT: Record<'wall' | Link, 'wall' | Link> = { wall: 'door', door: 'open',
 
 const PX = 64, PAD = 28;
 /** The plan of one floor as a picture: walls, doorways, furniture where it really stands. Click a cell to pick it, click a wall to change it. */
-function PlanPicture({ floor, title, layout, cell, onCell, onEdge }: { floor: FloorId; title: string; layout: FloorLayout; cell: [number, number]; onCell: (c: [number, number]) => void; onEdge: (key: string) => void }) {
-  const plan = useMemo(() => buildPlan(floor, layout), [floor, layout]);
+function PlanPicture({ floor, title, grid, layout, cell, onCell, onEdge }: { floor: FloorId; title: string; grid: GridSize; layout: FloorLayout; cell: [number, number]; onCell: (c: [number, number]) => void; onEdge: (key: string) => void }) {
+  const { cols: COLS, rows: ROWS, x0: X0, z0: Z0 } = grid, plan = useMemo(() => buildPlan(floor, layout, grid, grid === ADMIN_GRID), [floor, layout, grid]);
   const sx = (x: number) => PAD + ((x - X0) / CELL) * PX, sz = (z: number) => PAD + 16 + ((z - Z0) / CELL) * PX;
   const w = PAD * 2 + COLS * PX, h = PAD * 2 + 16 + ROWS * PX;
   const edges: React.ReactElement[] = [];
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) for (const side of ['e', 's'] as const) {
-    const key = edgeKey(c, r, side);
+    const key = edgeKey(c, r, side, COLS, ROWS);
     if (!key) continue;
     const kind: 'wall' | Link = layout.links[key] ?? 'wall', x1 = sx(X0 + (c + (side === 'e' ? 1 : 0)) * CELL), y1 = sz(Z0 + (r + (side === 's' ? 1 : 0)) * CELL), x2 = side === 'e' ? x1 : x1 + PX, y2 = side === 'e' ? y1 + PX : y1;
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, along = side === 'e' ? [0, 1] : [1, 0], gap = PX * 0.2;
@@ -51,7 +51,7 @@ function PlanPicture({ floor, title, layout, cell, onCell, onEdge }: { floor: Fl
   }
   return (
     <svg role="img" aria-label={`План: ${title}`} viewBox={`0 0 ${w} ${h}`} className="w-full max-w-[560px] rounded-xl border border-wood/20 bg-white">
-      <text x={sx(0)} y={14} textAnchor="middle" fontSize={11} fontWeight={700} fill="#6a5a45">↓ від сходів</text>
+      <text x={sx(0)} y={grid === ADMIN_GRID ? 14 : h - 6} textAnchor="middle" fontSize={11} fontWeight={700} fill="#6a5a45">{grid === ADMIN_GRID ? '↓ від сходів' : '↑ вихід з кімнати'}</text>
       {Array.from({ length: COLS * ROWS }, (_, i) => {
         const c = i % COLS, r = Math.floor(i / COLS), on = cell[0] === c && cell[1] === r, name = layout.names[`${c},${r}`];
         return <g key={i} onClick={() => onCell([c, r])} style={{ cursor: 'pointer' }}>
@@ -76,10 +76,11 @@ export interface FloorEditorProps {
   /** What "reset" puts back. */ reset: FloorLayout;
   /** Which models may be picked; the default is all of them. */ allow?: (model: string) => boolean;
   /** The most things the room may hold; adding stops there. */ maxProps?: number;
+  /** The cells: the admin's 7 by 5 unless a player's room is drawn. */ grid?: GridSize;
 }
 /** The look of a floor and its plan, drawn as a picture you can click: shared by the admin (for the upper floor and the cellar) and by players (for their own room). */
-export function FloorEditor({ floor, title, layout, style, onLayout, onStyle, reset, allow = () => true, maxProps }: FloorEditorProps) {
-  const [cell, setCell] = useState<[number, number]>([3, 1]), [col, row] = cell, key = `${col},${row}`;
+export function FloorEditor({ floor, title, layout, style, onLayout, onStyle, reset, allow = () => true, maxProps, grid = ADMIN_GRID }: FloorEditorProps) {
+  const [cell, setCell] = useState<[number, number]>(grid === ADMIN_GRID ? [3, 1] : [2, 1]), [col, row] = cell, key = `${col},${row}`;
   const models = useMemo(() => MODELS.filter((m) => allow(m.model)), [allow]);
   const updateStyle = onStyle, updateLayout = onLayout;
   const setLink = (k: string, to: 'wall' | Link) => { const links = { ...layout.links }; if (to === 'wall') delete links[k]; else links[k] = to; updateLayout({ ...layout, links }); };
@@ -108,7 +109,7 @@ export function FloorEditor({ floor, title, layout, style, onLayout, onStyle, re
       <div className="grid gap-4 lg:grid-cols-[minmax(0,560px)_1fr]">
         <div className="grid content-start gap-2">
           <h2 className="font-black">План — {title}</h2>
-          <PlanPicture floor={floor} title={title} layout={layout} cell={cell} onCell={setCell} onEdge={(k) => setLink(k, NEXT[layout.links[k] ?? 'wall'])} />
+          <PlanPicture floor={floor} title={title} grid={grid} layout={layout} cell={cell} onCell={setCell} onEdge={(k) => setLink(k, NEXT[layout.links[k] ?? 'wall'])} />
           <p className="text-xs font-bold text-wood/70">Натисніть клітинку, щоб її вибрати. Натисніть стіну між клітинками: стіна → двері → без стіни. Клітинки без стіни між ними стають однією великою кімнатою.</p>
           <button className="btn btn-ghost w-fit" onClick={() => updateLayout(reset)}>Скинути план поверху до типового</button>
         </div>
@@ -118,7 +119,7 @@ export function FloorEditor({ floor, title, layout, style, onLayout, onStyle, re
             <input className="field" maxLength={28} value={layout.names[key] ?? ''} onChange={(e) => setName(e.target.value)} />
           </label>
           <div className="grid grid-cols-2 gap-2">
-            {(['n', 'e', 's', 'w'] as const).map((side) => { const k = edgeKey(col, row, side); return (
+            {(['n', 'e', 's', 'w'] as const).map((side) => { const k = edgeKey(col, row, side, grid.cols, grid.rows); return (
               <label key={side} className="grid gap-1 text-sm font-bold">{EDGE_NAMES[side]}
                 <select className="field" disabled={!k} aria-label={`${EDGE_NAMES[side]}: що між клітинками`} value={k ? (layout.links[k] ?? 'wall') : 'wall'} onChange={(e) => k && setLink(k, e.target.value as 'wall' | Link)}>
                   {(Object.keys(LINK_NAMES) as (keyof typeof LINK_NAMES)[]).map((id) => <option key={id} value={id}>{LINK_NAMES[id]}</option>)}
