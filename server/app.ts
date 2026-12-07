@@ -391,6 +391,15 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       await db.query('delete from public.email_codes where email = $1', [email]);
       return { ok: true, switched: false };
     }
+    // Taking the address off the hero. The hero stays on this device; without Telegram it can no longer be brought back elsewhere.
+    if (path === '/api/email/unlink') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'mailoff', 10, 3600);
+      await db.query('update public.users set email = null, email_at = null where id = $1', [me.uid]);
+      return { email: null };
+    }
     // Coming back to a saved hero from a device with no session: a code goes to the address, and typing it signs in.
     // The answer is the same whether or not the address is known, so the form cannot be used to find out who plays.
     if (path === '/api/email/signin') {
