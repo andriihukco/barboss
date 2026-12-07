@@ -26,7 +26,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
   let pendingGo: { room: string; token?: string } | null = null, heard = false;
   let ws: WebSocket, take = !!control.take, gone = false, tries = 0, last = '', sentAt = 0, again = 0, me = '', mine = { mic: false, ear: true };
   const looks = new Map<string, Appearance>(), send = (m: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-  const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, floor: p.floor ?? 'ground', pose: POSES.includes(p.pose as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
+  const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, floor: p.floor ?? 'ground', ...(typeof p.st === 'number' ? { st: p.st } : {}), pose: POSES.includes(p.pose as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
 
   const bike = (b: BikeState) => engine.bike({ ...b, by: b.by === me ? 'me' : b.by });
 
@@ -88,7 +88,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
   };
   open(); match.link = send; party.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m }); engine.askOrder = (m) => send({ t: 'o', ...m });
   const timer = setInterval(() => {
-    const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.floor},${s.tx},${s.tz},${s.pose},${s.h}`;
+    const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.floor},${s.tx},${s.tz},${s.pose},${s.h},${s.st ?? ''}`;
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
   }, 100);
   return {

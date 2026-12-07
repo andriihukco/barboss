@@ -28,6 +28,13 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   const away = (s.pose as string) === 'away';
   r.sim.holder.visible = !away;
   if (away) return;
+  // On the stairs: the figure walks the spiral to the height heard; off them, it steps down where it was told.
+  if (typeof s.st === 'number') {
+    r.sim.floor = floor;
+    if (!r.sim.stair) { if (r.sim.climbing) r.sim.unclimb(); r.sim.stop(); r.sim.onSteps(s.st); }
+    r.sim.stair!.to = s.st; r.last = ''; return;
+  }
+  if (r.sim.stair) { r.sim.onSteps(null); r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h}`;
   if (key === r.last) return;

@@ -20,7 +20,7 @@ const PALETTE = {
   basement: { wall: '#4d5964', trim: '#b08c54', ceiling: '#333a43', light: '#c4e0cf', floor: ['#62686b', '#777977', '#51565d'] },
 } as const;
 /** Signs that every floor has, besides the room names. */
-const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД'];
+const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '1 ПОВЕРХ', '2 ПОВЕРХ'];
 /** The opening in the upper floor round the stairs, and the hatch beside the stairs on the ground floor. */
 const HOLE_HALF = 0.95, HOLE_FRONT = -12.7, HATCH_X = 1.55;
 /** Half the gap in the front rail upstairs. */
@@ -319,27 +319,47 @@ export class InteriorWorld {
     this.root.add(group); this.groups.set(floor, group);
   }
 
-  /** The spiral stairs, one flight below the ground floor and one above, with their rail; on the ground floor also the shaft, the hatch down and the signs. */
+  /** The spiral stairs, one flight below the ground floor and one above, with their rail; on the ground floor also the shaft, the hatch down and the signs.
+   *  Low-poly on purpose: flat colours, chunky treads with a brass nosing, a six-sided column, one lamp and one big sign a floor. */
   private buildStaircase(): void {
     for (const g of [this.lower, this.upper, this.foot]) this.clear(g);
     const cx = STAIR_CENTER.x, cz = STAIR_CENTER.z, total = 32, rise = 7.6 / total, R = 0.83, lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack);
+    const tread = ['#7d5536', '#6c472d'], nosing = '#c79a4e', column = '#4a3a33';
     for (let i = 0; i < total; i++) {
       // Each step lies at the angle its height has on the way (`stairAngle`), so a floor's top step is due south, where people step on and off.
+      // The tread's local x runs out from the column and its local z points up the flight; the nosing is on the edge facing down it.
       const b = i < total / 2 ? lowerB : upperB, top = -3.8 + (i + 1) * rise - 0.01, a = stairAngle(top + 0.01), a2 = a + Math.PI / 8;
-      const x = cx + Math.cos(a) * 0.465, z = cz + Math.sin(a) * 0.465;
-      // Every step lies along its own radius, so the flight winds round the column.
-      b.add(new THREE.BoxGeometry(0.73, 0.14, 0.36).rotateY(-a).translate(x, top - 0.07, z), i % 2 ? '#68442f' : '#795336');
+      const at = (g: THREE.BufferGeometry) => g.rotateY(-a).translate(cx + Math.cos(a) * 0.465, top, cz + Math.sin(a) * 0.465);
+      b.add(at(new THREE.BoxGeometry(0.74, 0.16, 0.38).translate(0, -0.08, 0)), tread[i % 2]);
+      b.add(at(new THREE.BoxGeometry(0.74, 0.035, 0.05).translate(0, -0.0175, -0.17)), nosing);
+      // A bracket under the outer end, so the tread does not float.
+      b.add(at(new THREE.BoxGeometry(0.06, 0.12, 0.2).translate(0.3, -0.22, 0)), column);
       if (top + rise + 0.8 < 3.9) {
-        b.rod('#a98651', [cx + Math.cos(a) * (R - 0.03), top + 0.8, cz + Math.sin(a) * (R - 0.03)], [cx + Math.cos(a2) * (R - 0.03), top + rise + 0.8, cz + Math.sin(a2) * (R - 0.03)], 0.03);
-        if (i % 2 === 0) b.rod('#8a6a3c', [cx + Math.cos(a) * (R - 0.03), top, cz + Math.sin(a) * (R - 0.03)], [cx + Math.cos(a) * (R - 0.03), top + 0.8, cz + Math.sin(a) * (R - 0.03)], 0.015);
+        b.rod('#a98651', [cx + Math.cos(a) * (R - 0.03), top + 0.8, cz + Math.sin(a) * (R - 0.03)], [cx + Math.cos(a2) * (R - 0.03), top + rise + 0.8, cz + Math.sin(a2) * (R - 0.03)], 0.035);
+        if (i % 2 === 0) b.rod('#5a4436', [cx + Math.cos(a) * (R - 0.03), top, cz + Math.sin(a) * (R - 0.03)], [cx + Math.cos(a) * (R - 0.03), top + 0.8, cz + Math.sin(a) * (R - 0.03)], 0.02);
       }
     }
-    lowerB.cyl('#553c2e', 0.12, 0.18, 3.8, cx, -1.9, cz, 12); upperB.cyl('#553c2e', 0.12, 0.18, 3.8, cx, 1.9, cz, 12);
+    lowerB.cyl(column, 0.15, 0.2, 3.8, cx, -1.9, cz, 6); upperB.cyl(column, 0.15, 0.2, 3.8, cx, 1.9, cz, 6);
+    // A collar where the column meets each floor.
+    for (const [b, y] of [[lowerB, -3.8], [lowerB, -0.02], [upperB, 0.02], [upperB, 3.8]] as const) b.cyl(nosing, 0.26, 0.26, 0.08, cx, y + (y > 0 ? -0.04 : 0.04), cz, 6);
+    // A pipe up the stairwell's north-east corner, with brackets: the shaft is a service way, not a hall.
+    const { x0, x1, z0, z1 } = STAIRWELL, px = x1 - 0.2, pz = z0 + 0.2;
+    for (const [b, y0] of [[lowerB, -3.8], [upperB, 0]] as const) {
+      b.cyl('#6f7d82', 0.045, 0.045, 3.8, px, y0 + 1.9, pz, 6);
+      for (const y of [0.9, 2.5]) b.box('#3b4246', 0.14, 0.05, 0.14, px, y0 + y, pz);
+    }
+    // One lamp a floor on the north wall: cool in the cellar, warm upstairs.
+    for (const [b, y, glow] of [[lowerB, -3.8, '#a9dcec'], [upperB, 3.8, '#ffd9a0']] as const) {
+      b.box('#2b2622', 0.34, 0.06, 0.16, -0.75, y + 2.3, z0 + 0.12); b.box(glow, 0.26, 0.14, 0.12, -0.75, y + 2.2, z0 + 0.14, true);
+    }
     // The shaft between the cellar's ceiling and the ground floor: walking the stairs, the lens passes through it and would see the sky.
-    const gap = FLOOR_HEIGHT.basement + HEIGHT, gh = -gap, gy = gap / 2, { x0, x1, z0, z1 } = STAIRWELL;
+    const gap = FLOOR_HEIGHT.basement + HEIGHT, gh = -gap, gy = gap / 2;
     lowerB.box('#3a3f46', WALL, gh, z1 - z0, x0, gy, (z0 + z1) / 2); lowerB.box('#3a3f46', WALL, gh, z1 - z0, x1, gy, (z0 + z1) / 2);
     lowerB.box('#3a3f46', x1 - x0, gh, WALL, 0, gy, z0); lowerB.box('#3a3f46', x1 - x0, gh, WALL, 0, gy, z1);
     lowerB.build(this.lower, false); upperB.build(this.upper, false);
+    // A big floor sign on the north wall at every level, read on the way past.
+    this.lower.add(new THREE.Mesh(plaquesGeometry([{ text: 'ПІДВАЛ', x: 0.45, y: -3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
+    this.upper.add(new THREE.Mesh(plaquesGeometry([{ text: '2 ПОВЕРХ', x: 0.45, y: 3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
     // On the ground floor the stairs rise through a hole in the corridor's ceiling into a dark shaft; beside them a hatch leads down.
     const c = LOOP.corridor, d = c.z1 - c.z0, mid = (c.z0 + c.z1) / 2, wallZ = c.z1 + 0.05;
     for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 1.4, d, x, 3.4, mid);
@@ -348,10 +368,12 @@ export class InteriorWorld {
     footB.box('#3b2a1c', 0.95, 0.03, 1.1, HATCH_X, 0.015, mid); footB.box('#5a4130', 0.8, 0.034, 0.95, HATCH_X, 0.017, mid);
     for (const z of [-0.3, 0, 0.3]) footB.box('#3b2a1c', 0.8, 0.036, 0.02, HATCH_X, 0.018, mid + z);
     footB.cyl('#d8b25a', 0.06, 0.06, 0.03, HATCH_X, 0.04, mid, 10);
+    footB.box('#2b2622', 0.34, 0.06, 0.16, -0.75, 2.6, c.z0 + 0.1); footB.box('#ffe7b8', 0.26, 0.14, 0.12, -0.75, 2.5, c.z0 + 0.12, true);
     footB.build(this.foot, false);
     const front = c.z1 - 0.03;
     this.foot.add(new THREE.Mesh(plaquesGeometry([
       { text: 'СХОДИ', x: 0, y: 2.3, z: front, w: 1.25, h: 0.375, facing: -1 },
+      { text: '1 ПОВЕРХ', x: 0.45, y: 2.25, z: c.z0 + 0.03, w: 0.9, h: 0.27, facing: 1 },
       { text: 'ВГОРУ', x: -1.55, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
       { text: 'ВНИЗ', x: HATCH_X, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
     ], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));

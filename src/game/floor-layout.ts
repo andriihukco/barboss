@@ -1,6 +1,6 @@
 import { NavGrid, type Point, type Rect } from './logic';
 import { CATALOG_BY_MODEL } from './plan-types';
-import { SIZE } from './layout';
+import { SIZE, STAIR_BLOCKS, STAIRS_AT } from './layout';
 
 /** The upper floor and the cellar: a 7 x 5 grid of 3 m cells, reached through the stairwell north of the middle column. The admin edits these as data. */
 export type FloorId = 'upper' | 'basement';
@@ -15,7 +15,7 @@ export const roomExit = (g: GridSize = ROOM_GRID): Point => ({ x: g.x0 + (g.cols
 /** The stairwell: one cell wide, behind the entry door in the north wall of the middle column. */
 export const STAIRWELL = { x0: -1.5, x1: 1.5, z0: -14.5, z1: Z0 };
 /** Where the spiral stairs stand, on every floor. */
-export const STAIR_CENTER: Point = { x: 0, z: -13.55 };
+export const STAIR_CENTER: Point = STAIRS_AT;
 
 export type Side = 'n' | 'e' | 's' | 'w' | 'c';
 export const SIDES: Side[] = ['n', 'e', 's', 'w', 'c'];
@@ -104,7 +104,9 @@ export function buildPlan(floor: FloorId, layout: FloorLayout, g: GridSize = ADM
     );
   }
   const props = layout.props.map((p) => place(floor, p, g)), entry: Point = stairwell ? { x: 0, z: -11.9 } : roomExit(g);
-  const obstacles: Rect[] = [...walls, ...props.filter((prop) => prop.blocks)].map(({ x, z, w, d }) => ({ x, z, w, d }));
+  // The stairs: upstairs the open hole round them (the top step is reached only by the stairs), in the cellar the flight up.
+  const stairs: Rect[] = !stairwell ? [] : floor === 'upper' ? [{ x: STAIR_CENTER.x, z: (-14.4 - 12.7) / 2, w: 1.9, d: 1.7 }] : STAIR_BLOCKS;
+  const obstacles: Rect[] = [...walls, ...props.filter((prop) => prop.blocks)].map(({ x, z, w, d }) => ({ x, z, w, d })).concat(stairs);
   const names = Object.entries(layout.names).map(([key, text]) => { const [col, row] = key.split(',').map(Number); return { col, row, text }; });
   const nav = stairwell ? new NavGrid(-12, 12, -14.5, 5.2, obstacles) : new NavGrid(g.x0 - 1.5, g.x0 + COLS * CELL + 1.5, g.z0 - 1.5, g.z0 + ROWS * CELL + 1.5, obstacles);
   return { floor, rooms, walls, doors, props, nav, entry, obstacles, names };

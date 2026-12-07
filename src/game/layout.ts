@@ -267,6 +267,12 @@ export const wallRects = (): Rect[] => walls(leftEdge(MAX_STAGE));
 const PARK_END_Z = 24.4 + FAR;
 /** A grid costs about 13 ms to build and is never changed afterwards, and `avoid` asks for one every frame per person: build once per stage, and again only when the plan or the theme changes. */
 const navs = new Map<string, NavGrid>();
+/** The spiral stairs' centre (the same on every floor), and the parts of a flight nobody walks through on the floor it starts from:
+ *  steps between knee and head height, and the column. Lower steps are stood on (`stairLift`), higher ones are walked under.
+ *  Each box is drawn about 0.15 m inside the steps, since the grid keeps people 0.2 m clear of every box. */
+export const STAIRS_AT: Point = { x: 0, z: -13.55 };
+export const STAIR_BLOCKS: Rect[] = [[-0.85, -0.12, -14.4, -13.25], [-0.12, 0.2, -14.4, -13.8], [-0.18, 0.18, -13.73, -13.37]]
+  .map(([x0, x1, z0, z1]) => ({ x: STAIRS_AT.x + (x0 + x1) / 2, z: STAIRS_AT.z + 13.55 + (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }));
 export function createNav(stage = 0): NavGrid {
   const key = `${stage}${THEME.christmas}`; let nav = navs.get(key);
   if (!nav) navs.set(key, nav = buildNav(stage));
@@ -274,7 +280,7 @@ export function createNav(stage = 0): NavGrid {
 }
 function buildNav(stage: number): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0),
+  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS,
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
     ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),

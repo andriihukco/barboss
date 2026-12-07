@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Cocktail } from '../game/content';
-import { FLOOR_HEIGHT, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, STAIR_BOTTOM, STAIR_RISE, STAIR_TOP, stairLift, stairSpot, stairYaw, type InteriorFloor } from '../game/interior';
 import { podiumY, type Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
 import type { StairPoint } from '../game/interior';
@@ -87,14 +87,18 @@ export class Sim {
   get pos() { return this.holder.position; }
   get moving() { return this.path.length > 0; }
   get dest(): Point | null { return this.path.at(-1) ?? null; }
-  get busy() { return this.moving || this.timer > 0 || !!this.stairs; }
+  get busy() { return this.moving || this.timer > 0 || !!this.stairs || !!this.stair; }
   /** Walking the stairs: a way of points that each have their own height, and what to do at its end. */
   private stairs: { way: StairPoint[]; done: () => void } | null = null;
   get climbing(): boolean { return !!this.stairs; }
   /** Walks up or down the stairs step by step; `done` runs on the last point. */
   climb(way: StairPoint[], done: () => void): void { this.path = []; this.arrive = null; this.stairs = { way: [...way], done }; }
   /** Stops a walk on the stairs where it is, without running its end. */
-  unclimb(): void { this.stairs = null; }
+  unclimb(): void { this.stairs = null; this.stair = null; }
+  /** Standing on the spiral, step by step: the height now and the height being walked to. The player's own keys or another player's messages set `to`. */
+  stair: { y: number; to: number } | null = null;
+  /** Steps onto the spiral at height `y`, or off it with `null` (the hero stays where they stand). */
+  onSteps(y: number | null): void { this.path = []; this.arrive = null; this.stairs = null; this.stair = y === null ? null : { y, to: y }; }
 
   setAppearance(a: Appearance): void {
     const old = this.animator;
@@ -212,7 +216,14 @@ export class Sim {
     if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.03 : 0.3); }
     this.pushing -= dt;
     if (this.glow) { const on = this.holding === 'phone' ? 1.4 : 0; this.glow.intensity += (on - this.glow.intensity) * Math.min(1, dt * 8); this.glow.position.set(0, this.person.height - 0.12, 0.38); }
-    if (this.stairs) {
+    if (this.stair) {
+      // On the spiral by hand: towards the height asked for at the stairs' pace, the feet always on a step.
+      const s = this.stair, gap = Math.min(STAIR_TOP, Math.max(STAIR_BOTTOM, s.to)) - s.y, go = Math.abs(gap) > 0.004;
+      if (go) { const dir = gap > 0 ? 1 : -1; s.y += dir * Math.min(Math.abs(gap), STAIR_PACE * STAIR_RISE * dt); this.yaw = stairYaw(s.y, dir); }
+      const at = stairSpot(s.y), k = 1 - Math.exp(-dt * 14);
+      this.pos.x += (at.x - this.pos.x) * k; this.pos.z += (at.z - this.pos.z) * k; this.pos.y = s.y;
+      this.pace = go ? STAIR_PACE : 0; this.animator.pose = go ? 'walk' : 'idle';
+    } else if (this.stairs) {
       // On the stairs: a steady pace along the steps, the height following the way.
       const way = this.stairs.way;
       this.pace += Math.max(-16 * dt, Math.min(7 * dt, STAIR_PACE - this.pace));
@@ -240,7 +251,7 @@ export class Sim {
       this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
       if (!this.path.length) { this.animator.pose = 'idle'; const f = this.arrive; this.arrive = null; f?.(); }
     } else if (this.timer > 0 && (this.timer -= dt) <= 0) { this.animator.pose = 'idle'; this.smoking = false; const f = this.done; this.done = null; this.hold(null); f?.(); }
-    if (this.floor === 'ground' && !this.seat && !this.stairs && this.pos.z < 5) { const to = podiumY(this.pos.x, this.pos.z); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
+    if (!this.seat && !this.stairs && !this.stair && this.pos.z < 5) { const to = FLOOR_HEIGHT[this.floor] + (this.floor === 'ground' ? podiumY(this.pos.x, this.pos.z) : 0) + (this.pos.z < -12 ? stairLift(this.pos.x, this.pos.z, this.floor) : 0); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
     if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
