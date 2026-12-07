@@ -50,13 +50,12 @@
 .field { border: 0; background: #fff; box-shadow: inset 0 0 0 2px #d6cdbf; }
 .stick { border: 0; background: rgba(251, 246, 238, 0.28); box-shadow: inset 0 0 0 2px rgba(251, 246, 238, 0.6); }
 
-/* The action wheel: each slice is two flat facets and the hub is an octagon. */
+/* The action wheel: each slice is one plain shape and the hub is an octagon. */
 .action-wheel { filter: drop-shadow(0 5px 0 rgba(10, 5, 5, 0.35)); }
 .action-wheel .slice { stroke: rgba(251, 246, 238, 0.22); stroke-width: 1; stroke-linejoin: miter; }
-.action-wheel .fa { fill: rgba(58, 40, 34, 0.96); } .action-wheel .fb { fill: rgba(36, 24, 20, 0.96); }
-.action-wheel g[data-on='true'] .fa, .action-wheel g:focus-visible .fa { fill: #dc2a58; }
-.action-wheel g[data-on='true'] .fb, .action-wheel g:focus-visible .fb { fill: var(--color-cherry); }
-.action-wheel g.off .fa { fill: rgba(58, 40, 34, 0.42); } .action-wheel g.off .fb { fill: rgba(36, 24, 20, 0.42); }
+.action-wheel .slice { fill: rgba(46, 31, 26, 0.96); }
+.action-wheel g[data-on='true'] .slice, .action-wheel g:focus-visible .slice { fill: var(--color-cherry); }
+.action-wheel g.off .slice { fill: rgba(46, 31, 26, 0.42); }
 .action-wheel .pic { pointer-events: none; }
 .action-wheel .hub polygon { fill: var(--color-cream); stroke: #3a2a20; stroke-width: 2; stroke-linejoin: miter; }
 .action-wheel .hub:focus-visible polygon { stroke: var(--color-cherry); stroke-width: 4; }
