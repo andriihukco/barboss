@@ -52,13 +52,14 @@ export function Switch({ on, label, onChange, disabled = false }: { on: boolean;
  * Real linking: Telegram's own confirmation window. The player agrees inside Telegram, the page gets a signed answer, and the server checks the
  * signature before anything is saved. Nothing typed here can claim an account. `bot` is null when the server has no bot set up.
  */
-export function TelegramLink({ bot, username, share, busy = false, error = '', onAuth, onUnlink, onShare }: { bot: { bot: string; id: string } | null; username: string | null; share: boolean; busy?: boolean; error?: string; onAuth: (user: object) => void; onUnlink: () => void; onShare: (on: boolean) => void }) {
+export function TelegramLink({ bot, username, share, busy = false, error = '', lock = '', onAuth, onUnlink, onShare }: { bot: { bot: string; id: string } | null; username: string | null; share: boolean; busy?: boolean; error?: string; /** Why unlinking is not allowed now (the only way back to the hero), or ''. */ lock?: string; onAuth: (user: object) => void; onUnlink: () => void; onShare: (on: boolean) => void }) {
   const [problem, setProblem] = useState(''), tg = useTelegram(bot?.id ?? null, (u) => { setProblem(''); onAuth(u); }, setProblem);
   return (
     <Row icon={<PlaneIcon />} title="Telegram" status={username ? `@${username}` : null}>
       {username ? <>
         <Switch on={share} label="Показувати в моєму профілі" onChange={onShare} />
-        <button type="button" className="chip !min-h-10 justify-self-start" disabled={busy} onClick={onUnlink}>Відв’язати</button>
+        <button type="button" className="chip !min-h-10 justify-self-start" disabled={busy || !!lock} onClick={onUnlink}>Відв’язати</button>
+        {lock && <p className="text-xs font-semibold text-wood/65">{lock}</p>}
       </> : bot
         ? <><TelegramButton busy={busy || tg.asking} onClick={() => void tg.ask()}>Підключити Telegram</TelegramButton><p className="text-xs font-semibold text-wood/65">Telegram сам підтвердить, що акаунт твій. Пароль нам не передається. Через нього можна повернутися до героя.</p></>
         : <p className="text-sm font-semibold text-wood/65">Прив’язка буде доступна, щойно бар підключить свого бота.</p>}

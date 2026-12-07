@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Appearance } from '../models/look';
+import type { Passport as Details } from '../models/profile';
+import { Passport } from './Passport';
 import type { Inviter } from '../net/invite';
 import { InviteBanner } from './InviteBanner';
 import { Shot } from './Shot';
@@ -12,17 +14,32 @@ const ABOUT: [string, string][] = [
   ['Дбай про себе', 'Спрага, енергія й настрій. Гроші вигадані.'],
 ];
 
-/** The hero this device already has, shown as a badge. `saved` is true once an e-mail is linked. */
-export interface Badge { /** The hero has no hobbies, character, age or city yet: entering asks for them first. */ incomplete?: boolean; look: Appearance; nick: string; aura: number; saved: boolean }
+/** The hero this device already has, shown as a badge. `saved` is true once Telegram or an e-mail is linked. */
+export interface Badge { /** The hero has no hobbies, character, age or city yet: entering asks for them first. */ incomplete?: boolean; look: Appearance; nick: string; aura: number; saved: boolean; /** The ID card shown to a signed-in player instead of the full first screen. */ passport?: Details; telegram?: string | null }
 
 /**
  * The first screen. One column that scrolls when the window is short, so nothing is cut off.
  * Someone with a hero sees the badge first; someone new sees the way to make one. Both can come back by e-mail.
+ * A saved hero (Telegram or e-mail linked) sees only the ID card, the way in and the way out.
  */
 export function Start({ badge, inviter = null, busy = false, error = '', onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
   badge: Badge | null; /** Who sent the friend link that was opened, if any. */ inviter?: Inviter | null; busy?: boolean; error?: string; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
 }) {
   const [sure, setSure] = useState(false);
+  if (badge?.saved && badge.passport) return (
+    <aside className="absolute inset-0 z-10 overflow-y-auto overscroll-contain bg-gradient-to-t from-[#171310]/95 via-[#171310]/70 to-[#171310]/20 text-cream lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[min(420px,36vw)] lg:border-l lg:border-white/15 lg:bg-[#171310]/90 lg:backdrop-blur-xl">
+      <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-end gap-4 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] lg:justify-center lg:px-8 lg:py-8">
+        <h1 className="mx-auto w-[min(14rem,60vw)]"><img src="/logo-barboss.webp" width={1000} height={352} alt="BarBoss" className="w-full drop-shadow-[0_0_24px_rgba(28,140,255,.35)]" /></h1>
+        {inviter && <InviteBanner inviter={inviter} dark />}
+        <section aria-label="Твоє посвідчення" className="text-wood"><Passport look={{ ...badge.look, name: badge.nick }} passport={badge.passport} telegram={badge.telegram ?? null} /></section>
+        <div className="grid gap-2">
+          <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onEnter}>{busy ? 'Заходимо…' : badge.incomplete ? `Завершити героя ${badge.nick}` : `Увійти як ${badge.nick}`}</button>
+          <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={onLogout}>Вийти з акаунта</button>
+        </div>
+        {error && <p role="alert" className="text-center text-sm font-bold text-[#ff8a8a]">{error}</p>}
+      </div>
+    </aside>
+  );
   return (
     <aside className="absolute inset-0 z-10 overflow-y-auto overscroll-contain bg-gradient-to-t from-[#171310]/95 via-[#171310]/70 to-[#171310]/20 text-cream lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[min(420px,36vw)] lg:border-l lg:border-white/15 lg:bg-[#171310]/90 lg:backdrop-blur-xl">
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-end gap-4 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] lg:justify-center lg:px-8 lg:py-8">

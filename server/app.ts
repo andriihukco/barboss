@@ -411,12 +411,18 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       await db.query('delete from public.email_codes where email = $1', [email]);
       return { ok: true, switched: false };
     }
+    // A created hero (it has a nickname) keeps at least one way back: taking off the only link is refused.
+    const lastLink = async (uid: string, off: 'email' | 'telegram') => {
+      const r = (await db.query('select u.email, p.tg_id, p.nick from public.users u left join public.profiles p on p.user_id = u.id where u.id = $1', [uid])).rows[0];
+      return !!r?.nick && !(off === 'email' ? r.tg_id : r.email);
+    };
     // Taking the address off the hero. The hero stays on this device; without Telegram it can no longer be brought back elsewhere.
     if (path === '/api/email/unlink') {
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
       const me = await who(req);
       if (!me?.uid) throw new Refuse(401, 'no_auth');
       limit(req, 'mailoff', 10, 3600);
+      if (await lastLink(me.uid, 'email')) throw new Refuse(409, 'last_link');
       await db.query('update public.users set email = null, email_at = null where id = $1', [me.uid]);
       return { email: null };
     }
@@ -484,6 +490,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       limit(req, 'tg', 10, 60);
       const input = JSON.parse((await body(req, 2048)).toString() || '{}');
       if (path.endsWith('/unlink')) {
+        if (await lastLink(me.uid, 'telegram')) throw new Refuse(409, 'last_link');
         await db.query(`update public.profiles set tg_id = null, tg_username = null, socials = (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') where user_id = $1`, [me.uid]);
       } else {
         if (!telegram) throw new Refuse(503, 'telegram_off');

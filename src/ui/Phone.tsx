@@ -36,7 +36,7 @@ const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Acti
   { id: 'contacts', label: 'Друзі', icon: 'person', go: 'contacts' },
   // Rooms are hidden for now; uncomment to bring «Моя кімната» back (the invite links in App.tsx go with it).
   // { id: 'room', label: 'Моя кімната', icon: 'games', act: 'room' },
-  { id: 'profile', label: 'Профіль', icon: 'shirt', go: 'profile' },
+  { id: 'profile', label: 'Профіль', icon: 'card', go: 'profile' },
   { id: 'wardrobe', label: 'Гардероб', icon: 'shirt', act: 'wardrobe' },
   { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },
 ];
@@ -219,7 +219,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
       <section aria-label="Профіль">
         <p className="ph-hint left">{profile.vip ? 'VIP' : 'Гість'} · {profile.wallet} ₴</p>
         <button className="ph-wide" onClick={() => leave(() => onAction('wardrobe'))}><Poly name="shirt" size={30} /><span className="grow">Змінити вигляд героя</span><Line d={L.chev} /></button>
-        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="person" size={30} /><span className="grow">Зберегти героя на пошту</span><Line d={L.share} /></button>}
+        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="card" size={30} /><span className="grow">Вхід: Telegram і пошта</span><Line d={L.share} /></button>}
         <Install className="ph-wide"><Poly name="phone" size={30} /><span className="grow">Додати гру на екран</span><Line d={L.share} /></Install>
       </section>
     );
