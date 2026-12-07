@@ -1,37 +1,31 @@
 import type { CigState } from '../scene/cigarette';
+import { Pad, type PadAct } from './Pad';
 
-/** What a butt does to the aura; the server decides, these are only shown so the choice is clear before it is made. */
+/** What a butt does to the aura; the server decides, this is only shown while aiming, so the result is known before the throw. */
 export const BUTT_AURA = { bin: 2, street: -5 } as const;
 
 /**
- * The lit cigarette: how much is left and how much ash hangs on it, and three things the hand can do: a drag, a tap of the ash, a throw.
- * «Кинути бичок» turns the next drag on the scene into aiming: an arc shows where the butt lands, green over an urn. Letting go throws it.
+ * The lit cigarette: its state sits in the top-left corner (how much is left, how much ash), the hand's actions are thumb buttons low on the right.
+ * «Кинути» turns the next drag on the scene into aiming: an arc shows where the butt lands, green over an urn. Letting go throws it.
  * Walking off with it drops the butt on the pavement.
  */
-export function SmokeBar({ cig, onPuff, onTap, onAim }: { cig: CigState; onPuff: () => void; onTap: () => void; onAim: (on: boolean) => void }) {
+export function SmokeBar({ cig, onPuff, onTap, onAim, keys = true }: { cig: CigState; onPuff: () => void; onTap: () => void; onAim: (on: boolean) => void; keys?: boolean }) {
   const out = cig.left <= 0.01;
+  const puff: PadAct = { label: 'Затягнутися', icon: 'smoke', run: onPuff };
+  const tap: PadAct = { label: 'Струсити', name: 'Струсити попіл', icon: 'ash', run: onTap, disabled: cig.ash < 0.02 };
+  const toss: PadAct = { label: 'Кинути', name: 'Кинути бичок', icon: 'toss', run: () => onAim(true) };
+  const aim = cig.target === 'bin' ? { t: `В урну: +${BUTT_AURA.bin} аури`, tone: 'good' } : cig.target === 'street' ? { t: `Мимо урни: ${BUTT_AURA.street} аури`, tone: 'bad' } : { t: 'Потягніть по сцені, куди кинути', tone: undefined };
   return (
-    <section className="panel smoke-bar" aria-label="Цигарка" aria-busy={cig.busy}>
-      <div className="cig" role="meter" aria-label="Залишок цигарки" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cig.left * 100)}>
-        <i /><b style={{ width: `${cig.left * 72}%` }} />{!out && <em />}<s style={{ width: `${cig.ash * 72}%` }} />
-      </div>
-      {cig.aim ? (
-        <>
-          <p className="text-center text-sm font-bold" role="status">
-            {cig.target === 'bin' ? `Влучить в урну: +${BUTT_AURA.bin} аури` : cig.target === 'street' ? `Мимо урни: ${BUTT_AURA.street} аури` : 'Потягніть по сцені, куди кинути'}
-          </p>
-          <div className="flex justify-center"><button className="btn btn-ghost min-h-11" onClick={() => onAim(false)}>Не кидати</button></div>
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap justify-center gap-2">
-            {!out && <button className="btn btn-primary min-h-11" disabled={cig.busy} onClick={onPuff}>Затягнутися</button>}
-            <button className="btn btn-ghost min-h-11 disabled:opacity-50" disabled={cig.busy || cig.ash < 0.02 || out} onClick={onTap}>Струсити попіл</button>
-            <button className={`btn ${out ? 'btn-primary' : 'btn-ghost'} min-h-11 disabled:opacity-50`} disabled={cig.busy} onClick={() => onAim(true)}>Кинути бичок</button>
-          </div>
-          <p className="text-center text-xs opacity-75">В урну +{BUTT_AURA.bin} аури, мимо {BUTT_AURA.street}. Піти з цигаркою — бичок на тротуарі</p>
-        </>
-      )}
-    </section>
+    <>
+      <section className="pad-status" aria-label="Цигарка">
+        <div className="cig" role="meter" aria-label="Залишок цигарки" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cig.left * 100)}>
+          <i /><b style={{ width: `${cig.left * 72}%` }} />{!out && <em />}<s style={{ width: `${cig.ash * 72}%` }} />
+        </div>
+        {cig.aim ? <p role="status" data-tone={aim.tone}>{aim.t}</p> : out && <p role="status">Догоріла до фільтра</p>}
+      </section>
+      <Pad label="Цигарка" busy={cig.busy} keys={keys}
+        main={cig.aim ? { label: 'Не кидати', icon: 'toss', off: true, run: () => onAim(false) } : out ? toss : puff}
+        acts={cig.aim || out ? [] : [tap, toss]} />
+    </>
   );
 }
