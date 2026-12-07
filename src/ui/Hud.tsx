@@ -17,7 +17,7 @@ const Track = ({ v, label }: { v: number; label: string }) => <span className="h
 
 interface HudProps {
   first: boolean; onView: () => void; ear: boolean; onSound: () => void; phone: boolean; onPhone: (open: boolean) => void;
-  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; /** Only for admins: opens the staff panel from anywhere. */ onAdmin?: () => void; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onRoom?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void; friends?: FriendsBox;
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; /** Only for admins: opens the staff panel from anywhere. */ onAdmin?: () => void; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: (about?: boolean) => void; onInvite: () => void; onAccount?: () => void; onRoom?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void; friends?: FriendsBox;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
 /** One job per corner: the profile card opens the phone, microphone, sound, chat, emotions and the view on the right, each its own key, camera at the bottom left, the pocket at the bottom right. */
@@ -26,7 +26,7 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
   const stuff = carriedCount(profile);
   /** Outside navigation: colourful low-poly icons for the things you reach for while walking. */
   const nav = (name: PolyName, label: string, act: () => void) => <button className="hud-key hud-nav" aria-label={label} title={label} onClick={act}><Poly name={name} size={30} /></button>;
-  const onAction = (a: 'wallet' | 'ads' | 'wardrobe') => ({ wallet: onWallet, ads: onAds, wardrobe: onEdit })[a]();
+  const onAction = (a: 'wallet' | 'ads' | 'wardrobe' | 'about') => ({ wallet: onWallet, ads: onAds, wardrobe: () => onEdit(), about: () => onEdit(true) })[a]();
   return (
     <>
       {!calm && <div className="hud hud-tl">
