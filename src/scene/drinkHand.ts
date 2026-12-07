@@ -57,6 +57,6 @@ export class DrinkerHand {
 
   dispose(): void {
     this.group.removeFromParent();
-    this.group.traverse((o) => { const m = o as THREE.Mesh, mat = m.material as THREE.Material | undefined; m.geometry?.dispose(); if (mat && !mat.userData.shared) mat.dispose(); });
+    this.group.traverse((o) => { const m = o as THREE.Mesh, mat = m.material as THREE.Material | undefined; if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); if (mat && !mat.userData.shared) mat.dispose(); });
   }
 }

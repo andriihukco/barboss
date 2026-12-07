@@ -113,7 +113,7 @@ export class Crowd {
   private remove(sim: Sim): void { const i = this.orders.findIndex((o) => o.simId === sim.id); if (i >= 0) this.orders.splice(i, 1); this.sims.delete(sim.id); this.claimed.delete(sim.id); sim.dispose(); }
 
   update(dt: number, cam: THREE.Vector3): void {
-    for (const s of [...this.sims.values()]) s.update(dt, s.pos.distanceTo(cam));
+    for (const s of this.sims.values()) s.update(dt, s.pos.distanceTo(cam));
     this.pharmacist.update(dt, this.pharmacist.pos.distanceTo(cam));
     if (this.gate()) this.spawnIn = Math.min(this.spawnIn, 1.5);
     if ((this.spawnIn -= dt) < 0) {
