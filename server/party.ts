@@ -39,6 +39,11 @@ export class Parties {
 
   private tell(m: Member, what: Msg): void { m.send(JSON.stringify({ t: 'p', ...what })); }
   private name(m: Member): string { return m.card.nick ?? 'Гість'; }
+  /** What a table's link stands for while it still works (for its link card): the game, the host and how full the table is. */
+  link(code: string): { game: PartyGame; host: string; uid: string; n: number; until: number } | null {
+    const t = [...this.tables.values()].find((x) => x.code === code), now = this.clock();
+    return t && t.phase !== 'play' && now - t.made < LINK_TTL && t.people.length < PARTY[t.game].max ? { game: t.game, host: this.name(t.host), uid: t.host.uid, n: t.people.length, until: t.made + LINK_TTL } : null;
+  }
 
   receive(m: Member, p: Msg): void {
     const now = this.clock(), b = this.budget.get(m) ?? { n: 40, at: now };

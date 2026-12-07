@@ -52,6 +52,11 @@ export class Matches {
   private tell(m: Member, what: Message): void { m.send(JSON.stringify({ t: 'g', ...what })); }
   private both(x: Match, what: Message): void { for (const m of x.who) this.tell(m, what); }
   private name(m: Member): string { return m.card.nick ?? 'Гість'; }
+  /** What a friend's link stands for while it still works (for its link card): the game and who waits at it. */
+  link(code: string): { game: MatchGame; host: string; uid: string; until: number } | null {
+    const l = this.links.get(code);
+    return l && l.until > Date.now() && this.online.get(l.host.id) === l.host && !this.busy.has(l.host) ? { game: l.game, host: this.name(l.host), uid: l.host.uid, until: l.until } : null;
+  }
 
   receive(m: Member, p: Message, now = Date.now()): void {
     // A hand on the hockey table speaks 30 times a second; nobody needs more than that.
