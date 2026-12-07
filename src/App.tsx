@@ -31,7 +31,7 @@ import { MicGate } from './ui/MicGate';
 import { Start } from './ui/Start';
 import { useTelegram } from './ui/TelegramLink';
 import { askMic, type MicProblem } from './net/mic';
-import { logout, mailState, mailUnlink } from './net/account';
+import { elsewhereNow, logout, mailState, mailUnlink } from './net/account';
 import { Dishwash } from './ui/Dishwash';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
@@ -115,6 +115,8 @@ export default function App() {
   // A friend link was opened on this device: show who sent it on the first screen.
   useEffect(() => { const code = waitingInvite(); if (code) void inviterOf(code).then(setInviter); }, []);
   const [email, setEmail] = useState<string | null>(null), [signin, setSignin] = useState(false), [micGate, setMicGate] = useState<{ problem: MicProblem | null; busy: boolean } | null>(null), [entering, setEntering] = useState(false), [startError, setStartError] = useState('');
+  /** The hero is in the bar on another device, or was just taken from this one; `take` says the next entry takes control. */
+  const [elsewhere, setElsewhere] = useState<'open' | 'taken' | null>(null), take = useRef(false);
   const refreshMail = useCallback(() => { void mailState().then((m) => setEmail(m.email), () => setEmail(null)); }, []);
   const [rival, setRival] = useState<Rival | null>(null);
   const [inbox, setInbox] = useState<DuelMessage[]>([]);
@@ -309,7 +311,13 @@ export default function App() {
       const mine = nickRef.current, news = lines.filter((l) => l.kind === 'say' && l.from !== mine);
       if (news.length) setUnread((n) => n + news.length);
       if (news.some((l) => mentions(l.text, mine))) { setCalled(true); ding(); }
-    }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'), (from, state) => { ding(); say(state === 'yes' ? `${from} тепер у ваших друзях` : `${from} хоче додати вас у друзі. Відповісти можна в телефоні`); void friends.reload(); });
+    }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'), (from, state) => { ding(); say(state === 'yes' ? `${from} тепер у ваших друзях` : `${from} хоче додати вас у друзі. Відповісти можна в телефоні`); void friends.reload(); }, {
+      take: take.current,
+      // One hero, one device: back to the ID card, from where the player may take control again.
+      onLost: (why) => { take.current = false; setWelcome(null); setElsewhere(why === 'taken' ? 'taken' : 'open'); go('title'); },
+    });
+    // Coming back from the editor on this same device must not be refused by this device's own socket, still closing.
+    take.current = true;
     const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') }; });
     // The sound switch is saved on this device: a player who left it off comes back to silence.
     if (mixer.get().off) { v.setEar(false); setDeaf(true); }
@@ -383,13 +391,16 @@ export default function App() {
   const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next); };
 
   /** Goes into the bar as the hero on the badge. The microphone is not needed: without it the player listens, and is asked when they try to talk. */
-  const enterBar = () => {
+  const enterBar = async () => {
     const en = engine.current, p = profile;
     if (!en || !p?.appearance || !p.nick || entering) return;
     // A hero made before these questions existed has no hobbies, character, age or city: ask them first.
     const gap = firstGap(passport);
     if (gap !== LAST) { setFirstStep(gap); go('quick'); return; }
     setEntering(true); setStartError('');
+    // Already in the bar on another device: ask first. A second press takes control here.
+    if (!elsewhere && await elsewhereNow()) { setElsewhere('open'); setEntering(false); return; }
+    take.current = !!elsewhere; setElsewhere(null);
     try { localStorage.setItem('bb-played', '1'); } catch { /* ignore */ }
     en.startInside(p.last_spot); setScreen('play');
     const g = readGuide(); if (g.length) setLearned(g);
@@ -458,7 +469,7 @@ export default function App() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
-      {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || !!profile.tg_username, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onTelegram={tgBot ? () => void tgIn.ask() : undefined} telegramBusy={tgIn.asking} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
+      {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || !!profile.tg_username, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onTelegram={tgBot ? () => void tgIn.ask() : undefined} telegramBusy={tgIn.asking} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
       {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={() => setSaving(true)} mail={{ busy: mailBusy, error: mailError, onUnlink: () => void unlinkMail() }} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram() }} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}

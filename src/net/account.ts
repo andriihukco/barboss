@@ -11,3 +11,5 @@ export const signinStart = (email: string) => post<{ ok: true }>('email/signin',
 export const signinVerify = (email: string, code: string) => post<{ ok: true }>('email/signin/verify', { email, code });
 /** Leaves this device. A hero with no address is lost unless `force` is set, so the server answers `save_first`. */
 export const logout = (force = false) => post<{ ok: true }>('logout', { force });
+/** Whether this hero is in the bar from another device right now. Unknown counts as no: the server refuses a second device anyway. */
+export const elsewhereNow = () => post<{ elsewhere: boolean }>('elsewhere').then((r) => r.elsewhere, () => false);

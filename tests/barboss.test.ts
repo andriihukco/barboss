@@ -620,3 +620,23 @@ test('telegram bot: bid lifecycle, player card, VIP, block, gift, search and eve
   await say(42, 'Боto'); await say(42, '/menu'); assert.ok(sent.length >= 2);
   bot.close(); fake.close();
 });
+
+test('one hero plays on one device: a second device is refused until it takes control', async () => {
+  const phone = await Browser.open();
+  assert.equal((await phone.post('elsewhere')).elsewhere, false);
+  const first = await phone.enter('Один');
+  const laptop = new Browser(); laptop.cookie = phone.cookie;
+  assert.equal((await laptop.post('elsewhere')).elsewhere, true);
+  const refuse = async (hello: object) => {
+    const ws = new WebSocket(`ws://${base}/ws`, { headers: { cookie: laptop.cookie } });
+    await new Promise((ok, no) => { ws.once('open', ok); ws.once('error', no); });
+    const closed = new Promise<number>((ok) => ws.once('close', (code) => ok(code)));
+    ws.send(JSON.stringify(hello));
+    return { ws, closed };
+  };
+  assert.equal(await (await refuse({ a: { name: 'Два' } })).closed, 4006);
+  const firstClosed = new Promise<number>((ok) => first.ws.once('close', (code) => ok(code)));
+  const taken = await refuse({ a: { name: 'Два' }, take: true });
+  assert.equal(await firstClosed, 4002);
+  taken.ws.close(); await taken.closed;
+});

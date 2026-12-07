@@ -22,9 +22,9 @@ type Message = ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: '
 const PAUSE = 300;
 
 /** The server picks a hall with free places and passes on what people do there. Comes back by itself after a lost connection. */
-export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: DuelMessage) => void, onVoice: (m: VoiceMessage) => void, onAura: (total: number) => void, onKaraoke: (k: Karaoke) => void = () => undefined, onJukebox: (j: JukeboxState) => void = () => undefined, onLine: (q: LineState) => void = () => undefined, onAv: (id: string, ear: boolean) => void = () => undefined, onChat: (lines: ChatLine[], fresh: boolean) => void = () => undefined, onSay: (id: string, text: string) => void = () => undefined, onGo: (error: string) => void = () => undefined, onFriend: (from: string, state: 'in' | 'yes') => void = () => undefined): Hall {
+export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: DuelMessage) => void, onVoice: (m: VoiceMessage) => void, onAura: (total: number) => void, onKaraoke: (k: Karaoke) => void = () => undefined, onJukebox: (j: JukeboxState) => void = () => undefined, onLine: (q: LineState) => void = () => undefined, onAv: (id: string, ear: boolean) => void = () => undefined, onChat: (lines: ChatLine[], fresh: boolean) => void = () => undefined, onSay: (id: string, text: string) => void = () => undefined, onGo: (error: string) => void = () => undefined, onFriend: (from: string, state: 'in' | 'yes') => void = () => undefined, control: { take?: boolean; onLost?: (why: 'elsewhere' | 'taken') => void } = {}): Hall {
   let pendingGo: { room: string; token?: string } | null = null, heard = false;
-  let ws: WebSocket, gone = false, tries = 0, last = '', sentAt = 0, again = 0, me = '', mine = { mic: false, ear: true };
+  let ws: WebSocket, take = !!control.take, gone = false, tries = 0, last = '', sentAt = 0, again = 0, me = '', mine = { mic: false, ear: true };
   const looks = new Map<string, Appearance>(), send = (m: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, floor: p.floor ?? 'ground', pose: POSES.includes(p.pose as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
 
@@ -38,6 +38,8 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
       send({ t: 'av', ...mine });
       me = m.me; m.bikes?.forEach(bike);
       engine.enterRoom(m.room ?? null); heard = true;
+      // This device holds the hero now: coming back after a lost connection takes the place back from its own stale socket.
+      take = true;
       if (pendingGo) { send({ t: 'go', ...pendingGo }); pendingGo = null; }
     } else if (m.t === 'room') { engine.enterRoom(m.room);
     } else if (m.t === 'go') { onGo(m.error);
@@ -70,15 +72,16 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
   };
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => { send({ a: look() }); match.ready(); party.ready(); };
+    ws.onopen = () => { send({ a: look(), ...(take ? { take: true } : {}) }); match.ready(); party.ready(); };
     ws.onmessage = (e) => read(JSON.parse(e.data as string) as Message);
     ws.onclose = (e) => {
       if (gone) return;
       match.lost(); party.lost();
       for (const id of looks.keys()) engine.leave(id);
       looks.clear(); engine.population = 1;
-      // Blocked, or the game is open in another tab: do not fight over the place.
-      // The admin removed this player: start again from the beginning.
+      // The hero is in the bar on another device (4006), or another device took control (4002): do not fight over the place, the player decides.
+      if (e.code === 4006 || e.code === 4002) { gone = true; clearInterval(timer); return control.onLost?.(e.code === 4006 ? 'elsewhere' : 'taken'); }
+      // Blocked: stay put. The admin removed this player: start again from the beginning.
       if (e.code === 4005) location.reload();
       if (e.code < 4000) again = window.setTimeout(open, Math.min(15000, 600 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
     };
