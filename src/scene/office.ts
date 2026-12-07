@@ -20,12 +20,35 @@ export function staffDoor(pack: Pack, mat: THREE.Material = solidMaterial): THRE
   // A brass frame, and a red light that says the door is for staff.
   for (const x of [-0.62, 0.62]) b.box('#c79a4e', 0.06, 2.4, 0.1, x, 1.2, 0); b.box('#c79a4e', 1.3, 0.06, 0.1, 0, 2.4, 0); b.box('#ff5a7a', 0.9, 0.03, 0.03, 0, 2.3, 0.06, true);
   b.build(g, false);
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!;
-  x.fillStyle = '#b3123d'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(8, 8, 496, 112);
-  x.fillStyle = '#fff'; x.font = '900 52px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ТІЛЬКИ ПЕРСОНАЛ', 256, 66);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.225), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#6e6a70' }));
+  // The sign spans the brass frame, post to post.
+  const c = document.createElement('canvas'); c.width = 640; c.height = 128; const x = c.getContext('2d')!;
+  x.fillStyle = '#b3123d'; x.fillRect(0, 0, 640, 128); x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(8, 8, 624, 112);
+  x.fillStyle = '#fff'; x.font = '900 60px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ТІЛЬКИ ПЕРСОНАЛ', 320, 66);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.224), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#6e6a70' }));
   sign.position.set(0, 2.0, 0.05); g.add(sign);
+  // A yellow warning triangle with a skull and crossbones, between the two yellow bands.
+  const warn = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skullWarning()), color: '#8a8690', transparent: true }));
+  warn.position.set(0, 1.1, 0.05); g.add(warn);
   return g;
+}
+
+/** A yellow warning triangle with a black border and a skull over crossed bones, on a transparent square canvas. */
+function skullWarning(): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!;
+  x.lineJoin = 'round'; x.beginPath(); x.moveTo(128, 14); x.lineTo(244, 228); x.lineTo(12, 228); x.closePath();
+  x.fillStyle = '#f5c518'; x.fill(); x.strokeStyle = '#111'; x.lineWidth = 14; x.stroke();
+  // Crossbones: two bars with a knob at each end.
+  x.strokeStyle = x.fillStyle = '#111'; x.lineCap = 'round'; x.lineWidth = 14;
+  for (const [ax, ay, ex, ey] of [[78, 142, 178, 206], [178, 142, 78, 206]]) {
+    x.beginPath(); x.moveTo(ax, ay); x.lineTo(ex, ey); x.stroke();
+    for (const [px, py] of [[ax, ay], [ex, ey]]) for (const d of [-7, 7]) { x.beginPath(); x.arc(px + d, py + (px < 128 ? -d : d) * 0.4, 8, 0, Math.PI * 2); x.fill(); }
+  }
+  // The skull: a round head and a jaw, with eyes and a nose cut out in yellow.
+  x.beginPath(); x.arc(128, 128, 38, 0, Math.PI * 2); x.fill(); x.fillRect(106, 140, 44, 34);
+  x.fillStyle = '#f5c518'; for (const ex of [113, 143]) { x.beginPath(); x.arc(ex, 128, 11, 0, Math.PI * 2); x.fill(); }
+  x.beginPath(); x.moveTo(128, 142); x.lineTo(122, 154); x.lineTo(134, 154); x.closePath(); x.fill();
+  for (const tx of [116, 126, 136]) x.fillRect(tx, 164, 4, 10);
+  return c;
 }
 
 /** A small control room: a desk with screens, files and a sofa. No fog, its own lights. */
