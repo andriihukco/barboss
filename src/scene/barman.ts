@@ -36,10 +36,38 @@ export class Barman {
   /** The bell on the counter: he heads back as soon as he can (from the bus, once it is back). */
   call(): void { if (this.duty !== 'duty') this.called = true; if (this.duty === 'away' && !this.waiting) this.back(); }
 
+  /**
+   * A player is on the way to the counter to work: he looks up, nods with a wave and walks out from behind it, so the spot is free by
+   * the time they get there. `from` is where they come from.
+   */
+  handOver(from: Point): void {
+    if (this.duty !== 'duty' || this.host) return;
+    const s = this.sim; s.stop(); s.yaw = Math.atan2(from.x - s.pos.x, from.z - s.pos.z);
+    this.duty = 'away'; this.away = 0; this.empty = 0; this.called = false;
+    s.act('wave', 1.4, () => this.next());
+  }
+  /**
+   * A newcomer's welcome while somebody else keeps the counter: he comes over from wherever he is (off the bus too) and stands by their
+   * stool on the guest side, facing them, until `release`.
+   */
+  greet(at: Point, face: Point): void {
+    const s = this.sim;
+    this.host = true; this.waiting = null; this.ride = null;
+    if (this.duty === 'bus' || !s.holder.visible) { s.place(STAFF_DOOR, STAFF_DOOR.yaw); s.holder.visible = true; }
+    this.duty = 'away'; s.speed = HURRY;
+    s.walk(this.room.nav, at, () => { s.speed = WALK; s.yaw = Math.atan2(face.x - s.pos.x, face.z - s.pos.z); s.act('talk', 9999); });
+  }
+  /** The welcome is over: back to his own life. */
+  release(): void { if (!this.host) return; this.host = false; this.sim.stop(); this.next(); }
+  /** Standing with a newcomer during the welcome. */
+  get hosting(): boolean { return this.host; }
+  private host = false;
+
   /** Called every frame; `taken` is whether a player stands behind the counter. */
   update(dt: number, taken: boolean): void {
     const s = this.sim;
-    if (this.duty === 'duty') { s.holder.visible = !taken; if (taken) this.leave(); return; }
+    if (this.duty === 'duty') { if (taken) this.leave(); return; }
+    if (this.host) return;
     this.away += dt; this.empty = taken ? 0 : this.empty + dt;
     if (taken) this.called = false;
     // Somebody stepped behind the counter while he was on the way back: he turns round.
@@ -59,19 +87,18 @@ export class Barman {
     if (this.duty === 'away' && (!this.waiting || this.waiting.home) && shouldReturn(taken, this.called, this.empty, this.away)) this.back();
   }
 
-  /** Hands the counter over: out through the staff door, then off on an errand. */
+  /** Somebody from another browser is already behind the counter: he steps out of their way and walks off on an errand. */
   private leave(): void {
-    const s = this.sim; s.stop(); s.place(STAFF_DOOR, STAFF_DOOR.yaw); s.holder.visible = true;
-    this.duty = 'away'; this.away = 0; this.empty = 0; this.called = false;
+    this.sim.stop(); this.duty = 'away'; this.away = 0; this.empty = 0; this.called = false;
     this.next();
   }
-  /** Back to the counter through the staff door; faster when he was called. */
+  /** Back behind the counter on foot; at a run when he was called. */
   private back(): void {
     const s = this.sim; this.duty = 'coming'; this.waiting = null; s.speed = this.called ? HURRY : WALK;
-    s.walk(this.room.nav, STAFF_DOOR, () => { s.speed = WALK; s.stop(); s.place(KEEPER, 0); this.duty = 'duty'; this.called = false; });
+    s.walk(this.room.nav, KEEPER, () => { s.speed = WALK; s.stop(); s.place(KEEPER, 0); this.duty = 'duty'; this.called = false; });
   }
   private next(): void {
-    if (this.duty !== 'away') return;
+    if (this.duty !== 'away' || this.host) return;
     const s = this.sim, seat = this.room.freeSeat(), e = (this.last = nextErrand(this.last, Math.random, !!seat));
     s.speed = WALK;
     if (e === 'smoke') s.walk(this.room.nav, { x: SMOKE.x + Math.random() * 1.2 - 0.6, z: SMOKE.z + Math.random() * 0.5 }, () => { s.yaw = 0.5; s.hold('cig'); s.act('smoke', 18 + Math.random() * 8, () => this.next()); });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { KEEPER, STAFF_DOOR, type Seat } from '../game/layout';
+import { KEEPER, type Seat } from '../game/layout';
 import type { Point } from '../game/logic';
 import { BACK_AFTER } from '../game/barman';
 import { Barman } from './barman';
@@ -19,7 +19,7 @@ function fake() {
 }
 const room = { nav: {} as never, freeSeat: () => undefined };
 
-test('a player behind the counter sends Пилип out through the staff door, the empty counter brings him back', (t) => {
+test('a player behind the counter sends Пилип off on foot, the empty counter brings him back', (t) => {
   const real = Math.random; Math.random = () => 0; t.after(() => { Math.random = real; }); // errands are smokes, never the bus
   const s = fake(), b = new Barman(s as unknown as Sim, room);
   b.update(0.1, false); assert.equal(b.duty, 'duty'); assert.equal(b.counter(false), null);
@@ -29,7 +29,7 @@ test('a player behind the counter sends Пилип out through the staff door, t
   b.update(0.1, false); assert.equal(b.counter(false), 'empty', 'the player left: the bell shows');
   for (let t = 0; t < BACK_AFTER + 2; t += 0.5) b.update(0.5, false);
   assert.equal(b.duty, 'duty'); assert.deepEqual(s.pos, { x: KEEPER.x, z: KEEPER.z });
-  assert.ok(s.walked.some((p) => p.x === STAFF_DOOR.x && p.z === STAFF_DOOR.z), 'back in through the staff door');
+  assert.ok(s.walked.some((p) => p.x === KEEPER.x && p.z === KEEPER.z), 'walks back behind the counter, no jump');
 });
 
 test('the bell brings him back early, in a hurry', () => {
@@ -41,4 +41,17 @@ test('the bell brings him back early, in a hurry', () => {
   let speed = 0; const walk = s.walk.bind(s); s.walk = (n, to, then) => { speed = s.speed; walk(n, to, then); };
   b.call();
   assert.equal(b.duty, 'duty'); assert.ok(speed > 2, 'runs when called');
+});
+
+test('a player coming to work gets a wave and a free spot; a newcomer gets Пилип by the stool, then he goes back to his day', (t) => {
+  const real = Math.random; Math.random = () => 0; t.after(() => { Math.random = real; });
+  const s = fake(), b = new Barman(s as unknown as Sim, room);
+  b.handOver({ x: 3, z: 0 });
+  assert.equal(s.pose, 'wave'); assert.equal(b.duty, 'away');
+  s.finish(); assert.equal(s.pose, 'smoke', 'off for a smoke after the wave');
+  b.greet({ x: 1, z: 1 }, { x: 1, z: 0 });
+  assert.equal(b.hosting, true); assert.deepEqual(s.pos, { x: 1, z: 1 }); assert.equal(s.pose, 'talk');
+  for (let i = 0; i < 1000; i++) b.update(0.1, false);
+  assert.equal(b.hosting, true, 'stays for the whole welcome'); assert.deepEqual(s.pos, { x: 1, z: 1 });
+  b.release(); assert.equal(b.hosting, false); assert.equal(b.duty, 'away');
 });
