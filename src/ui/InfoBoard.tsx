@@ -11,6 +11,8 @@ import { AURA, AURA_FIXED, BADGES, EMPTY_STATS, LEVEL_TITLES, achievements, aura
 import { AchievementGrid } from './Achievements';
 import { Shot } from './Shot';
 import { EarnList } from './Earn';
+import { Install } from './Install';
+import { pwa } from '../net/pwa';
 import { ArtAura, ArtEarn, ArtFeed, ArtHall, ScaleIcon } from './BookArt';
 import { MARKS, drawPlan, edgeOf, hallSize, planSize, type Mark, type PlanState } from './plan';
 import './book.css';
@@ -42,13 +44,14 @@ const ICON = {
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   up: 'M12 19V5M6 11l6-6 6 6',
   cat: 'M5 4l4 3h6l4-3v9a7 7 0 0 1-14 0zM9.5 12h.01M14.5 12h.01M11 15.5l1 .8 1-.8',
+  app: 'M7.5 3.5h9a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4zM12 8v8M8 12h8',
 } as const;
 type IconName = keyof typeof ICON;
 const Icon = ({ name, className = 'size-5' }: { name: IconName; className?: string }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false"><path d={ICON[name]} /></svg>;
 
 const PAGES: { id: string; title: string; icon: IconName }[] = [
   { id: 'about', title: 'Про гру', icon: 'about' }, { id: 'rules', title: 'Правила', icon: 'rules' }, { id: 'how', title: 'Як грати', icon: 'how' }, { id: 'mech', title: 'Механіка', icon: 'mech' },
-  { id: 'guide', title: 'Довідник', icon: 'crown' }, { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
+  { id: 'guide', title: 'Довідник', icon: 'crown' }, { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'app', title: 'На екран', icon: 'app' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
 ];
 const LAST = PAGES.length - 1;
 const GUESTBOOK = PAGES.findIndex((p) => p.id === 'book');
@@ -330,6 +333,21 @@ const Row = ({ c }: { c: Contact }) => (
     {c.href ? <a className="btn btn-primary shrink-0" href={c.href} target="_blank" rel="noopener noreferrer">Відкрити</a> : <span className="text-[13px] text-wood/60">скоро</span>}
   </li>
 );
+/** Add the bar to the home screen, and what the microphone is for. */
+function AppPage() {
+  const way = pwa.way();
+  return <>
+    <h2>Додати на екран</h2>
+    <p className="mt-2">Іконка на екрані, гра на весь екран без адресного рядка.</p>
+    <div className="mt-3">
+      {way === 'installed' ? <p role="status" className="font-bold">Бар уже є на вашому екрані.</p>
+        : way === 'none' ? <p className="text-sm text-wood/75">Цей браузер не вміє додавати сайти на екран. Відкрийте бар у Safari чи Chrome.</p>
+        : <Install />}
+    </div>
+    <h3 className="mt-5 font-black">Мікрофон</h3>
+    <p className="mt-1 text-sm">Мікрофон не потрібен. Без нього ви слухаєте, а говорити можна будь-коли кнопкою вгорі.</p>
+  </>;
+}
 function Contacts() {
   return <>
     <h2>Контакти</h2>
@@ -429,7 +447,7 @@ export function InfoBoard({ read, onClose, api = LIVE, onProfile, me = null, dem
 
   const view = useMemo(() => (i: number): ReactNode => {
     const id = PAGES[i].id;
-    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'guests' ? <Guests plan={plan} past={people.past} onProfile={onProfile} /> : id === 'guide' ? <Guide mine={people.mine} /> : id === 'book' ? <Guestbook shelf={shelf} /> : <Contacts />;
+    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'guests' ? <Guests plan={plan} past={people.past} onProfile={onProfile} /> : id === 'guide' ? <Guide mine={people.mine} /> : id === 'book' ? <Guestbook shelf={shelf} /> : id === 'app' ? <AppPage /> : <Contacts />;
   }, [go, plan, shelf, people.past, people.mine, onProfile]);
   const p = turn ? progress(turn) : 0;
   const shown = turn ? turn.land : page;
