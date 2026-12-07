@@ -3,13 +3,14 @@ import type { Cocktail } from '../game/content';
 import { FLOOR_HEIGHT, type InteriorFloor } from '../game/interior';
 import { podiumY, type Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
-import { Animator, oneSip, sip, type Pose } from '../models/Animator';
+import { Animator, type Pose } from '../models/Animator';
+import { HELD, Hands, type Grip } from '../models/gesture';
 import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
-import { glassMesh, gripMesh } from './glass';
-import { cigarette, phoneMesh, snowball } from './props';
+import { glassMesh, glassSize, gripAt, gripMesh } from './glass';
+import { PHONE, cigarette, phoneMesh, snowball } from './props';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
@@ -21,7 +22,11 @@ const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.8
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
 let waves: THREE.SpriteMaterial[] | null = null;
 let blobMat: THREE.MeshBasicMaterial | null = null;
-const AXIS = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion(), limb = new THREE.Vector3(), lean = new THREE.Euler();
+const limb = new THREE.Vector3(), lean = new THREE.Euler();
+/** A glass in the hand is a little larger than life, as the hands are: it reads across the hall and fits the fist. */
+const GLASS_SCALE = 1.2;
+/** How far each glass tips at the lips: a tall one further, a coupe hardly. */
+const TILT = { rocks: 1.0, highball: 1.2, coupe: 0.8 } as const;
 /** Faster than this, people run. */
 const RUNS = 2.7;
 /** Nobody turns on the spot: corners of a way are cut a little. */
@@ -61,6 +66,9 @@ export class Sim {
   private timer = 0;
   private done: (() => void) | null = null;
   private prop: THREE.Object3D | null = null;
+  /** Hands placed on purpose: a glass to the lips, a phone before the eyes. */
+  private hands = new Hands();
+  private gripInfo: Grip = null;
   private tag: THREE.Sprite | null = null;
   private tagText = '';
   private bubble: THREE.Sprite | null = null;
@@ -90,8 +98,10 @@ export class Sim {
     const old = this.animator;
     this.person?.dispose(); this.prop = null;
     this.person = new Person(this.pack, a);
+    this.hands = new Hands();
     this.animator = new Animator(this.pack, this.person);
     if (old) { this.animator.pose = old.pose; this.animator.seated = old.seated; }
+    if (this.holding) this.hold(this.holding);
     this.holder.add(this.person.group);
     const wear = { hat: a.petHat, scarf: a.petScarf, coat: a.petCoat }, dressed = `${a.pet}|${wear.hat}|${wear.scarf}|${wear.coat}`;
     if (this.petDress !== dressed) { this.petDress = dressed; this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id, wear) : null; }
@@ -158,13 +168,26 @@ export class Sim {
   /** What is in the right hand now. */
   holding: Cocktail | 'cig' | 'snow' | 'phone' | null = null;
   hold(what: Cocktail | 'cig' | 'snow' | 'phone' | null): void {
-    this.prop?.removeFromParent(); this.prop = null; this.holding = what;
+    this.prop?.removeFromParent(); this.prop = null; this.holding = what; this.gripInfo = null;
     if (!what) return;
-    if (what === 'cig') this.prop = cigarette();
-    else if (what === 'snow') this.prop = snowball();
-    else if (what === 'phone') { this.prop = phoneMesh(); this.prop.position.set(-0.08, 0.02, 0.02); this.prop.rotation.set(0, 0, 0); this.person.bones.RightHand.add(this.prop); return; }
-    else { this.prop = glassMesh(what); this.prop.add(gripMesh(what, this.appearance.skin || '#eab38c', Math.PI)); this.prop.scale.setScalar(1.35); }
-    this.prop.position.set(-0.1, -0.03, 0.03);
+    // Everything is placed in the hand bone's own frame (fingers along -x, palm towards -y, thumb towards +z), in metres divided by the body's scale.
+    const f = 1 / this.person.fit;
+    if (what === 'cig') {
+      // Through the fingers from the palm side, the filter out in front of the palm.
+      this.prop = cigarette(); this.prop.position.set(-HELD.cig.along * f, -HELD.cig.palm * f, 0); this.prop.rotation.set(-Math.PI / 2, 0, 0); this.gripInfo = { kind: 'cig' };
+    } else if (what === 'snow') { this.prop = snowball(); this.prop.position.set(-0.07 * f, -0.085 * f, 0); this.gripInfo = { kind: 'snow' }; }
+    else if (what === 'phone') {
+      // Lying in the palm, its top past the fingertips, the screen away from the palm.
+      this.prop = phoneMesh(); this.prop.position.set(-HELD.phone.along * f, -(HELD.phone.palm + PHONE.thick / 2) * f, 0); this.prop.rotation.set(0, 0, Math.PI); this.gripInfo = { kind: 'phone' };
+    } else {
+      // Upright along the thumb, the palm against its side, the fingers round it.
+      const { at, wall } = gripAt(what), { h, y } = glassSize(what), k = GLASS_SCALE;
+      this.prop = glassMesh(what); this.prop.add(gripMesh(what, this.appearance.skin || '#eab38c', 0));
+      this.prop.scale.setScalar(k * f);
+      this.prop.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
+      this.prop.position.set(-HELD.glass.along * f, -(HELD.glass.palm + wall * k) * f, -at * k * f);
+      this.gripInfo = { kind: 'glass', r: wall * k, top: (y + h / 2 - at) * k, tilt: TILT[what.glass] ?? 1 };
+    }
     this.person.bones.RightHand.add(this.prop);
   }
   /** Shows who this is above the head; only real players have it. */
@@ -223,9 +246,11 @@ export class Sim {
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
     this.skipped += dt; if (this.bike) this.animator.seated = true;
-    if (far < 9 || this.skipped > (far > 18 ? 0.12 : 0.05)) {
-      this.animator.update(this.skipped, this.bike ? vehicle().seat : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
-      if (this.prop) { this.person.bones.RightHand.getWorldQuaternion(q).invert(); this.holder.getWorldQuaternion(this.prop.quaternion).premultiply(q); if (this.animator.pose === 'drink' || this.animator.pose === 'sip') this.prop.quaternion.multiply(q.setFromAxisAngle(AXIS, (this.animator.pose === 'sip' ? oneSip(this.animator.began) : sip(this.animator.time)) * 1.05)); }
+    // People far away move their limbs less often (30 and 12 times a second): often enough to stay smooth at that size, and cheaper.
+    if (far < 9 || this.skipped > (far > 18 ? 0.08 : 0.033)) {
+      const step = this.skipped;
+      this.animator.update(step, this.bike ? vehicle().seat : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
+      this.hands.update(this.person, step, this.animator.pose, this.animator.time, this.animator.began, this.animator.seated, this.bike ? null : this.gripInfo);
       if (this.petAt && this.animator.pose === 'stroke') {
         const w = Math.sin(this.animator.time * 5) * 0.13;
         this.reach(limb.set(this.petAt.x + Math.cos(this.yaw) * w, this.petAt.y, this.petAt.z - Math.sin(this.yaw) * w), 0.25);

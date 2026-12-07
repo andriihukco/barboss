@@ -1,22 +1,92 @@
 import * as THREE from 'three';
 
 /** Small things a person holds. Their geometry and materials are made once and shared by every hand, so letting go of one frees nothing and leaks nothing. */
-const cig = { paper: new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), ember: new THREE.SphereGeometry(0.011, 6, 5), white: new THREE.MeshBasicMaterial({ color: '#f4efe4' }), glow: new THREE.MeshBasicMaterial({ color: '#ff6a1f' }) };
+
+/** A cigarette from the filter (at the origin) to the burning tip along +z; a little thicker than life so it still reads across the hall. */
+const CIG = { r: 0.0055, filter: 0.024, paper: 0.062 };
+const cig = {
+  filter: new THREE.CylinderGeometry(CIG.r, CIG.r, CIG.filter, 8).rotateX(Math.PI / 2).translate(0, 0, CIG.filter / 2),
+  paper: new THREE.CylinderGeometry(CIG.r, CIG.r, CIG.paper, 8).rotateX(Math.PI / 2).translate(0, 0, CIG.filter + CIG.paper / 2),
+  ember: new THREE.CylinderGeometry(CIG.r * 0.95, CIG.r * 0.8, 0.008, 8).rotateX(Math.PI / 2).translate(0, 0, CIG.filter + CIG.paper + 0.004),
+  tan: new THREE.MeshLambertMaterial({ color: '#c98a48' }), white: new THREE.MeshLambertMaterial({ color: '#f4efe4' }), glow: new THREE.MeshBasicMaterial({ color: '#ff6a1f' }),
+};
 const snow = { ball: new THREE.SphereGeometry(0.085, 10, 8), white: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
 for (const o of [...Object.values(cig), ...Object.values(snow)]) o.userData.shared = true;
 
 export function cigarette(): THREE.Group {
-  const g = new THREE.Group(), c = new THREE.Mesh(cig.paper, cig.white), e = new THREE.Mesh(cig.ember, cig.glow);
-  c.rotation.x = e.rotation.x = Math.PI / 2; c.position.z = 0.05; e.position.z = 0.1; g.add(c, e);
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(cig.filter, cig.tan), new THREE.Mesh(cig.paper, cig.white), new THREE.Mesh(cig.ember, cig.glow));
   return g;
 }
 export const snowball = (): THREE.Mesh => new THREE.Mesh(snow.ball, snow.white);
 
-/** The hero's phone: a dark slab whose screen is unlit-bright, so it reads as light in the hand. Long side along the fingers, screen facing +y of the hand. */
-const ph = { body: new THREE.BoxGeometry(0.15, 0.012, 0.075), face: new THREE.PlaneGeometry(0.138, 0.064), dark: new THREE.MeshBasicMaterial({ color: '#15151a' }), lit: new THREE.MeshBasicMaterial({ color: '#bfe0ff' }) };
-for (const o of Object.values(ph)) o.userData.shared = true;
+/** Phone size in metres: long side along x (its top at +x), thickness along y with the screen on +y, width along z. */
+export const PHONE = { long: 0.152, wide: 0.072, thick: 0.0085 };
+
+function rounded(w: number, h: number, r: number): THREE.Shape {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+/** What is on the screen: a feed of an app in the bar's colours, drawn once. Portrait, top of the picture at the phone's top. */
+function screenTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 272;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, 272); grad.addColorStop(0, '#1d2333'); grad.addColorStop(1, '#141824'); g.fillStyle = grad; g.fillRect(0, 0, 128, 272);
+  const box = (x: number, y: number, w: number, h: number, r: number, col: string) => { g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  // Status bar and the island at the top.
+  box(48, 6, 32, 9, 4.5, '#000'); g.fillStyle = '#e8ecf5'; g.fillRect(10, 8, 16, 4); g.fillRect(104, 8, 14, 4);
+  // A header with a picture and a name.
+  box(10, 24, 18, 18, 9, '#e0a93b'); box(34, 28, 50, 5, 2.5, '#e8ecf5'); box(34, 36, 32, 4, 2, '#7d869c');
+  // Posts: a photo and a couple of lines under it.
+  box(10, 50, 108, 76, 8, '#2f5f86'); box(10, 50, 108, 76, 8, 'rgba(242,138,184,0.35)'); box(22, 92, 40, 22, 4, 'rgba(255,255,255,0.18)');
+  box(10, 134, 90, 5, 2.5, '#d6dbe7'); box(10, 143, 62, 5, 2.5, '#7d869c');
+  box(10, 158, 108, 62, 8, '#3f7d5a'); box(70, 170, 36, 36, 18, 'rgba(255,255,255,0.15)');
+  box(10, 228, 76, 5, 2.5, '#d6dbe7');
+  // The tab bar and the home line.
+  g.fillStyle = 'rgba(10,12,18,0.9)'; g.fillRect(0, 244, 128, 28);
+  for (let i = 0; i < 4; i++) box(16 + i * 28, 250, 12, 10, 3, i === 0 ? '#b3123d' : '#5f677a');
+  box(44, 265, 40, 3, 1.5, '#e8ecf5');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+/** Shape geometry lies in x and y; this turns it to lie in x and z, facing +y, with its texture standing upright along the phone's length. */
+function flat(geo: THREE.BufferGeometry, w: number, h: number): THREE.BufferGeometry {
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getZ(i) / h, 0.5 + p.getX(i) / w);
+  uv.needsUpdate = true;
+  return geo;
+}
+
+let ph: Record<string, THREE.BufferGeometry | THREE.Material> | null = null;
+function phoneParts() {
+  if (ph) return ph;
+  const { long, wide, thick } = PHONE, bevel = 0.0016;
+  const body = new THREE.ExtrudeGeometry(rounded(long - bevel * 2, wide - bevel * 2, 0.0095), { depth: thick - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 5 });
+  body.rotateX(-Math.PI / 2); body.center();
+  const glassW = long - 0.006, glassH = wide - 0.006;
+  const screen = flat(new THREE.ShapeGeometry(rounded(glassW, glassH, 0.0078), 5), glassW, glassH).translate(0, thick / 2 + 0.0003, 0);
+  const bump = new THREE.ExtrudeGeometry(rounded(0.034, 0.03, 0.007), { depth: 0.0018, bevelEnabled: false, curveSegments: 4 });
+  bump.rotateX(Math.PI / 2).translate(long / 2 - 0.024, -thick / 2, -wide / 2 + 0.022);
+  const lens = new THREE.CircleGeometry(0.0055, 12).rotateX(Math.PI / 2);
+  const lenses = [[-0.007, -0.007], [0.007, 0.007]].map(([x, z]) => lens.clone().translate(long / 2 - 0.024 + x, -thick / 2 - 0.0019, -wide / 2 + 0.022 + z));
+  lens.dispose();
+  ph = {
+    body, screen, bump, lens0: lenses[0], lens1: lenses[1],
+    frame: new THREE.MeshLambertMaterial({ color: '#2a2c33' }), back: new THREE.MeshLambertMaterial({ color: '#3b3f4a' }),
+    lit: new THREE.MeshBasicMaterial({ map: screenTexture() }), glassBlack: new THREE.MeshBasicMaterial({ color: '#07080b' }),
+  };
+  for (const o of Object.values(ph)) o.userData.shared = true;
+  return ph;
+}
+
+/** The hero's phone: a rounded body with a thin frame, a lit screen with an app on it, and a camera on the back. */
 export function phoneMesh(): THREE.Group {
-  const g = new THREE.Group(), b = new THREE.Mesh(ph.body, ph.dark), f = new THREE.Mesh(ph.face, ph.lit);
-  f.rotation.x = -Math.PI / 2; f.position.y = 0.0066; g.add(b, f);
+  const p = phoneParts(), g = new THREE.Group(), m = (geo: unknown, mat: unknown) => new THREE.Mesh(geo as THREE.BufferGeometry, mat as THREE.Material);
+  g.add(m(p.body, p.frame), m(p.screen, p.lit), m(p.bump, p.back), m(p.lens0, p.glassBlack), m(p.lens1, p.glassBlack));
   return g;
 }
