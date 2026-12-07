@@ -61,7 +61,7 @@ import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
 import { ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
 import { useFriends } from './ui/useFriends';
-import { Jukebox } from './ui/Jukebox';
+import { Jukebox, hallSound } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
 
 const GO_ERRORS: Record<string, string> = { no_room: 'Такої кімнати немає', no_access: 'Потрібне посилання з ключем', full: 'У кімнаті немає місць', closed: 'Власник змінив доступ: ви знову в барі', too_fast: 'Занадто швидко. Спробуйте за секунду' };
@@ -309,7 +309,7 @@ export default function App() {
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
       if (m.kind !== 'ask') return setInbox((list) => [...list, m]);
       setCall((c) => c ?? m);
-    }, (m) => void v.receive(m), (aura, delta) => { if (delta > 0) ding(); else knock(); say(auraLine(delta)); setProfile((p) => p && { ...p, aura }); }, (k) => setWatching((w) => (k.on ? k : w?.id === k.id ? null : w)), (j) => { setMachine(j); void jukebox.follow(j.now); }, setLine, (id, ear) => voice.current?.hear(id, ear), (lines, fresh) => {
+    }, (m) => void v.receive(m), (aura, delta) => { if (delta > 0) ding(); else knock(); say(auraLine(delta)); setProfile((p) => p && { ...p, aura }); }, (k) => setWatching((w) => (k.on ? k : w?.id === k.id ? null : w)), (j) => { setMachine(j); jukebox.hall(j.vol ?? 1); void jukebox.follow(j.now); }, setLine, (id, ear) => voice.current?.hear(id, ear), (lines, fresh) => {
       setChatLines((old) => { const seen = new Set(fresh ? old.map((l) => l.id) : []); return [...(fresh ? old : []), ...lines.filter((l) => !seen.has(l.id))].slice(-150); });
       if (!fresh || chatOpenRef.current) return;
       const mine = nickRef.current, news = lines.filter((l) => l.kind === 'say' && l.from !== mine);
@@ -559,7 +559,7 @@ export default function App() {
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
       {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
-      {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
+      {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} musicVol={mix.music} onMusicVol={(v) => mixer.set({ music: v })} admin={isAdmin ? hallSound : undefined} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
         friend={playerCard.simId && !playerCard.profile?.me ? { busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend } : undefined}
         sound={playerCard.profile && playerCard.simId && !playerCard.profile.me ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}

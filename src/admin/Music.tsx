@@ -165,7 +165,7 @@ function BarList({ tracks, onError }: { tracks: Track[]; onError: (m: string) =>
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const playable = tracks.filter((t) => t.enabled && t.duration > 0);
   const songs = p.mode === 'loop' ? p.songs.slice(0, 1) : p.songs;
-  const dirty = !!saved && JSON.stringify({ ...p, songs }) !== JSON.stringify(saved);
+  const dirty = !!saved && JSON.stringify({ mode: p.mode, songs }) !== JSON.stringify({ mode: saved.mode, songs: saved.songs });
   const set = (x: Partial<BarPlaylist>) => { setP({ ...p, ...x }); setNote(''); };
   const move = (i: number, d: number) => { const s = [...songs]; [s[i], s[i + d]] = [s[i + d], s[i]]; set({ songs: s }); };
   const add = () => { const id = Number(pick); if (!id) return; set({ songs: p.mode === 'loop' ? [id] : [...songs.filter((x) => x !== id), id] }); setPick(''); };
@@ -174,7 +174,7 @@ function BarList({ tracks, onError }: { tracks: Track[]; onError: (m: string) =>
   return (
     <section className="grid gap-3 rounded-xl border-2 border-wood/30 p-3" aria-labelledby="bar-playlist">
       <h3 id="bar-playlist" className="text-lg font-black">Музика бару</h3>
-      <p className="text-sm font-bold text-wood/75">Грає, коли ніхто не замовив пісню. Замовлені пісні завжди йдуть першими.</p>
+      <p className="text-sm font-bold text-wood/75">Грає, коли ніхто не замовив пісню. Замовлені пісні завжди йдуть першими. Вимкнути музику бару, змінити гучність для всіх і перемкнути пісню можна в грі: музичний автомат, кнопка «Звук».</p>
       {!saved ? <p className="font-bold">Завантажую…</p> : <>
         <fieldset className="grid gap-1"><legend className="sr-only">Що грає</legend>
           {MODES.map((m) => (
