@@ -1,4 +1,5 @@
 import type { PartyGame } from '../game/party';
+import type { Entry } from '../game/phone';
 
 export interface Person { id: string; name: string; team: number; seat: number }
 export interface TableInfo {
@@ -14,10 +15,11 @@ export interface PartyState {
   /** This seat's view of the game, as the server sent it. */ view: Record<string, unknown> | null; /** When the clock in the view runs out, on this computer's clock. */ until: number;
   /** This player's id at the table. */ me: string;
   no: Why | null; /** A move went out and its answer has not come yet. */ sending: boolean;
+  /** «Зіпсований телефон»: every chain as the film showed it, kept for the replay at the end. */ reel: Entry[][];
 }
 export type PartyMessage = { t: 'p' } & ({ is: 'list'; tables: Listed[] } | ({ is: 'call' } & Call) | { is: 'no'; why: Why } | { is: 'table'; me: string; table: TableInfo } | { is: 'state'; game: PartyGame; seat: number; view: Record<string, unknown> });
 
-export const PARTY_EMPTY: PartyState = { phase: 'idle', game: 'durak', list: null, table: null, seat: -1, view: null, until: 0, me: '', no: null, sending: false };
+export const PARTY_EMPTY: PartyState = { phase: 'idle', game: 'durak', list: null, table: null, seat: -1, view: null, until: 0, me: '', no: null, sending: false, reel: [] };
 
 /** The company table this player sits at. The server decides everything; this remembers what it said. */
 class PartyClient {
@@ -58,11 +60,15 @@ class PartyClient {
     else if (m.is === 'table') {
       if (this.state.phase === 'idle') return;
       // The seat comes with each view of the game; back in the lobby there is none.
-      this.set({ phase: 'table', game: m.table.game, table: m.table, me: m.me, no: null, ...(m.table.phase === 'lobby' ? { view: null, seat: -1 } : {}) });
+      this.set({ phase: 'table', game: m.table.game, table: m.table, me: m.me, no: null, ...(m.table.phase === 'lobby' ? { view: null, seat: -1, reel: [] } : {}) });
     } else if (m.is === 'state') {
       if (this.state.phase !== 'table') return;
       const left = Number(m.view.left);
-      this.set({ view: m.view, seat: m.seat, sending: false, until: Number.isFinite(left) ? Date.now() + left * 1000 : 0 });
+      // The film sends one chain at a time; each is kept, the longest version of it, so the end can play all of them again.
+      const film = m.view.film, chain = Number(m.view.chain);
+      let reel = m.view.phase === 'play' && m.view.step === 0 ? [] : this.state.reel;
+      if (Array.isArray(film) && Number.isInteger(chain) && chain >= 0 && film.length > (reel[chain]?.length ?? 0)) { reel = [...reel]; reel[chain] = film as Entry[]; }
+      this.set({ view: m.view, seat: m.seat, sending: false, until: Number.isFinite(left) ? Date.now() + left * 1000 : 0, reel });
     }
   }
 }

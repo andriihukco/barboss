@@ -97,5 +97,11 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
 .tel-film li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 16px; background: linear-gradient(#fffaf2, var(--color-cream)); color: var(--color-wood); text-align: center; }
 .tel-film b { font-size: 22px; font-weight: 900; }
 .tel-film .tel-canvas { width: min(84vw, 360px); cursor: default; }
+/* The clip at the end: one chain at a time, the newest entry scrolled into view. */
+.tel-reel .tel-film { max-height: min(56dvh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.tel-reel .tel-film li { box-shadow: inset 0 0 0 2px rgba(58, 42, 32, 0.12); }
+.tel-reel .tel-film .tel-canvas { width: min(76vw, 300px); }
+.tel-caret { animation: tel-blink 0.8s steps(2) infinite; }
+@keyframes tel-blink { 50% { opacity: 0; } }
 
-@media (prefers-reduced-motion: reduce) { .pcard, button.pcard[data-play='true'] { transition: none; transform: none; } .tel-color[aria-pressed='true'], .tel-width[aria-pressed='true'] { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pcard, button.pcard[data-play='true'] { transition: none; transform: none; } .tel-color[aria-pressed='true'], .tel-width[aria-pressed='true'] { transform: none; } .tel-caret { animation: none; } }
