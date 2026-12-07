@@ -176,7 +176,7 @@ export class Halls {
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     m.send(JSON.stringify({ t: 'ch', lines: this.log }));
     if (!quiet) this.come('in', m.card.nick ?? 'Гість');
-    for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < 31000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
+    for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < (Math.max(30, o.song.sec) + 1) * 1000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
   }
   leave(m: Member, quiet = false): void {
     const list = this.halls.get(m.hall);
