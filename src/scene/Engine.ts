@@ -42,7 +42,8 @@ import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
 import { bindInput, KEYS } from './input';
-import { BusCabin, RIDE_SECONDS } from './busride';
+import { BusCabin } from './busride';
+import { arrivalOf, boardingOpen, busAt } from '../game/bus';
 import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
 import { Sim } from './Sim';
 import { Smoke } from './smoke';
@@ -67,7 +68,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -403,8 +404,8 @@ export class Engine {
     this.marker.visible = false; this.stage.snap = true; this.stage.shadowDirty = true;
   }
   // ---- the bus ----
-  /** On the bus: where it started, and for how long. Nobody controls anything until it ends. */
-  private ride: { from: number; t: number } | null = null;
+  /** On the bus: the stop it left from, and when it leaves and arrives by the timetable (server ms). Nobody controls anything until it ends. */
+  private ride: { from: number; depart: number; arrive: number } | null = null;
   /** The inside of the bus, drawn instead of the street during a ride; built on the first ride. */
   private cabin: BusCabin | null = null;
   /** Tapped the bus: walk to its doors, then get on. */
@@ -428,16 +429,28 @@ export class Engine {
   private startRide(stop: number): void {
     const traffic = this.stage.street.traffic;
     this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null); this.marker.visible = false;
-    traffic.board(stop); this.ride = { from: stop, t: 0 }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
+    const { depart } = busAt(serverNow());
+    traffic.board(stop); this.ride = { from: stop, depart, arrive: arrivalOf(depart) }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
     (this.cabin ??= new BusCabin(this.pack)).open();
-    this.cb.onEvent({ type: 'bus', on: true, to: STOPS[1 - stop].name });
+    this.cb.onEvent({ type: 'bus', on: true, from: STOPS[stop].name, to: STOPS[1 - stop].name, depart: this.ride.depart, arrive: this.ride.arrive });
   }
-  /** The ride is over (or skipped): step out of the bus waiting at the other stop. */
-  endRide(): void {
+  /** Step off while the doors are still open: back onto the same stop. Once the bus has left, it goes to the end of the ride. */
+  leaveBus(): void {
+    const r = this.ride;
+    if (!r || serverNow() >= r.depart || !boardingOpen(serverNow())) return;
+    this.stage.street.traffic.alight();
+    this.stepOut(r.from);
+  }
+  /** The bus has arrived at the other stop by the timetable: step out of it. */
+  private endRide(): void {
     const r = this.ride;
     if (!r) return;
-    const to = 1 - r.from, st = STOPS[to];
-    this.ride = null; this.stage.street.traffic.arrive(to);
+    this.stage.street.traffic.arrive(1 - r.from);
+    this.stepOut(1 - r.from);
+  }
+  private stepOut(stop: number): void {
+    const st = STOPS[stop];
+    this.ride = null;
     this.player.place({ x: st.doors.x, z: st.doors.z }, st.dir > 0 ? Math.PI : 0); this.player.holder.visible = true; this.player.stop();
     this.stage.shot = 'follow'; this.stage.snap = true; this.prevPos.copy(this.player.pos);
     this.cb.onEvent({ type: 'bus', on: false });
@@ -717,6 +730,7 @@ export class Engine {
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
     else if (id === 'work') { this.working = this.crowd.playerWorks = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
+    else if (id.startsWith('timetable')) this.cb.onEvent({ type: 'timetable', stop: Number(id.slice(9)) });
     else this.cb.onEvent({ type: id } as GameEvent);
   }
 
@@ -1094,7 +1108,7 @@ export class Engine {
       if (this.slow > 0.024 && pr > 1) { this.tuned = t; this.renderer.setPixelRatio(Math.max(1, pr - 0.25)); }
       else if (this.slow < 0.0185 && pr < top) { this.tuned = t; this.renderer.setPixelRatio(Math.min(top, pr + 0.25)); }
     }
-    if (this.ride) { const at = this.stage.street.traffic.carriedAt; if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if ((this.ride.t += dt) > RIDE_SECONDS) this.endRide(); else this.cabin?.update(dt, this.ride.t / RIDE_SECONDS, this.camera.aspect); }
+    if (this.ride) { const at = this.stage.street.traffic.carriedAt, now = serverNow(); if (at) this.player.place({ x: at.x, z: at.z }, this.player.yaw); if (now >= this.ride.arrive) this.endRide(); else this.cabin?.update(dt, (now - this.ride.depart) / (this.ride.arrive - this.ride.depart), this.camera.aspect); }
     else if (play && !this.death) { this.drive(dt); this.needs = decayNeeds(this.needs, dt); this.body = rest(this.body, dt); this.needs.health = overall(this.body); this.vitals(dt); }
     if (this.cig) {
       const c = this.cig;

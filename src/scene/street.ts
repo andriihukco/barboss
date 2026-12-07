@@ -2,7 +2,7 @@ import { signalAt, type Signal } from '../game/lights';
 import { serverNow } from '../net/clock';
 import { Crossing } from './crossing';
 import * as THREE from 'three';
-import { ATM_X, START_OUT, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
+import { BUS_BOARDS, ATM_X, START_OUT, TREES_NEAR, CAT_HOLE_POS, DOOR_X, HALF_D, MAX_STAGE, PARK_LAMPS, PARK_PATCH, FAR, PARK_TREES, PARK_WEST, ROAD, PHARMACY_X, PILLAR, PROPS, RIGHT, WALL_H, ZOO, leftEdge, windowsOf } from '../game/layout';
 import type { Pack } from '../models/pack';
 import { Builder, streetMaterial } from './build';
 import { THEME } from '../game/theme';
@@ -12,6 +12,7 @@ import { lowPolyProp } from './street-props';
 import type { Sim } from './Sim';
 import { neonSign, sign } from './textures';
 import { Traffic } from './traffic';
+import { StopBoards } from './busstop';
 
 /** Middle of the big sign. */
 const SIGN_X = 1.9;
@@ -25,6 +26,7 @@ export class Street {
   /** The colours of the lights right now. */
   signal: Signal = signalAt(0);
   private snow: Snowfall | null = null;
+  private boards: StopBoards;
 
   constructor(pack: Pack) {
     const b = new Builder(pack, streetMaterial), L = leftEdge(MAX_STAGE);
@@ -40,8 +42,8 @@ export class Street {
     // The lawn runs on to the far bus stop; a path leads from the stop into the park.
     b.box(pick('#5f8f4c', '#f6f9fb'), PARK_WEST.w, 0.04, PARK_WEST.d, PARK_WEST.x, 0.02, PARK_WEST.z);
     b.box(pick('#cfc6b2', '#e1e7ed'), 1.3, 0.05, PARK_WEST.d, 1.2, 0.025, PARK_WEST.z); b.box(pick('#cfc6b2', '#e1e7ed'), PARK_WEST.w, 0.05, 1.1, PARK_WEST.x, 0.025, 19.5 + FAR);
-    // The near stop is the shelter itself (it has its own sign), so only the far side gets a post: the plate faces the street.
-    for (const [x, z, yaw] of [[3.6, 15.0 + FAR, Math.PI]] as const) {
+    // The near stop is the shelter itself (it has its own sign), so only the far side gets a post with a name plate, above its timetable board.
+    for (const [x, z, yaw] of [[BUS_BOARDS[1].x - 0.95, BUS_BOARDS[1].z, Math.PI]] as const) {
       b.box('#3a3d42', 0.08, 2.6, 0.08, x, 1.3, z); b.box('#1d5fa8', 1.6, 0.36, 0.04, x, 2.55, z);
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * 0.1875), new THREE.MeshBasicMaterial({ map: sign('Автобус', '#ffffff'), transparent: true }));
       plate.position.set(x, 2.55, z + (yaw ? -0.03 : 0.03)); plate.rotation.y = yaw; this.root.add(plate);
@@ -220,14 +222,17 @@ export class Street {
     zoo.position.set(ZOO.x, 3.48, ZOO.z - 0.08); zoo.rotation.y = Math.PI; this.root.add(zoo);
     this.doors = [new Door(pack, DOOR_X, 'wood')]; for (const d of this.doors) this.root.add(d.root);
     this.traffic = new Traffic(pack, this.root);
+    this.boards = new StopBoards(); this.root.add(this.boards.root);
     this.crossing = new Crossing(pack); this.root.add(this.crossing.root);
     if (X) { this.snow = new Snowfall(); this.root.add(this.snow.points); }
   }
 
   /** @returns true on the frame the door starts to open. */
   update(dt: number, people: Sim[], cam: THREE.Vector3): boolean {
-    this.signal = signalAt(serverNow());
-    this.traffic.update(dt, cam, people[0].pos, this.signal);
+    const now = serverNow();
+    this.signal = signalAt(now);
+    this.traffic.update(dt, cam, people[0].pos, this.signal, now);
+    this.boards.update(now);
     this.crossing.update(dt, this.signal, people[0].pos, cam);
     this.snow?.update(dt, cam);
     for (const p of people) p.held = false;

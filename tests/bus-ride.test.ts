@@ -7,7 +7,8 @@ test('the bus pulls away from a standstill, runs, and stops at the other stop', 
   assert.ok(speedAt(0.5) > 10, 'full speed in the middle of the ride');
   assert.equal(speedAt(1), 0);
   for (let k = 0; k < 0.2; k += 0.02) assert.ok(speedAt(k + 0.02) >= speedAt(k), 'never slows while pulling away');
-  assert.ok(RIDE_SECONDS >= 10 && RIDE_SECONDS <= 15, 'long enough to look out of the window, short enough not to bore');
+  assert.ok(RIDE_SECONDS >= 15 && RIDE_SECONDS <= 30, 'long enough to look out of the window, short enough not to bore');
+  assert.equal(speedAt(-0.2), 0, 'before it leaves, the bus stands');
 });
 
 test('on a low seat the body sits on it, feet on the floor, not floating at bar-stool height', async () => {
