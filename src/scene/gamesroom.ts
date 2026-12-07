@@ -10,14 +10,16 @@ const H = 3.1, PINK = '#ff5fa8', BLUE = '#5fd4ff';
 
 /** The games room behind the hall: dark walls, coloured light and a lamp over every table. */
 export function gamesRoom(pack: Pack, r: Backroom, root: THREE.Group): void {
-  const b = new Builder(pack, solidMaterial), w = r.x1 - r.x0, c = (r.x0 + r.x1) / 2, front = -HALF_D - 0.2, d = front - r.z, m = (front + r.z) / 2;
+  const b = new Builder(pack, solidMaterial), w = r.x1 - r.x0, front = -HALF_D - 0.2, d = front - r.z, m = (front + r.z) / 2;
   shell(b, r, '#3a3a6b', '#2b2646', '#3b3358', '#24213b', H, undefined, LOOP.gamesBack);
   // A carpet like in old arcades: small bright marks on dark cloth.
   const marks = ['#e8b040', '#d8467f', '#4fb3cf', '#7a63c9'];
   for (let i = 0; i < 150; i++) { const a = (i * 0.618) % 1, e = (i * 0.755 + 0.3) % 1; b.box(marks[i % 4], i % 3 ? 0.1 : 0.26, 0.004, i % 3 ? 0.1 : 0.05, r.x0 + 0.25 + a * (w - 0.5), 0.002, r.z + 0.25 + e * (d - 0.5)); }
   // Light strips under the ceiling and above the panels.
   for (const [y, color] of [[H - 0.14, PINK], [1.24, BLUE]] as const) {
-    b.box(color, w - 0.1, 0.035, 0.03, c, y, r.z + 0.03, true);
+    // A strip lower than the doorway to the corridor stops at its jambs.
+    const [g0, g1] = LOOP.gamesBack, runs = y < 2.2 ? [[r.x0 + 0.05, g0], [g1, r.x1 - 0.05]] : [[r.x0 + 0.05, r.x1 - 0.05]];
+    for (const [a, e] of runs) if (e - a > 0.02) b.box(color, e - a, 0.035, 0.03, (a + e) / 2, y, r.z + 0.03, true);
     for (const [x, k] of [[r.x0, 1], [r.x1, -1]]) b.box(color, 0.03, 0.035, d - 0.1, x + k * 0.03, y, m, true);
   }
   for (const p of GAMES_PROPS) {
