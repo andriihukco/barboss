@@ -910,7 +910,12 @@ export class Engine {
   }
   setAds(a: Ad[]): void { this.ads = a; if (this.stage?.mode === 'play') this.stage.room.setAds(a); }
   /** The hero takes the phone out and looks at it while it is open, and puts it away after. Never interrupts sitting, working or walking. */
-  phone(on: boolean): void { if (!this.player) return; const a = this.player.animator; if (on) { if (a.pose === 'idle' && !this.player.moving) this.player.act('phone', 99999); } else if (a.pose === 'phone') this.player.stop(); }
+  phone(on: boolean): void {
+    if (!this.player) return;
+    const p = this.player, a = p.animator;
+    if (on) { if (!p.seat && p.holding === null && (p.moving || !p.busy) && ['idle', 'walk', 'run'].includes(a.pose)) { p.stop(); p.act('phone', 99999); p.hold('phone'); } }
+    else if (a.pose === 'phone') p.stop();
+  }
   stopPlaying(): void { if (this.player.animator.pose === 'play') this.player.stop(); this.stage.shot = 'follow'; this.pianoKeys.clear(); }
   /** A key of the piano went down or up, or the key to play next changed: the real piano shows it too. */
   pianoKey(midi: number, on: boolean): void { this.pianoKeys.press(midi, on); }

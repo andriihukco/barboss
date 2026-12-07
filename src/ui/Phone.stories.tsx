@@ -28,3 +28,4 @@ export const Hover: Story = { args: { start: 'home' }, parameters: { pseudo: { h
 export const Active: Story = { args: { start: 'sound', music: true, mic: true }, parameters: { pseudo: { active: true, focus: true } } };
 // no Loading: the phone shows the game state it is given and fetches nothing of its own
 // no Error: the phone makes no requests, so it has no failure state of its own
+export const ProfileScreen: Story = { args: { start: 'profile' } };
