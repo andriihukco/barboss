@@ -495,6 +495,10 @@ test('an e-mail saves the hero and brings it back on another device', async () =
     // A code is not good for another person's session.
     const c = await Browser.open(), d = await Browser.open(); await c.post('email/start', { email: 'x@example.com' });
     await assert.rejects(d.post('email/verify', { email: 'x@example.com', code: codeFor('x@example.com') }), /bad_code/);
+    // The address can be taken off again; the hero stays on this device.
+    assert.equal((await b.post('email/unlink')).email, null);
+    assert.equal((await b.post('email/state')).email, null);
+    await assert.rejects(new Browser().post('email/unlink'), /no_auth/);
   } finally { console.log = log; }
 });
 

@@ -41,6 +41,8 @@ export const store = {
     testMoney = (await post<{ testMoney: boolean }>('session', { ref: document.referrer, path: location.pathname, query: location.search }).catch(() => { throw new Error('Немає зв’язку з сервером'); })).testMoney;
     return rpc('my_profile');
   },
+  /** The profile as saved, without opening a new visit. */
+  profile: () => rpc('my_profile'),
   buy: (item: string) => rpc('buy_item', { item }),
   /** A cart: item id -> how many (1 to 9). One transaction on the server. */
   buyCart: (cart: Record<string, number>) => rpc('buy_cart', { cart }),

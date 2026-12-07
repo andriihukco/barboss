@@ -67,11 +67,12 @@ export function TelegramLink({ bot, username, share, busy = false, error = '', o
   );
 }
 
-/** The e-mail that brings the hero back. Linking itself (a code sent to the address) happens in the account window `onLink` opens. */
-export function EmailLink({ email, busy = false, onLink }: { email: string | null; busy?: boolean; onLink: () => void }) {
+/** The e-mail that brings the hero back. Linking itself (a code sent to the address) happens in the account window `onLink` opens; `onUnlink` takes it off. */
+export function EmailLink({ email, busy = false, error = '', onLink, onUnlink }: { email: string | null; busy?: boolean; error?: string; onLink: () => void; onUnlink?: () => void }) {
   return (
     <Row icon={<MailIcon />} title="Пошта" status={email}>
-      {email ? null : <><button type="button" className="btn btn-ghost !min-h-12 gap-2" disabled={busy} onClick={onLink}><MailIcon />Прив’язати пошту</button><p className="text-xs font-semibold text-wood/65">Надішлемо код на адресу. Через неї можна повернутися до героя з будь-якого пристрою.</p></>}
+      {email ? onUnlink && <button type="button" className="chip !min-h-10 justify-self-start" disabled={busy} onClick={onUnlink}>Відв’язати</button> : <><button type="button" className="btn btn-ghost !min-h-12 gap-2" disabled={busy} onClick={onLink}><MailIcon />Прив’язати пошту</button><p className="text-xs font-semibold text-wood/65">Надішлемо код на адресу. Через неї можна повернутися до героя з будь-якого пристрою.</p></>}
+      {error && <p role="alert" className="text-xs font-bold text-cherry">{error}</p>}
     </Row>
   );
 }
