@@ -35,8 +35,8 @@ const Title = ({ children, hint }: { children: string; hint?: string }) => <div>
  * New players start with a bank (the wallet chip floats outside the card): ready outfits and pets can be bought right here, and a price that is too high says
  * so and opens the list of ways to earn.
  */
-export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, guessCity, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
-  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; onEmail?: () => void; /** Asks where this device is (a city of the list, or ''), to suggest it on the city step. */ guessCity?: () => Promise<string>; busy?: boolean; step?: Step;
+export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, mail, guessCity, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
+  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; onEmail?: () => void; /** Taking the e-mail off: the call, whether it is running, and what went wrong. */ mail?: { busy: boolean; error: string; onUnlink: () => void }; /** Asks where this device is (a city of the list, or ''), to suggest it on the city step. */ guessCity?: () => Promise<string>; busy?: boolean; step?: Step;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onBuy?: (item: string) => void; /** Tells the scene how much of the screen height the sheet covers (0 to 1), so the hero is framed above it. */ onSheet?: (share: number) => void; onDone: () => void;
 }) {
   const [step, setStep] = useState<Step>(first), [mode, setMode] = useState<'suits' | 'details'>('suits'), [info, setInfo] = useState(false), [guessed, setGuessed] = useState(''), asked = useRef(false), nick = useNickCheck(look.name, ownNick), panel = useRef<HTMLElement>(null), sheet = useSheet([40, 62, 88], 1);
@@ -171,7 +171,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
           </label>
           <h3 className="-mb-1 text-sm font-extrabold">Збережи героя</h3>
           {telegram && <TelegramLink bot={telegram.bot} username={telegram.username} share={details.share_socials} busy={telegram.busy} error={telegram.error} onAuth={telegram.onAuth} onUnlink={telegram.onUnlink} onShare={(on) => onDetails({ ...details, share_socials: on })} />}
-          {onEmail && <EmailLink email={email} onLink={onEmail} />}
+          {onEmail && <EmailLink email={email} busy={mail?.busy} error={mail?.error} onLink={onEmail} onUnlink={mail?.onUnlink} />}
         </>}
         {step === LAST && <>
           <Title hint="Бармен перевірить його біля дверей.">Твоє посвідчення</Title>
