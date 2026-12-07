@@ -5,7 +5,7 @@ import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOM
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { FLOOR_HEIGHT, FLOORS, landingFor, nearStairs, navForFloor, type InteriorFloor } from '../game/interior';
-import { STAIR_CENTER } from '../game/floor-layout';
+import { ROOM_GRID, STAIR_CENTER, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
 import { FEED_NEEDS } from '../game/feeding';
@@ -263,7 +263,7 @@ export class Engine {
     const base = this.mainInterior ?? (this.mainInterior = this.interior.config);
     if (room) {
       this.inRoom = true;
-      this.interior.apply({ version: 2, floors: { ...base.floors, upper: room.style }, layouts: { ...base.layouts, upper: room.layout } });
+      this.interior.apply({ version: 2, floors: { ...base.floors, upper: room.style }, layouts: { ...base.layouts, upper: room.layout } }, ROOM_GRID);
       this.changeFloor('upper', true);
     } else {
       this.inRoom = false; this.interior.apply(base); this.changeFloor('ground', true);
@@ -496,7 +496,7 @@ export class Engine {
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && nearStairs(this.player.pos, this.currentFloor);
     const f = this.hints.focus, text = stairs ? 'Сходи' : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
-    const p = stairs ? this.spot.set(STAIR_CENTER.x, FLOOR_HEIGHT[this.currentFloor] + 1.5, STAIR_CENTER.z) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
+    const p = stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(STAIR_CENTER.x, FLOOR_HEIGHT[this.currentFloor] + 1.5, STAIR_CENTER.z)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
     p.project(this.camera);
     const w = this.el0.clientWidth, h = this.el0.clientHeight, behind = p.z > 1, keep = THREE.MathUtils.clamp;

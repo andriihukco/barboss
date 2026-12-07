@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, setFloorLayouts, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
 import { LOOP } from '../game/layout';
-import { STAIR_CENTER, STAIRWELL } from '../game/floor-layout';
+import { CELL, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { FloorStyle, InteriorConfig } from '../game/interior-style';
@@ -18,7 +18,7 @@ const PALETTE = {
   basement: { wall: '#4d5964', trim: '#b08c54', ceiling: '#333a43', light: '#c4e0cf', floor: ['#62686b', '#777977', '#51565d'] },
 } as const;
 /** Signs that every floor has, besides the room names. */
-const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ'];
+const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД'];
 /** The opening in the upper floor round the stairs, and the hatch beside the stairs on the ground floor. */
 const HOLE_HALF = 0.95, HOLE_FRONT = -12.7, HATCH_X = 1.55;
 
@@ -136,11 +136,12 @@ function plaquesGeometry(items: Plaque[], atlas: Atlas): THREE.BufferGeometry {
 }
 
 /** The floor: the 7 x 5 cells, the stairwell's front, and its back, which upstairs has an opening for the stairs. */
-function floorSlab(group: THREE.Group, texture: THREE.Texture, hole: boolean): void {
+function floorSlab(group: THREE.Group, texture: THREE.Texture, hole: boolean, room: GridSize | null): void {
   const mat = new THREE.MeshLambertMaterial({ map: texture, color: '#c8b7a0' });
   const w = STAIRWELL.x1 - STAIRWELL.x0 + WALL * 2, back = STAIRWELL.z0 - 0.1, frontEdge = HOLE_FRONT, front = -10.65;
-  const rects: [number, number, number, number][] = [[21.3, 15.3, 0, -3], [w, front - frontEdge, 0, (front + frontEdge) / 2]];
-  if (hole) { const side = w / 2 - HOLE_HALF; for (const k of [-1, 1]) rects.push([side, frontEdge - back, k * (HOLE_HALF + side / 2), (frontEdge + back) / 2]); } else rects.push([w, frontEdge - back, 0, (frontEdge + back) / 2]);
+  // A room of a player is one plain slab: no stairwell in front of it or behind it.
+  const rects: [number, number, number, number][] = room ? [[room.cols * CELL + 0.3, room.rows * CELL + 0.3, room.x0 + (room.cols * CELL) / 2, room.z0 + (room.rows * CELL) / 2]] : [[21.3, 15.3, 0, -3], [w, front - frontEdge, 0, (front + frontEdge) / 2]];
+  if (room) void 0; else if (hole) { const side = w / 2 - HOLE_HALF; for (const k of [-1, 1]) rects.push([side, frontEdge - back, k * (HOLE_HALF + side / 2), (frontEdge + back) / 2]); } else rects.push([w, frontEdge - back, 0, (frontEdge + back) / 2]);
   const parts = rects.map(([pw, pd, x, z]) => new THREE.PlaneGeometry(pw, pd).rotateX(-Math.PI / 2).translate(x, -0.04, z));
   const geometry = mergeGeometries(parts);
   if (!geometry) throw new Error('Could not build interior floor');
@@ -205,14 +206,14 @@ export class InteriorWorld {
 
   /** The drawing and colours of the floors as they are built now. */
   config!: InteriorConfig;
-  apply(config: InteriorConfig): void {
+  apply(config: InteriorConfig, room: GridSize | null = null): void {
     this.config = config;
     for (const group of this.groups.values()) { this.root.remove(group); this.clear(group); }
     for (const pad of this.pads.values()) { this.root.remove(pad); this.clear(pad); }
     this.groups.clear(); this.pads.clear(); this.doors.clear();
     this.generatedTextures.forEach((texture) => texture.dispose());
     this.generatedTextures = [];
-    setFloorLayouts(config.layouts);
+    setFloorLayouts(config.layouts, room);
     this.atlas?.texture.dispose();
     this.atlas = plaqueAtlas([...STAIR_LABELS, ...(['upper', 'basement'] as const).flatMap((floor) => Object.values(config.layouts[floor].names))]);
     this.plaqueMaterial.map = this.atlas.texture; this.plaqueMaterial.needsUpdate = true;
@@ -238,9 +239,11 @@ export class InteriorWorld {
     group.position.y = FLOOR_HEIGHT[floor];
     const floorMap = floorTexture(floor, style.floorTexture), wallpaper = wallpaperTexture(style.wallpaper);
     this.generatedTextures.push(floorMap, wallpaper);
-    floorSlab(group, floorMap, floor === 'upper');
-    const shell = new THREE.Mesh(new THREE.PlaneGeometry(21.3, 19.5).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: style.ceiling }));
-    shell.position.set(0, HEIGHT, -4.75); group.add(shell);
+    const room = floor === 'upper' ? roomGridNow() : null;
+    floorSlab(group, floorMap, floor === 'upper', room);
+    const shell = new THREE.Mesh(new THREE.PlaneGeometry(room ? room.cols * CELL + 0.3 : 21.3, room ? room.rows * CELL + 0.3 : 19.5).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: style.ceiling }));
+    if (room) shell.position.set(room.x0 + (room.cols * CELL) / 2, HEIGHT, room.z0 + (room.rows * CELL) / 2); else shell.position.set(0, HEIGHT, -4.75);
+    group.add(shell);
     const wallMaterial = new THREE.MeshLambertMaterial({ color: style.wall, map: wallpaper });
     const blocks = plan.walls.map((wall) => wallBlock(wall.w, HEIGHT, wall.d, wall.x, wall.z));
     const merged = mergeGeometries(blocks);
@@ -277,7 +280,7 @@ export class InteriorWorld {
       }
     }
     // The stairwell opening upstairs gets a brass balustrade round its open sides.
-    if (floor === 'upper') {
+    if (floor === 'upper' && !room) {
       const z = HOLE_FRONT, x = HOLE_HALF, rail = (a: THREE.Vector3Tuple, c: THREE.Vector3Tuple) => b.rod(palette.trim, a, c, 0.025);
       rail([-x, 1, z], [x, 1, z]); rail([-x, 1, z], [-x, 1, -14.4]); rail([x, 1, z], [x, 1, -14.4]);
       for (const [px, pz] of [[-x, z], [0, z], [x, z], [-x, -13.5], [x, -13.5]]) b.cyl(palette.trim, 0.03, 0.03, 1, px, 0.5, pz, 6);
@@ -286,7 +289,8 @@ export class InteriorWorld {
     const cellOf = (col: number, row: number) => plan.rooms.find((p) => p.col === col && p.row === row)!;
     const signs: Plaque[] = plan.names.map(({ col, row, text }) => { const cell = cellOf(col, row); return { text, x: cell.x, y: 2.55, z: cell.z - 1.4 + 0.08, w: 1.25, h: 0.375, facing: 1 }; });
     const door = STAIRWELL.z1 - WALL / 2 - 0.02;
-    signs.push({ text: 'СХОДИ', x: 0, y: 2.55, z: door, w: 1.25, h: 0.375, facing: -1 }, floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
+    if (room) signs.push({ text: 'ВИХІД', x: room.x0 + (room.cols * CELL) / 2, y: 2.3, z: room.z0 + room.rows * CELL - 0.08, w: 1.25, h: 0.375, facing: -1 });
+    else signs.push({ text: 'СХОДИ', x: 0, y: 2.55, z: door, w: 1.25, h: 0.375, facing: -1 }, floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
     group.add(new THREE.Mesh(plaquesGeometry(signs, atlas), this.plaqueMaterial));
 
     // Every room has a warm ceiling lamp, so no cell is dark; each named room also hangs a pendant (a chandelier in the grand ones).
