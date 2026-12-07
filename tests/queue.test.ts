@@ -7,15 +7,17 @@ import { createApp, type App } from '../server/app';
 import { openDb, type Db } from '../server/db';
 import { Halls, type Member } from '../server/halls';
 import { Playlist, SingLine, type Song } from '../server/songs';
-import { CAROLS, carolLength } from '../src/game/carols';
-import { ASK_SECONDS, SONG_LIMIT, SONG_PRICE, TURN_SECONDS } from '../src/game/queue';
+import { ASK_SECONDS, LIB_BASE, SONG_LIMIT, SONG_PRICE, TURN_SECONDS } from '../src/game/queue';
 
 type Any = any; // eslint-disable-line
 const S = 1000;
+const own = [1, 2, 3].map((n) => ({ id: `lib-${n}`, title: `own${n}`, artist: 'x', url: `/api/library/${n}/audio`, duration: 40 }));
+/** A library song put straight into the database: the only music that can be ordered. @returns its machine number. */
+const libHit = async (title: string) => LIB_BASE + Number((await db.query("insert into public.library_songs (title, artist, duration) values ($1, 'x', 30) returning id", [title])).rows[0].id);
 const song = (id: number, uid: string): Song => ({ id, uid, by: uid, hit: id, title: `t${id}`, artist: 'x', apple: 1 });
 
 test('with no paid song the machine plays a random track of our own library, never the same one twice running', () => {
-  const p = new Playlist(() => 0.5);
+  const p = new Playlist(() => 0.5); p.library = () => own;
   assert.ok(p.tick(0));
   assert.equal(p.now!.track.src, 'own');
   const first = p.now!.track.key;
@@ -24,8 +26,12 @@ test('with no paid song the machine plays a random track of our own library, nev
   assert.notEqual(p.now!.track.key, first);
 });
 
+test('with no library and nothing paid the machine is silent', () => {
+  const p = new Playlist(); assert.equal(p.tick(0), false); assert.equal(p.now, null);
+});
+
 test('a paid song cuts in at once over the filler, and the next paid one follows it', () => {
-  const p = new Playlist(); p.tick(0);
+  const p = new Playlist(); p.library = () => own; p.tick(0);
   p.add(song(1, 'a'), 5 * S); p.add(song(2, 'b'), 6 * S);
   assert.equal(p.now!.track.key, 'paid-1');
   assert.deepEqual(p.queue.map((s) => s.id), [2]);
@@ -110,7 +116,7 @@ test('a song with a count-in reaches the others as "starts in N seconds" (a nega
 });
 
 test('a newcomer is told what is playing and who is in the line', () => {
-  const h = new Halls(), a: unknown[] = [], b: unknown[] = []; h.join(member('a', a));
+  const h = new Halls(), a: unknown[] = [], b: unknown[] = []; h.library = own; h.join(member('a', a));
   h.join(member('b', b));
   assert.equal(of(b, 'j').length, 1); assert.ok(of(b, 'j')[0].now); assert.equal(of(b, 'q').length, 1);
 });
@@ -156,7 +162,7 @@ class Browser {
 test('ordering a song takes the price from the wallet and puts the song in the hall\'s playlist', async () => {
   const b = await Browser.open(); await b.enter();
   const before = (await b.rpc('my_profile')).wallet;
-  const out = await b.rpc('order_song', { hit: 1, price: 1 });
+  const out = await b.rpc('order_song', { hit: await libHit('Україна'), price: 1 });
   assert.equal(out.wallet, before - SONG_PRICE, 'the price comes from the server, not from the browser');
   for (let i = 0; i < 200 && !b.got.some((m) => m.t === 'j' && m.now?.src === 'paid'); i++) await new Promise((r) => setTimeout(r, 10));
   const j = b.got.filter((m) => m.t === 'j').at(-1);
@@ -169,9 +175,9 @@ test('ordering a song takes the price from the wallet and puts the song in the h
 test('the limit holds, a song with no hit is refused, and nothing is charged for a refusal', async () => {
   const b = await Browser.open(); await b.enter();
   const start = (await b.rpc('my_profile')).wallet;
-  for (let i = 0; i < SONG_LIMIT; i++) await b.rpc('order_song', { hit: 1 + i });
-  await assert.rejects(b.rpc('order_song', { hit: 5 }), /queue_full/);
-  await assert.rejects(b.rpc('order_song', { hit: 4 }), /no_preview/, 'a hit with no preview cannot be sold');
+  for (let i = 0; i < SONG_LIMIT; i++) await b.rpc('order_song', { hit: await libHit(`l${i}`) });
+  await assert.rejects(b.rpc('order_song', { hit: await libHit('one more') }), /queue_full/);
+  await assert.rejects(b.rpc('order_song', { hit: 1 }), /song_gone/, 'the old built-in hits cannot be sold');
   assert.equal((await b.rpc('my_profile')).wallet, start - SONG_LIMIT * SONG_PRICE);
   await assert.rejects(b.rpc('order_song', { hit: 4000 }), /song_gone/);
   await assert.rejects(b.rpc('order_song', { hit: 'x' }), /song_gone/);
@@ -179,13 +185,13 @@ test('the limit holds, a song with no hit is refused, and nothing is charged for
 });
 
 test('no money, no song, and the place is given back; outside a hall nothing is sold', async () => {
-  const b = await Browser.open();
-  await assert.rejects(b.rpc('order_song', { hit: 1 }), /no_hall/);
+  const b = await Browser.open(), h1 = await libHit('a'), h2 = await libHit('b');
+  await assert.rejects(b.rpc('order_song', { hit: h1 }), /no_hall/);
   await b.enter();
   await db.query('update public.profiles set wallet = 5 where user_id = (select user_id from public.sessions where user_id is not null order by expires_at desc limit 1)');
-  await assert.rejects(b.rpc('order_song', { hit: 1 }), /no_money/);
+  await assert.rejects(b.rpc('order_song', { hit: h1 }), /no_money/);
   await db.query('update public.profiles set wallet = 100');
-  await b.rpc('order_song', { hit: 1 }); await b.rpc('order_song', { hit: 2 });
+  await b.rpc('order_song', { hit: h1 }); await b.rpc('order_song', { hit: h2 });
   assert.equal((await b.rpc('my_profile')).wallet, 60, 'the failed attempt used up no place');
   b.ws!.close();
 });
@@ -195,33 +201,8 @@ test('the browser cannot call the refund', async () => {
   await assert.rejects(b.rpc('refund_song', { song: 1 }), /not_found/);
 });
 
-test('at Christmas the bar\'s own music is carols, never the same one twice running; otherwise it is the library', () => {
-  const p = new Playlist(); p.xmas = () => true; p.tick(0);
-  const first = p.now!.track; assert.ok(first.carol && CAROLS.some((c) => c.id === first.carol) && !first.url && first.src === 'own');
-  p.tick(p.now!.end); assert.notEqual(p.now!.track.key, first.key);
-  p.xmas = () => false; p.tick(p.now!.end); assert.ok(!p.now!.track.carol && p.now!.track.url);
-});
-
-test('every carol has notes, a tune of a sensible length and a number after the hits', () => {
-  assert.equal(new Set(CAROLS.map((c) => c.n)).size, CAROLS.length);
-  for (const c of CAROLS) { assert.ok(c.n > 100 && c.n < 200 && c.notes.length > 8 && /[а-яa-z]/i.test(c.title)); assert.ok(carolLength(c) > 4 && carolLength(c) < 90, c.id); assert.ok(c.notes.every(([m, b]) => m >= 40 && m <= 100 && b > 0)); }
-});
-
-test('a carol can be ordered like a hit, only while it is Christmas', async () => {
-  const b = await Browser.open(); await b.enter();
-  await assert.rejects(b.rpc('order_song', { hit: 101 }), /no_season/);
-  app.halls.winter = true;
-  const before = (await b.rpc('my_profile')).wallet, out = await b.rpc('order_song', { hit: 101 });
-  assert.equal(out.wallet, before - SONG_PRICE);
-  for (let i = 0; i < 200 && !b.got.some((m) => m.t === 'j' && m.now?.carol); i++) await new Promise((r) => setTimeout(r, 10));
-  assert.equal(b.got.filter((m) => m.t === 'j').at(-1).now.carol, 'xmas-shchedryk');
-  await assert.rejects(b.rpc('order_song', { hit: 150 }), /song_gone/);
-  app.halls.winter = false;
-  b.ws!.close();
-});
-
 test('the bar\'s own music is one live clock: an empty hall loses nothing, and a reload picks the song up where it is', () => {
-  const h = new Halls(), a: Any[] = [], A = member('a', a);
+  const h = new Halls(), a: Any[] = [], A = member('a', a); h.library = own;
   h.join(A, undefined, true); h.tick(0);
   const first = h.radio.now!; assert.ok(first, 'something plays');
   h.leave(A, true); h.tick(first.start + 5 * S);

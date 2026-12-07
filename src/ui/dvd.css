@@ -115,3 +115,12 @@
 @keyframes outro-in { from { opacity: 0; } }
 @keyframes song-pop-in { from { transform: scale(0.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dvd-outro, .dvd-outro .o-title { animation: none; transition: none; } }
+
+/* The karaoke with its shelves: a row on top on a phone or tablet, a column of its own on a wide screen. */
+.sing-main { grid-template-rows: auto minmax(0, 1fr); }
+.sing-main > .shelf-nav { grid-column: 1 / -1; }
+@media (max-width: 767px) { .sing-main { grid-template-rows: auto minmax(0, 1fr) auto; } }
+@media (min-width: 900px) {
+  .sing-main { grid-template-columns: 210px minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .sing-main > .shelf-nav { grid-column: auto; }
+}
