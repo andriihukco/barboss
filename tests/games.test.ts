@@ -106,3 +106,43 @@ test('air hockey: the puck never gets lost, and seven goals win', () => {
   }
   assert.ok(s.winner !== null && goals >= 7, `${goals} goals`); assert.deepEqual(unpack(pack(s)).score, s.score);
 });
+
+test('dice for two by a link: the server throws, the winner of two rounds is paid by the bar, the loser pays nothing', async () => {
+  const a = await player('Dice0001'), b = await player('Dice0002');
+  a.say({ do: 'link', game: 'dice' }); const { code } = await a.is('link');
+  b.say({ do: 'join', code });
+  const s = await a.is('start'); await b.is('start');
+  assert.deepEqual([s.game, s.dice.score, s.dice.turn], ['dice', [0, 0], s.turn]);
+  const by = (t: number) => (t === 0 ? a : b), next = (x: Any) => x.t === 'g' && (x.is === 'move' || x.is === 'end');
+  let turn: number = s.turn, end: Any = null;
+  by(1 - turn).say({ do: 'move', roll: true }); // not their turn: ignored
+  for (let i = 0; i < 40 && !end; i++) {
+    by(turn).say({ do: 'move', roll: true });
+    const m = await a.wait(next); await b.wait(next);
+    assert.equal(m.is, 'move');
+    turn = m.dice.turn;
+    if (m.dice.winner !== null) { end = await a.is('end'); await b.is('end'); }
+  }
+  assert.ok(end, 'the game ends');
+  const won = end.winner === 0 ? a : b, lost = won === a ? b : a;
+  assert.deepEqual([(await won.rpc('my_profile')).wallet, (await lost.rpc('my_profile')).wallet], [1025, 1000]);
+  assert.equal((await won.rpc('my_transactions')).items[0].note, 'dice_win');
+  a.ws.close(); b.ws.close();
+});
+
+test('calling players by name: the list of who is online, several invited at once, the first to say yes plays', async () => {
+  const a = await player('Host0001'), b = await player('Pick0002'), c = await player('Pick0003');
+  a.say({ do: 'who' });
+  const list = (await a.is('who')).people as Any[];
+  assert.ok(!list.some((p) => p.id === a.me), 'not yourself');
+  for (const x of [b, c]) assert.ok(list.some((p) => p.id === x.me && !p.busy && typeof p.name === 'string'));
+  a.say({ do: 'ask', game: 'dice', to: [b.me, c.me] }); await a.is('wait');
+  assert.equal((await b.is('ask')).name, 'Host0001'); await c.is('ask');
+  c.say({ do: 'yes', to: a.me, game: 'dice' });
+  assert.equal((await a.is('start')).rival.name, 'Pick0003'); await c.is('start');
+  b.say({ do: 'yes', to: a.me, game: 'dice' });
+  await b.is('no'); // too late: the game has begun with someone else
+  a.say({ do: 'who' });
+  assert.equal(((await a.is('who')).people as Any[]).find((p) => p.id === c.me).busy, true);
+  for (const x of [a, b, c]) x.ws.close();
+});

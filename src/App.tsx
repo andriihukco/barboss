@@ -40,7 +40,7 @@ import { catchInvite, catchTable, claimInvite, inviterOf, takeTable, waitingInvi
 import { BusRide } from './ui/BusRide';
 import { BusSchedule } from './ui/BusSchedule';
 import { Party, TableCall } from './ui/Party';
-import { GamePicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
+import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { MATCHES, isMatch, isSolo, type MatchGame } from './game/games';
 import { match } from './net/match';
@@ -82,7 +82,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 import './ui/passport.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -199,7 +199,7 @@ export default function App() {
   const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { const paid = p.wallet - purse.current; ding(); track.earn(paid); say(paid ? `+${paid} ₴` : 'Каса порожня: сьогодні без зарплати'); } }), [run, say]);
 
   // Games with other people: the server runs them, this only shows them.
-  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
+  const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), online = useSyncExternalStore(match.subscribe, match.getPeople), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
   const full = inGame || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || (!!open && isSolo(open.type));
@@ -523,7 +523,7 @@ export default function App() {
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} />}
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} />}
-      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} onDice={() => { track.game('dice'); setOpen({ type: 'dice' }); }} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
+      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
       {atTable.phase !== 'idle' && <Party state={atTable} look={look} nick={profile?.nick ?? look.name} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} />}
       {playing && tableCall && atTable.phase === 'idle' && game.phase !== 'play' && <TableCall call={tableCall} onYes={() => party.accept()} onNo={() => party.decline()} />}
       {game.phase !== 'idle' && <Match state={game} me={profile?.nick ?? ''} look={look} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
@@ -534,7 +534,9 @@ export default function App() {
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {onBus !== null && playing && <BusRide {...onBus} onLeave={() => engine.current?.leaveBus()} />}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}
-      {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => setOpen({ type: 'vs', game: open.game })} onGuests={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
+      {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => { if (open.game === 'dice') { track.game('dice'); setOpen({ type: 'dice' }); } else setOpen({ type: 'vs', game: open.game }); }} onGuests={() => { match.who(); setOpen({ type: 'invite', game: open.game }); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
+      {open?.type === 'invite' && <PlayerPicker game={open.game} people={online} onRetry={() => match.who()} onBack={() => setOpen({ type: 'table', game: open.game })}
+        onInvite={(to) => { track.game(open.game); setOpen(null); match.askMany(open.game, to); }} onAll={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>
         {/* Every game for two: the table games need a live player, the quick duels work with a computer guest too. */}
