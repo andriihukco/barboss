@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ACHIEVEMENT_COUNT, BADGES, achievements, badgesOf, levelOf, levelTitle, xpOf, type PlayerStats } from '../game/ranks';
 import { GOALS, SOCIAL_PLATFORMS, TRAITS } from '../models/profile';
 import { Gem } from '../admin/Gem';
 import { PETS } from '../models/pets';
@@ -37,6 +39,7 @@ export function PlayerCard({ profile, loading = false, error = '', friend, sound
             <h3 className="text-2xl font-black">{profile.nick}{profile.appearance.vip && <> <Gem size={22} title="VIP" /></>}</h3>
             <span className="rounded-full bg-gold/20 px-3 py-1 text-sm font-extrabold text-wood" aria-label={`Аура: ${profile.aura}`}>✦ {profile.aura} аури</span>
           </header>
+          <Ranks stats={{ ...profile.stats, aura: profile.aura }} />
           {friend && <div className="mt-4 grid gap-1.5">
             <button className={`btn ${can ? 'btn-primary' : 'btn-ghost'} w-full gap-2`} disabled={!can || friend.busy} aria-busy={friend.busy} onClick={friend.onAsk}>
               {friend.busy ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden /> : !can && <Tick />}{label}
@@ -83,3 +86,29 @@ const HOBBY_LABEL: Record<string, string> = {
   music: 'Музика', karaoke: 'Караоке', cocktails: 'Коктейлі', games: 'Ігри', dance: 'Танці', books: 'Книжки',
   animals: 'Тварини', travel: 'Подорожі', cycling: 'Велосипеди', art: 'Мистецтво', sports: 'Спорт', movies: 'Кіно',
 };
+
+const BADGE_TONE: Partial<Record<string, string>> = { admin: 'bg-wood text-white', vip: 'bg-cherry text-white', newcomer: 'bg-emerald-700 text-white' };
+/** Level, roles and achievements, worked out from what the server counted. */
+export function Ranks({ stats, open: startOpen = false }: { stats: PlayerStats; open?: boolean }) {
+  const [all, setAll] = useState(startOpen), xp = xpOf(stats), lv = levelOf(xp), list = achievements(stats), got = list.filter((a) => a.got), badges = badgesOf(stats);
+  const part = Math.round(((xp - lv.from) / (lv.to - lv.from)) * 100);
+  return (
+    <section aria-label="Рівень і досягнення" className="mt-4 grid gap-3">
+      <div className="rounded-2xl bg-cream-2 p-3">
+        <div className="flex items-baseline justify-between gap-2"><b className="text-lg font-black">Рівень {lv.level}</b><span className="text-sm font-bold text-wood/70">{levelTitle(lv.level)}</span></div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-wood/10" role="progressbar" aria-label="До наступного рівня" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}><i className="block h-full rounded-full bg-gold" style={{ width: `${part}%` }} /></div>
+        <p className="mt-1 text-xs font-semibold text-wood/60">{xp} з {lv.to} досвіду до рівня {lv.level + 1}</p>
+      </div>
+      {!!badges.length && <ul className="flex flex-wrap justify-center gap-1.5" aria-label="Ролі">{badges.map((id) => <li key={id} title={BADGES[id].text} className={`rounded-full px-3 py-1 text-xs font-black ${BADGE_TONE[id] ?? 'border border-wood/20 bg-gold/20 text-wood'}`}>{BADGES[id].label}</li>)}</ul>}
+      <div>
+        <div className="flex items-baseline justify-between gap-2"><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Досягнення</h3><span className="text-sm font-black tabular-nums">{got.length} з {ACHIEVEMENT_COUNT}</span></div>
+        {got.length ? <ul className="mt-2 flex flex-wrap gap-1.5">{(all ? got : got.slice(-8).reverse()).map((a) => <li key={a.id} title={a.text} className="rounded-lg bg-gold/25 px-2 py-1 text-xs font-extrabold">{a.title}</li>)}</ul>
+          : <p className="mt-1 text-sm font-semibold text-wood/60">Ще жодного.</p>}
+        <button className="btn btn-ghost mt-2 min-h-11 w-full" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Згорнути' : 'Усі досягнення'}</button>
+        {all && <ul className="mt-2 grid max-h-72 gap-1 overflow-auto pr-1" aria-label="Усі досягнення">{list.map((a) => <li key={a.id} className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm ${a.got ? 'bg-gold/25' : 'bg-cream-2 text-wood/70'}`}>
+          <span className="min-w-0"><b className="block font-black">{a.got ? '✓ ' : ''}{a.title}</b><span className="text-xs">{a.text}</span></span><span className="shrink-0 text-xs font-black tabular-nums">{a.have}/{a.need}</span>
+        </li>)}</ul>}
+      </div>
+    </section>
+  );
+}

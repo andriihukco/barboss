@@ -12,14 +12,15 @@ const LOOK: Record<string, string> = { gender: 'Стать', outfit: 'Одяг',
 
 /** One player on a page of their own: who they are, how they play, where they came from, their money, and the controls. */
 export function Player({ id, nicks, onBack, onError, onChanged }: { id: string; nicks: string[]; onBack: () => void; onError: (m: string) => void; onChanged: () => void }) {
-  const [d, setD] = useState<Dossier | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [wallet, setWallet] = useState('');
-  const load = useCallback(() => api.player(id).then((x) => { setD(x); setWallet(String(x.profile.wallet)); }).catch((e: Error) => { setFailed(true); onError(e.message); }), [id, onError]);
+  const [d, setD] = useState<Dossier | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [wallet, setWallet] = useState(''), [nick, setNick] = useState('');
+  const load = useCallback(() => api.player(id).then((x) => { setD(x); setWallet(String(x.profile.wallet)); setNick(x.profile.nick ?? ''); }).catch((e: Error) => { setFailed(true); onError(e.message); }), [id, onError]);
   useEffect(() => { void load(); }, [load]);
   if (!d) return <section className="grid gap-3"><button className="btn btn-ghost w-fit" onClick={onBack}>← До списку</button><p className="font-bold">{failed ? 'Не вдалося відкрити гравця.' : 'Завантажую…'}</p></section>;
   const p = d.profile, name = p.nick || String((p.appearance as { name?: string } | null)?.name ?? '') || 'Без імені', look = Object.entries(p.appearance ?? {}).filter(([k, v]) => LOOK[k] && v !== '' && v != null);
   const run = (job: Promise<unknown>) => { setBusy(true); void job.then(() => Promise.all([load(), onChanged()])).catch((e: Error) => onError(e.message)).finally(() => setBusy(false)); };
   const target = Number(wallet), valid = Number.isInteger(target) && target >= 0 && target <= 10_000_000;
   const nudge = (n: number) => setWallet(String(Math.max(0, p.wallet + n)));
+  const newNick = nick.trim(), nickOk = newNick.length >= 1 && newNick.length <= 24;
   return (
     <section className="grid gap-4">
       <button className="btn btn-ghost w-fit" onClick={onBack}>← До списку</button>
@@ -38,11 +39,16 @@ export function Player({ id, nicks, onBack, onError, onChanged }: { id: string; 
             {[-100, 100, 1000].map((n) => <button type="button" key={n} className="chip" onClick={() => nudge(n)}>{n > 0 ? '+' : ''}{n}</button>)}
             <button className="btn btn-primary" disabled={busy || !valid || target === p.wallet}>Змінити баланс</button>
           </form>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (nickOk && newNick !== p.nick && confirm(`Змінити ім’я: ${name} → ${newNick}?`)) run(api.setNick(id, newNick)); }}>
+            <label className="grid gap-1 text-sm font-extrabold">Ім’я в барі<input className="field w-48" maxLength={24} value={nick} onChange={(e) => setNick(e.target.value)} aria-invalid={!nickOk} aria-describedby="nick-rule" /></label>
+            <button className="btn btn-primary" disabled={busy || !nickOk || newNick === p.nick}>Змінити ім’я</button>
+          </form>
           <button className="btn btn-ghost" aria-pressed={p.vip} disabled={busy} onClick={() => run(api.setVip(id, !p.vip))}><Gem size={16} /> {p.vip ? 'Забрати VIP' : 'Зробити VIP'}</button>
           <button className="btn btn-ghost" disabled={busy} onClick={() => run(api.block(id, !p.blocked))}>{p.blocked ? 'Розблокувати' : 'Заблокувати'}</button>
           <button className="btn btn-ghost" disabled={busy} onClick={() => { if (confirm(p.is_admin ? `Забрати роль адміна у ${name}?` : `Зробити ${name} адміном?`)) run(api.setRole(id, !p.is_admin)); }}>{p.is_admin ? 'Забрати адміна' : 'Зробити адміном'}</button>
         </div>
         <p className="mt-2 text-xs font-bold text-wood/65">Новий баланс гравець побачить після оновлення сторінки.</p>
+        <p id="nick-rule" className="text-xs font-bold text-wood/65">Ім’я: від 1 до 24 символів, без обмежень гравця і без очікування. Наприклад A, M, J.</p>
       </Box>
 
       <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" aria-label="Показники">

@@ -31,7 +31,7 @@ export const clothe = (look: unknown, c: Card) => {
 };
 /** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
 export interface Order { drink: string; at: number }
-export interface Member { /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number }; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -71,6 +71,8 @@ export class Halls {
   /** Pays for a song sung on the karaoke stage, and for a drink served against an order the server handed out. Each answers with the amount (0 when refused). */
   karaokePay: (uid: string) => Promise<number> = () => Promise.resolve(0);
   servePay: (uid: string, kind: 'serve_perfect' | 'serve_ok') => Promise<number> = () => Promise.resolve(0);
+  /** Something a player did that the server saw itself: a move to another floor, a flood of chat lines. */
+  onAct: (uid: string, kind: string) => void = () => undefined;
   /** Messages delivered and received so far, and what the once-a-second tick has cost; the load test reads them. */
   sent = 0; received = 0; ticks = 0; tickMs = 0; tickMax = 0;
   /** The last lines of the bar's chat: every hall shares one chat, and a newcomer reads what was said before. */
@@ -283,6 +285,9 @@ export class Halls {
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's') {
+      const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
+      // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
+      if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
       m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'go') {
@@ -294,8 +299,9 @@ export class Halls {
       // The chat of the whole bar: the name always comes from the server. A line goes to every player, so it has a budget of its own.
       const c = m.chat ??= { n: CHAT_BURST, at: now };
       c.n = Math.min(CHAT_BURST, c.n + ((now - c.at) / 1000) * CHAT_RATE); c.at = now;
-      if (c.n < 1) return;
-      c.n--;
+      // Every fifth line lost to the budget costs aura: one fast line is not a flood.
+      if (c.n < 1) { c.drop = (c.drop ?? 0) + 1; if (c.drop % 5 === 0) this.onAct(m.uid, 'chat_flood'); return; }
+      c.n--; c.drop = 0;
       this.say('say', m.card.nick ?? 'Гість', p.text, now);
     } else if (p?.t === 'say') {
       // What a player said aloud, written down by their own browser: heard by the hall, never kept.
