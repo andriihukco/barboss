@@ -6,6 +6,8 @@ import type { PoolState, Shot } from '../game/pool';
 
 export type Side = 0 | 1;
 export interface Call { from: string; name: string; game: MatchGame; open?: boolean }
+/** Somebody online who can be invited by name. `here`: in this hall; `busy`: in a game now. */
+export interface Player { id: string; name: string; here: boolean; busy: boolean }
 export interface MatchState {
   phase: 'idle' | 'wait' | 'play' | 'end'; game: MatchGame; side: Side; rival: { id: string; name: string } | null;
   turn: Side; /** When this move runs out, on this computer's clock. */ until: number;
@@ -14,7 +16,7 @@ export interface MatchState {
   end: { winner: Side | null; why: 'won' | 'draw' | 'left' | 'time'; prize: number } | null;
   /** The invited person is not free. */ refused: boolean; invited: string; /** The code of this player's table link while they wait for a friend to open it. */ link: string;
 }
-export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | { is: 'link'; code: string } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'duel'; phase: 'ready' | 'cue' | 'round' } & Partial<DuelRound>) | ({ is: 'end' } & NonNullable<MatchState['end']>));
+export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | { is: 'who'; people: Player[] } | { is: 'link'; code: string } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'duel'; phase: 'ready' | 'cue' | 'round' } & Partial<DuelRound>) | ({ is: 'end' } & NonNullable<MatchState['end']>));
 /** One round of a duel against a computer guest, judged by the server. */
 export interface DuelRound { round: number; mine: number; theirs: number; r: number; score: [number, number]; over: boolean; prize: number }
 interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; dice: DiceState; puck: number[] }
@@ -25,6 +27,8 @@ export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: n
 class MatchClient {
   state: MatchState = EMPTY;
   call: Call | null = null;
+  /** Everyone online who can be invited, after `who()`; null while the list is on its way. */
+  people: Player[] | null = null;
   /** The hockey table changes too often for React. */
   puck: number[] | null = null;
   /** The open duel window listens here. */
@@ -36,6 +40,9 @@ class MatchClient {
   subscribe = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
   get = () => this.state;
   getCall = () => this.call;
+  getPeople = () => this.people;
+  /** Asks the server who is online in the whole bar. */
+  who(): void { this.people = null; this.subs.forEach((f) => f()); this.say({ do: 'who' }); }
   private set(s: Partial<MatchState>): void { this.state = { ...this.state, ...s }; this.subs.forEach((f) => f()); }
   private ring(c: Call | null): void { this.call = c; this.subs.forEach((f) => f()); }
   private say(m: object): void { this.link?.({ t: 'g', ...m }); }
@@ -49,6 +56,8 @@ class MatchClient {
   /** The connection to the hall is open: send a link that was waiting for it. */
   ready(): void { if (this.pending && this.link) { const code = this.pending; this.pending = null; this.say({ do: 'join', code }); } }
   ask(game: MatchGame, to: string, name: string): void { this.open(game, { id: to, name }, name); this.say({ do: 'ask', game, to }); }
+  /** Invites several people by name: the first to say yes plays. */
+  askMany(game: MatchGame, to: Player[]): void { if (to.length === 1) return this.ask(game, to[0].id, to[0].name); this.open(game, null, to.map((p) => p.name).join(', ')); this.say({ do: 'ask', game, to: to.map((p) => p.id) }); }
   private open(game: MatchGame, rival: MatchState['rival'], invited: string): void { this.puck = null; this.set({ ...EMPTY, phase: 'wait', game, rival, invited }); }
   accept(): void { const c = this.call; if (!c) return; this.ring(null); this.open(c.game, { id: c.from, name: c.name }, c.name); this.say({ do: 'yes', to: c.from, game: c.game }); }
   decline(): void { if (this.call && !this.call.open) this.say({ do: 'no', to: this.call.from }); this.ring(null); }
@@ -61,7 +70,8 @@ class MatchClient {
 
   receive(m: MatchMessage): void {
     const view = (v: Partial<View>): Partial<MatchState> => ({ ...(v.turn === undefined ? {} : { turn: v.turn }), ...(v.left === undefined ? {} : { until: Date.now() + v.left * 1000 }), ...(v.cells && { cells: v.cells }), ...(v.discs && { discs: v.discs }), ...(v.pool && { pool: v.pool }), ...(v.dice && { dice: v.dice }) });
-    if (m.is === 'ask') { if (this.state.phase !== 'play') this.ring({ from: m.from, name: m.name, game: m.game, open: m.open }); }
+    if (m.is === 'who') { this.people = m.people; this.subs.forEach((f) => f()); }
+    else if (m.is === 'ask') { if (this.state.phase !== 'play') this.ring({ from: m.from, name: m.name, game: m.game, open: m.open }); }
     else if (m.is === 'link') { if (this.state.phase === 'wait') this.set({ link: m.code }); }
     else if (m.is === 'no') { if (this.state.phase === 'wait') this.set({ refused: true }); }
     else if (m.is === 'start') { this.call = null; this.puck = m.puck ?? null; this.set({ ...EMPTY, phase: 'play', game: m.game, side: m.side, rival: m.rival, ...view(m) }); }

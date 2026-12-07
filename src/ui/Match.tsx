@@ -39,7 +39,7 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
       {note && <p className="game-note" role="status">{note}</p>}
       {train2 && !s.refused && <p className="game-note" role="status">{s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}. {s.game === 'pool' ? 'Тренування: потягніть кий і відпустіть' : 'Поки що тренуйтеся'}</p>}
       {idle && (!train2 || s.refused) && <div className="game-over"><div className="panel">
-        <h3 className="text-xl font-black" role="status">{s.refused ? `${s.invited || 'Суперник'} зараз не грає` : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
+        <h3 className="text-xl font-black" role="status">{s.refused ? (s.invited.includes(', ') ? 'Ніхто не погодився' : `${s.invited || 'Суперник'} зараз не грає`) : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
         <p className="my-3">{s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. Перемога приносить гривні. ${info.help}.`}</p>
         {s.refused ? <button className="btn btn-primary mb-4 w-full" onClick={() => onSeek(s.game)}>Шукати суперника</button> : null}
         {!s.refused && s.link && <TableLink code={s.link} title={info.title} nick={me} look={look} />}

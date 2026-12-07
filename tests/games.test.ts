@@ -129,3 +129,20 @@ test('dice for two by a link: the server throws, the winner of two rounds is pai
   assert.equal((await won.rpc('my_transactions')).items[0].note, 'dice_win');
   a.ws.close(); b.ws.close();
 });
+
+test('calling players by name: the list of who is online, several invited at once, the first to say yes plays', async () => {
+  const a = await player('Host0001'), b = await player('Pick0002'), c = await player('Pick0003');
+  a.say({ do: 'who' });
+  const list = (await a.is('who')).people as Any[];
+  assert.ok(!list.some((p) => p.id === a.me), 'not yourself');
+  for (const x of [b, c]) assert.ok(list.some((p) => p.id === x.me && !p.busy && typeof p.name === 'string'));
+  a.say({ do: 'ask', game: 'dice', to: [b.me, c.me] }); await a.is('wait');
+  assert.equal((await b.is('ask')).name, 'Host0001'); await c.is('ask');
+  c.say({ do: 'yes', to: a.me, game: 'dice' });
+  assert.equal((await a.is('start')).rival.name, 'Pick0003'); await c.is('start');
+  b.say({ do: 'yes', to: a.me, game: 'dice' });
+  await b.is('no'); // too late: the game has begun with someone else
+  a.say({ do: 'who' });
+  assert.equal(((await a.is('who')).people as Any[]).find((p) => p.id === c.me).busy, true);
+  for (const x of [a, b, c]) x.ws.close();
+});
