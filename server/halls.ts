@@ -6,6 +6,9 @@ import { isRude } from '../src/game/names';
 import { CHAT_HISTORY, cleanChat, type ChatLine } from '../src/game/chat';
 import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
+import { COCKTAILS } from '../src/game/content';
+import { judgeMix } from '../src/game/logic';
+import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
 
 /** A hall never holds more than this. */
@@ -23,10 +26,18 @@ export const clothe = (look: unknown, c: Card) => {
   if (l.petName && isRude(l.petName)) delete l.petName;
   return { ...l, name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined, vip: c.vip ? true : undefined };
 };
-export interface Member { av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+/** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
+export interface Order { drink: string; at: number }
+export interface Member { chat?: { n: number; at: number }; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
+/** The chat's own budget: one line a second, three in a burst. */
+export const CHAT_RATE = 1, CHAT_BURST = 3;
+/** A turn at the microphone pays only after the song had been heard in the hall for this long (seconds). */
+export const SING_MIN = 20;
+/** Open orders per player, how long one stays good, and how soon after it was made it may be served (milliseconds). */
+export const ORDERS_OPEN = 8, ORDER_TTL = 10 * 60_000, ORDER_MIN_AGE = 3000;
 /** What one hall has besides people: the music machine's playlist and the karaoke line. */
 interface Room { play: Playlist; sing: SingLine }
 type Place = { x: number; z: number; yaw: number; tx: number; tz: number; floor: InteriorFloor };
@@ -50,6 +61,9 @@ export class Halls {
   refund: (uid: string, song: number) => void = () => undefined;
   /** Pays for a song played on the piano; answers with the amount (0 when it was paid a moment ago). */
   pianoPay: (uid: string, kind: string) => Promise<number> = () => Promise.resolve(0);
+  /** Pays for a song sung on the karaoke stage, and for a drink served against an order the server handed out. Each answers with the amount (0 when refused). */
+  karaokePay: (uid: string) => Promise<number> = () => Promise.resolve(0);
+  servePay: (uid: string, kind: 'serve_perfect' | 'serve_ok') => Promise<number> = () => Promise.resolve(0);
   /** Messages delivered and received so far, and what the once-a-second tick has cost; the load test reads them. */
   sent = 0; received = 0; ticks = 0; tickMs = 0; tickMax = 0;
   /** The last lines of the bar's chat: every hall shares one chat, and a newcomer reads what was said before. */
@@ -111,6 +125,7 @@ export class Halls {
   private mute(h: number, was: string | undefined, room: Room): void {
     if (!was || room.sing.singer?.id === was) return;
     const m = this.halls.get(h)?.get(was);
+    if (m) m.sang = undefined;
     if (m?.song) { m.song = null; this.tell(m, { t: 'k', id: m.id, on: false }); }
   }
   private music(h: number, at: number): void { for (const m of this.halls.get(h)?.values() ?? []) m.send(JSON.stringify(this.rooms.get(h)!.play.view(at, m.uid))); }
@@ -125,14 +140,16 @@ export class Halls {
   }
   /** The song is paid: it joins the playlist of the hall its buyer is in. @returns false when there is no hall any more (the server then refunds). */
   enqueue(uid: string, song: Omit<Song, 'uid' | 'by'>, at = Date.now()): boolean {
-    this.pending.set(uid, Math.max(0, (this.pending.get(uid) ?? 1) - 1));
+    this.release(uid);
     const m = this.of(uid)[0], room = m && this.rooms.get(m.hall);
     if (!m || !room) return false;
     room.play.add({ ...song, uid, by: m.card.nick ?? 'Гість' }, at); this.music(m.hall, at);
     return true;
   }
   /** Somebody's payment failed. */
-  release(uid: string): void { this.pending.set(uid, Math.max(0, (this.pending.get(uid) ?? 1) - 1)); }
+  release(uid: string): void { const n = (this.pending.get(uid) ?? 1) - 1; if (n > 0) this.pending.set(uid, n); else this.pending.delete(uid); }
+  /** How many songs are being paid for right now; empty when nothing is in flight. */
+  get paying(): number { return this.pending.size; }
 
   /** The emptiest hall that is still below the target; a new one (lowest free number) opens when every hall has reached it. */
   join(m: Member): void {
@@ -206,7 +223,11 @@ export class Halls {
       // Whether this player has the microphone and the speakers on: everybody in the hall sees it on the name tag.
       m.av = { mic: p.mic === true, ear: p.ear !== false }; this.tell(m, { t: 'av', id: m.id, ...m.av });
     } else if (p?.t === 'c') {
-      // The chat of the whole bar: the name always comes from the server.
+      // The chat of the whole bar: the name always comes from the server. A line goes to every player, so it has a budget of its own.
+      const c = m.chat ??= { n: CHAT_BURST, at: now };
+      c.n = Math.min(CHAT_BURST, c.n + ((now - c.at) / 1000) * CHAT_RATE); c.at = now;
+      if (c.n < 1) return;
+      c.n--;
       this.say('say', m.card.nick ?? 'Гість', p.text, now);
     } else if (p?.t === 'say') {
       // What a player said aloud, written down by their own browser: heard by the hall, never kept.
@@ -239,6 +260,7 @@ export class Halls {
       // Only the one whose turn it is may sing to the hall.
       if (p.on === true && this.rooms.get(m.hall)?.sing.singer?.id !== m.id) return;
       if (p.on === true && !/^(?:https:\/\/[a-z0-9.-]+\.(?:apple\.com|mzstatic\.com)\/|\/api\/library\/\d+\/audio$)/.test(url)) return;
+      if (p.on === true) m.sang ??= now;
       const was = m.song, off = Math.abs(num(p.off, 600));
       m.song = p.on === true ? { title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: url.slice(0, 400), off, sec: Math.abs(num(p.sec, 600)), since: was && was.url === url ? was.since : Date.now() + Math.abs(num(p.lead, 5)) * 1000 } : null;
       this.tell(m, { t: 'k', id: m.id, ago: m.song ? (Date.now() - m.song.since) / 1000 : 0, on: p.on === true, title: String(p.title ?? '').slice(0, 90), artist: String(p.artist ?? '').slice(0, 90), url: p.on === true ? url.slice(0, 400) : '', off: Math.abs(num(p.off, 600)), sec: Math.abs(num(p.sec, 600)) });
@@ -260,11 +282,33 @@ export class Halls {
       const room = this.rooms.get(m.hall), at = Date.now();
       if (!room) return;
       const was = room.sing.singer?.id;
+      // A song is paid when the turn ends by the singer's own hand after the hall heard it for a while, and the browser says it was sung well enough.
+      const heard = p.do === 'done' && was === m.id && m.sang !== undefined && now - m.sang >= SING_MIN * 1000;
+      if (p.do !== 'confirm') m.sang = undefined;
+      if (heard && p.ok === true) void this.karaokePay(m.uid).then((pay) => m.send(JSON.stringify({ t: 'kr', pay })), () => undefined);
       if (p.do === 'join') room.sing.join(m.id, m.card.nick ?? 'Гість', at, String(p.song ?? '').slice(0, 120));
       else if (p.do === 'confirm') room.sing.confirm(m.id, at);
       else if (p.do === 'leave' || p.do === 'done' || p.do === 'decline') room.sing.leave(m.id, at);
       else return;
       this.mute(m.hall, was, room); this.line(m.hall, at);
+    } else if (p?.t === 'o') {
+      // A computer guest in this browser orders a drink: the server hands out the number that the serving will be paid against.
+      const drink = COCKTAILS.find((c) => c.id === p.drink);
+      if (!drink || typeof p.sim !== 'string') return;
+      const open = m.orders ??= new Map<string, Order>();
+      for (const [k, o] of open) if (now - o.at > ORDER_TTL) open.delete(k);
+      while (open.size >= ORDERS_OPEN) open.delete(open.keys().next().value!);
+      const id = randomUUID().slice(0, 12);
+      open.set(id, { drink: drink.id, at: now });
+      m.send(JSON.stringify({ t: 'o', sim: p.sim.slice(0, 24), id }));
+    } else if (p?.t === 'os') {
+      // The drink is served: judged here against what was ordered, once.
+      const order = m.orders?.get(String(p.id));
+      if (!order) return void m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay: 0, grade: 'none' }));
+      m.orders!.delete(String(p.id));
+      const cocktail = COCKTAILS.find((c) => c.id === order.drink)!, kind = now - order.at < ORDER_MIN_AGE || now - order.at > ORDER_TTL ? null : judgeMix(cocktail, { base: String(p.base), mixer: String(p.mixer), garnish: String(p.garnish) });
+      if (kind !== 'serve_perfect' && kind !== 'serve_ok') return void m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay: 0, grade: 'none' }));
+      void this.servePay(m.uid, kind).then((pay) => m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay, grade: kind })), () => undefined);
     } else if (p?.t === 'd') {
       const to = this.halls.get(m.hall)?.get(String(p.to));
       if (!to || to === m || !['ask', 'yes', 'no', 'value'].includes(String(p.kind)) || !['rps', 'arm', 'quick'].includes(String(p.game))) return;

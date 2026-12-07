@@ -7,7 +7,8 @@ import type { Pack } from '../models/pack';
 import { PETS } from '../models/pets';
 import { Sim } from './Sim';
 
-export interface Order { simId: string; name: string; drink: Cocktail }
+/** `id` is the number the server handed out for this order; a serving is paid against it. */
+export interface Order { simId: string; name: string; drink: Cocktail; id?: string }
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'trucker', outer: '', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
 /** The pharmacist wears a white coat over a shirt. She is not a guest and not a keeper, so she stays out of the crowd's lists. */
@@ -20,6 +21,8 @@ const machines = () => STATIONS.filter((s) => s.stage < 99 && ['catch', 'snake',
 export class Crowd {
   readonly sims = new Map<string, Sim>();
   readonly orders: (Order & { wait: number })[] = [];
+  /** A guest ordered: the engine asks the server for the order's number. */
+  onOrder: (o: Order) => void = () => undefined;
   private claimed = new Map<string, Seat>();
   private spawnIn = 0;
   private n = 0;
@@ -75,7 +78,8 @@ export class Crowd {
   }
   private order(sim: Sim): void {
     const drink = pick(COCKTAILS);
-    this.orders.push({ simId: sim.id, name: sim.appearance.name, drink, wait: 0 });
+    const o = { simId: sim.id, name: sim.appearance.name, drink, wait: 0 };
+    this.orders.push(o); this.onOrder(o);
   }
   serve(order: Order): void {
     const i = this.orders.findIndex((o) => o.simId === order.simId), sim = this.sims.get(order.simId);

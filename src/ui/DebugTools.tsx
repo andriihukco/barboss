@@ -12,7 +12,7 @@ interface DebugStats {
   stage: number;
 }
 
-export function DebugTools({ engine, profile, onReward }: { engine: Engine; profile: Profile | null; onReward: (kind: Reward) => void }) {
+export function DebugTools({ engine, profile, onReward, onRefresh }: { engine: Engine; profile: Profile | null; onReward: (kind: Reward) => void; onRefresh: () => void }) {
   const [visible, setVisible] = useState(false);
   const [stats, setStats] = useState<DebugStats | null>(null);
   const [tab, setTab] = useState<'generator' | 'events' | 'stats' | 'scene' | 'death'>('generator');
@@ -78,7 +78,7 @@ export function DebugTools({ engine, profile, onReward }: { engine: Engine; prof
       <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
         {error && <div className="bg-red-900 text-red-200 p-2 rounded">{error}</div>}
 
-        {tab === 'generator' && <GeneratorTab onReward={onReward} profile={profile} onError={setError} />}
+        {tab === 'generator' && <GeneratorTab onReward={onReward} onRefresh={onRefresh} profile={profile} onError={setError} />}
         {tab === 'events' && <EventsTab engine={engine} onError={setError} />}
         {tab === 'stats' && stats && <StatsTab stats={stats} />}
         {tab === 'scene' && <SceneTab engine={engine} onError={setError} />}
@@ -88,7 +88,7 @@ export function DebugTools({ engine, profile, onReward }: { engine: Engine; prof
   );
 }
 
-function GeneratorTab({ onReward, profile, onError }: { onReward: (kind: Reward) => void; profile: Profile | null; onError: (msg: string) => void }) {
+function GeneratorTab({ onReward, onRefresh, profile, onError }: { onReward: (kind: Reward) => void; onRefresh: () => void; profile: Profile | null; onError: (msg: string) => void }) {
   const [amount, setAmount] = useState(100);
   const [itemCount, setItemCount] = useState(5);
 
@@ -97,7 +97,7 @@ function GeneratorTab({ onReward, profile, onError }: { onReward: (kind: Reward)
       onError('');
       const result = await store.topUp(amount);
       if (result) {
-        onReward('serve_perfect');
+        onRefresh();
       }
     } catch (e) {
       onError((e as Error).message);
@@ -160,7 +160,7 @@ function GeneratorTab({ onReward, profile, onError }: { onReward: (kind: Reward)
       <div>
         <label className="block font-bold mb-1">Rewards</label>
         <div className="grid grid-cols-2 gap-1 text-xs">
-          {(['dishes', 'duel_win', 'karaoke'] as const).map((reward) => (
+          {(['dishes'] as const).map((reward) => (
             <button
               key={reward}
               className="bg-purple-700 hover:bg-purple-600 px-2 py-1 rounded"

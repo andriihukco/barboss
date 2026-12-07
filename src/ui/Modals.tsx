@@ -60,7 +60,7 @@ export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, on
 }
 
 const EMPTY: Mix = { base: null, mixer: null, garnish: null };
-export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; onShake: () => void; onServe: (o: Order, r: Reward | null) => void; onClose: () => void }) {
+export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; onShake: () => void; onServe: (o: Order, mix: Mix, r: Reward | null) => void; onClose: () => void }) {
   const [id, setId] = useState<string | null>(null);
   const [mix, setMix] = useState<Mix>(EMPTY);
   const [recipe, setRecipe] = useState(false);
@@ -77,7 +77,7 @@ export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; 
           {recipe ? <div className="text-sm">{order.drink.base}, {order.drink.mixer.toLowerCase()}, {order.drink.garnish.toLowerCase()}</div> : <button className="ml-3 font-bold text-cherry underline" onClick={() => setRecipe(true)}>Рецепт</button>}
         </div>
         {group('Основа', 'base', BASES)}{group('Наповнювач', 'mixer', MIXERS)}{group('Прикраса', 'garnish', GARNISHES)}
-        <button className="btn btn-primary w-full" disabled={!mix.base || !mix.mixer || !mix.garnish} onClick={() => { onShake(); onServe(order, judgeMix(order.drink, mix)); setMix(EMPTY); }}>Змішати й подати</button>
+        <button className="btn btn-primary w-full" disabled={!mix.base || !mix.mixer || !mix.garnish} onClick={() => { onShake(); onServe(order, mix, judgeMix(order.drink, mix)); setMix(EMPTY); }}>Змішати й подати</button>
       </>}
     </Modal>
   );
