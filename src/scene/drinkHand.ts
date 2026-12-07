@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Cocktail } from '../game/content';
-import { oneSip, type Pose } from '../models/Animator';
+import type { Pose } from '../models/Animator';
+import { sipReach, sipTilt } from '../models/gesture';
 import type { Appearance } from '../models/look';
 import { glassMesh, glassSize, gripMesh, setLevel } from './glass';
 
@@ -43,14 +44,15 @@ export class DrinkerHand {
   update(dt: number, camera: THREE.Camera, on: boolean, pose: Pose, since: number, left: number, walking: boolean): void {
     this.group.visible = on;
     if (!on) return;
-    const k = pose === 'sip' ? oneSip(since) : 0;
+    // The same sip the others see: the glass travels up first and tips as it arrives, then tips further while drinking.
+    const k = pose === 'sip' ? sipReach(since) : 0, tip = pose === 'sip' ? sipTilt(since) : 0;
     this.bob += dt * (walking ? 9 : 1.6);
     this.hand.position.lerpVectors(REST.p, this.mouth.p, k);
-    qa.setFromEuler(REST.r); qb.setFromEuler(this.mouth.r); this.hand.quaternion.slerpQuaternions(qa, qb, k);
+    qa.setFromEuler(REST.r); qb.setFromEuler(this.mouth.r); this.hand.quaternion.slerpQuaternions(qa, qb, Math.min(1, k * 0.35 + tip * 0.65));
     const step = walking ? 0.012 : 0.004;
     this.hand.position.x += Math.sin(this.bob) * step * 0.6; this.hand.position.y += Math.abs(Math.cos(this.bob)) * step;
     // The drink goes down while the glass is at the lips, not all at once.
-    this.level += ((k > 0.6 || pose !== 'sip' ? left : this.level) - this.level) * (1 - Math.exp(-dt * 3));
+    this.level += ((tip > 0.6 || pose !== 'sip' ? left : this.level) - this.level) * (1 - Math.exp(-dt * 3));
     setLevel(this.glass, this.level);
     this.group.position.copy(camera.position); this.group.quaternion.copy(camera.quaternion);
   }
