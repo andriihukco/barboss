@@ -60,13 +60,13 @@ export function Duel({ rival, send, inbox, onWin, onClose }: { rival: Rival; sen
     setMine(null); setRound(round + 1);
   }, [mine, them]); // eslint-disable-line
   return (
-    <Modal screen title={game ? `${DUELS.find((d) => d[0] === game)![1]} з ${rival.name}` : `Дуель з ${rival.name}`} onClose={onClose}>
+    <Modal screen title={game ? `${DUELS.find((d) => d[0] === game)![1]}: ${rival.name}` : `Дуель: ${rival.name}`} onClose={onClose}>
       {!game ? <div className="grid gap-2">{DUELS.map(([id, t, d]) => <button key={id} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setGame(id); if (rival.real) send({ kind: 'ask', game: id }); else match.duel({ start: true, game: id }); }}><span>{t}<br /><span className="text-sm font-semibold">{d}</span></span></button>)}</div>
         : !ready ? <p className="py-6 text-center font-bold">{note || `Чекаємо на відповідь від ${rival.name}`}</p>
         : <>
           <div className="mb-3 text-center text-3xl font-black">{score[0]} · {score[1]}</div>
           {note && <p className="mb-3 rounded-xl bg-cream-2 p-3 text-center font-bold">{note}</p>}
-          {over ? <p className="py-2 text-center text-lg font-black">{score[0] > score[1] ? `Перемога.${rival.real || prize === null ? '' : prize > 0 ? ` +${prize} ₴` : ' Без нагороди: пауза або денний ліміт'}` : 'Цього разу переміг суперник'}</p>
+          {over ? <p className="py-2 text-center text-lg font-black">{score[0] > score[1] ? `Перемога.${rival.real || prize === null ? '' : prize > 0 ? ` +${prize} ₴` : ' Без нагороди: пауза або денний ліміт'}` : 'Програш'}</p>
             : mine !== null ? <p className="py-4 text-center font-bold">Суперник думає…</p>
             : game === 'rps' ? <div className="grid grid-cols-3 gap-2">{SIGNS.map((s, i) => <button key={s} className="btn btn-primary !px-2" onClick={() => answer(i)}>{s}</button>)}</div>
             : game === 'arm' ? <Arm key={round} onDone={answer} onTap={rival.real ? undefined : () => match.duel({ tap: true })} /> : <Quick key={round} onDone={answer} onGo={rival.real ? undefined : () => match.duel({ go: true })} cue={cue} />}
