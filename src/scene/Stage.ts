@@ -200,7 +200,7 @@ export class Stage {
         az = this.az; el = this.el;
       }
       this.target.lerp(t, snap || damp(14, dt));
-      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.shot === 'bus' ? want : this.reach(this.target, dir, want, p.y); // the bus shot looks down from above the roofs
+      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), r = this.shot === 'bus' ? want : this.reach(this.target, dir, want, Math.abs(p.y) < 1.9 ? 0 : p.y); // the bus shot looks down from above the roofs; a low step (the karaoke stage, 0.3 m) is still the ground floor, not the upper one
       this.dist = r < this.dist || snap ? lerp(this.dist, r, snap || damp(30, dt)) : lerp(this.dist, r, damp(4, dt));
       const to = this.target.clone().addScaledVector(dir, Math.min(this.dist, r));
       if (this.mode === 'edit' || this.shot === 'sing' || this.shot === 'piano') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);
