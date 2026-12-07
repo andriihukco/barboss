@@ -1,0 +1,46 @@
+/* The guest card: ID-1 plastic (85.6 × 54 mm). Sizes are in container units, so the print scales with the card like a photo of it. */
+.idc {
+  --ink: #1f2a33; --soft: #5d6b73; --red: #a3123a;
+  position: relative; container-type: inline-size; width: 100%; max-width: 400px; margin: 0 auto; aspect-ratio: 85.6 / 54; overflow: hidden;
+  border-radius: 3.7cqw; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'IBM Plex Sans', system-ui, sans-serif;
+  background: radial-gradient(120% 90% at 78% 30%, #f4ecef 0%, transparent 55%), linear-gradient(160deg, #eef2ef 0%, #f6f3ec 48%, #ece9e1 100%);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 1px 1px rgba(0, 0, 0, 0.12), 0 14px 30px rgba(0, 0, 0, 0.38);
+}
+/* The laminate: one soft band of light across the plastic. */
+.idc::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.1) 53%, transparent 60%); }
+.idc-print { position: absolute; inset: 0; width: 100%; height: 100%; }
+.idc > :not(.idc-print) { position: absolute; }
+
+.idc-head { top: 2.8cqw; left: 4cqw; right: 4cqw; display: flex; align-items: center; justify-content: space-between; padding-bottom: 1.6cqw; border-bottom: 0.25cqw solid rgba(163, 18, 58, 0.35); }
+.idc-brand { color: var(--red); font-size: 3.8cqw; font-weight: 800; letter-spacing: 0.2em; }
+.idc-title { display: grid; justify-items: center; font-size: 2.6cqw; font-weight: 700; letter-spacing: 0.14em; line-height: 1.15; }
+.idc-title small { font-size: 1.9cqw; font-weight: 500; letter-spacing: 0.22em; color: var(--soft); }
+.idc-age { padding: 0.4cqw 1.2cqw; border: 0.35cqw solid var(--red); border-radius: 1cqw; color: var(--red); font-size: 2.7cqw; font-weight: 800; }
+
+.idc-photo { top: 13.5cqw; left: 4cqw; width: 20cqw; height: 25.5cqw; display: grid; place-items: center; overflow: hidden; border-radius: 0.8cqw; background: linear-gradient(#d9e3e6, #c8d5d9); }
+/* The printed photo is slightly grey and soft, as laser engraving makes it. */
+.idc-photo img { filter: saturate(0.82) contrast(1.04); }
+.idc-spin { width: 6cqw; height: 6cqw; border: 0.6cqw solid rgba(31, 42, 51, 0.15); border-top-color: var(--red); border-radius: 50%; animation: idc-spin 0.9s linear infinite; }
+@keyframes idc-spin { to { transform: rotate(360deg); } }
+.idc-ovd { top: 33cqw; left: 19.5cqw; width: 7cqw; height: 7cqw; border-radius: 50%; opacity: 0.42; mix-blend-mode: multiply;
+  background: conic-gradient(from 30deg, #9fd8e6, #e8c2f0, #f3e1a6, #b5ecc8, #9fd8e6); -webkit-mask: radial-gradient(circle, #000 0 54%, transparent 56% 64%, #000 66%); mask: radial-gradient(circle, #000 0 54%, transparent 56% 64%, #000 66%); }
+.idc-sign { top: 39.6cqw; left: 4cqw; width: 22cqw; overflow: hidden; color: #24307a; font-family: 'Snell Roundhand', 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive; font-size: 4.4cqw; font-style: italic; white-space: nowrap; text-overflow: clip; transform: rotate(-4deg); transform-origin: left; }
+
+.idc-fields { top: 12.6cqw; left: 27.5cqw; right: 15.5cqw; display: grid; grid-template-columns: 1fr 1fr; gap: 0.9cqw 2.4cqw; margin: 0; }
+.idc-field { min-width: 0; }
+.idc-field.wide { grid-column: 1 / -1; }
+.idc-field dt { font-size: 1.75cqw; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--soft); white-space: nowrap; line-height: 1.15; }
+.idc-field dt i { font-style: normal; opacity: 0.75; }
+.idc-field dd { display: flex; align-items: center; gap: 0.6cqw; margin: 0.1cqw 0 0; overflow: hidden; font-size: 2.9cqw; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.idc-field dd.big { font-size: 4.1cqw; font-weight: 700; letter-spacing: -0.01em; }
+.idc-field dd.mono { font-family: ui-monospace, 'SF Mono', 'Courier New', monospace; font-size: 2.7cqw; font-weight: 600; }
+.idc-field dd svg { flex: none; width: 2.8cqw; height: 2.8cqw; color: #1f7a45; }
+
+/* The card number: red, upright along the right edge. */
+.idc-no { top: 13.4cqw; right: 3.6cqw; writing-mode: vertical-rl; color: var(--red); font-family: ui-monospace, 'SF Mono', 'Courier New', monospace; font-size: 2.6cqw; font-weight: 700; letter-spacing: 0.08em; }
+/* The ghost: a small faded copy of the photo, printed into the background. */
+.idc-ghost { top: 29.5cqw; right: 8.4cqw; width: 7.5cqw; height: 9.5cqw; overflow: hidden; opacity: 0.28; filter: grayscale(1) contrast(1.3); mix-blend-mode: multiply; }
+
+.idc-mrz { left: 0; right: 0; bottom: 0; margin: 0; padding: 1cqw 4cqw 1.6cqw; background: rgba(255, 255, 255, 0.5); border-top: 0.2cqw solid rgba(31, 42, 51, 0.12);
+  font-family: 'OCR B', 'OCR-B', ui-monospace, 'SF Mono', 'Courier New', monospace; font-size: 3.15cqw; line-height: 1.12; letter-spacing: 0.78cqw; color: #15191c; white-space: pre; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .idc-spin { animation: none; } }

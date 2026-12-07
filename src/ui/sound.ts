@@ -6,15 +6,72 @@ let out: BiquadFilterNode | null = null;
 let cut = 18000;
 const SCALE = [146.8, 174.6, 196, 220, 261.6, 293.7, 349.2, 392];
 
-function pluck(f: number, when: number, gain: number, len = 1.6): void {
+/**
+ * The mixer: one gain per kind of sound and one master, saved on this device. Web Audio sounds go through the gain nodes;
+ * players that are plain <audio> elements (voices, the karaoke track) read `level()` instead.
+ * `people` holds each other player's own volume and mute, by lower-case nickname.
+ */
+export type Channel = 'voice' | 'music' | 'piano' | 'karaoke' | 'fx';
+export const CHANNELS: Channel[] = ['voice', 'music', 'piano', 'karaoke', 'fx'];
+export interface Person { vol: number; mute: boolean }
+export interface Mix extends Record<Channel, number> { master: number; off: boolean; people: Record<string, Person> }
+const MIX_KEY = 'barboss.mix', QUIET: Person = { vol: 1, mute: false };
+export const DEFAULT_MIX: Mix = { master: 1, voice: 1, music: 1, piano: 1, karaoke: 1, fx: 1, off: false, people: {} };
+const unit = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
+/** Reads a saved mix; anything odd falls back to the default, and at most 300 people are kept. */
+export function readMix(raw: unknown): Mix {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Partial<Mix>, people: Record<string, Person> = {};
+  for (const [k, v] of Object.entries(o.people && typeof o.people === 'object' ? o.people : {}).slice(0, 300)) {
+    const p = (v ?? {}) as Partial<Person>, q = { vol: unit(p.vol, 1), mute: p.mute === true };
+    if (q.mute || q.vol !== 1) people[k.toLowerCase().slice(0, 40)] = q;
+  }
+  return { master: unit(o.master, 1), voice: unit(o.voice, 1), music: unit(o.music, 1), piano: unit(o.piano, 1), karaoke: unit(o.karaoke, 1), fx: unit(o.fx, 1), off: o.off === true, people };
+}
+let mix: Mix = (() => { try { return readMix(JSON.parse(localStorage.getItem(MIX_KEY) ?? 'null')); } catch { return DEFAULT_MIX; } })();
+const heardMix = new Set<() => void>();
+let gains: { master: GainNode; ch: Record<Channel, GainNode> } | null = null;
+function applyMix(): void {
+  if (!gains || !ctx) return;
+  const t = ctx.currentTime;
+  gains.master.gain.setTargetAtTime(mix.off ? 0 : mix.master, t, 0.03);
+  for (const c of CHANNELS) gains.ch[c].gain.setTargetAtTime(mix[c], t, 0.03);
+}
+export const mixer = {
+  get: (): Mix => mix,
+  subscribe(fn: () => void): () => void { heardMix.add(fn); return () => heardMix.delete(fn); },
+  set(patch: Partial<Omit<Mix, 'people'>>): void { mix = { ...mix, ...patch }; this.save(); },
+  /** One other player's volume and mute; a nickname nobody set is at full volume. */
+  person: (nick: string): Person => mix.people[nick.toLowerCase()] ?? QUIET,
+  setPerson(nick: string, patch: Partial<Person>): void {
+    const k = nick.toLowerCase().slice(0, 40), p = { ...(mix.people[k] ?? QUIET), ...patch }, people = { ...mix.people };
+    if (!p.mute && p.vol === 1) delete people[k]; else people[k] = { vol: unit(p.vol, 1), mute: p.mute };
+    mix = { ...mix, people }; this.save();
+  },
+  save(): void { try { localStorage.setItem(MIX_KEY, JSON.stringify(mix)); } catch { /* private mode: holds until the page closes */ } applyMix(); for (const fn of heardMix) fn(); },
+};
+/** How loud a kind of sound plays right now, 0 to 1: master times the channel, 0 while the sound is off. */
+export const level = (c: Channel): number => (mix.off ? 0 : mix.master * mix[c]);
+/** The gain node of a channel, made on first use. */
+export function channel(c: Channel): AudioNode {
+  const a = ctx ?? audioContext();
+  if (!gains) {
+    const master = a.createGain(); master.connect(a.destination);
+    const ch = Object.fromEntries(CHANNELS.map((n) => { const g = a.createGain(); g.connect(master); return [n, g]; })) as Record<Channel, GainNode>;
+    gains = { master, ch };
+    master.gain.value = mix.off ? 0 : mix.master; for (const n of CHANNELS) ch[n].gain.value = mix[n];
+  }
+  return gains.ch[c];
+}
+
+function pluck(f: number, when: number, gain: number, len = 1.6, to: AudioNode = bus()): void {
   const n = Math.round(ctx!.sampleRate / f), buf = ctx!.createBuffer(1, ctx!.sampleRate * len, ctx!.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = i < n ? Math.random() * 2 - 1 : (d[i - n] + d[i - n + 1]) * 0.4975;
   const s = ctx!.createBufferSource(), g = ctx!.createGain();
   s.buffer = buf; g.gain.setValueAtTime(gain, when); g.gain.exponentialRampToValueAtTime(0.001, when + len);
-  s.connect(g).connect(bus()); s.start(when);
+  s.connect(g).connect(to); s.start(when);
 }
 function bus(): AudioNode {
-  if (!out) { out = ctx!.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = cut; out.connect(ctx!.destination); }
+  if (!out) { out = ctx!.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = cut; out.connect(channel('music')); }
   return out;
 }
 /** Through the wall the music is only a hum. */
@@ -62,13 +119,14 @@ export function melody(step: number, strong: boolean): void {
   void ctx.resume();
   const f = 220 * 2 ** ([0, 2, 3, 5, 7, 8, 10, 12][step] / 12), t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-  o.connect(g).connect(bus()); o.start(t); o.stop(t + 0.55);
-  pluck(f * 2, t, 0.05, 0.8); if (strong) pluck(110, t, 0.16, 1.4);
+  const to = channel('karaoke');
+  o.connect(g).connect(to); o.start(t); o.stop(t + 0.55);
+  pluck(f * 2, t, 0.05, 0.8, to); if (strong) pluck(110, t, 0.16, 1.4, to);
 }
 /** The end of a life: a horn and a thud, or a failing heartbeat; then a soft chord as the spirit rises out of the body, and a whoosh once it climbs. Returns a way to hush it. */
 export function deathScore(kind: 'car' | 'health'): () => void {
   ctx ??= new AudioContext(); void ctx.resume();
-  const c = ctx, t0 = c.currentTime, master = c.createGain(); master.connect(c.destination);
+  const c = ctx, t0 = c.currentTime, master = c.createGain(); master.connect(channel('fx'));
   const tone = (type: OscillatorType, f0: number, f1: number, at: number, len: number, gain: number, attack = 0.04) => {
     const o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t0 + at); o.frequency.exponentialRampToValueAtTime(f1, t0 + at + len);
@@ -125,12 +183,12 @@ export function setRoomMusic(on: boolean): void {
   roomTimer = window.setInterval(play, 1280);
 }
 /** A die on the table. */
-export function knock(): void { if (ctx) pluck(170 + Math.random() * 120, ctx.currentTime, 0.12, 0.07); }
-export function ding(): void { if (ctx) { pluck(1046, ctx.currentTime, 0.1, 0.5); pluck(1568, ctx.currentTime + 0.08, 0.1, 0.6); } }
+export function knock(): void { if (ctx) pluck(170 + Math.random() * 120, ctx.currentTime, 0.12, 0.07, channel('fx')); }
+export function ding(): void { if (ctx) { pluck(1046, ctx.currentTime, 0.1, 0.5, channel('fx')); pluck(1568, ctx.currentTime + 0.08, 0.1, 0.6, channel('fx')); } }
 /** Small brass bell above the door. */
-export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9); } }
+export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9, channel('fx')); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9, channel('fx')); } }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
-export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06); }
+export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }
 
 /** A bell: a sine with a bright, inharmonic overtone that rings out and fades. */
 function bell(f: number, when: number, gain: number, len = 1.8): void {
@@ -189,7 +247,7 @@ function street(): NonNullable<typeof air> {
   if (air) return air;
   ctx ??= new AudioContext(); void ctx.resume();
   const c = ctx, master = c.createGain(), wall = c.createBiquadFilter(), hum = c.createGain(), wind = c.createGain();
-  master.gain.value = 0; wall.type = 'lowpass'; wall.frequency.value = 400; wall.connect(master); master.connect(c.destination);
+  master.gain.value = 0; wall.type = 'lowpass'; wall.frequency.value = 400; wall.connect(master); master.connect(channel('fx'));
   const loop = (f: number, type: BiquadFilterType, out: GainNode) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(); s.buffer = noiseBuffer(c, 3); s.loop = true; fl.type = type; fl.frequency.value = f; s.connect(fl).connect(out); s.start(); };
   loop(260, 'lowpass', hum); loop(900, 'bandpass', wind); hum.connect(wall); wind.connect(wall); hum.gain.value = 0; wind.gain.value = 0;
   return (air = { hum, wind, wall, master });

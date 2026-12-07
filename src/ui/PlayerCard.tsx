@@ -1,12 +1,21 @@
 import { GOALS, SOCIAL_PLATFORMS, TRAITS } from '../models/profile';
 import { Gem } from '../admin/Gem';
 import { PETS } from '../models/pets';
-import type { PublicProfile } from '../net/store';
+import type { FriendState, PublicProfile } from '../net/store';
 import { Modal } from './Modals';
 import { Shot } from './Shot';
+import { Volume } from './Volume';
+
+/** The friend button says where the two players stand; only «Додати» and «Прийняти» can be pressed. */
+const FRIEND: Record<FriendState, [string, boolean]> = { none: ['Додати в друзі', true], in: ['Прийняти запит у друзі', true], out: ['Запит надіслано', false], yes: ['У друзях', false] };
+const Tick = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
+export interface CardFriend { busy: boolean; error: string; onAsk: () => void }
+/** This player's voice as the viewer hears it: kept on the viewer's device by nickname. */
+export interface CardSound { vol: number; mute: boolean; onVol: (v: number) => void; onMute: (on: boolean) => void }
 
 const traitOf = (id: string) => TRAITS.find(([t]) => t === id)?.[1] ?? '';
-export function PlayerCard({ profile, loading = false, error = '', onClose }: { profile: PublicProfile | null; loading?: boolean; error?: string; onClose: () => void }) {
+export function PlayerCard({ profile, loading = false, error = '', friend, sound, onClose }: { profile: PublicProfile | null; loading?: boolean; error?: string; friend?: CardFriend; sound?: CardSound; onClose: () => void }) {
+  const state = profile?.friend ?? 'none', [label, can] = FRIEND[state];
   return (
     <Modal title="Профіль гравця" onClose={onClose}>
       {loading ? (
@@ -28,6 +37,21 @@ export function PlayerCard({ profile, loading = false, error = '', onClose }: { 
             <h3 className="text-2xl font-black">{profile.nick}{profile.appearance.vip && <> <Gem size={22} title="VIP" /></>}</h3>
             <span className="rounded-full bg-gold/20 px-3 py-1 text-sm font-extrabold text-wood" aria-label={`Аура: ${profile.aura}`}>✦ {profile.aura} аури</span>
           </header>
+          {friend && <div className="mt-4 grid gap-1.5">
+            <button className={`btn ${can ? 'btn-primary' : 'btn-ghost'} w-full gap-2`} disabled={!can || friend.busy} aria-busy={friend.busy} onClick={friend.onAsk}>
+              {friend.busy ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden /> : !can && <Tick />}{label}
+            </button>
+            {state === 'out' && !friend.error && <p className="text-center text-xs font-semibold text-wood/60">Гравець побачить запит у своєму телефоні.</p>}
+            {friend.error && <p role="alert" className="text-center text-sm font-bold text-cherry">{friend.error}</p>}
+          </div>}
+          {sound && <section aria-label="Звук гравця" className="mt-4 overflow-hidden rounded-2xl bg-cream-2">
+            <button className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left font-bold" aria-pressed={sound.mute} onClick={() => sound.onMute(!sound.mute)}>
+              <span>{sound.mute ? 'Голос вимкнено' : 'Чути голос'}</span>
+              <span className={`rounded-full px-3 py-1 text-sm ${sound.mute ? 'bg-wood text-white' : 'bg-white text-wood'}`}>{sound.mute ? 'Увімкнути' : 'Вимкнути'}</span>
+            </button>
+            <Volume icon="talk" label="Гучність голосу" value={sound.vol} disabled={sound.mute} tone="light" onChange={sound.onVol} />
+            {sound.mute && <p className="px-4 pb-3 text-xs font-semibold text-wood/60">Ви не чуєте одне одного. Це бачите лише ви.</p>}
+          </section>}
           <div className="mt-5 grid gap-4">
             {(traitOf(profile.trait) || profile.city) && <section aria-label="Паспорт"><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Паспорт</h3><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
               {traitOf(profile.trait) && <div className="rounded-xl bg-cream-2 p-2.5"><dt className="text-[10px] font-extrabold uppercase tracking-wider text-wood/55">Характер</dt><dd className="font-black">{traitOf(profile.trait)}</dd></div>}

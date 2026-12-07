@@ -5,7 +5,11 @@ import type { Book, Scale } from '../game/guestbook';
 import { ApiError, post, rpc as call } from './api';
 
 export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; /** A VIP player: a gem by the name. */ vip?: boolean; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
-export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; goals: ProfileDetails['goals']; socials: ProfileDetails['socials'] }
+export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; goals: ProfileDetails['goals']; socials: ProfileDetails['socials']; /** How the viewer and this player stand: friends, a request either way, or nothing. */ friend?: FriendState }
+/** 'yes' friends, 'out' I asked, 'in' they asked me. */
+export type FriendState = 'none' | 'out' | 'in' | 'yes';
+/** One row of the phone's friends list. `online` and `here` are told only for friends, never for requests. */
+export interface Friend { id: string; nick: string; aura: number; vip: boolean; state: Exclude<FriendState, 'none'>; online: boolean; here: boolean }
 /** The bar's own money and glasses. */
 export interface House { till: number; dirty: number; glasses: number; sold: number; wages: number; washed: number; per_glass: number }
 export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
@@ -16,6 +20,7 @@ const MESSAGES: Record<string, string> = {
   nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на добу', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
   bad_profile_bio: 'Опис має бути коротшим.', bad_profile_hobbies: 'Перевір вибрані захоплення.', bad_profile_goals: 'Перевір вибрані цілі.', bad_profile_socials: 'Додай безпечні HTTPS-посилання.', bad_passport_age: 'Вік має бути від 18 до 99.', bad_passport_city: 'Перевір назву міста.', bad_passport_trait: 'Обери характер.',
   profile_unavailable: 'Цей гравець уже не в залі.',
+  friend_self: 'Себе в друзі не додають', friend_limit: 'На сьогодні досить запитів. Спробуйте завтра', friend_full: 'Список друзів повний', friend_gone: 'Цього запиту вже немає',
   review_new: 'Відгук можна залишити після 10 хвилин гри і з нікнеймом', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
   low_aura: 'Для цього замало аури', gone: 'Цього гравця вже немає поруч', aura_new: 'Ауру можна дарувати після 10 хвилин гри', aura_again: 'Ви вже дали цьому гравцю ауру сьогодні', aura_limit: 'На сьогодні все: 3 аури на добу', aura_self: 'Собі ауру не дають', far_bin: 'Бичок не долетів до урни', no_butt: 'Бичок уже викинуто', far_table: 'Склянка не на столі в мийній', glass_gone: 'Склянку вже поставили',
   no_glass: 'Чистих склянок немає. Помийте посуд за баром', no_dirty: 'Увесь посуд уже чистий',
@@ -85,6 +90,11 @@ export const store = {
   dropButt: (place: 'bin' | 'street', at: { x: number; z: number } | null) => call<{ aura: number; delta: number; why: 'bin' | 'street' | 'early' | 'limit' }>('drop_butt', { place, ...at }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   /** The officer fined the player for crossing on red; the server decides whether it holds and what it costs. */
   fineCrossing: () => call<{ aura: number; delta: number; why: 'fine' | 'cooldown' }>('fine_crossing', {}),
+  /** Friends: asked by the hall id of somebody nearby; answered and removed by the account id the list hands out. */
+  friends: () => call<Friend[]>('my_friends').catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
+  askFriend: (target: string) => call<{ state: FriendState }>('friend_ask', { target }).then((r) => r.state, (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
+  answerFriend: (other: string, yes: boolean) => call<Friend[]>('friend_answer', { other, yes }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
+  removeFriend: (other: string) => call<Friend[]>('friend_remove', { other }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   giveAura: (target: string) => call<{ aura: number }>('give_aura', { target }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   saveAppearance: (look: Appearance) => rpc('save_appearance', { look }),
 };
