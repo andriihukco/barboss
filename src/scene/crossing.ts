@@ -59,7 +59,7 @@ export class Crossing {
   /** True while the player is on the road part of the zebra. */
   static on(p: { x: number; z: number }): boolean { return onZebra(p); }
   /** The officer blows the whistle and says why. */
-  fine(): void { this.cop.say('Червоне світло! Штраф'); this.told = 3; }
+  fine(): void { this.cop.say('Червоне світло! Обережно'); this.told = 3; }
   /** How close the officer is to a point, for "does he see you". */
   distance(p: { x: number; z: number }): number { const c = copAt(serverNow()); return Math.hypot(p.x - c.x, p.z - c.z); }
 }

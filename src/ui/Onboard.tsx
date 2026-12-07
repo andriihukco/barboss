@@ -161,7 +161,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
           </div>
           {passport.age !== null && (passport.age < MIN_AGE || passport.age > MAX_AGE) && <p className="-mt-1 text-xs font-bold text-cherry" role="alert">У бар пускають з {MIN_AGE} років (до {MAX_AGE}).</p>}
           {guessed && passport.city === guessed && <p className="-mt-1 text-xs font-bold text-wood/65" role="status">Місто визначено автоматично. Обери інше, якщо це не так.</p>}
-          <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: passport.city === c ? '' : c })}>{c}</button>)}</div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: passport.city === c ? '' : c })}>{c}</button>)}</div>
         </>}
         {step === 8 && <>
           <Title hint="Кілька слів, Telegram і пошта. Усе можна пропустити.">Коротко про себе</Title>

@@ -5,7 +5,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Db, Who } from './db';
 import { describe } from './device';
 import { cityOf, place } from './geo';
-import { cityUk } from '../src/models/profile';
+import { CITY_FORM, cityUk } from '../src/models/profile';
 import { CAROLS } from '../src/game/carols';
 import { HITS } from '../src/game/hits';
 import * as lib from './library';
@@ -365,7 +365,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const me = await who(req);
       if (!me?.uid) throw new Refuse(401, 'no_auth');
       limit(req, 'place', 20, 3600);
-      return { city: geo ? cityUk(await cityOf(address(req))) : '' };
+      const raw = geo ? await cityOf(address(req)) : '';
+      return { city: cityUk(raw) || (CITY_FORM.test(raw) ? raw : '') };
     }
     if (path === '/api/email/state') {
       const me = await who(req);
