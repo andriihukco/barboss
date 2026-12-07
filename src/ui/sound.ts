@@ -195,6 +195,8 @@ export function outcome(kind: 'won' | 'lost' | 'draw'): void {
   const at = ctx.currentTime, notes = kind === 'won' ? [784, 988, 1175] : kind === 'lost' ? [523, 392] : [659];
   notes.forEach((f, i) => pluck(f, at + i * 0.11, 0.1, kind === 'won' ? 0.55 : 0.4, channel('fx')));
 }
+/** The brass bell on the bar counter: one bright strike with a long ring. Its visual twin is the bell swinging on the button. */
+export function counterBell(): void { if (ctx) { const t = ctx.currentTime, fx = channel('fx'); pluck(2349, t, 0.12, 1.6, fx); pluck(3520, t, 0.05, 0.9, fx); pluck(1175, t + 0.01, 0.06, 1.2, fx); } }
 export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9, channel('fx')); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9, channel('fx')); } }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }

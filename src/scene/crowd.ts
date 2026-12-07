@@ -5,7 +5,9 @@ import type { NavGrid, Point } from '../game/logic';
 import { randomAppearance, seededRandom, type Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
 import { PETS } from '../models/pets';
+import { Barman } from './barman';
 import { Sim } from './Sim';
+import { BARMAN } from '../models/barman';
 
 /** `id` is the number the server handed out for this order; a serving is paid against it. */
 export interface Order { simId: string; name: string; drink: Cocktail; id?: string }
@@ -13,7 +15,7 @@ const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'trucker', outer: '', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
 /** The pharmacist wears a white coat over a shirt. She is not a guest and not a keeper, so she stays out of the crowd's lists. */
 const PHARMACIST_LOOK = keeper('Аптекарка', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '', outer: 'coat', outerColor: '#f4f6f4' });
-const KEEPERS = [keeper('Панас', {}), keeper('Мирон', { beard: 'metalhead', hairColor: '#5a3a22' }), keeper('Ганна', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '' }), keeper('Іван', { beard: '', hairColor: '#b8b2a8' })];
+const KEEPERS = [BARMAN, keeper('Мирон', { beard: 'metalhead', hairColor: '#5a3a22' }), keeper('Ганна', { gender: 'female', outfit: 'barista', hair: 'suburban-mom', beard: '' }), keeper('Іван', { beard: '', hairColor: '#b8b2a8' })];
 /** Machines the computer guests play; one the admin deleted is hidden (stage 99). */
 const machines = () => STATIONS.filter((s) => s.stage < 99 && ['catch', 'snake', 'pinball'].includes(s.actions[0][0]));
 
@@ -33,10 +35,14 @@ export class Crowd {
   /** How many computer guests there should be. */
   /** How many guests the room keeps: none unless a test asks for them. */
   size = 0;
-  playerWorks = false;
+  /** A player stands behind the first counter (this one or another); Пилип then goes off duty. Set by the engine every frame. */
+  counterTaken = false;
+  /** Пилип, who keeps the first counter: keepers[0]. */
+  readonly barman: Barman;
 
   constructor(private scene: THREE.Scene, private pack: Pack, public nav: NavGrid, private taken: () => (Seat | null)[]) {
     KEEPERS.forEach((look, i) => { const s = new Sim(pack, look, `keeper${i}`); s.place(i ? keeperAt(i) : KEEPER, 0); s.holder.visible = i === 0; this.keepers.push(s); this.add(s); });
+    this.barman = new Barman(this.keepers[0], this);
     this.pharmacist = new Sim(pack, PHARMACIST_LOOK, 'pharmacist'); this.pharmacist.place(PHARMACIST, PHARMACIST.yaw); scene.add(this.pharmacist.holder);
     for (let i = 0; i < this.size - 1; i++) this.spawn(true);
   }
@@ -122,8 +128,8 @@ export class Crowd {
       else if (this.guests > this.size + (this.rush ? 0 : 1)) { const s = [...this.sims.values()].find((x) => !this.isKeeper(x.id) && (x.seat || this.rush)); if (s && this.rush) this.remove(s); else if (s) this.leave(s); }
     }
     for (const o of this.orders) o.wait += dt;
-    this.keepers[0].holder.visible = !this.playerWorks;
+    this.barman.update(dt, this.counterTaken);
     const o = this.orders[0], k = this.keepers[0];
-    if (!this.playerWorks && o && o.wait > 12 && !k.busy) k.act('mix', 4, () => this.serve(o));
+    if (this.barman.duty === 'duty' && !this.counterTaken && o && o.wait > 12 && !k.busy) k.act('mix', 4, () => this.serve(o));
   }
 }

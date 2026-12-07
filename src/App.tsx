@@ -14,6 +14,7 @@ import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, 
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
 import { SmokeBar } from './ui/SmokeBar';
+import { Bell } from './ui/Bell';
 import { DrinkBar } from './ui/DrinkBar';
 import { Hud } from './ui/Hud';
 import { Chat } from './ui/Chat';
@@ -60,7 +61,7 @@ import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
-import { ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
+import { counterBell, ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
 import { useFriends } from './ui/useFriends';
 import { Jukebox, hallSound } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
@@ -82,7 +83,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 import './ui/passport.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -253,6 +254,7 @@ export default function App() {
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
     if (e.type === 'duel') { track.game('duel'); return setRival({ id: e.simId, name: e.name, real: e.real }); }
     if (e.type === 'clean') return say('Увесь посуд чистий');
+    if (e.type === 'bell') { counterBell(); return say('Пилип іде до стійки'); }
     if (e.type === 'feed') {
       const wait = engine.current?.feedWait(e.target) ?? -1, no = feedRefusal(wait, !!profile?.pet_food);
       if (no) return say(no);
@@ -501,6 +503,7 @@ export default function App() {
       {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
       {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} />}
+      {playing && !hud?.cig && !hud?.glass && hud?.counter && !open && !menu && <Bell counter={hud.counter} onRing={() => { counterBell(); engine.current?.ringBell(); }} />}
       {playing && !hud?.cig && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}

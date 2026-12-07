@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Appearance } from './look';
 import { extra } from './extras';
 import { outerMesh } from './outer';
+import { chestPrint } from './print';
 import type { Pack, Piece } from './pack';
 
 export const personMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -93,6 +94,9 @@ export class Person {
     if (worn) list[H].add(worn);
     this.skeleton = new THREE.Skeleton(list);
     this.mesh.bind(this.skeleton, new THREE.Matrix4());
+    // Staff wear the bar's T-shirt: the BB on the chest.
+    if (look.uniform) { this.print = chestPrint(pos, body.c[1], h.bones.indexOf('Spine2'), at.y); if (this.print) { this.group.add(this.print); this.print.bind(this.skeleton, new THREE.Matrix4()); } }
   }
-  dispose(): void { this.group.removeFromParent(); this.mesh.geometry.dispose(); this.skeleton.dispose(); }
+  private print: THREE.SkinnedMesh | null = null;
+  dispose(): void { this.group.removeFromParent(); this.mesh.geometry.dispose(); this.print?.geometry.dispose(); this.skeleton.dispose(); }
 }
