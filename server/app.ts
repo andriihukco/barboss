@@ -32,11 +32,11 @@ import { adminAlert, bidAlert, errorAlert, inviteAlert, nickAlert, topUpAlert, v
 const PLAYER: Record<string, string[]> = {
   house_state: [],
   my_room: [], room_create: ['name', 'kind', 'layout', 'style', 'token_hash'], room_save: ['layout', 'style'], room_rename: ['name'], room_access: ['kind', 'token_hash'], room_delete: [],
-  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place', 'x', 'z'], return_glass: ['place'], fine_crossing: [],
+  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], friend_ask: ['target'], friend_answer: ['other', 'yes'], friend_remove: ['other'], my_friends: [], drop_butt: ['place', 'x', 'z'], return_glass: ['place'], fine_crossing: [],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [] };
-const admin_noise = new Set(['my_profile', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']);
+const admin_noise = new Set(['my_profile', 'my_friends', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']);
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
 class Refuse extends Error { constructor(readonly status: number, code: string) { super(code); } }
@@ -294,7 +294,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (typeof input.target !== 'string') throw new Refuse(400, 'bad_profile_target');
       const uid = halls.beside(me.uid, input.target);
       if (!uid) throw new Refuse(404, 'profile_unavailable');
-      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, goals, socials, share_socials, city, trait from public.profiles where user_id = $1 and not blocked', [uid]);
+      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, goals, socials, share_socials, city, trait, public.friend_state($2, $1) friend from public.profiles where user_id = $1 and not blocked', [uid, me.uid]);
       if (!rows.length) throw new Refuse(404, 'profile_unavailable');
       const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
       return {
@@ -308,6 +308,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         hobbies: profile.hobbies ?? [],
         goals: profile.goals ?? [],
         socials: profile.share_socials ? profile.socials ?? [] : [],
+        friend: String(profile.friend ?? 'none'),
       };
     }
     const pic = /^\/api\/ads\/([0-9a-f-]{36})\.jpg$/.exec(path);
@@ -596,6 +597,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'set_nick' || fn === 'buy_wear') for (const m of halls.of(me.uid!)) halls.renew(m, card(out));
     // The smoker's own aura changed: their name tag shows it to the hall at once.
     if (fn === 'drop_butt' || fn === 'return_glass' || fn === 'fine_crossing') { const { aura } = out as { aura: number }; for (const m of halls.of(me.uid!)) halls.renew(m, { ...m.card, aura }); }
+    // A new request or an accepted one: the other player's phone hears it at once, if they are in the bar.
+    if (fn === 'friend_ask' && (out as { news?: boolean }).news) { const nick = halls.of(me.uid!)[0]?.card.nick ?? 'Гість', state = (out as { state: string }).state; for (const m of halls.of(String(args.target))) m.send(JSON.stringify({ t: 'friend', from: nick, state: state === 'yes' ? 'yes' : 'in' })); }
+    if (fn === 'friend_answer' && args.yes === true) { const nick = halls.of(me.uid!)[0]?.card.nick ?? 'Гість'; for (const m of halls.of(String(args.other))) m.send(JSON.stringify({ t: 'friend', from: nick, state: 'yes' })); }
+    if (fn === 'friend_ask') return { state: (out as { state: string }).state };
+    // Friends see each other in the bar; requests show no whereabouts.
+    if (fn === 'my_friends' || fn === 'friend_answer' || fn === 'friend_remove') { const mine = halls.of(me.uid!)[0]?.hall; return (out as { id: string; state: string }[]).map((f) => { const at = f.state === 'yes' ? halls.of(f.id)[0]?.hall : undefined; return { ...f, online: at !== undefined, here: at !== undefined && at === mine }; }); }
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
     if (fn === 'room_save' || fn === 'room_rename') halls.roomChanged({ ...(out as RoomView), owner: me.uid! });
     if (fn === 'room_delete' || fn === 'room_access') halls.roomClosed(me.uid!, fn === 'room_delete');

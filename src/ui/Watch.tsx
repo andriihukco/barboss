@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Karaoke } from '../net/hall';
 import { findLyrics, type Lyrics } from './lyrics';
-import { pauseMusic } from './sound';
+import { level, mixer, pauseMusic } from './sound';
 import { SongRibbon } from './SongRibbon';
 import { RIBBON_AFTER, drawCard } from './intro';
 
@@ -15,6 +15,8 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
     const c = canvas.getContext('2d')!, paint = api.current.tv(canvas), audio = new Audio(song.url), began = performance.now() - (song.ago ?? 0) * 1000;
     let raf = 0, lyrics: Lyrics | null = null, last = 0;
     pauseMusic(true);
+    // The singer's song is karaoke in the mixer.
+    const loud = () => { const l = level('karaoke'); audio.volume = l; audio.muted = l <= 0.001; }, unmix = mixer.subscribe(loud); loud();
     // The singer's count-in: `ago` is negative until the first note, and the same intro plays here (close-up on the big screen, the ribbon, the count).
     const lead = Math.max(0, -(song.ago ?? 0)), t0 = performance.now(), card = document.createElement('canvas'); card.width = 768; card.height = 432;
     const cx = card.getContext('2d')!, paintCard = lead > 0 ? api.current.intro(card) : null;
@@ -53,7 +55,7 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
     };
     raf = requestAnimationFrame(loop);
     const end = setTimeout(() => audio.pause(), Math.max(1000, 31000 - (song.ago ?? 0) * 1000));
-    return () => { cancelAnimationFrame(raf); clearTimeout(end); clearTimeout(startTimer); clearTimeout(endTimer); api.current.intro(null); setRibbon(null); audio.pause(); pauseMusic(false); api.current.tv(null); };
+    return () => { cancelAnimationFrame(raf); clearTimeout(end); clearTimeout(startTimer); clearTimeout(endTimer); api.current.intro(null); setRibbon(null); audio.pause(); unmix(); pauseMusic(false); api.current.tv(null); };
   }, [song.url, song.title, song.artist, song.sec, name]);
   return ribbon ? <SongRibbon name={name} title={song.title} artist={song.artist} count={ribbon.count} /> : null;
 }

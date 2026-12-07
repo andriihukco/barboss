@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { HITS, WORLD } from '../game/hits';
 import { SONGS, type Song } from '../game/songs';
 import { chartNow, findLyrics, pitch, previewById, searchSongs, type Charted, type Lyrics, type Preview, type Region } from './lyrics';
-import { audioContext, pauseMusic } from './sound';
+import { audioContext, level as mixLevel, pauseMusic } from './sound';
 import { KaraokeQueue } from './KaraokeQueue';
 import { SongRibbon } from './SongRibbon';
 import { LEAD, RIBBON_AFTER, drawCard } from './intro';
@@ -170,7 +170,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
       // The lyric clock is the audio's own clock: it stops when the sound stops (buffering, pause), so the words never run ahead of the song.
       // The last seconds fade out, the sound and the picture on the big screen together.
       const rest = (audio.duration || 30) - audio.currentTime, fade = began && Number.isFinite(rest) ? Math.max(0, Math.min(1, rest / FADE)) : 1;
-      audio.volume = fade;
+      const mixed = mixLevel('karaoke'); audio.volume = fade * mixed; audio.muted = mixed <= 0.001;
       const t = audio.currentTime + shift.current, age = (performance.now() - t0) / 1000, left = Math.max(0, LEAD - age);
       if (age < LEAD + RIBBON_AFTER) {
         const n = Math.ceil(left); if (n !== shownCount) { shownCount = n; setRibbon((r) => r && { ...r, count: n }); }
