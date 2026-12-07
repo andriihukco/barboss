@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { linesOf, isSynced } from '../src/game/lrc';
 import { LIB_BASE } from '../src/game/queue';
 import type { Db } from './db';
+import type { LibTrack } from './songs';
 
 /** Library songs are ordered in the music machine under this number plus their id. */
 export { LIB_BASE };
@@ -88,4 +89,33 @@ export async function stream(db: Db, id: number, req: IncomingMessage, res: Serv
   res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('cache-control', 'private, max-age=3600');
   if (m) res.setHeader('content-range', `bytes ${from}-${to}/${size}`);
   res.end(part);
+}
+
+/** What plays when nobody has paid: 'all' shuffles every track, 'list' plays the admin's songs in order, 'loop' repeats one song. */
+export type BarMode = 'all' | 'list' | 'loop';
+export interface BarPlaylist { mode: BarMode; songs: number[] }
+const MODES: BarMode[] = ['all', 'list', 'loop'];
+/** The admin's choice as a form sends it, cleaned: known ids only matter later, here only their shape. @returns null when it makes no sense. */
+export function barInput(v: Record<string, unknown>): BarPlaylist | null {
+  const mode = MODES.find((m) => m === v.mode), raw = Array.isArray(v.songs) ? v.songs : null;
+  if (!mode || !raw) return null;
+  const songs = [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  if (mode !== 'all' && !songs.length) return null;
+  return { mode, songs: mode === 'loop' ? songs.slice(0, 1) : songs };
+}
+export async function barGet(db: Db): Promise<BarPlaylist> {
+  const r = (await db.query('select mode, songs from public.bar_playlist where one')).rows[0];
+  return r ? { mode: r.mode as BarMode, songs: (r.songs as string[]).map(Number) } : { mode: 'all', songs: [] };
+}
+export async function barSet(db: Db, p: BarPlaylist): Promise<void> {
+  await db.query('insert into public.bar_playlist (one, mode, songs, updated_at) values (true, $1, $2, now()) on conflict (one) do update set mode = $1, songs = $2, updated_at = now()', [p.mode, p.songs]);
+}
+/** The chosen songs as the machine plays them, in the admin's order; songs switched off or with no length are skipped. */
+export async function barTracks(db: Db): Promise<{ mode: BarMode; tracks: LibTrack[] }> {
+  const p = await barGet(db);
+  if (p.mode === 'all' || !p.songs.length) return { mode: 'all', tracks: [] };
+  const { rows } = await db.query('select id, title, artist, duration from public.library_songs where id = any($1::bigint[]) and enabled and duration > 0', [p.songs]);
+  const by = new Map(rows.map((r) => [Number(r.id), r]));
+  const tracks = p.songs.flatMap((id) => { const r = by.get(id); return r ? [{ id: `lib-${id}`, title: String(r.title), artist: String(r.artist), url: `/api/library/${id}/audio`, duration: Math.min(MAX_PLAY, Number(r.duration)) }] : []; });
+  return { mode: tracks.length ? p.mode : 'all', tracks };
 }
