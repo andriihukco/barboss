@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR } from '../game/layout';
-import { floorPlan } from '../game/interior';
+import { floorPlan, floorSeenAt, roomGridNow } from '../game/interior';
+import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
@@ -14,12 +15,20 @@ export type Shot = 'follow' | 'sing' | 'piano' | 'bus';
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = (k: number, dt: number) => 1 - Math.exp(-dt * k);
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const WALL = HALF_D + 0.1;
+/** The top of a door frame indoors (see InteriorWorld). */
+const DOOR_TOP = 2.38;
 
-function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: number; w: number; d: number }, floor: number): number {
+/**
+ * How far along `d` from `t` the ray meets a wall block standing from `lo` to `hi` above the floor. `pad` grows the block, so the lens
+ * stops short of the wall even when it comes at a slant: a lens closer than its near plane sees through the wallpaper, and the wall blinks.
+ * When `t` is inside the grown block (the hero in a doorway, at a jamb) the bare block is used, and the lens stops `pad` short of it.
+ */
+function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: number; w: number; d: number }, floor: number, bottom = 0, top = 2.85, pad = 0): number {
+  const grown = pad && Math.abs(t.x - wall.x) < wall.w / 2 + pad && Math.abs(t.z - wall.z) < wall.d / 2 + pad ? 0 : pad;
   let near = 0, far = Infinity;
   for (const [p, v, lo, hi] of [
-    [t.x, d.x, wall.x - wall.w / 2, wall.x + wall.w / 2],
-    [t.z, d.z, wall.z - wall.d / 2, wall.z + wall.d / 2],
+    [t.x, d.x, wall.x - wall.w / 2 - grown, wall.x + wall.w / 2 + grown],
+    [t.z, d.z, wall.z - wall.d / 2 - grown, wall.z + wall.d / 2 + grown],
   ]) {
     if (Math.abs(v) < 1e-5) {
       if (p < lo || p > hi) return Infinity;
@@ -30,8 +39,11 @@ function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: numbe
     if (near > far) return Infinity;
   }
   const distance = near >= 0 ? near : far, y = t.y + d.y * distance;
-  return distance >= 0 && y >= floor && y <= floor + 2.85 ? distance : Infinity;
+  // Without the grown block the margin is kept along the ray instead.
+  return distance >= 0 && y >= floor + bottom - grown && y <= floor + top ? (grown === pad ? distance : Math.max(0, distance - pad)) : Infinity;
 }
+/** The lens keeps this far from any wall indoors upstairs and downstairs. */
+const CLEAR = 0.22;
 
 /** Light follows the real sky over Kyiv. The camera lives where people live: inside the hall or out on the street. */
 export class Stage {
@@ -59,6 +71,8 @@ export class Stage {
   snap = true;
   /** A fixed shot (the staff room): the camera stands here and looks there. */
   fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
+  /** The hero is walking the stairs: the lens stays in the stairwell and turns to follow them round the column. */
+  stairs = false;
   private shift = 0;
   /** Seen through the player's own eyes. */
   first = false;
@@ -127,9 +141,19 @@ export class Stage {
   /** How far the camera can go from `t` in direction `d` before it meets a wall. */
   private reach(t: THREE.Vector3, d: THREE.Vector3, max: number, floor = 0): number {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
+    // On the stairs: on the ground floor in the corridor round the column (long east to west, shallow), elsewhere in the stairwell (deep to the south).
+    if (this.stairs) {
+      const [x0, x1, z0, z1] = floorSeenAt(t.y - 0.3) === 'ground' ? [-4, 4, -14.4, -12.85] : [-1.3, 1.3, -14.3, -10.75];
+      return Math.max(0.3, Math.min(max, hit(t.x, d.x, x0, x1), hit(t.y, d.y, t.y - 1.2, t.y + 0.9), hit(t.z, d.z, z0, z1)));
+    }
     if (floor !== 0) {
-      let r = Math.min(max, hit(t.x, d.x, -10.3, 10.3), hit(t.y, d.y, floor + 0.25, floor + 2.55), hit(t.z, d.z, -14.2, 4.8));
-      for (const wall of floorPlan(floor > 0 ? 'upper' : 'basement').walls) r = Math.min(r, wallHit(t, d, wall, floor) - 0.2);
+      // A player's room is smaller than the bar's floors and reaches further south: its own walls bound the lens, not the floor's.
+      const room = floor > 0 ? roomGridNow() : null, plan = floorPlan(floor > 0 ? 'upper' : 'basement');
+      const [x0, x1, z0, z1] = room ? [room.x0, room.x0 + room.cols * CELL, room.z0, room.z0 + room.rows * CELL] : [-10.5, 10.5, -14.4, 5];
+      let r = Math.min(max, hit(t.x, d.x, x0 + CLEAR, x1 - CLEAR), hit(t.y, d.y, floor + 0.25, floor + 2.55), hit(t.z, d.z, z0 + CLEAR, z1 - CLEAR));
+      for (const wall of plan.walls) r = Math.min(r, wallHit(t, d, wall, floor, 0, 2.85, CLEAR));
+      // The wall over each doorway: a lens that slips over the door into the next room sees the room through the wall.
+      for (const door of plan.doors) r = Math.min(r, wallHit(t, d, door.axis === 'x' ? { x: door.center, z: door.at, w: DOOR, d: WALL_T } : { x: door.at, z: door.center, w: WALL_T, d: DOOR }, floor, DOOR_TOP, 2.85, CLEAR));
       return Math.max(0.05, r);
     }
     // Behind the back wall: the room's own walls, and its doorway back into the hall.
@@ -195,7 +219,9 @@ export class Stage {
       else {
         // Settle behind a walking player unless they are steering the view themselves.
         const k = crossing ? 5 : moving && this.idle > 1.6 ? 1.1 : 0, d = turn(this.az, yaw + Math.PI);
-        if (crossing || Math.abs(d) < 2.5) this.az += d * damp(k, dt);
+        // On the stairs the lens does not chase the hero round the column: it looks along the corridor (east) or out of the stairwell (south).
+        if (this.stairs) { this.az += turn(this.az, floorSeenAt(t.y - 0.3) === 'ground' ? Math.PI / 2 : 0) * damp(3, dt); this.el += (0.35 - this.el) * damp(3, dt); want = 3; }
+        else if (crossing || Math.abs(d) < 2.5) this.az += d * damp(k, dt);
         if (crossing) this.el += (0.18 - this.el) * damp(3, dt);
         az = this.az; el = this.el;
       }

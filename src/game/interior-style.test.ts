@@ -46,9 +46,10 @@ test('a layout with a bad prop, link or name is refused', () => {
 });
 
 test('problems are found: furniture in a doorway, on a missing wall, and a sealed room', () => {
-  const base = JSON.parse(JSON.stringify(DEFAULT_LAYOUTS.upper)), prop = (o: object) => ({ id: 'x1', model: 'armchair', col: 3, row: 1, side: 'c', shift: 0, inward: -1.4, turn: 0, ...o });
+  const base = JSON.parse(JSON.stringify(DEFAULT_LAYOUTS.upper)), prop = (o: object) => ({ id: 'x1', model: 'armchair', col: 4, row: 1, side: 'c', shift: 0, inward: -1.4, turn: 0, ...o });
   assert.ok(layoutProblems('upper', { ...base, props: [prop({})] }).some((p) => p.includes('заважає проходу в двері')));
   assert.ok(layoutProblems('upper', { ...base, props: [prop({ col: 2, row: 0, side: 'e', inward: 0, shift: 0 })] }).some((p) => p.includes('немає стіни')));
-  const sealed = { ...base, links: Object.fromEntries(Object.entries(base.links).filter(([k]) => !['0,0,s', '0,2,s'].includes(k) && !/^(0,0,e|1,0,e)$/.test(k) && k !== '1,1,e' && k !== '1,2,e')) };
+  // The music room's two doors (from the library and from the gallery) walled up.
+  const sealed = { ...base, links: Object.fromEntries(Object.entries(base.links).filter(([k]) => k !== '1,2,s' && k !== '1,3,s')) };
   assert.ok(layoutProblems('upper', sealed).some((p) => p.includes('не можна дійти')));
 });
