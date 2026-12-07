@@ -531,8 +531,11 @@ export default function App() {
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => setOpen({ type: 'vs', game: open.game })} onGuests={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
       {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>
-        <div className="grid gap-2">{(Object.keys(MATCHES) as MatchGame[]).map((g) => (
+        {/* Every game for two: the table games need a live player, the quick duels work with a computer guest too. */}
+        <div className="grid gap-2">{open.real && (Object.keys(MATCHES) as MatchGame[]).map((g) => (
           <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => match.ask(g, open.simId, open.name)}><span>{MATCHES[g].title}<br /><span className="text-sm font-semibold">{MATCHES[g].help}</span></span></button>
+        ))}{DUELS.map(([g, title, help]) => (
+          <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { track.game('duel'); setOpen(null); setInbox([]); setRival({ id: open.simId, name: open.name, real: open.real, pick: g }); }}><span>{title}<br /><span className="text-sm font-semibold">{help}</span></span></button>
         ))}</div>
       </Modal>}
       {rival && <Duel key={rival.id + (rival.game ?? '')} rival={rival} inbox={inbox} onClose={() => { setRival(null); setInbox([]); }} send={(m) => hall.current?.duel({ ...m, to: rival.id })}
