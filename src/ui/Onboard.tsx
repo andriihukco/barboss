@@ -170,8 +170,8 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
             <span className="text-right text-xs font-semibold text-wood/60">{details.bio.length}/{MAX_BIO_LENGTH}</span>
           </label>
           <h3 className="-mb-1 text-sm font-extrabold">Збережи героя</h3>
-          {telegram && <TelegramLink bot={telegram.bot} username={telegram.username} share={details.share_socials} busy={telegram.busy} error={telegram.error} onAuth={telegram.onAuth} onUnlink={telegram.onUnlink} onShare={(on) => onDetails({ ...details, share_socials: on })} />}
-          {onEmail && <EmailLink email={email} busy={mail?.busy} error={mail?.error} onLink={onEmail} onUnlink={mail?.onUnlink} />}
+          {telegram && <TelegramLink bot={telegram.bot} username={telegram.username} share={details.share_socials} busy={telegram.busy} error={telegram.error} lock={ownNick && !email ? 'Це єдиний спосіб повернути героя. Щоб відв’язати Telegram, спершу прив’яжи пошту.' : ''} onAuth={telegram.onAuth} onUnlink={telegram.onUnlink} onShare={(on) => onDetails({ ...details, share_socials: on })} />}
+          {onEmail && <EmailLink email={email} busy={mail?.busy} error={mail?.error} onLink={onEmail} onUnlink={ownNick && !telegram?.username ? undefined : mail?.onUnlink} />}
         </>}
         {step === LAST && <>
           <Title hint="Бармен перевірить його біля дверей.">Твоє посвідчення</Title>

@@ -8,8 +8,8 @@ import type { PlanState } from './plan';
 const plan = (stage: number): PlanState => ({ stage, left: leftEdge(stage), people: [{ x: 3.2, z: 1.9, name: 'Я', kind: 'me' }, { x: 0, z: -3.8, name: 'Панас', kind: 'staff' }, { x: -1.3, z: 2.4, name: 'Оксана', kind: 'player' }, { x: -4.6, z: 4.4, name: 'Левко', kind: 'guest' }] });
 const small = plan(0), full = plan(3);
 const entries: Book['entries'] = [
-  { nick: 'Оксана', scale: 'cherry', rating: 5, note: 'Три вишні за рецептом, караоке до ранку.', at: '2026-12-01T20:10:00Z', me: false },
-  { nick: 'Левко', scale: 'glass', rating: 3, note: '', at: '2026-11-28T18:00:00Z', me: false },
+  { nick: 'Оксана', scale: 'star', rating: 5, note: 'Три вишні за рецептом, караоке до ранку.', at: '2026-12-01T20:10:00Z', me: false },
+  { nick: 'Левко', scale: 'star', rating: 3, note: '', at: '2026-11-28T18:00:00Z', me: false },
 ];
 const book = (mine: Book['mine'] = null): Book => ({ count: entries.length, avg: 4, entries, mine });
 /** A stand-in for the server: remembers what was saved. */
@@ -37,15 +37,15 @@ export const Mechanics: Story = { play: async ({ canvasElement }) => { await ope
 /** The next button turns the page, and the new tab is lit once the leaf has landed. */
 export const TurnPage: Story = { play: async ({ canvasElement }) => { const c = within(canvasElement); await userEvent.click(c.getByRole('button', { name: 'Наступна сторінка' })); await expect(await c.findByRole('heading', { name: 'Правила' }, { timeout: 2000 })).toBeInTheDocument(); } };
 export const Guestbook: Story = { play: async ({ canvasElement }) => { await open(canvasElement, 'Відгуки'); await expect(await within(canvasElement).findByText('Оксана')).toBeInTheDocument(); } };
-/** Pick a scale, rate, write and send: the entry appears with a "ви" tag. */
+/** Rate in stars, write and send: the entry appears with a "ви" tag. */
 export const GuestbookWrite: Story = { play: async ({ canvasElement }) => {
   const c = within(canvasElement); await open(canvasElement, 'Відгуки'); await c.findByText('Оксана');
-  await userEvent.click(c.getByRole('radio', { name: /Зірки/ })); await userEvent.click(c.getByRole('radio', { name: /4 з 5/ }));
+  await userEvent.click(c.getByRole('radio', { name: /4 з 5/ }));
   await userEvent.type(c.getByRole('textbox'), 'Затишно й смачно'); await userEvent.click(c.getByRole('button', { name: 'Залишити відгук' }));
   await expect(await c.findByText('Відгук збережено')).toBeInTheDocument();
 } };
 export const GuestbookEmpty: Story = { args: { api: fake({ count: 0, avg: 0, entries: [], mine: null }) }, play: async ({ canvasElement }) => { await open(canvasElement, 'Відгуки'); await expect(await within(canvasElement).findByText(/Відгуків ще немає/)).toBeInTheDocument(); } };
-export const GuestbookMine: Story = { args: { api: fake(book({ scale: 'chili', rating: 4, note: 'Гостро' })) }, play: async ({ canvasElement }) => { await open(canvasElement, 'Відгуки'); await expect(await within(canvasElement).findByRole('button', { name: 'Оновити відгук' })).toBeInTheDocument(); } };
+export const GuestbookMine: Story = { args: { api: fake(book({ scale: 'star', rating: 4, note: 'Гостро' })) }, play: async ({ canvasElement }) => { await open(canvasElement, 'Відгуки'); await expect(await within(canvasElement).findByRole('button', { name: 'Оновити відгук' })).toBeInTheDocument(); } };
 export const Loading: Story = { args: { api: fake(book(), 60000) }, play: async ({ canvasElement }) => { await open(canvasElement, 'Відгуки'); await expect(within(canvasElement).getByText('Відкриваємо книгу…')).toBeInTheDocument(); } };
 export const GuestbookError: Story = { args: { api: { load: () => Promise.reject(new globalThis.Error('x')), save: () => Promise.reject(new globalThis.Error('x')), remove: () => Promise.reject(new globalThis.Error('x')) } }, play: async ({ canvasElement }) => { await open(canvasElement, 'Відгуки'); await expect(await within(canvasElement).findByRole('alert')).toBeInTheDocument(); } };
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
