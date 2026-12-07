@@ -9,7 +9,7 @@ import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
 import { glassMesh, gripMesh } from './glass';
-import { cigarette, snowball } from './props';
+import { cigarette, phoneMesh, snowball } from './props';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
@@ -74,8 +74,12 @@ export class Sim {
     const b = new THREE.Mesh(blobGeo, blobMat); b.position.y = 0.035; b.renderOrder = 1;
     this.pick = new THREE.Mesh(pickGeo, pickMat); this.pick.userData.sim = id;
     this.holder.add(b, this.pick);
+    // The glow of a lit screen on the face. It exists from the start, dark, so switching it on never recompiles the scene's shaders.
+    if (id === 'me') { this.glow = new THREE.PointLight('#a8d4ff', 0, 2.4, 1.6); this.holder.add(this.glow); }
     this.setAppearance(look);
   }
+  /** Light of the phone screen on the hero's face; fades in and out. */
+  glow: THREE.PointLight | null = null;
   get appearance() { return this.person.look; }
   get pos() { return this.holder.position; }
   get moving() { return this.path.length > 0; }
@@ -152,12 +156,13 @@ export class Sim {
   act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
 
   /** What is in the right hand now. */
-  holding: Cocktail | 'cig' | 'snow' | null = null;
-  hold(what: Cocktail | 'cig' | 'snow' | null): void {
+  holding: Cocktail | 'cig' | 'snow' | 'phone' | null = null;
+  hold(what: Cocktail | 'cig' | 'snow' | 'phone' | null): void {
     this.prop?.removeFromParent(); this.prop = null; this.holding = what;
     if (!what) return;
     if (what === 'cig') this.prop = cigarette();
     else if (what === 'snow') this.prop = snowball();
+    else if (what === 'phone') { this.prop = phoneMesh(); this.prop.position.set(-0.08, 0.02, 0.02); this.prop.rotation.set(0, 0, 0); this.person.bones.RightHand.add(this.prop); return; }
     else { this.prop = glassMesh(what); this.prop.add(gripMesh(what, this.appearance.skin || '#eab38c', Math.PI)); this.prop.scale.setScalar(1.35); }
     this.prop.position.set(-0.1, -0.03, 0.03);
     this.person.bones.RightHand.add(this.prop);
@@ -196,6 +201,7 @@ export class Sim {
   update(dt: number, far = 0): void {
     if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.03 : 0.3); }
     this.pushing -= dt;
+    if (this.glow) { const on = this.holding === 'phone' ? 1.4 : 0; this.glow.intensity += (on - this.glow.intensity) * Math.min(1, dt * 8); this.glow.position.set(0, this.person.height - 0.12, 0.38); }
     if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
       // Pick up speed, and slow down before the end of the way.

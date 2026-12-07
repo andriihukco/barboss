@@ -3,6 +3,7 @@ import { ROOM_GRID, layoutProblems, type FloorLayout } from '../game/floor-layou
 import { DEFAULT_INTERIOR_CONFIG, type FloorStyle } from '../game/interior-style';
 import { ROOM_BANNED, ROOM_NAME, ROOM_PROPS, STARTER, sanitizeRoom, type RoomKind } from '../game/room';
 import { rpc } from '../net/api';
+import { color } from './tokens';
 import { FloorEditor } from './FloorEditor';
 import { GameScreen } from './GameScreen';
 
@@ -45,7 +46,7 @@ export function MyRoom({ inRoom, onGo, onClose }: { inRoom: boolean; onGo: (room
 
   return (
     <GameScreen title="Моя кімната" onClose={onClose}>
-      <div className="mx-auto grid w-full max-w-[1100px] gap-4 p-3 text-left">
+      <div className="mx-auto grid h-fit max-h-full w-full max-w-[1100px] content-start gap-4 self-start overflow-y-auto bg-[#fffdf8] p-3 text-left [touch-action:pan-y]" style={{ color: color.wood }}>
         {room === undefined && <p role="status" className="font-bold">Завантажуємо кімнату…</p>}
         {error && <p role="alert" className="panel p-3 font-bold text-cherry">{error}</p>}
         {room === null && <form className="panel grid gap-3 p-4" onSubmit={(e) => { e.preventDefault(); create(); }}>
