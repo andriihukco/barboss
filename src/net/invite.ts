@@ -45,6 +45,8 @@ export function catchTable(): void {
   try { sessionStorage.setItem(TABLE, m[1].toLowerCase()); } catch { /* private mode */ }
   history.replaceState(null, '', '/');
 }
+/** Keeps the picture messengers show for a game link. Only the host's own link that still works is accepted; a failure leaves the bar's sign. */
+export async function saveTableCard(code: string, png: Blob): Promise<void> { await fetch(`/api/table-card/${code}`, { method: 'POST', body: png }).catch(() => undefined); }
 /** The code waiting to be used, taken once. */
 export function takeTable(): string | null {
   try { const c = sessionStorage.getItem(TABLE); sessionStorage.removeItem(TABLE); return c; } catch { return null; }

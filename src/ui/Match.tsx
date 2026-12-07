@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { MATCHES, type MatchGame } from '../game/games';
 import { left, mine as groupOfMine, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import type { Call, MatchState, Side } from '../net/match';
-import { tableUrl } from '../net/invite';
+import type { Appearance } from '../models/look';
+import { saveTableCard, tableUrl } from '../net/invite';
+import { drawGameCard } from './inviteArt';
 import { Four, TicTacToe } from './Boards';
 import { GameScreen, Leaders } from './GameScreen';
 import { Hockey } from './Hockey';
@@ -11,9 +13,9 @@ import { Pool } from './Pool';
 const WHY = { won: '', draw: '', left: 'Суперник вийшов із гри', time: 'Час на хід вийшов' } as const;
 const word = (s: PoolState, side: Side) => { const g = groupOfMine(s, side); return g ? `${g === 'solid' ? 'цілі' : 'смугасті'}: ${left(s, g) || '8'}` : ''; };
 
-export interface MatchProps { state: MatchState; me: string; puck: () => number[] | null; onMove: (m: object) => void; onSeek: (g: MatchGame) => void; onAgain: () => void; onClose: () => void }
+export interface MatchProps { state: MatchState; me: string; /** The player's hero: drawn on the card messengers show for a game link. */ look?: Appearance; puck: () => number[] | null; onMove: (m: object) => void; onSeek: (g: MatchGame) => void; onAgain: () => void; onClose: () => void }
 /** A game against a real person: waiting, playing and the result. Billiards and hockey can be practised while nobody is there yet. */
-export function Match({ state: s, me, puck, onMove, onSeek, onAgain, onClose }: MatchProps) {
+export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClose }: MatchProps) {
   const info = MATCHES[s.game], play = s.phase === 'play', my = play && s.turn === s.side, [now, setNow] = useState(Date.now), [film, setFilm] = useState(false), [score, setScore] = useState<[number, number]>([0, 0]);
   useEffect(() => { const t = setInterval(() => { setNow(Date.now()); const p = puck(); if (p) setScore((o) => (o[0] === p[8] && o[1] === p[9] ? o : [p[8], p[9]])); }, 250); return () => clearInterval(t); }, [puck]);
   useEffect(() => { if (s.shot) setFilm(true); }, [s.shot]);
@@ -37,7 +39,7 @@ export function Match({ state: s, me, puck, onMove, onSeek, onAgain, onClose }: 
         <h3 className="text-xl font-black" role="status">{s.refused ? `${s.invited || 'Суперник'} зараз не грає` : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
         <p className="my-3">{s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. Перемога приносить гривні. ${info.help}.`}</p>
         {s.refused ? <button className="btn btn-primary mb-4 w-full" onClick={() => onSeek(s.game)}>Шукати суперника</button> : null}
-        {!s.refused && s.link && <TableLink code={s.link} title={info.title} />}
+        {!s.refused && s.link && <TableLink code={s.link} title={info.title} nick={me} look={look} />}
         <Leaders game={s.game} wins />
       </div></div>}
       {done && <div className="game-over late"><div className="panel">
@@ -62,8 +64,10 @@ export function CallCard({ call, onYes, onNo }: { call: Call; onYes: () => void;
 }
 
 /** The friend's link of a table: copy it or send it on. The game starts when the friend opens it. */
-function TableLink({ code, title }: { code: string; title: string }) {
+function TableLink({ code, title, nick, look }: { code: string; title: string; nick: string; look?: Appearance }) {
   const url = tableUrl(code), [done, setDone] = useState(false);
+  // The card messengers show next to the link: drawn as soon as there is a link, before it is sent anywhere.
+  useEffect(() => { if (look) void drawGameCard({ nick: nick || look.name, look, title, players: 'Гра на двох', table: false }).then((png) => png && saveTableCard(code, png)); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
   const copy = () => navigator.clipboard.writeText(url).then(() => setDone(true), () => setDone(false));
   const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text: `Зіграємо в ${title.toLowerCase()} у BarBoss?`, url }).catch(() => undefined); else void copy(); };
   return (

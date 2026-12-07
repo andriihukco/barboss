@@ -26,7 +26,7 @@ async function player() {
     return { status: r.status, body: await r.json().catch(() => null) as Any };
   };
   await call('session', { method: 'POST', body: '{}' });
-  return { rpc: async (fn: string) => (await call(`rpc/${fn}`, { method: 'POST', body: '{}' })).body, send: (data: Buffer) => call('invite-card', { method: 'POST', body: new Uint8Array(data) }), get: (path: string) => call(path) };
+  return { rpc: async (fn: string) => (await call(`rpc/${fn}`, { method: 'POST', body: '{}' })).body, send: (data: Buffer) => call('invite-card', { method: 'POST', body: new Uint8Array(data) }), table: (code: string, data: Buffer) => call(`table-card/${code}`, { method: 'POST', body: new Uint8Array(data) }), get: (path: string) => call(path) };
 }
 
 test('a friend link shows its sender, and only a card of the right size is kept', async () => {
@@ -43,4 +43,11 @@ test('a friend link shows its sender, and only a card of the right size is kept'
   assert.equal((await a.send(Buffer.alloc(2000))).status, 400, 'not a PNG');
   const stranger = await player();
   assert.equal((await stranger.send(png(1200, 630))).status, 400, 'no link, no card');
+});
+
+test('a game link picture is kept only for a link the sender hosts', async () => {
+  const a = await player();
+  assert.equal((await a.table('abcdefgh', png(1200, 630))).status, 404, 'no such link');
+  assert.equal(app.tableCard('abcdefgh'), null);
+  assert.equal(app.tableLink('abcdefgh'), null);
 });

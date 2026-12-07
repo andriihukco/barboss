@@ -8,7 +8,7 @@ import { resendMailer } from './mail';
 import { openDb } from './db';
 import { createBot } from './bot';
 import type { Keys } from './alerts';
-import { ROBOTS, SITE, SITEMAP, withAnalytics, withCard } from './seo';
+import { ROBOTS, SITEMAP, inviteCard, tableCard, withAnalytics, withCard } from './seo';
 
 /** Production server: the game's files, its API and its live connections, all in one process. */
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.pack': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
@@ -42,17 +42,27 @@ async function start() {
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' });
     return void res.end(Buffer.from(png));
   }
+  const page = async (c: Parameters<typeof withCard>[1]) => {
+    const html = withAnalytics(withCard(await readFile(join(ROOT, 'index.html'), 'utf8').catch(() => ''), c));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-encoding': 'gzip', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin' });
+    res.end(gzipSync(html));
+  };
   const invite = /^\/i\/([a-z0-9]{4,16})$/i.exec(asked);
   if (invite) {
-    // A friend's link: the page is the same game, but its link card names who invited them and shows their hero.
-    const who = (await db.query(`select coalesce(p.nick, p.appearance->>'name') as name, p.aura, (select count(*) from public.profiles f where f.invited_by = p.user_id)::int as joined, extract(epoch from c.updated_at)::bigint as card from public.profiles p left join public.invite_cards c on c.user_id = p.user_id where p.invite_code = $1 and not p.blocked`, [invite[1].toLowerCase()]).catch(() => ({ rows: [] }))).rows[0] as { name?: string; aura?: number; joined?: number; card?: string } | undefined;
-    const base = (await readFile(join(ROOT, 'index.html'), 'utf8').catch(() => '')), nick = who?.name?.slice(0, 25), code = invite[1].toLowerCase();
-    const html = withAnalytics(withCard(base, { path: `/i/${code}`, invite: true, title: nick ? `${nick} запрошує тебе у BarBoss` : 'Тебе запросили у BarBoss', description: who ? `Аура ${who.aura}, друзів у барі ${who.joined}. Заходь у бар, наливай коктейлі й співай караоке. Просто в браузері.` : 'Заходь у бар, наливай коктейлі, співай караоке й грай з друзями. Просто в браузері.', ...(who?.card ? { image: { url: `${SITE}/i/${code}.png?v=${who.card}`, alt: `Герой ${nick} у BarBoss` } } : {}) }));
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-encoding': 'gzip', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin' });
-    return void res.end(gzipSync(html));
+    // A friend's link: the page is the same game, but its link card names who invited them and shows their hero and pet.
+    const who = (await db.query(`select coalesce(p.nick, p.appearance->>'name') as name, p.aura, p.appearance->>'pet' as pet, p.appearance->>'petName' as "petName", (select count(*) from public.profiles f where f.invited_by = p.user_id)::int as joined, extract(epoch from c.updated_at)::bigint as card from public.profiles p left join public.invite_cards c on c.user_id = p.user_id where p.invite_code = $1 and not p.blocked`, [invite[1].toLowerCase()]).catch(() => ({ rows: [] }))).rows[0] as Parameters<typeof inviteCard>[1];
+    return page(inviteCard(invite[1].toLowerCase(), who));
   }
-  // A friend's table link is the same game page: the browser reads the code from the address.
-  const path = /^\/(admin\/?)?$/.test(asked) || /^\/t\/[a-z0-9]{6,12}$/i.test(asked) ? '/index.html' : normalize(asked), ext = extname(path);
+  // A game link: the picture the host's browser drew, then the page with the game's card.
+  const tablePng = /^\/t\/([a-z0-9]{6,12})\.png$/i.exec(asked), tablePic = tablePng && app.tableCard(tablePng[1].toLowerCase());
+  if (tablePng) {
+    if (!tablePic) { res.statusCode = 404; return void res.end('Not found'); }
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' });
+    return void res.end(tablePic);
+  }
+  const table = /^\/t\/([a-z0-9]{6,12})\/?$/i.exec(asked);
+  if (table) { const code = table[1].toLowerCase(); return page(tableCard(code, app.tableLink(code), !!app.tableCard(code))); }
+  const path = /^\/(admin\/?)?$/.test(asked) ? '/index.html' : normalize(asked), ext = extname(path);
   let f = files.get(path);
   if (!f) {
     if (!TYPES[ext] || path.includes('..')) { res.statusCode = 404; return void res.end('Not found'); }

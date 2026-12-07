@@ -15,6 +15,8 @@ import { classify } from './source';
 const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if (!c) throw new Refuse(400, 'bad_song'); return { n: c.n, title: c.title, artist: c.artist, apple: 0, carol: c.id }; };
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
+import type { MatchGame } from '../src/game/games';
+import type { PartyGame } from '../src/game/party';
 import { Parties } from './party';
 import { card, iceServers, prepare } from './social';
 import { verifyTelegram } from './telegram-login';
@@ -27,6 +29,12 @@ import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/ga
 import { DEFAULT_GROWTH, PLAN_COUNT, composePlan, sanitizeGrowth, type Growth } from '../src/game/growth';
 import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
 import { adminAlert, bidAlert, errorAlert, inviteAlert, nickAlert, topUpAlert, visitAlert, visitorAlert, type Alert, type Keys } from './alerts';
+
+/** A game link: a game for two (match) or a table for a company (party). */
+export type TableLink = { kind: 'match'; game: MatchGame; host: string; until: number; n: number } | { kind: 'party'; game: PartyGame; host: string; until: number; n: number };
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** A link card: only a PNG of exactly the size the card is drawn at (the signature, then the width and height in its header). */
+const isCard = (png: Buffer) => png.length >= 1000 && png.subarray(0, 8).equals(PNG) && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630;
 
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
@@ -74,6 +82,10 @@ export interface App {
   http: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
   upgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
   close: () => void;
+  /** What a game link stands for, for its link card; null once it has stopped working. */
+  tableLink: (code: string) => TableLink | null;
+  /** The picture the host's browser drew for a game link, while the link works. */
+  tableCard: (code: string) => Buffer | null;
 }
 
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
@@ -82,6 +94,14 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   // Games for two and tables for a company keep each other's players apart.
   const matches: Matches = new Matches((uid, game, rival) => db.call<number>({ uid }, 'match_won', { game, rival }), (m) => parties.has(m), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
   const parties: Parties = new Parties((uid, game) => db.call<number>({ uid }, 'match_won', { game }), (m) => matches.has(m));
+  /** A game link that still works, whichever kind of game it is for. */
+  const linkOf = (code: string): TableLink & { uid: string } | null => {
+    const m = matches.link(code);
+    if (m) return { kind: 'match', game: m.game, host: m.host, uid: m.uid, until: m.until, n: 1 };
+    const p = parties.link(code);
+    return p ? { kind: 'party', game: p.game, host: p.host, uid: p.uid, until: p.until, n: p.n } : null;
+  };
+  const tableCards = new Map<string, { png: Buffer; until: number }>();
   const halls = new Halls();
   halls.anySeason = testMoney;
   halls.findRoom = async (id) => {
@@ -523,13 +543,29 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       return { id: rows[0].id };
     }
 
+    const tableCode = /^\/api\/table-card\/([a-z0-9]{6,12})$/.exec(path)?.[1];
+    if (tableCode) {
+      // The picture of a game link, drawn by the host's browser. Only the host of a link that still works may give one; it lives as long as the link.
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      limit(req, 'tablecard', 20, 600);
+      const l = linkOf(tableCode);
+      if (!l || l.uid !== me.uid) throw new Refuse(404, 'not_found');
+      const png = await body(req, 500_000);
+      if (!isCard(png)) throw new Refuse(400, 'bad_image');
+      const now = Date.now();
+      for (const [k, c] of tableCards) if (c.until < now) tableCards.delete(k);
+      if (tableCards.size >= 300) tableCards.delete(tableCards.keys().next().value!);
+      tableCards.set(tableCode, { png, until: l.until });
+      return { ok: true };
+    }
+
     if (path === '/api/invite-card') {
       const me = await who(req);
       if (!me?.uid) throw new Refuse(401, 'no_auth');
       limit(req, 'invitecard', 20, 600);
       const png = await body(req, 500_000);
-      // Only a PNG of exactly the size the card is drawn at: the signature and the width and height in its header.
-      if (png.length < 1000 || !png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) throw new Refuse(400, 'bad_image');
+      if (!isCard(png)) throw new Refuse(400, 'bad_image');
       const { rows } = await db.query(`insert into public.invite_cards (user_id, png) select user_id, $2 from public.profiles where user_id = $1 and invite_code is not null and not blocked on conflict (user_id) do update set png = excluded.png, updated_at = now() returning updated_at`, [me.uid, png]);
       if (!rows.length) throw new Refuse(400, 'no_invite');
       return { ok: true };
@@ -688,6 +724,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       wss.handleUpgrade(req, socket, head, (ws) => { alive.add(ws); ws.on('pong', () => alive.add(ws)); ws.on('error', () => ws.terminate()); void connect(ws, req).catch((e: Error) => { console.error('ws', e.message); ws.close(1011); }); });
       return true;
     },
+    tableLink(code) { const l = linkOf(code); if (!l) return null; const { uid: _, ...shown } = l; return shown; },
+    tableCard(code) { const c = tableCards.get(code); return c && c.until > Date.now() && linkOf(code) ? c.png : null; },
     close() { clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); parties.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }
