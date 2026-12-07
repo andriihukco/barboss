@@ -26,3 +26,4 @@ export const Muted: Story = { args: { mic: false, ear: false } };
 /** An admin has a button for the staff panel. */
 export const Admin: Story = { args: { onAdmin: noop } };
 export const ChatUnread: Story = { args: { unread: 3, called: true } };
+export const MenuOpen: Story = { play: async ({ canvasElement }) => { (canvasElement.querySelector('[aria-label="Меню"]') as HTMLButtonElement).click(); } };
