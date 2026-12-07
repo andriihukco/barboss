@@ -502,14 +502,15 @@ export class Engine {
   private meet(sim: Sim, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const i = this.crowd.keepers.indexOf(sim), real = this.remotes.has(sim.id);
     if (i >= 0) { const s = STATIONS.find((x) => x.id === `bar${i}`)!.spot; return menu(`За стійкою ${sim.appearance.name}`, [['order', 'Замовити коктейль'], ['talk', 'Побалакати']], (id) => this.go(s, () => { this.player.yaw = s.yaw; if (id === 'order') this.doStation('order'); else this.talk(sim); })); }
-    const acts: [string, string][] = real ? [['profile', 'Профіль'], ['aura', '+1 аура'], ['wave', 'Помахати'], ['duel', 'Викликати на дуель'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['duel', 'Викликати на дуель'], ['wave', 'Помахати']];
+    const acts: [string, string][] = real ? [['profile', 'Профіль'], ['aura', '+1 аура'], ['wave', 'Помахати'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['games', 'Грати разом'], ['wave', 'Помахати']];
     if (!real) acts.push(['treat', 'Пригостити']);
     menu(sim.appearance.name, acts, (id) => {
       if (id === 'wave') { this.player.yaw = this.facing(sim); this.player.act('wave', 2.5); this.needs = addNeeds(this.needs, { social: 4 }); return; }
       if (id === 'aura' || id === 'mute' || id === 'profile') return this.cb.onEvent({ type: id, simId: sim.id });
-      if (id === 'games') return this.cb.onEvent({ type: 'games', simId: sim.id, name: sim.appearance.name, real });
+      // Every game for two is under one button; a computer guest is walked up to first.
+      if (id === 'games' && real) return this.cb.onEvent({ type: 'games', simId: sim.id, name: sim.appearance.name, real });
       this.approach(sim, () => {
-        if (id === 'treat') this.cb.onEvent({ type: 'treat', simId: sim.id }); else if (id === 'duel') this.cb.onEvent({ type: 'duel', simId: sim.id, name: sim.appearance.name, real }); else this.talk(sim);
+        if (id === 'treat') this.cb.onEvent({ type: 'treat', simId: sim.id }); else if (id === 'games') this.cb.onEvent({ type: 'games', simId: sim.id, name: sim.appearance.name, real }); else this.talk(sim);
       });
     });
   }

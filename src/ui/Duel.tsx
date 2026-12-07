@@ -5,7 +5,8 @@ import { match } from '../net/match';
 import { Modal } from './Modals';
 import { clack, ding, knock } from './sound';
 
-export interface Rival { id: string; name: string; real: boolean; game?: DuelGame }
+/** `game`: the rival already said yes to it. `pick`: this player chose it, so it is asked for (or started, against a computer guest) at once. */
+export interface Rival { id: string; name: string; real: boolean; game?: DuelGame; pick?: DuelGame }
 export const DUELS: [DuelGame, string, string][] = [['rps', 'Камінь, ножиці, папір', 'Три раунди'], ['arm', 'Армреслінг', 'Хто більше натисне за п’ять секунд'], ['quick', 'Швидка рука', 'Натисніть, щойно з’явиться вишня']];
 const SIGNS = ['Камінь', 'Папір', 'Ножиці'];
 /** 1: I win the round. Quick hand: fewer milliseconds are better. */
@@ -16,7 +17,7 @@ const show = (game: DuelGame, v: number) => (game === 'rps' ? SIGNS[v] : game ==
 /** Against a real player both sides send one number per round and each browser compares them (no prize). Against a computer guest the server throws for the guest,
  * keeps the clock, judges every round and pays the winner: the browser only says what the player did. */
 export function Duel({ rival, send, inbox, onWin, onClose }: { rival: Rival; send: (m: { kind: 'ask' | 'value'; game: DuelGame; round?: number; value?: number }) => void; inbox: DuelMessage[]; onWin: (prize: number) => void; onClose: () => void }) {
-  const [game, setGame] = useState<DuelGame | null>(rival.game ?? null), [ready, setReady] = useState(!!rival.game || !rival.real), [round, setRound] = useState(0);
+  const [game, setGame] = useState<DuelGame | null>(rival.game ?? rival.pick ?? null), [ready, setReady] = useState(!!rival.game || !rival.real), [round, setRound] = useState(0);
   const [cue, setCue] = useState(false), [prize, setPrize] = useState<number | null>(null), [mine, setMine] = useState<number | null>(null), [theirs, setTheirs] = useState<Record<number, number>>({}), [score, setScore] = useState([0, 0]), [note, setNote] = useState('');
   const need = game === 'arm' ? 1 : 2, over = Math.max(...score) >= need;
   useEffect(() => {
@@ -42,6 +43,8 @@ export function Duel({ rival, send, inbox, onWin, onClose }: { rival: Rival; sen
     return () => { match.duelHook = null; };
   }, [rival.real, game]); // eslint-disable-line
   useEffect(() => () => { if (!rival.real) match.duel({ stop: true }); }, []); // eslint-disable-line
+  // A game picked before this opened ("Грати разом"): ask for it, or start it against the computer guest.
+  useEffect(() => { const g = rival.pick; if (!g || rival.game) return; if (rival.real) send({ kind: 'ask', game: g }); else match.duel({ start: true, game: g }); }, []); // eslint-disable-line
   const answer = (v: number) => {
     setMine(v);
     if (rival.real) send({ kind: 'value', game: game!, round, value: v });
