@@ -12,7 +12,9 @@ export interface MatchState {
   end: { winner: Side | null; why: 'won' | 'draw' | 'left' | 'time'; prize: number } | null;
   /** The invited person is not free. */ refused: boolean; invited: string; /** The code of this player's table link while they wait for a friend to open it. */ link: string;
 }
-export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | { is: 'link'; code: string } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'end' } & NonNullable<MatchState['end']>));
+export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | { is: 'link'; code: string } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'duel'; phase: 'ready' | 'cue' | 'round' } & Partial<DuelRound>) | ({ is: 'end' } & NonNullable<MatchState['end']>));
+/** One round of a duel against a computer guest, judged by the server. */
+export interface DuelRound { round: number; mine: number; theirs: number; r: number; score: [number, number]; over: boolean; prize: number }
 interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; puck: number[] }
 
 export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: null, turn: 0, until: 0, cells: Array(9).fill(null), discs: Array(42).fill(0), pool: null, shot: null, end: null, refused: false, invited: '', link: '' };
@@ -23,6 +25,8 @@ class MatchClient {
   call: Call | null = null;
   /** The hockey table changes too often for React. */
   puck: number[] | null = null;
+  /** The open duel window listens here. */
+  duelHook: ((m: { phase: 'ready' | 'cue' | 'round' } & Partial<DuelRound>) => void) | null = null;
   private subs = new Set<() => void>();
   private shots = 0;
   link: ((m: object) => void) | null = null;
@@ -47,6 +51,8 @@ class MatchClient {
   accept(): void { const c = this.call; if (!c) return; this.ring(null); this.open(c.game, { id: c.from, name: c.name }, c.name); this.say({ do: 'yes', to: c.from, game: c.game }); }
   decline(): void { if (this.call && !this.call.open) this.say({ do: 'no', to: this.call.from }); this.ring(null); }
   move(m: object): void { this.say({ do: 'move', ...m }); }
+  /** A duel against a computer guest: `{ start, game }`, then `{ pick }`, `{ tap }` or `{ go }`, and `{ stop }` when the window closes. */
+  duel(m: object): void { this.say({ do: 'duel', ...m }); }
   leave(): void { this.pending = null; if (this.state.phase === 'wait' || this.state.phase === 'play') this.say({ do: 'leave' }); this.set({ ...EMPTY }); }
   /** The connection is gone, and the game with it. */
   lost(): void { this.call = null; if (this.state.phase === 'play') this.set({ phase: 'end', end: { winner: null, why: 'left', prize: 0 } }); else if (this.state.phase === 'wait') this.set({ ...EMPTY }); }
@@ -59,6 +65,7 @@ class MatchClient {
     else if (m.is === 'start') { this.call = null; this.puck = m.puck ?? null; this.set({ ...EMPTY, phase: 'play', game: m.game, side: m.side, rival: m.rival, ...view(m) }); }
     else if (m.is === 'move') { if (this.state.phase === 'play') this.set({ ...view(m), shot: m.shot && this.state.pool ? { n: ++this.shots, shot: m.shot, before: this.state.pool } : null }); }
     else if (m.is === 'puck') this.puck = m.puck;
+    else if (m.is === 'duel') this.duelHook?.(m);
     else if (m.is === 'end' && this.state.phase === 'play') this.set({ phase: 'end', end: { winner: m.winner, why: m.why, prize: m.prize } });
   }
 }

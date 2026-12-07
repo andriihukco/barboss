@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { drop, emptyFour, fourWinner, type Disc } from '../src/game/boards';
+import { drop, emptyFour, fourWinner, rps, type Disc } from '../src/game/boards';
 import { MATCHES, isMatch, type MatchGame } from '../src/game/games';
 import { faceOff, pack, play, type HockeyState } from '../src/game/hockey';
 import { winner, type Cell } from '../src/game/logic';
@@ -12,6 +12,15 @@ interface Match {
   cells: Cell[]; discs: Disc[]; pool: PoolState; hockey: HockeyState; want: [[number, number] | null, [number, number] | null]; heard: [number, number];
 }
 type Message = Record<string, unknown>;
+/** A duel against a computer guest, judged here: three rounds of rock-paper-scissors, one of arm wrestling, or the first to two quick draws. */
+type DuelGame = 'rps' | 'arm' | 'quick';
+interface Duel { game: DuelGame; round: number; score: [number, number]; phase: 'idle' | 'run' | 'wait' | 'cue'; goAt: number; taps: number; lastTap: number; timer: NodeJS.Timeout | null }
+const DUELS: readonly string[] = ['rps', 'arm', 'quick'];
+/** What the computer guest answers, as it was in the browser. */
+const guestAnswer = (g: DuelGame) => (g === 'rps' ? Math.floor(Math.random() * 3) : g === 'arm' ? 22 + Math.floor(Math.random() * 16) : 260 + Math.random() * 260);
+/** 1: the player wins the round. In a quick draw fewer milliseconds are better. */
+const duelRound = (g: DuelGame, me: number, them: number): number => (g === 'rps' ? rps(me, them) : Math.sign(g === 'arm' ? me - them : them - me));
+const ARM_MS = 5000, CUE_MIN = 1200, CUE_SPREAD = 2600, CUE_GIVE_UP = 3000, TAP_GAP = 80, ARM_MAX = 60;
 const LINK_TTL = 10 * 60_000, TICK = 1000 / 60, HOCKEY_LIMIT = 300_000, HOCKEY_IDLE = 25_000;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
 
@@ -23,18 +32,20 @@ export class Matches {
   private busy = new Map<Member, Match>();
   private budget = new Map<Member, { n: number; at: number }>();
   private called = new Map<string, number>();
+  private duels = new Map<Member, Duel>();
   /** Invitation links: a code stands for one player waiting at a table. */
   private links = new Map<string, { host: Member; game: MatchGame; until: number }>();
   private timer: NodeJS.Timeout | null = null;
   private last = 0; private frame = 0;
 
-  /** `won` pays the winner and says how much it was. */
-  constructor(private won: (uid: string, game: MatchGame) => Promise<number>, /** Says whether the player sits at a company table. */ private away: (m: Member) => boolean = () => false) {}
+  /** `won` pays the winner of a match (the loser is named so the same pair cannot trade wins all day) and says how much it was; `away` says whether the player sits at a company table;
+   * `duelWon` pays a duel won against a computer guest; `pace` shortens the waits in tests. */
+  constructor(private won: (uid: string, game: MatchGame, loser: string) => Promise<number>, private away: (m: Member) => boolean = () => false, private duelWon: (uid: string) => Promise<number> = () => Promise.resolve(0), private pace = 1) {}
   /** Is this player in a game for two? */
   has(m: Member): boolean { return this.busy.has(m); }
 
   join(m: Member): void { this.online.set(m.id, m); }
-  leave(m: Member): void { this.quit(m); this.online.delete(m.id); this.budget.delete(m); this.called.delete(m.id); }
+  leave(m: Member): void { this.quit(m); this.stopDuel(m); this.online.delete(m.id); this.budget.delete(m); this.called.delete(m.id); }
   close(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
   get playing(): number { return this.busy.size; }
 
@@ -48,7 +59,8 @@ export class Matches {
     b.n = Math.min(80, b.n + ((now - b.at) / 1000) * 45); b.at = now; this.budget.set(m, b);
     if (b.n < 1) return;
     b.n--;
-    if (p.do === 'leave') return this.quit(m);
+    if (p.do === 'leave') { this.stopDuel(m); return this.quit(m); }
+    if (p.do === 'duel') return this.duel(m, p, now);
     if (p.do === 'move') return this.move(m, p, now);
     if (p.do === 'no') { const o = this.online.get(String(p.to)); if (o && this.asked.get(o)?.to === m.id) { this.asked.delete(o); this.tell(o, { is: 'no' }); } return; }
     if (p.do === 'join') return this.joinLink(m, String(p.code ?? '').toLowerCase(), now);
@@ -154,7 +166,54 @@ export class Matches {
     const real = why === 'won' || x.moves >= 4 || x.hockey.score[0] + x.hockey.score[1] >= 3, pay = winner !== null && real;
     const send = (prize: number) => x.who.forEach((m, s) => this.tell(m, { is: 'end', winner, why, prize: s === winner ? prize : 0 }));
     if (!pay) return send(0);
-    this.won(x.who[winner!].uid, x.game).then(send, (e: Error) => { console.error('match', e.message); send(0); });
+    this.won(x.who[winner!].uid, x.game, x.who[1 - winner!].uid).then(send, (e: Error) => { console.error('match', e.message); send(0); });
+  }
+
+  private stopDuel(m: Member): void { const d = this.duels.get(m); if (d?.timer) clearTimeout(d.timer); this.duels.delete(m); }
+  /** The duel against a computer guest. The browser says which sign it throws, or taps; the server keeps the clock, throws for the guest and says who won. */
+  private duel(m: Member, p: Message, now: number): void {
+    const tell = (what: Message) => this.tell(m, { is: 'duel', ...what });
+    if (typeof p.game === 'string' && p.start === true) {
+      if (!DUELS.includes(p.game) || this.busy.has(m)) return;
+      this.stopDuel(m);
+      this.duels.set(m, { game: p.game as DuelGame, round: 0, score: [0, 0], phase: 'idle', goAt: 0, taps: 0, lastTap: 0, timer: null });
+      return tell({ phase: 'ready', game: p.game });
+    }
+    if (p.stop === true) return this.stopDuel(m);
+    const d = this.duels.get(m);
+    if (!d) return;
+    const done = (mine: number): void => {
+      if (d.timer) clearTimeout(d.timer);
+      d.timer = null; d.phase = 'idle';
+      const theirs = guestAnswer(d.game), r = duelRound(d.game, mine, theirs), round = d.round++;
+      if (r > 0) d.score[0]++; else if (r < 0) d.score[1]++;
+      const over = Math.max(...d.score) >= (d.game === 'arm' ? 1 : 2), won = over && d.score[0] > d.score[1];
+      const send = (prize: number) => tell({ phase: 'round', round, mine, theirs, r, score: d.score, over, prize });
+      if (over) this.duels.delete(m);
+      if (!won) return send(0);
+      this.duelWon(m.uid).then(send, (e: Error) => { console.error('duel', e.message); send(0); });
+    };
+    const later = (ms: number, job: () => void) => { d.timer = setTimeout(job, ms * this.pace); d.timer.unref(); };
+    if (d.game === 'rps') {
+      const pick = num(p.pick);
+      if (!Number.isInteger(pick) || pick < 0 || pick > 2) return;
+      return done(pick);
+    }
+    if (d.game === 'arm') {
+      // The first press starts the five seconds; the server counts the presses itself, no faster than a hand can.
+      if (p.tap !== true || d.phase === 'wait') return;
+      if (d.phase === 'idle') { d.phase = 'run'; d.taps = 0; d.lastTap = 0; later(ARM_MS, () => { d.phase = 'wait'; done(d.taps); }); }
+      if (now - d.lastTap >= TAP_GAP && d.taps < ARM_MAX) { d.taps++; d.lastTap = now; }
+      return;
+    }
+    // Quick draw: the cue comes at a time the server picks; the press is timed by the server's clock.
+    if (p.go === true && d.phase === 'idle') {
+      d.phase = 'wait';
+      later(CUE_MIN + Math.random() * CUE_SPREAD, () => { d.phase = 'cue'; d.goAt = Date.now(); tell({ phase: 'cue' }); later(CUE_GIVE_UP, () => done(9999)); });
+    } else if (p.tap === true) {
+      if (d.phase === 'wait') done(9999);
+      else if (d.phase === 'cue') done((Date.now() - d.goAt) / this.pace);
+    }
   }
 
   private tick(): void {

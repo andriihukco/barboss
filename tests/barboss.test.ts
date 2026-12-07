@@ -54,8 +54,8 @@ class Browser {
 test('money only moves by the rules', async () => {
   const b = await Browser.open();
   assert.equal((await b.rpc('buy_item', { item: 'cigs-step' })).wallet, 880);
-  assert.equal((await b.rpc('claim_reward', { kind: 'karaoke' })).wallet, 950);
-  await assert.rejects(b.rpc('claim_reward', { kind: 'karaoke' }), /too_fast/);
+  // A browser cannot pay itself for a song: the server pays karaoke when it has seen the turn (tests/trust.test.ts).
+  await assert.rejects(b.rpc('claim_reward', { kind: 'karaoke' }), /no_reward/);
   await assert.rejects(b.rpc('buy_item', { item: 'nothing' }), /no_item/);
   await assert.rejects(b.rpc('play_dice', { stake: -50 }), /bad_stake/);
   await assert.rejects(b.rpc('use_item', { stock: 'coffee' }), /no_stock/);
