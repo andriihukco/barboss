@@ -61,6 +61,9 @@ import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
 import { ding, doorbell, knock, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
 import { Jukebox } from './ui/Jukebox';
+import { MyRoom } from './ui/MyRoom';
+
+const GO_ERRORS: Record<string, string> = { no_room: 'Такої кімнати немає', no_access: 'Потрібне посилання з ключем', full: 'У кімнаті немає місць', closed: 'Власник змінив доступ: ви знову в барі', too_fast: 'Занадто швидко. Спробуйте за секунду' };
 import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
 import { Dying, LastChance, Summary } from './ui/Over';
@@ -74,7 +77,7 @@ import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
 
-type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'feed' | 'bus' | 'butt' | 'glass' | 'fined' }> | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'fined' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -194,6 +197,7 @@ export default function App() {
       return;
     }
     if (e.type === 'adseen') return adStore.look(e.slot, 'look');
+    if (e.type === 'roomexit') return hall.current?.go('main');
     if (e.type === 'music') return setOpen(e);
     if (e.type === 'roommusic') { const on = !roomMusicOn(); setRoomMusic(on); return say(on ? 'Музика в ігровій ввімкнена: її чути лише там' : 'Музику в ігровій вимкнено'); }
     if (e.type === 'mic') return void toggleMic();
@@ -276,9 +280,12 @@ export default function App() {
       const mine = nickRef.current, news = lines.filter((l) => l.kind === 'say' && l.from !== mine);
       if (news.length) setUnread((n) => n + news.length);
       if (news.some((l) => mentions(l.text, mine))) { setCalled(true); ding(); }
-    }, );
+    }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'));
     const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on));
     hall.current = h; voice.current = v;
+    // A link to somebody's room: «#room=<id>» or «#room=<id>:<key>». Followed once, when the bar is entered.
+    const invite = /^#room=([0-9a-f-]{36})(?::([\w-]{1,80}))?$/.exec(location.hash);
+    if (invite) { h.go(invite[1], invite[2]); history.replaceState(null, '', location.pathname + location.search); }
     // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
     let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
     if (want) void v.start().then(() => setMic(true), () => undefined);
@@ -426,7 +433,7 @@ export default function App() {
       {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onAdmin={isAdmin ? () => { setOpen(null); setOffice(true); engine.current?.enterOffice(); } : undefined} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
-          first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
+          first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}
       {playing && !bare && !office && chatOpen && <Chat lines={chatLines} me={profile?.nick ?? ''} names={[...new Set(chatLines.filter((l) => l.kind !== 'sys').map((l) => l.from))]} onSend={(t) => hall.current?.chat(t)} onClose={() => setChatOpen(false)} />}
@@ -499,6 +506,7 @@ export default function App() {
       {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
       {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
+      {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}

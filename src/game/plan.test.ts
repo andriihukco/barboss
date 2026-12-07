@@ -79,3 +79,9 @@ test('the stage is raised, and the DJ stands on it behind the singer', () => {
   const dj = planItems().find((i) => i.model === 'dj-booth')!;
   assert.ok(dj.x > 5.45 && podiumY(dj.x, dj.z) === PODIUM.h);
 });
+
+test('a new player room starts from a layout the server accepts', async () => {
+  const { STARTER, sanitizeRoom } = await import('./room');
+  const { DEFAULT_INTERIOR_CONFIG } = await import('./interior-style');
+  assert.doesNotThrow(() => sanitizeRoom(STARTER, DEFAULT_INTERIOR_CONFIG.floors.upper));
+});
