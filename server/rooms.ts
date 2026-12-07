@@ -1,10 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { RoomDraft } from '../src/game/room';
+import type { RoomDraft, RoomView } from '../src/game/room';
+export type { RoomView };
 
 /** A player's room as the server keeps it. The token hash is private to the server: it is never sent to a browser. */
 export interface StoredRoom extends RoomDraft { id: string; name: string; owner: string; kind: 'public' | 'private'; tokenHash: string | null }
-/** What a browser is told about the room it is in. */
-export interface RoomView extends RoomDraft { id: string; name: string; owner: string }
 
 export const roomTokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 /** Does `given` open this room? A public room opens for anybody; a private one for its owner, or for a token whose hash matches. */

@@ -6,7 +6,8 @@ import { change, heal, overall, readBody, rest, saveBody, type Body } from '../g
 import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { FLOOR_HEIGHT, FLOORS, landingFor, nearStairs, navForFloor, type InteriorFloor } from '../game/interior';
 import { STAIR_CENTER } from '../game/floor-layout';
-import { sanitizeInteriorConfig } from '../game/interior-style';
+import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
+import type { RoomView } from '../game/room';
 import { FEED_NEEDS } from '../game/feeding';
 import type { Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
@@ -63,7 +64,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'fined' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'fined' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -250,9 +251,27 @@ export class Engine {
     this.bind(); this.resize(); this.warm();
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
+  /** The bar's own upper floor and cellar, kept while the player is in a room of their own. */
+  private mainInterior: InteriorConfig | null = null; private inRoom = false;
+  /** Is the player in a room of a player (not the bar)? */
+  get inPlayerRoom(): boolean { return this.inRoom; }
+  /** Puts the player in a player's room (drawn as the upper floor, with its own colours), or back in the bar with `null`. Safe to call again for the same room: the drawing is rebuilt. */
+  enterRoom(room: RoomView | null): void {
+    if (!this.interior || (!room && !this.inRoom)) return;
+    const base = this.mainInterior ?? (this.mainInterior = this.interior.config);
+    if (room) {
+      this.inRoom = true;
+      this.interior.apply({ version: 2, floors: { ...base.floors, upper: room.style }, layouts: { ...base.layouts, upper: room.layout } });
+      this.changeFloor('upper', true);
+    } else {
+      this.inRoom = false; this.interior.apply(base); this.changeFloor('ground', true);
+    }
+  }
   applyInteriorConfig(value: unknown): void {
     if (!this.interior) throw new Error('Interior is not ready');
-    this.interior.apply(sanitizeInteriorConfig(value));
+    // The admin changed the bar's floors: a player in a room of their own sees them when they come back.
+    if (this.inRoom) { this.mainInterior = sanitizeInteriorConfig(value); return; }
+    this.interior.apply(this.mainInterior = sanitizeInteriorConfig(value));
     // The floors may have been redrawn under the player: walk on the new grid, and start from the stairs if the spot is now a wall or a table.
     if (this.currentFloor !== 'ground') {
       this.nav = navForFloor(this.currentFloor, this.stage.room.stage);
@@ -328,11 +347,13 @@ export class Engine {
     this.cb.onMenu({ x: r.width / 2, y: r.height / 2, title, actions, run });
   }): void {
     if (!nearStairs(this.player.pos, this.currentFloor)) return;
+    // In a room of one's own the stairs lead only back to the bar.
+    if (this.inRoom) return menu('Кімната', [['exit', 'Вийти до бару']], () => this.cb.onEvent({ type: 'roomexit' }));
     const links = this.floorLinks(), actions: [string, string][] = links.map(([floor, label]) => [floor, label]);
     menu('Сходи', actions, (id) => { const next = links.find(([floor]) => floor === id)?.[0]; if (next) this.changeFloor(next); });
   }
-  private changeFloor(floor: InteriorFloor): void {
-    if (floor === this.currentFloor || !FLOORS.includes(floor)) return;
+  private changeFloor(floor: InteriorFloor, force = false): void {
+    if ((floor === this.currentFloor && !force) || !FLOORS.includes(floor)) return;
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
     this.interior.setFloor(floor);

@@ -1,9 +1,12 @@
+import { DEFAULT_LAYOUTS } from './floor-designs';
 import { layoutProblems, sanitizeLayout, type FloorLayout } from './floor-layout';
 import { sanitizeFloorStyle, type FloorStyle } from './interior-style';
 import { isRude } from './names';
 
 /** A player's own room: the drawing and the look of one floor, the same shapes the admin edits for the upper floor. */
 export interface RoomDraft { layout: FloorLayout; style: FloorStyle }
+/** What a browser is told about the room it is in. */
+export interface RoomView extends RoomDraft { id: string; name: string; owner: string }
 /** The most things one room holds, and the longest name. */
 export const ROOM_PROPS = 80, ROOM_NAME = 28;
 /** Things that only make sense in the main bar: the loudspeakers belong to its music machine, the shelf to its counter. */
@@ -29,3 +32,6 @@ export function sanitizeRoom(layout: unknown, style: unknown): RoomDraft {
   if (layoutProblems('upper', clean).length) throw new Error('blocked_room');
   return { layout: clean, style: look };
 }
+
+/** A new room starts as the upper floor looks now, without the things that belong to the bar. */
+export const STARTER: FloorLayout = { ...DEFAULT_LAYOUTS.upper, props: DEFAULT_LAYOUTS.upper.props.filter((p) => !ROOM_BANNED.has(p.model)).slice(0, ROOM_PROPS) };
