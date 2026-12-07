@@ -9,8 +9,20 @@ export function glassSize(c: Pick<Cocktail, 'glass'>): { r: number; h: number; y
   const [r, h, y] = c.glass === 'coupe' ? [0.05, 0.05, 0.09] : c.glass === 'highball' ? [0.033, 0.14, 0.07] : [0.042, 0.085, 0.043];
   return { r, h, y, low: c.glass === 'coupe' ? 0.35 : 0.88 };
 }
+/** Glasses and grips are built once per shape and colour; every glass in a hand is a clone that shares their geometry and materials (so nothing is left on the GPU when a hand lets go). */
+const made = new Map<string, THREE.Group>();
+const cached = (key: string, build: () => THREE.Group): THREE.Group => {
+  let t = made.get(key);
+  if (!t) {
+    made.set(key, (t = build()));
+    // Whoever lets go of a glass must leave what it shares alone.
+    t.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.userData.shared = true; (m.material as THREE.Material).userData.shared = true; } });
+  }
+  return t.clone(true);
+};
 /** Simple glass in the same blocky style as everything else. The drink inside is named 'liquid' so `setLevel` can lower it. */
-export function glassMesh(c: Pick<Cocktail, 'color' | 'glass'>): THREE.Group {
+export const glassMesh = (c: Pick<Cocktail, 'color' | 'glass'>): THREE.Group => cached(`${c.glass}|${c.color}`, () => buildGlass(c));
+function buildGlass(c: Pick<Cocktail, 'color' | 'glass'>): THREE.Group {
   const g = new THREE.Group(), { r, h, y, low } = glassSize(c);
   const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r * low, h, 8, 1, true), glass), drink = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r * low * 0.88, h * 0.75, 8), new THREE.MeshLambertMaterial({ color: c.color }));
   body.position.y = y; drink.position.y = y - h * 0.08; drink.name = 'liquid'; drink.userData.full = { y: y - h * 0.08, h: h * 0.75 }; g.add(body, drink);
@@ -28,7 +40,8 @@ export function setLevel(g: THREE.Object3D, k: number): void {
  * Fingers round a glass, for a rig without finger bones: four curled fingers as arcs round the glass and a thumb on the other side, with a palm block.
  * `palm` is the angle round the glass where the palm rests (0 = +x; positive turns towards -z). Fingers wrap the far way, the thumb the near way.
  */
-export function gripMesh(c: Pick<Cocktail, 'glass'>, skin: string, palm: number, wrap: 1 | -1 = 1): THREE.Group {
+export const gripMesh = (c: Pick<Cocktail, 'glass'>, skin: string, palm: number, wrap: 1 | -1 = 1): THREE.Group => cached(`grip|${c.glass}|${skin}|${palm}|${wrap}`, () => buildGrip(c, skin, palm, wrap));
+function buildGrip(c: Pick<Cocktail, 'glass'>, skin: string, palm: number, wrap: 1 | -1): THREE.Group {
   const g = new THREE.Group(), { r, h, y, low } = glassSize(c), mat = new THREE.MeshLambertMaterial({ color: skin, flatShading: true });
   // A coupe is held by its bowl's lower half; the others round the middle.
   const at = c.glass === 'coupe' ? y - h * 0.15 : y, rr = (k: number) => r * (low + (1 - low) * (0.5 + k / h)) + 0.008;

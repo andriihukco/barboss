@@ -9,6 +9,7 @@ import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
 import { glassMesh, gripMesh } from './glass';
+import { cigarette, snowball } from './props';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
@@ -155,10 +156,8 @@ export class Sim {
   hold(what: Cocktail | 'cig' | 'snow' | null): void {
     this.prop?.removeFromParent(); this.prop = null; this.holding = what;
     if (!what) return;
-    if (what === 'cig') {
-      const g = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), new THREE.MeshBasicMaterial({ color: '#f4efe4' })), e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), new THREE.MeshBasicMaterial({ color: '#ff6a1f' }));
-      c.rotation.x = e.rotation.x = Math.PI / 2; c.position.z = 0.05; e.position.z = 0.1; g.add(c, e); this.prop = g;
-    } else if (what === 'snow') { this.prop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' })); }
+    if (what === 'cig') this.prop = cigarette();
+    else if (what === 'snow') this.prop = snowball();
     else { this.prop = glassMesh(what); this.prop.add(gripMesh(what, this.appearance.skin || '#eab38c', Math.PI)); this.prop.scale.setScalar(1.35); }
     this.prop.position.set(-0.1, -0.03, 0.03);
     this.person.bones.RightHand.add(this.prop);
