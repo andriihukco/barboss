@@ -2,14 +2,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { SmokeBar } from './SmokeBar';
 
 const lit = { left: 0.7, ash: 0.12, busy: false, aim: false, target: null };
-const meta = { title: 'Місто/Цигарка', component: SmokeBar, args: { cig: lit, onPuff: () => undefined, onTap: () => undefined, onAim: () => undefined }, decorators: [(S) => <div style={{ position: 'relative', height: 260 }}><S /></div>] } satisfies Meta<typeof SmokeBar>;
+const meta = { title: 'Місто/Цигарка', component: SmokeBar, args: { cig: lit, onPuff: () => undefined, onTap: () => undefined, onAim: () => undefined }, decorators: [(S) => <div style={{ position: 'fixed', inset: 0, background: '#3b4a6b' }}><S /></div>] } satisfies Meta<typeof SmokeBar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
-/** Aiming, before the first drag: the panel says what to do and how to put it off. */
+/** Aiming, before the first drag: the corner says what to do, the main button puts it off. */
 export const Loading: Story = { args: { cig: { ...lit, aim: true } } };
 /** Aiming over an urn. */
 export const OnBin: Story = { args: { cig: { ...lit, aim: true, target: 'bin' } } };
