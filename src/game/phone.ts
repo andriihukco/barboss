@@ -33,6 +33,20 @@ export function clean(v: unknown): Stroke[] | null {
   }
   return out;
 }
+/** How many points a drawing has. */
+export const pointsOf = (d: readonly Stroke[]) => d.reduce((n, s) => n + (s.length - 2) / 2, 0);
+/** The drawing as it was after its first `n` points: the replay of a drawing grows it point by point, in the order it was drawn. */
+export function partial(d: readonly Stroke[], n: number): Stroke[] {
+  const out: Stroke[] = [];
+  for (const s of d) {
+    if (n <= 0) break;
+    const k = Math.min((s.length - 2) / 2, n);
+    out.push(s.slice(0, 2 + k * 2)); n -= k;
+  }
+  return out;
+}
+/** Milliseconds a replay takes: long enough to watch even a few lines, fast for big drawings, never longer than `most`. */
+export const replayTime = (d: readonly Stroke[], most = 2800) => (pointsOf(d) ? Math.max(1200, Math.min(most, pointsOf(d) * 18 + d.length * 60)) : 0);
 export const kindOf = (step: number) => (step % 2 ? 'draw' : 'write');
 /** Which chain player `p` works on at `step`. */
 export const chainOf = (s: Phone, p: number, step = s.step) => (p - step + s.players * 8) % s.players;
