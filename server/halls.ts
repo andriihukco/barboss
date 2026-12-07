@@ -81,6 +81,8 @@ export class Halls {
   anySeason = false;
   /** The bar's uploaded songs for the music machine; the server refreshes it when the admin changes the library. */
   library: LibTrack[] = [];
+  /** The bar's own music runs on one clock for the whole bar, even while no hall has anybody in it: a reload picks the song up where it is. */
+  radio = (() => { const r = new Playlist(); r.xmas = () => this.winter; r.library = () => this.library; r.bar = () => this.bar; return r; })();
   /** The admin's bar playlist (server/library.ts barTracks). */
   bar: { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[]; playing: boolean; volume: number } = { mode: 'all', tracks: [], playing: true, volume: 100 };
   /** The bar playlist changed: every hall drops its filler and starts the new choice now. */
@@ -88,12 +90,14 @@ export class Halls {
     // A new volume only reaches the browsers; a new choice of music starts it over.
     const same = JSON.stringify({ ...this.bar, volume: 0 }) === JSON.stringify({ ...bar, volume: 0 });
     this.bar = bar;
-    for (const [h, room] of this.rooms) { if (!same) room.play.restart(at); this.music(h, at); }
+    if (!same) this.radio.restart(at);
+    for (const [h, room] of this.rooms) { room.play.tick(at); this.music(h, at); }
   }
   /** The admin skips the bar's own song in every hall. @returns how many halls moved on. */
   skipBar(at = Date.now()): number {
     let n = 0;
-    for (const [h, room] of this.rooms) if (room.play.skip(at)) { n++; this.music(h, at); }
+    this.radio.skip(at);
+    for (const [h, room] of this.rooms) if (room.play.tick(at)) { n++; this.music(h, at); }
     return n;
   }
 
@@ -135,6 +139,7 @@ export class Halls {
   tick(at = Date.now()): void {
     const began = performance.now();
     this.flushComings(at);
+    this.radio.tick(at);
     for (const [h, room] of this.rooms) {
       const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
       if (moved) this.mute(h, singer, room);
@@ -181,7 +186,7 @@ export class Halls {
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
-    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; room.play.library = () => this.library; room.play.bar = () => this.bar; this.rooms.set(best, room);
+    const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; room.play.library = () => this.library; room.play.bar = () => this.bar; room.play.radio = () => { this.radio.tick(Date.now()); return this.radio.now; }; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
