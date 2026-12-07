@@ -5,7 +5,11 @@ import { NOTE_MAX, STEPS, reviewProblem, type Book, type Scale } from '../game/g
 import { MAX_STAGE, OPEN_AT, SEATS } from '../game/layout';
 import { CAT_COOLDOWN, FEED_NEEDS, PET_COOLDOWN } from '../game/feeding';
 import { SONG_PRICE } from '../game/queue';
-import { store } from '../net/store';
+import { store, type PastGuest } from '../net/store';
+import type { Appearance } from '../models/look';
+import { AURA, AURA_FIXED, BADGES, EMPTY_STATS, LEVEL_TITLES, auraLine, type PlayerStats } from '../game/ranks';
+import { Ranks } from './PlayerCard';
+import { Shot } from './Shot';
 import { EarnList } from './Earn';
 import { ArtAura, ArtEarn, ArtFeed, ArtHall, ScaleIcon } from './BookArt';
 import { MARKS, drawPlan, edgeOf, hallSize, planSize, type Mark, type PlanState } from './plan';
@@ -44,7 +48,7 @@ const Icon = ({ name, className = 'size-5' }: { name: IconName; className?: stri
 
 const PAGES: { id: string; title: string; icon: IconName }[] = [
   { id: 'about', title: 'Про гру', icon: 'about' }, { id: 'rules', title: 'Правила', icon: 'rules' }, { id: 'how', title: 'Як грати', icon: 'how' }, { id: 'mech', title: 'Механіка', icon: 'mech' },
-  { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
+  { id: 'guide', title: 'Довідник', icon: 'crown' }, { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
 ];
 const LAST = PAGES.length - 1;
 const GUESTBOOK = PAGES.findIndex((p) => p.id === 'book');
@@ -159,20 +163,81 @@ function MapPage({ plan }: { plan: PlanState | null }) {
   </>;
 }
 
-function Guests({ plan }: { plan: PlanState | null }) {
-  // The reader is a player too: «Ви» comes first in that list.
-  const names = (k: Mark['kind']) => plan?.people.filter((m) => (k === 'player' ? m.kind === 'me' || m.kind === 'player' : m.kind === k)).sort((a, b) => +(b.kind === 'me') - +(a.kind === 'me')).map((m) => (m.kind === 'me' ? `${m.name} (ви)` : m.name)) ?? [];
-  const groups: [string, Mark['kind']][] = [['Гравці', 'player'], ['Бармени', 'staff'], ['Гості', 'guest']];
+/** One guest as a tile: face, name, aura. Players open their profile; computer guests and barmen do not. */
+function GuestTile({ nick, aura, vip, look, note, onOpen }: { nick: string; aura?: number; vip?: boolean; look?: Appearance; note?: string; onOpen?: () => void }) {
+  const body = <>
+    {look ? <Shot of={{ look, frame: 'face' }} className="size-14 rounded-full bg-gradient-to-br from-[#f3d9b8] to-[#b3123d]/20" /> : <span className="grid size-14 place-content-center rounded-full bg-wood/10 text-xl font-black text-wood/70" aria-hidden>{nick.slice(0, 1).toUpperCase()}</span>}
+    <span className="w-full truncate text-sm font-black">{nick}{vip && ' ◆'}</span>
+    {(aura !== undefined || note) && <span className="text-xs font-semibold text-wood/65">{aura !== undefined ? `✦ ${aura}` : ''}{note ? `${aura !== undefined ? ' · ' : ''}${note}` : ''}</span>}
+  </>;
+  const cls = 'grid min-h-11 w-full justify-items-center gap-1 rounded-xl border border-wood/10 bg-white/60 p-2 text-center';
+  return onOpen ? <button className={`${cls} hover:border-cherry/40 focus-visible:border-cherry active:scale-[.98]`} onClick={onOpen} aria-label={`Профіль ${nick}`}>{body}</button> : <div className={cls}>{body}</div>;
+}
+const GRID = 'mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5';
+/** "Сьогодні", "Вчора", or the date with the day of the week. Days come as Kyiv dates. */
+function dayTitle(day: string): string {
+  const kyiv = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }), now = new Date();
+  if (day === kyiv(now)) return 'Сьогодні';
+  if (day === kyiv(new Date(now.getTime() - 86_400_000))) return 'Вчора';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
+
+function Guests({ plan, past, onProfile }: { plan: PlanState | null; past: PastGuest[] | null | 'failed'; onProfile?: (nick: string) => void }) {
+  const known = new Map((Array.isArray(past) ? past : []).map((g) => [g.nick, g] as const));
+  const here = plan?.people.filter((m) => m.kind === 'me' || m.kind === 'player').sort((a, b) => +(b.kind === 'me') - +(a.kind === 'me')) ?? [];
+  const others = plan?.people.filter((m) => m.kind === 'staff' || m.kind === 'guest') ?? [];
+  const days = Array.isArray(past) ? [...past.reduce((map, g) => map.set(g.day, [...(map.get(g.day) ?? []), g]), new Map<string, PastGuest[]>())] : [];
   return <>
     <h2>Гості</h2>
-    {plan ? <div className="mt-2 grid gap-3 md:grid-cols-3">
-      {groups.map(([title, k]) => <section key={k}>
-        <h3 className="flex items-center gap-1.5 font-black"><span className="size-3 rounded-full" style={{ background: MARKS[k][0] }} />{title}: {names(k).length}</h3>
-        <ul className="mt-1 text-sm">{names(k).length ? names(k).map((n, i) => <li key={`${n}${i}`} className="border-b border-wood/10 py-1 last:border-0">{n}</li>) : <li className="text-wood/60">Нікого</li>}</ul>
+    <h3 className="mt-2 font-black">Зараз у барі: {here.length}</h3>
+    {plan ? here.length ? <div className={GRID}>{here.map((m, i) => {
+      const g = known.get(m.name);
+      return <GuestTile key={`${m.name}${i}`} nick={m.name} aura={g?.aura} vip={g?.vip} look={g?.look} note={m.kind === 'me' ? 'ви' : undefined} onOpen={onProfile && m.name !== 'Гість' ? () => onProfile(m.name) : undefined} />;
+    })}</div> : <p className="mt-1 text-sm text-wood/60">Нікого з гравців.</p> : <Unavailable />}
+    {!!others.length && <p className="mt-2 text-sm text-wood/70">Ще в залі: {others.map((m) => m.name).join(', ')}.</p>}
+    <h3 className="mt-5 font-black">Хто заходив</h3>
+    {past === null ? <div className={GRID} role="status" aria-label="Завантаження гостей">{[0, 1, 2].map((i) => <span key={i} className="h-24 animate-pulse rounded-xl bg-wood/10" />)}</div>
+      : past === 'failed' ? <Unavailable />
+      : !days.length ? <p className="mt-1 text-sm text-wood/60">За 30 днів ще нікого.</p>
+      : days.map(([day, list]) => <section key={day} className="mt-3" aria-label={dayTitle(day)}>
+        <h4 className="sticky top-0 z-[1] -mx-1 bg-[#faf8f5]/95 px-1 py-1 text-sm font-black text-cherry first-letter:uppercase">{dayTitle(day)} <span className="font-semibold text-wood/60">· {list.length}</span></h4>
+        <div className={GRID}>{list.map((g) => <GuestTile key={g.nick} nick={g.nick} aura={g.aura} vip={g.vip} look={g.look} note={hhmm(g.at)} onOpen={onProfile ? () => onProfile(g.nick) : undefined} />)}</div>
       </section>)}
-    </div> : <Unavailable />}
     <h3 className="mt-5 font-black">Постійні відвідувачі</h3>
     <p className="mt-1 text-sm">{[...NPC_NAMES.female, ...NPC_NAMES.male].join(', ')}.</p>
+  </>;
+}
+
+/** Everything in one place: controls, money, aura, levels, roles and every achievement, with the reader's own progress. */
+function Guide({ mine }: { mine: PlayerStats | null }) {
+  const plus = [...Object.values(AURA).filter((r) => r.delta > 0).map((r) => [r.label, r.delta, r.cap] as const), ...AURA_FIXED.filter(([, d]) => d > 0).map(([l, d]) => [l, d, 0] as const)];
+  const minus = [...Object.values(AURA).filter((r) => r.delta < 0).map((r) => [r.label, r.delta, r.cap] as const), ...AURA_FIXED.filter(([, d]) => d < 0).map(([l, d]) => [l, d, 0] as const)];
+  const Row = ({ label, d, cap }: { label: string; d: number; cap: number }) => <li className="flex justify-between gap-3 border-b border-wood/10 py-1.5 last:border-0"><span>{label}{cap ? <span className="text-wood/55"> · до {cap} на добу</span> : null}</span><b className={`shrink-0 ${d < 0 ? 'text-cherry' : ''}`}>{auraLine(d)}</b></li>;
+  return <>
+    <h2>Довідник</h2>
+    <p className="mt-1 text-sm">Усі правила бару в одному місці. Числа беруться з того самого коду, за яким працює гра.</p>
+    <h3 className="mt-4 font-black">Керування</h3>
+    <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">{KEYS.map(([k, label]) => <li key={k}><b>{k}</b>: {label}</li>)}</ul>
+    <p className="mt-2 text-sm">На телефоні: торкніться підлоги, щоб піти; торкніться людини чи речі, щоб обрати дію. Інвентар, мікрофон і чат — кнопки внизу екрана.</p>
+    <h3 className="mt-4 font-black">Економіка</h3>
+    <p className="mt-1 text-sm">Гроші в грі — гривні, несправжні. Їх заробляють роботою та іграми і витрачають на коктейлі, їжу, пісні в автоматі ({SONG_PRICE} ₴), одяг, корм для тварин і рекламу на вулиці. Баланс видно в телефоні.</p>
+    <EarnList className="mt-1" />
+    <p className="mt-2 text-sm">Деякий одяг відкривається аурою: корона від 10, німб від 25.</p>
+    <h3 className="mt-4 font-black">Аура: плюс</h3>
+    <ul className="mt-1 text-sm">{plus.map(([l, d, c]) => <Row key={l} label={l} d={d} cap={c} />)}</ul>
+    <p className="mt-1 text-xs text-wood/65">Дарувати ауру іншому гравцю можна після 10 хвилин гри, до 3 разів на добу і одній людині раз на добу.</p>
+    <h3 className="mt-4 font-black">Аура: мінус</h3>
+    <ul className="mt-1 text-sm">{minus.map(([l, d, c]) => <Row key={l} label={l} d={d} cap={c} />)}</ul>
+    <p className="mt-1 text-xs text-wood/65">Аура не опускається нижче нуля. Гра показує лише зміну аури, без пояснень: правила тут.</p>
+    <h3 className="mt-4 font-black">Рівні</h3>
+    <p className="mt-1 text-sm">Досвід: 20 за кожне досягнення, 10 за кожен день у барі, 2 за кожну одиницю аури. Рівень 2 — від 50 досвіду, 3 — від 150, 4 — від 300, і далі ширшими кроками.</p>
+    <ul className="mt-1 grid grid-cols-2 gap-x-3 text-sm">{LEVEL_TITLES.map(([n, t]) => <li key={n}><b>{n}+</b>: {t}</li>)}</ul>
+    <h3 className="mt-4 font-black">Ролі на профілі</h3>
+    <ul className="mt-1 text-sm">{Object.values(BADGES).map((b) => <li key={b.label} className="border-b border-wood/10 py-1.5 last:border-0"><b>{b.label}</b>: {b.text}</li>)}</ul>
+    <h3 className="mt-4 font-black">Досягнення</h3>
+    <p className="mt-1 text-sm">{mine ? 'Ваш поступ — праворуч від кожного.' : 'Відкрийте книгу в барі під своїм ім’ям, щоб бачити свій поступ.'}</p>
+    <Ranks stats={mine ?? EMPTY_STATS} open />
   </>;
 }
 
@@ -281,7 +346,21 @@ const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-r
 const progress = (t: Turn) => Math.min(1, Math.max(0, -t.angle / FLAT));
 
 /** «Куточок споживача»: a book about the bar. Pages: about, rules, how to play, mechanics, hall map, guests, guest book, contacts. The map and guests are live; pages turn like paper and can be dragged. */
-export function InfoBoard({ read, onClose, api = LIVE }: { read: () => PlanState | null; onClose: () => void; api?: BookApi }) {
+/** The guests of the last 30 days and the reader's own numbers, fetched once when the book opens. */
+function usePeople(me: string | null, live: boolean, demo?: { past: PastGuest[]; mine: PlayerStats | null }) {
+  const [past, setPast] = useState<PastGuest[] | null | 'failed'>(live ? null : demo?.past ?? []), [mine, setMine] = useState<PlayerStats | null>(demo?.mine ?? null);
+  useEffect(() => {
+    if (!live) return;
+    let on = true;
+    store.guests().then((g) => on && setPast(g), () => on && setPast('failed'));
+    if (me) store.playerCard({ nick: me }).then((c) => on && setMine(c.stats), () => undefined);
+    return () => { on = false; };
+  }, [me, live]);
+  return { past, mine };
+}
+
+export function InfoBoard({ read, onClose, api = LIVE, onProfile, me = null, demo }: { read: () => PlanState | null; onClose: () => void; api?: BookApi; /** Opens a player's card by name. */ onProfile?: (nick: string) => void; /** The reader's own name, for their progress. */ me?: string | null; /** Stories: guests and progress without a server. */ demo?: { past: PastGuest[]; mine: PlayerStats | null } }) {
+  const people = usePeople(me, api === LIVE, demo);
   const [plan, setPlan] = useState(read), reader = useRef(read), [page, setPage] = useState(0), [turn, setTurn] = useState<Turn | null>(null), [turned, setTurned] = useState(false);
   const paper = useRef<HTMLDivElement>(null), tabs = useRef<HTMLElement>(null), drag = useRef<{ id: number; x: number; y: number; t: number; live: boolean; dir: 1 | -1 } | null>(null), timer = useRef<number>(0), shelf = useShelf(api);
   reader.current = read;
@@ -350,8 +429,8 @@ export function InfoBoard({ read, onClose, api = LIVE }: { read: () => PlanState
 
   const view = useMemo(() => (i: number): ReactNode => {
     const id = PAGES[i].id;
-    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'guests' ? <Guests plan={plan} /> : id === 'book' ? <Guestbook shelf={shelf} /> : <Contacts />;
-  }, [go, plan, shelf]);
+    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'guests' ? <Guests plan={plan} past={people.past} onProfile={onProfile} /> : id === 'guide' ? <Guide mine={people.mine} /> : id === 'book' ? <Guestbook shelf={shelf} /> : <Contacts />;
+  }, [go, plan, shelf, people.past, people.mine, onProfile]);
   const p = turn ? progress(turn) : 0;
   const shown = turn ? turn.land : page;
   return (

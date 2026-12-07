@@ -76,6 +76,7 @@ import { Atm } from './ui/Atm';
 import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
+import { auraLine } from './game/ranks';
 import './ui/lowpoly.css';
 import './ui/volume.css';
 import './ui/passport.css';
@@ -162,14 +163,15 @@ export default function App() {
   lookRef.current = look;
 
   const say = useCallback((t: string) => setToast(t), []);
-  const showPlayerCard = useCallback(async (target: string) => {
-    const request = ++cardRequest.current;
-    setPlayerCard({ simId: target, profile: null, loading: true, error: '' });
+  /** A figure in the hall (by its id: friends and voice work), or a name from the guest list (the card only). */
+  const showPlayerCard = useCallback(async (target: string | { nick: string }) => {
+    const request = ++cardRequest.current, simId = typeof target === 'string' ? target : '';
+    setPlayerCard({ simId, profile: null, loading: true, error: '' });
     try {
       const card = await store.playerCard(target);
-      if (request === cardRequest.current) setPlayerCard({ simId: target, profile: card, loading: false, error: '' });
+      if (request === cardRequest.current) setPlayerCard({ simId, profile: card, loading: false, error: '' });
     } catch (e) {
-      if (request === cardRequest.current) setPlayerCard({ simId: target, profile: null, loading: false, error: (e as Error).message });
+      if (request === cardRequest.current) setPlayerCard({ simId, profile: null, loading: false, error: (e as Error).message });
     }
   }, []);
   const closePlayerCard = () => { cardRequest.current++; setPlayerCard(null); };
@@ -236,13 +238,15 @@ export default function App() {
     // The server says what the butt did to the aura; the line names the result first.
     if (e.type === 'glass') return void store.returnGlass(e.place).then((r) => {
       setProfile((p) => p && { ...p, aura: r.aura });
+      if (!r.delta) return;
       if (r.delta > 0) ding(); else knock();
-      say({ tray: `+${r.delta} аури. Склянка на столі в мийній`, floor: `${r.delta} аури. Склянку лишили не в мийній`, early: 'Склянка в мийній. Аура — за склянку, яку пили хоча б 20 секунд', limit: 'Склянка в мийній. Аура за склянку — до 5 разів на добу' }[r.why]);
+      say(auraLine(r.delta));
     }, (x: Error) => say(x.message));
     if (e.type === 'butt') return void store.dropButt(e.place, e.at).then((r) => {
       setProfile((p) => p && { ...p, aura: r.aura });
+      if (!r.delta) return;
       if (r.delta > 0) ding(); else knock();
-      say({ bin: `+${r.delta} аури. Бичок в урні`, street: `${r.delta} аури. Бичок на тротуарі`, early: 'Бичок в урні. Аура — за цигарку, яку курили хоча б 30 секунд', limit: 'Бичок в урні. Аура за урну — до 5 разів на добу' }[r.why]);
+      say(auraLine(r.delta));
     }, (x: Error) => say(x.message));
     // The officer saw it: the server checks the light, the place and his distance again, and takes the aura.
     if (e.type === 'aura') return void store.giveAura(e.simId).then(() => { ding(); say(`+1 аура для ${engine.current?.nameOf(e.simId)}`); }, (x: Error) => say(x.message));
@@ -305,7 +309,7 @@ export default function App() {
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
       if (m.kind !== 'ask') return setInbox((list) => [...list, m]);
       setCall((c) => c ?? m);
-    }, (m) => void v.receive(m), (aura) => { ding(); say('Вам дали +1 ауру'); setProfile((p) => p && { ...p, aura }); }, (k) => setWatching((w) => (k.on ? k : w?.id === k.id ? null : w)), (j) => { setMachine(j); jukebox.hall(j.vol ?? 1); void jukebox.follow(j.now); }, setLine, (id, ear) => voice.current?.hear(id, ear), (lines, fresh) => {
+    }, (m) => void v.receive(m), (aura, delta) => { if (delta > 0) ding(); else knock(); say(auraLine(delta)); setProfile((p) => p && { ...p, aura }); }, (k) => setWatching((w) => (k.on ? k : w?.id === k.id ? null : w)), (j) => { setMachine(j); jukebox.hall(j.vol ?? 1); void jukebox.follow(j.now); }, setLine, (id, ear) => voice.current?.hear(id, ear), (lines, fresh) => {
       setChatLines((old) => { const seen = new Set(fresh ? old.map((l) => l.id) : []); return [...(fresh ? old : []), ...lines.filter((l) => !seen.has(l.id))].slice(-150); });
       if (!fresh || chatOpenRef.current) return;
       const mine = nickRef.current, news = lines.filter((l) => l.kind === 'say' && l.from !== mine);
@@ -550,7 +554,7 @@ export default function App() {
       {live && hud?.over?.done && <Summary cause={hud.over.cause} run={track.get()} onAgain={() => engine.current?.revive()} />}
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
-      {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} />}
+      {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} />}
       {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, share: details.share_socials, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram(), onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && !profile?.tg_username} />}
       {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
@@ -559,8 +563,8 @@ export default function App() {
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} musicVol={mix.music} onMusicVol={(v) => mixer.set({ music: v })} admin={isAdmin ? hallSound : undefined} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
-        friend={{ busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend }}
-        sound={playerCard.profile ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}
+        friend={playerCard.simId && !playerCard.profile?.me ? { busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend } : undefined}
+        sound={playerCard.profile && playerCard.simId && !playerCard.profile.me ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
       {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} onRefresh={reload} />}
     </main>
