@@ -67,7 +67,7 @@ import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
-export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'fined' } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: boolean; to?: string } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -940,12 +940,12 @@ export class Engine {
     if (Math.min(this.body.lungs, this.body.liver) < 1) { this.crit = (this.crit ?? LAST) - dt; if (this.crit <= 0) this.die('health'); } else this.crit = null;
   }
   private fineWait = 0;
-  /** On the zebra against the red light, with the officer close enough to see: he whistles and the server takes the aura (it checks all of this again). */
+  /** On the zebra against the red light, with the officer close enough to see: he whistles a warning. Nothing is taken. */
   private jaywalk(dt: number, p: THREE.Vector3): void {
     this.fineWait = Math.max(0, this.fineWait - dt);
     const st = this.stage.street;
     if (this.fineWait > 0 || !this.outside || this.riding || this.ride || !onZebra(p) || !redFor(serverNow()) || st.crossing.distance(p) > COP_SIGHT) return;
-    this.fineWait = 65; st.crossing.fine(); this.cb.onEvent({ type: 'fined' });
+    this.fineWait = 65; st.crossing.fine();
   }
   private die(cause: 'car' | 'health', dir = 0, speed = 0): void {
     if (this.death) return;

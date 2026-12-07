@@ -398,7 +398,7 @@ test('an empty glass on the dish table earns aura, left anywhere else costs it, 
   A.ws.close();
 });
 
-test('the officer at the zebra fines the player on it against the red light, once a minute, and the server checks the place, the light and the distance', async () => {
+test('the officer at the zebra only warns: no aura is taken, and the server still checks the place, the light and the distance', async () => {
   const b = await Browser.open(), A = await b.enter('Порушник'), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
   const stand = async (x: number, z: number) => { A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'idle', floor: 'ground' })); await new Promise((r) => setTimeout(r, 60)); };
   await db.query('update public.profiles set aura = 10 where user_id = $1', [uid]);
@@ -406,8 +406,7 @@ test('the officer at the zebra fines the player on it against the red light, onc
   try {
     clock.now = () => 6 * CYCLE_MS + 36000; // people's light is red, the officer waits at the far kerb
     await stand(9.9, 12);
-    assert.deepEqual(await b.rpc('fine_crossing', {}), { aura: 7, delta: -3, why: 'fine' });
-    assert.deepEqual(await b.rpc('fine_crossing', {}), { aura: 7, delta: 0, why: 'cooldown' }, 'not again within a minute');
+    assert.deepEqual(await b.rpc('fine_crossing', {}), { aura: 10, delta: 0, why: 'warn' }, 'a warning, no fine');
     await db.query(`update public.profiles set fined_at = now() - interval '2 minutes' where user_id = $1`, [uid]);
     clock.now = () => 6 * CYCLE_MS + 2000; // people may walk
     await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'nobody is fined on green');
@@ -415,7 +414,7 @@ test('the officer at the zebra fines the player on it against the red light, onc
     clock.now = () => 6 * CYCLE_MS + 36000;
     await stand(5, 12); await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'off the zebra');
     await stand(9.9, 7.5); await assert.rejects(b.rpc('fine_crossing', {}), /no_fine/, 'on the pavement, not on the road');
-    await stand(9.9, 12); assert.equal((await b.rpc('fine_crossing', {})).delta, -3);
+    await stand(9.9, 12); assert.equal((await b.rpc('fine_crossing', {})).delta, 0);
   } finally { clock.now = real; }
   A.ws.close();
 });

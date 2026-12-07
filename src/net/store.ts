@@ -71,7 +71,7 @@ export const store = {
   finishWelcome: () => rpc('finish_welcome'),
   /** Asked while typing a nickname. */
   /** The city to suggest from this device's address ('' when unknown). Never blocks the sign-up. */
-  myCity: (): Promise<string> => fetch('/api/place', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { city: '' }) as Promise<{ city?: string }>).then((j) => (typeof j.city === 'string' ? j.city : ''), () => ''),
+  myCity: (): Promise<string> => fetch('/api/place', { method: 'POST', credentials: 'same-origin', body: '{}' }).then((r) => (r.ok ? r.json() : { city: '' }) as Promise<{ city?: string }>).then((j) => (typeof j.city === 'string' ? j.city : ''), () => ''),
   nickFree: (nick: string): Promise<{ free: boolean; why: string | null }> => fetch(`/api/nick-free?n=${encodeURIComponent(nick)}`).then((r) => r.json() as Promise<{ free: boolean; why: string | null }>).catch(() => ({ free: true, why: 'offline' })),
   async playerCard(target: string): Promise<PublicProfile> {
     try {
@@ -91,7 +91,6 @@ export const store = {
   /** Where the butt of the cigarette just smoked ended up; the server decides what it does to the aura. */
   dropButt: (place: 'bin' | 'street', at: { x: number; z: number } | null) => call<{ aura: number; delta: number; why: 'bin' | 'street' | 'early' | 'limit' }>('drop_butt', { place, ...at }).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   /** The officer fined the player for crossing on red; the server decides whether it holds and what it costs. */
-  fineCrossing: () => call<{ aura: number; delta: number; why: 'fine' | 'cooldown' }>('fine_crossing', {}),
   /** Friends: asked by the hall id of somebody nearby; answered and removed by the account id the list hands out. */
   friends: () => call<Friend[]>('my_friends').catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
   askFriend: (target: string) => call<{ state: FriendState }>('friend_ask', { target }).then((r) => r.state, (e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
