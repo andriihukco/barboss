@@ -4,7 +4,14 @@ import { SIZE } from './layout';
 
 /** The upper floor and the cellar: a 7 x 5 grid of 3 m cells, reached through the stairwell north of the middle column. The admin edits these as data. */
 export type FloorId = 'upper' | 'basement';
-export const COLS = 7, ROWS = 5, CELL = 3, X0 = -10.5, Z0 = -10.5, DOOR = 1.2, WALL = 0.12;
+/** A block of cells: how many, and where the first one starts (metres). Cells are CELL metres square. */
+export interface GridSize { cols: number; rows: number; x0: number; z0: number }
+/** The upper floor and the cellar, and the room of a player: smaller, centred on the middle of the floor, without a stairwell. */
+export const ADMIN_GRID: GridSize = { cols: 7, rows: 5, x0: -10.5, z0: -10.5 };
+export const ROOM_GRID: GridSize = { cols: 5, rows: 4, x0: -7.5, z0: -6 };
+export const COLS = ADMIN_GRID.cols, ROWS = ADMIN_GRID.rows, CELL = 3, X0 = ADMIN_GRID.x0, Z0 = ADMIN_GRID.z0, DOOR = 1.2, WALL = 0.12;
+/** Where a player stands on arriving in a room, and where they leave it: just inside the middle of its south wall. */
+export const roomExit = (g: GridSize = ROOM_GRID): Point => ({ x: g.x0 + (g.cols * CELL) / 2, z: g.z0 + g.rows * CELL - 1 });
 /** The stairwell: one cell wide, behind the entry door in the north wall of the middle column. */
 export const STAIRWELL = { x0: -1.5, x1: 1.5, z0: -14.5, z1: Z0 };
 /** Where the spiral stairs stand, on every floor. */
@@ -38,7 +45,8 @@ export const MAX_PROPS = 140, MAX_NAME = 28;
 export const sizeOf = (model: string): [number, number] => CATALOG_BY_MODEL.get(model)?.size ?? SIZE[model] ?? [1, 1];
 export const knownModel = (model: string): boolean => CATALOG_BY_MODEL.has(model) || model === 'back-shelf';
 
-export const cellAt = (col: number, row: number): Point => ({ x: X0 + (col + 0.5) * CELL, z: Z0 + (row + 0.5) * CELL });
+export const cellAt = (col: number, row: number, g: GridSize = ADMIN_GRID): Point => ({ x: g.x0 + (col + 0.5) * CELL, z: g.z0 + (row + 0.5) * CELL });
+const cellAtIn = cellAt;
 export const linkKey = (col: number, row: number, to: 'e' | 's') => `${col},${row},${to}`;
 
 function segments(axis: 'x' | 'z', at: number, start: number, end: number, opening?: number): InteriorWall[] {
@@ -54,8 +62,8 @@ const FACE: Record<Exclude<Side, 'c'>, { nx: number; nz: number; yaw: number }> 
   n: { nx: 0, nz: -1, yaw: 0 }, e: { nx: 1, nz: 0, yaw: -Math.PI / 2 }, s: { nx: 0, nz: 1, yaw: Math.PI }, w: { nx: -1, nz: 0, yaw: Math.PI / 2 },
 };
 
-function place(floor: FloorId, p: LayoutProp): InteriorProp {
-  const [width, depth] = sizeOf(p.model), c = cellAt(p.col, p.row), info = CATALOG_BY_MODEL.get(p.model);
+function place(floor: FloorId, p: LayoutProp, g: GridSize): InteriorProp {
+  const [width, depth] = sizeOf(p.model), c = cellAt(p.col, p.row, g), info = CATALOG_BY_MODEL.get(p.model);
   const base = { id: p.id, room: `${floor}-${p.row}-${p.col}`, model: p.model, blocks: info ? info.kind !== 'wall' : true, ...(info?.y !== undefined ? { y: info.y } : {}) };
   if (p.side === 'c') {
     const turned = p.turn % 2 === 1;
@@ -66,13 +74,14 @@ function place(floor: FloorId, p: LayoutProp): InteriorProp {
 }
 
 /** Walls, doorways, furniture and the walking grid of one floor. */
-export function buildPlan(floor: FloorId, layout: FloorLayout): FloorPlan {
+export function buildPlan(floor: FloorId, layout: FloorLayout, g: GridSize = ADMIN_GRID, stairwell = g === ADMIN_GRID): FloorPlan {
+  const { cols: COLS, rows: ROWS } = g, cellAt = (c: number, r: number) => cellAtIn(c, r, g), X0 = g.x0, Z0 = g.z0;
   const rooms: InteriorRoom[] = Array.from({ length: COLS * ROWS }, (_, i) => { const col = i % COLS, row = Math.floor(i / COLS); return { ...cellAt(col, row), col, row, id: `${floor}-${row}-${col}` }; });
   const walls: InteriorWall[] = [], doors: InteriorDoor[] = [];
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
     const p = cellAt(col, row), left = X0 + col * CELL, right = left + CELL, back = Z0 + row * CELL, front = back + CELL;
     if (col === 0) walls.push(...segments('z', left, back, front));
-    if (row === 0) walls.push(...segments('x', back, left, right, col === 3 ? 0 : undefined));
+    if (row === 0) walls.push(...segments('x', back, left, right, stairwell && col === 3 ? 0 : undefined));
     if (col === COLS - 1) walls.push(...segments('z', right, back, front));
     else {
       const link = layout.links[linkKey(col, row, 'e')];
@@ -84,23 +93,26 @@ export function buildPlan(floor: FloorId, layout: FloorLayout): FloorPlan {
       if (link === 'door') { doors.push({ axis: 'x', at: front, center: p.x }); walls.push(...segments('x', front, left, right, p.x)); } else if (link !== 'open') walls.push(...segments('x', front, left, right));
     }
   }
-  // The entry door of the stairwell, and the stairwell's own three walls.
-  doors.push({ axis: 'x', at: Z0, center: 0 });
-  const { x0, x1, z0, z1 } = STAIRWELL, len = z1 - z0;
-  walls.push(
-    { axis: 'z', x: x0, z: (z0 + z1) / 2, w: WALL, d: len, length: len },
-    { axis: 'z', x: x1, z: (z0 + z1) / 2, w: WALL, d: len, length: len },
-    { axis: 'x', x: 0, z: z0, w: x1 - x0, d: WALL, length: x1 - x0 },
-  );
-  const props = layout.props.map((p) => place(floor, p)), entry: Point = { x: 0, z: -11.9 };
+  // The entry door of the stairwell, and the stairwell's own three walls. A room of a player has neither: it is left by the pad at its south wall.
+  if (stairwell) {
+    doors.push({ axis: 'x', at: Z0, center: 0 });
+    const { x0, x1, z0, z1 } = STAIRWELL, len = z1 - z0;
+    walls.push(
+      { axis: 'z', x: x0, z: (z0 + z1) / 2, w: WALL, d: len, length: len },
+      { axis: 'z', x: x1, z: (z0 + z1) / 2, w: WALL, d: len, length: len },
+      { axis: 'x', x: 0, z: z0, w: x1 - x0, d: WALL, length: x1 - x0 },
+    );
+  }
+  const props = layout.props.map((p) => place(floor, p, g)), entry: Point = stairwell ? { x: 0, z: -11.9 } : roomExit(g);
   const obstacles: Rect[] = [...walls, ...props.filter((prop) => prop.blocks)].map(({ x, z, w, d }) => ({ x, z, w, d }));
   const names = Object.entries(layout.names).map(([key, text]) => { const [col, row] = key.split(',').map(Number); return { col, row, text }; });
-  return { floor, rooms, walls, doors, props, nav: new NavGrid(-12, 12, -14.5, 5.2, obstacles), entry, obstacles, names };
+  const nav = stairwell ? new NavGrid(-12, 12, -14.5, 5.2, obstacles) : new NavGrid(g.x0 - 1.5, g.x0 + COLS * CELL + 1.5, g.z0 - 1.5, g.z0 + ROWS * CELL + 1.5, obstacles);
+  return { floor, rooms, walls, doors, props, nav, entry, obstacles, names };
 }
 
 /** What is wrong with a layout, in words an admin can act on. Empty means the floor can be walked and furnished as drawn. */
-export function layoutProblems(floor: FloorId, layout: FloorLayout): string[] {
-  const out: string[] = [], plan = buildPlan(floor, layout), name = (c: number, r: number) => `клітинка ${c + 1}:${r + 1}`;
+export function layoutProblems(floor: FloorId, layout: FloorLayout, g: GridSize = ADMIN_GRID, stairwell = g === ADMIN_GRID): string[] {
+  const { cols: COLS, rows: ROWS } = g, out: string[] = [], plan = buildPlan(floor, layout, g, stairwell), name = (c: number, r: number) => `клітинка ${c + 1}:${r + 1}`;
   const doorZones = plan.doors.map((d): Rect => d.axis === 'x' ? { x: d.center, z: d.at, w: DOOR + 0.3, d: 1.1 } : { x: d.at, z: d.center, w: 1.1, d: DOOR + 0.3 });
   const hit = (a: Rect, b: Rect, pad = 0) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + pad;
   const blocking = plan.props.filter((p) => p.blocks), src = new Map(layout.props.map((p) => [p.id, p]));
@@ -111,9 +123,9 @@ export function layoutProblems(floor: FloorId, layout: FloorLayout): string[] {
         : at.side === 'w' ? (at.col > 0 ? layout.links[linkKey(at.col - 1, at.row, 'e')] : undefined) : (at.row > 0 ? layout.links[linkKey(at.col, at.row - 1, 's')] : undefined);
       if (link === 'open') out.push(`${label}: біля цієї сторони немає стіни`);
     }
-    if (Math.abs(p.x) > 10.4 || p.z < Z0 - 0.01 || p.z > 4.4) out.push(`${label}: за межами поверху`);
+    if (p.x < g.x0 + 0.1 || p.x > g.x0 + COLS * CELL - 0.1 || p.z < g.z0 - 0.01 || p.z > g.z0 + ROWS * CELL - 0.1) out.push(`${label}: за межами ${stairwell ? 'поверху' : 'кімнати'}`);
     if (p.blocks && doorZones.some((z) => hit(p, z))) out.push(`${label}: заважає проходу в двері`);
-    if (p.blocks && hit(p, { x: 0, z: -11.6, w: 2.4, d: 2.2 })) out.push(`${label}: стоїть перед сходами`);
+    if (p.blocks && (stairwell ? hit(p, { x: 0, z: -11.6, w: 2.4, d: 2.2 }) : hit(p, { x: plan.entry.x, z: plan.entry.z, w: 2.4, d: 1.8 }))) out.push(`${label}: ${stairwell ? 'стоїть перед сходами' : 'стоїть перед виходом'}`);
   }
   for (let i = 0; i < blocking.length; i++) for (let j = i + 1; j < blocking.length; j++) if (hit(blocking[i], blocking[j], -0.02)) {
     const a = src.get(blocking[i].id)!, b = src.get(blocking[j].id)!;
@@ -132,7 +144,8 @@ const whole = (v: unknown, lo: number, hi: number): number => (typeof v === 'num
 const metres = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1.5 ? Math.round(v * 100) / 100 : bad());
 
 /** Checks a layout that came from a browser or the database. Throws `bad_interior_settings` on anything that is not one. */
-export function sanitizeLayout(value: unknown): FloorLayout {
+export function sanitizeLayout(value: unknown, g: GridSize = ADMIN_GRID): FloorLayout {
+  const { cols: COLS, rows: ROWS } = g;
   if (!isRecord(value) || !isRecord(value.names) || !isRecord(value.links) || !Array.isArray(value.props) || value.props.length > MAX_PROPS) return bad();
   const names: Record<string, string> = {};
   for (const [key, text] of Object.entries(value.names)) {

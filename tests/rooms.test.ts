@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { createApp, type App } from '../server/app';
 import { openDb, type Db } from '../server/db';
 import { DEFAULT_INTERIOR_CONFIG } from '../src/game/interior-style';
-import { DEFAULT_LAYOUTS } from '../src/game/floor-designs';
+import { STARTER } from '../src/game/room';
 
 type Any = any; // eslint-disable-line
 let app: App, db: Db, server: Server, base = '';
@@ -30,7 +30,7 @@ async function player(nick: string) {
 }
 
 
-const layout = { ...DEFAULT_LAYOUTS.upper, props: DEFAULT_LAYOUTS.upper.props.filter((p) => !['pa-speaker', 'back-shelf'].includes(p.model)).slice(0, 40) }, style = DEFAULT_INTERIOR_CONFIG.floors.upper;
+const layout = STARTER, style = DEFAULT_INTERIOR_CONFIG.floors.upper;
 const pro = (o: object) => JSON.parse(JSON.stringify(o));
 
 test('a player makes one room, and the server holds the token of a private one', async () => {
@@ -49,7 +49,7 @@ test('a room drawing the server cannot accept is refused, and the old one stays'
   await a.rpc('room_create', { name: 'Кімната', kind: 'public', layout, style });
   const chair = { id: 'x1', model: 'bistro-chair', col: 0, row: 0, side: 'c', shift: 0, inward: 0, turn: 0 };
   await assert.rejects(a.rpc('room_save', { layout: pro({ ...layout, props: [{ ...chair, model: 'pa-speaker' }] }), style }), /bad_prop/);
-  await assert.rejects(a.rpc('room_save', { layout: pro({ ...layout, props: Array.from({ length: 81 }, (_, i) => ({ ...chair, id: `c${i}` })) }), style }), /too_many_props/);
+  await assert.rejects(a.rpc('room_save', { layout: pro({ ...layout, props: Array.from({ length: 81 }, (_, i) => ({ ...chair, id: `c${i}`, col: i % 5, row: Math.floor(i / 5) % 4 })) }), style }), /too_many_props/);
   await assert.rejects(a.rpc('room_save', { layout: { ...layout, links: {} }, style }), /blocked_room/);
   await assert.rejects(a.rpc('room_save', { layout, style: { ...style, wall: 'red' } }), /bad_interior_settings/);
   await assert.rejects(a.rpc('room_create', { name: 'x', kind: 'public', layout, style }), /bad_room|room_limit/);

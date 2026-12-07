@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DEFAULT_LAYOUTS } from '../game/floor-designs';
-import { layoutProblems, type FloorLayout } from '../game/floor-layout';
+import { ROOM_GRID, layoutProblems, type FloorLayout } from '../game/floor-layout';
 import { DEFAULT_INTERIOR_CONFIG, type FloorStyle } from '../game/interior-style';
-import { ROOM_BANNED, ROOM_NAME, ROOM_PROPS, STARTER, type RoomKind } from '../game/room';
+import { ROOM_BANNED, ROOM_NAME, ROOM_PROPS, STARTER, sanitizeRoom, type RoomKind } from '../game/room';
 import { rpc } from '../net/api';
 import { FloorEditor } from './FloorEditor';
 import { GameScreen } from './GameScreen';
@@ -26,9 +25,14 @@ export function MyRoom({ inRoom, onGo, onClose }: { inRoom: boolean; onGo: (room
   const [room, setRoom] = useState<MyRoomData | null | undefined>(undefined), [draft, setDraft] = useState<{ layout: FloorLayout; style: FloorStyle } | null>(null);
   const [name, setName] = useState(''), [kind, setKind] = useState<RoomKind>('private'), [busy, setBusy] = useState(false), [error, setError] = useState(''), [note, setNote] = useState(''), [token, setToken] = useState<string | undefined>();
   const [sure, setSure] = useState(false);
-  const load = useCallback(() => { setError(''); void rpc<MyRoomData | null>('my_room').then((r) => { setRoom(r); setDraft(r ? { layout: r.layout, style: r.style } : null); }, (e) => { setRoom(null); setError(say(e)); }); }, []);
+  const load = useCallback(() => { setError(''); void rpc<MyRoomData | null>('my_room').then((r) => {
+    setRoom(r);
+    if (!r) return setDraft(null);
+    // A room drawn on the old, larger grid no longer fits: it opens as the starter room, and saving replaces it.
+    try { sanitizeRoom(r.layout, r.style); setDraft({ layout: r.layout, style: r.style }); } catch { setDraft({ layout: STARTER, style: r.style }); setNote('Кімнату зменшено до 15 на 12 м, тому стару схему скинуто. Збережіть, щоб оновити.'); }
+  }, (e) => { setRoom(null); setError(say(e)); }); }, []);
   useEffect(load, [load]);
-  const problems = useMemo(() => (draft ? layoutProblems('upper', draft.layout) : []), [draft]);
+  const problems = useMemo(() => (draft ? layoutProblems('upper', draft.layout, ROOM_GRID, false) : []), [draft]);
   const dirty = !!room && !!draft && JSON.stringify(draft) !== JSON.stringify({ layout: room.layout, style: room.style });
   const run = (job: () => Promise<void>) => { setBusy(true); setError(''); setNote(''); void job().catch((e) => setError(say(e))).finally(() => setBusy(false)); };
   const taken = (r: MyRoomData) => { setRoom(r); setDraft({ layout: r.layout, style: r.style }); if (r.token) setToken(r.token); };
@@ -55,7 +59,7 @@ export function MyRoom({ inRoom, onGo, onClose }: { inRoom: boolean; onGo: (room
             <h3 className="text-lg font-black">{room.name}</h3><span className="chip" aria-label={room.private ? 'Приватна' : 'Відкрита'}>{room.private ? 'Лише за посиланням' : 'Для всіх'}</span>
             <span className="text-sm font-bold opacity-70">Предметів: {draft.layout.props.length} з {ROOM_PROPS}</span>
           </div>
-          <FloorEditor floor="upper" title={room.name} layout={draft.layout} style={draft.style} reset={{ ...DEFAULT_LAYOUTS.upper, props: [] }} allow={allowed} maxProps={ROOM_PROPS}
+          <FloorEditor floor="upper" title={room.name} layout={draft.layout} style={draft.style} reset={STARTER} grid={ROOM_GRID} allow={allowed} maxProps={ROOM_PROPS}
             onLayout={(layout) => { setNote(''); setDraft({ ...draft, layout }); }} onStyle={(patch) => { setNote(''); setDraft({ ...draft, style: { ...draft.style, ...patch } }); }} />
           {problems.length > 0 && <div role="alert" className="panel p-3 text-sm font-bold text-cherry"><p className="font-black">Не можна зберегти, поки це не виправлено:</p><ul className="list-disc pl-5">{problems.slice(0, 6).map((p) => <li key={p}>{p}</li>)}</ul></div>}
           {note && <p role="status" className="font-bold">{note}</p>}
