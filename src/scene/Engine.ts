@@ -770,11 +770,10 @@ export class Engine {
   }
   /** What the player can do right where they stand. */
   gestures(x: number, y: number): void {
-    const acts: [string, string][] = [['emote', 'Емоції'], ['dance', 'Танцювати'], ['inventory', 'Інвентар'], ['mic', 'Мікрофон']];
+    // Only what has no key of its own: the inventory and the microphone are on the screen already.
+    const acts: [string, string][] = [['emote', 'Емоції'], ['dance', 'Танцювати']];
     if (this.outside) acts.push(['smoke', 'Закурити']);
     this.cb.onMenu({ x, y, title: 'Дії', actions: acts, run: (id) => {
-      if (id === 'mic') return this.cb.onEvent({ type: 'mic' });
-      if (id === 'inventory') return this.cb.onEvent({ type: 'inventory' });
       if (id === 'emote') return this.emotes(x, y);
       this.endWork(); if (this.player.moving) this.player.stop();
       if (id === 'smoke') this.cb.onEvent({ type: 'smoke' });
