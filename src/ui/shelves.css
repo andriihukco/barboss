@@ -1,0 +1,24 @@
+/* The shelves of the library: a row that scrolls sideways on a phone, a column beside the songs on a wide screen (900 px and up). */
+.shelf-nav { min-width: 0; }
+.shelf-list { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; padding-bottom: 2px; }
+.shelf-list::-webkit-scrollbar { display: none; }
+.shelf-btn { flex: none; display: grid; justify-items: start; align-content: center; gap: 1px; min-height: 44px; padding: 4px 14px; text-align: left; scroll-snap-align: start; }
+.shelf-name { font-size: 15px; font-weight: 900; line-height: 1.15; white-space: nowrap; }
+.shelf-count { font-size: 11px; font-weight: 800; opacity: 0.7; white-space: nowrap; }
+/* The playlists are pinned: a small mark on the left edge, and a gap before the rest. */
+.shelf-btn[data-kind='playlist'] { box-shadow: inset 4px 0 0 var(--k-gold, #ffd66b), inset 0 -4px 0 var(--k-line); }
+.shelf-btn[data-first] { margin-left: 8px; }
+
+.shelf-genres { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.shelf-genres::-webkit-scrollbar { display: none; }
+.shelf-chip { --c: 6px; flex: none; min-height: 44px; padding: 0 12px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.shelf-chip small { font-size: 11px; opacity: 0.65; }
+
+/* A wide screen: the shelves stand as a column of their own (the music machine and the karaoke give it a grid column). */
+@media (min-width: 900px) {
+  .shelf-nav { min-height: 0; overflow-y: auto; }
+  .shelf-list { flex-direction: column; overflow-x: visible; scroll-snap-type: none; }
+  .shelf-btn { width: 100%; min-height: 52px; }
+  .shelf-name { white-space: normal; }
+  .shelf-btn[data-first] { margin: 8px 0 0; }
+}

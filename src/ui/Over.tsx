@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { MEDICINE } from '../game/content';
-import { HITS } from '../game/hits';
+import { songName } from '../net/library';
 import { summarize, type Run } from '../game/stats';
 import type { Medicine } from '../game/content';
 import type { Profile } from '../net/store';
@@ -55,7 +55,7 @@ export function Summary({ cause, run, onAgain }: { cause: 'car' | 'health'; run:
         <Table title="Скільки коктейлів і на яку суму" rows={g.drinks.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Автомат і сигарети" rows={g.shop.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Аптека" rows={g.medicine.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
-        <Table title="Найчастіші пісні" rows={s.songs.slice(0, 6).map(([n, c]) => [`${HITS[n - 1]?.title ?? '?'}, ${HITS[n - 1]?.artist ?? ''}`, `${c} раз.`])} />
+        <Table title="Найчастіші пісні" rows={s.songs.slice(0, 6).map(([n, c]) => [songName(n), `${c} раз.`])} />
         <Table title="Ігри" rows={games.map(([k, c]) => [GAMES[k] ?? k, `${c} раз.`])} />
         {run.topped > 0 && <p className="mt-3 text-center text-sm font-bold text-wood/70">Поповнено в банкоматі: {run.topped} ₴</p>}
         <button className="btn btn-primary mt-4 w-full" onClick={onAgain}>Грати знову</button>

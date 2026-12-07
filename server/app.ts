@@ -6,13 +6,10 @@ import type { Db, Who } from './db';
 import { describe } from './device';
 import { cityOf, place } from './geo';
 import { CITY_FORM, cityUk } from '../src/models/profile';
-import { CAROLS } from '../src/game/carols';
-import { HITS } from '../src/game/hits';
 import * as lib from './library';
 import { classify } from './source';
 
 /** A Christmas song ordered like a hit (numbers 101 and up): the same price, the same queue. */
-const carolAsHit = (n: number) => { const c = CAROLS.find((x) => x.n === n); if (!c) throw new Refuse(400, 'bad_song'); return { n: c.n, title: c.title, artist: c.artist, apple: 0, carol: c.id }; };
 import { Halls, clothe, type Member } from './halls';
 import { Matches } from './matches';
 import type { MatchGame } from '../src/game/games';
@@ -274,6 +271,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       // Players: the songs and their words. The audio itself is sent by `http` below.
       if (!(await who(req)) && !(await who(req, true))) throw new Refuse(401, 'no_auth');
       if (path === '/api/library') return await lib.listPublic(db);
+      if (path === '/api/library/playlists') return await lib.playlistsPublic(db);
       const id = Number(/^\/api\/library\/(\d+)\/lyrics$/.exec(path)?.[1]);
       if (!Number.isInteger(id)) throw new Refuse(404, 'not_found');
       const found = await lib.lyricsOf(db, id);
@@ -286,8 +284,22 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const sub = path.slice('/api/admin/library'.length), q = new URL(req.url ?? '/', 'http://x').searchParams;
       if (sub === '' && req.method === 'GET') return await lib.listAdmin(db);
       if (sub === '/playlist' && req.method === 'GET') return await lib.barGet(db);
+      if (sub === '/playlists' && req.method === 'GET') return await lib.playlistsAdmin(db);
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
       if (sub === '/skip') return { halls: halls.skipBar() };
+      if (sub.startsWith('/playlists/')) {
+        // The admin's named playlists: create or change, delete, put in order. The bar may be following one, so its music is refreshed.
+        const v = JSON.parse((await body(req, 40_000)).toString() || '{}') as Record<string, unknown>;
+        if (sub === '/playlists/save') {
+          const p = lib.playlistInput(v); if (!p) throw new Refuse(400, 'bad_playlist');
+          const id = await lib.playlistSave(db, p); if (id === null) throw new Refuse(404, 'no_playlist');
+          await refreshLibrary(); return { id };
+        }
+        if (sub === '/playlists/delete') { if (!(await lib.playlistRemove(db, Number(v.id)))) throw new Refuse(404, 'no_playlist'); }
+        else if (sub === '/playlists/order') { if (!(await lib.playlistOrder(db, v.ids))) throw new Refuse(400, 'bad_playlist'); }
+        else throw new Refuse(404, 'not_found');
+        await refreshLibrary(); return { ok: true };
+      }
       if (sub === '/playlist') {
         // What plays when nobody has paid: everything shuffled, the admin's list in order, or one song on repeat.
         const p = lib.barInput(JSON.parse((await body(req, 20_000)).toString() || '{}') as Record<string, unknown>, await lib.barGet(db));
@@ -689,11 +701,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     let out: unknown;
     try { out = await db.call<unknown>(me, fn, args); } catch (e) { undo?.(); if (fn === 'order_song') halls.release(me.uid!); throw e; }
     if (fn === 'order_song') {
-      const { song } = out as { song: number }, n = Number(args.hit), h = n >= lib.LIB_BASE ? await lib.asHit(db, n) : n > 100 ? carolAsHit(n) : HITS[n - 1];
+      const { song } = out as { song: number }, n = Number(args.hit), h = n >= lib.LIB_BASE ? await lib.asHit(db, n) : null;
       // The admin removed the song while it was being paid for: the money goes back.
       if (!h) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'song_gone'); }
       // The buyer left the hall while paying: nothing is lost, the money goes back.
-      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, ...('carol' in h ? { carol: h.carol } : {}), ...('url' in h ? { url: h.url, sec: h.sec } : {}) })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
+      if (!halls.enqueue(me.uid!, { id: song, hit: h.n, title: h.title, artist: h.artist, apple: h.apple, url: h.url, sec: h.sec })) { await db.call(me, 'refund_song', { song }); throw new Refuse(409, 'no_hall'); }
     }
     await tell(me, fn, args, out);
     if (!admin) void counted(me, fn, args).catch((e: Error) => console.error('activity', e.message));

@@ -1,5 +1,3 @@
-import { CAROLS } from '../src/game/carols';
-import { HITS } from '../src/game/hits';
 import { nickProblem } from '../src/game/names';
 import { reviewProblem } from '../src/game/guestbook';
 import { SONG_PRICE } from '../src/game/queue';
@@ -43,13 +41,8 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
       args.hit = n; args.price = SONG_PRICE; halls.reserve(me.uid!);
       return;
     }
-    const hit = n > 100 ? CAROLS.find((c) => c.n === n) : HITS[n - 1];
-    // Christmas songs are for sale only while it is Christmas.
-    if (!Number.isInteger(n) || !hit) throw refuse('song_gone');
-    if ('apple' in hit && !hit.apple) throw refuse('no_preview');
-    if (n > 100 && !halls.winter && !halls.anySeason) throw refuse('no_season');
-    args.hit = hit.n; args.price = SONG_PRICE;
-    halls.reserve(me.uid!);
+    // Only the admin's library can be ordered: the built-in hits and carols are gone.
+    throw refuse('song_gone');
   }
   if (fn === 'leave_review') { const p = reviewProblem(args.note); if (p) throw refuse(p); }
   if (fn === 'drop_butt') {

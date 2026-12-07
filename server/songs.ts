@@ -1,9 +1,7 @@
-import { CAROLS, carolLength } from '../src/game/carols';
-import { ALL_MUSIC } from '../src/game/music';
 import { ASK_SECONDS, GAP_SECONDS, PREVIEW_SECONDS, TURN_SECONDS, type JukeboxState, type LineState, type NowPlaying } from '../src/game/queue';
 
 /** A song somebody paid for. */
-export interface Song { id: number; uid: string; by: string; hit: number; title: string; artist: string; apple: number; carol?: string; /** A song of the bar's own library: its file and length. */ url?: string; sec?: number }
+export interface Song { id: number; uid: string; by: string; hit: number; title: string; artist: string; apple: number; /** A song of the bar's own library: its file and length. */ url?: string; sec?: number }
 /** A track of the bar's library that the machine may play when nobody has paid. */
 export interface LibTrack { id: string; title: string; artist: string; url: string; duration: number }
 export interface Playing { track: Omit<NowPlaying, 'ago'>; start: number; end: number; uid?: string }
@@ -12,9 +10,7 @@ export interface Playing { track: Omit<NowPlaying, 'ago'>; start: number; end: n
 export class Playlist {
   queue: Song[] = [];
   now: Playing | null = null;
-  /** While it is Christmas the bar's own music is carols. */
-  xmas: () => boolean = () => false;
-  /** The bar's own uploaded songs, played in turn with the built-in ones. */
+  /** The bar's own uploaded songs: the only music the machine plays by itself. */
   library: () => LibTrack[] = () => [];
   /** The admin's bar playlist: 'list' plays these tracks in order, 'loop' repeats the first; 'all' (or none left) falls back to the shuffle. */
   bar: () => { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[]; playing?: boolean; volume?: number } = () => ({ mode: 'all', tracks: [] });
@@ -61,25 +57,20 @@ export class Playlist {
     if (this.radio && !this.now?.uid && !this.queue.length) return this.follow();
     if (this.now && at < this.now.end) return false;
     const song = this.queue.shift();
-    if (song) { const sec = song.url && song.sec ? song.sec : PREVIEW_SECONDS; this.now = { uid: song.uid, start: at, end: at + (sec + GAP_SECONDS) * 1000, track: { src: 'paid', key: `paid-${song.id}`, title: song.title, artist: song.artist, apple: song.apple, ...(song.carol ? { carol: song.carol } : {}), ...(song.url ? { url: song.url } : {}), by: song.by, sec } }; return true; }
+    if (song) { const sec = song.url && song.sec ? song.sec : PREVIEW_SECONDS; this.now = { uid: song.uid, start: at, end: at + (sec + GAP_SECONDS) * 1000, track: { src: 'paid', key: `paid-${song.id}`, title: song.title, artist: song.artist, apple: song.apple, ...(song.url ? { url: song.url } : {}), by: song.by, sec } }; return true; }
     if (this.radio) return this.follow();
     const last = this.now?.track.key, bar = this.bar();
     // The admin switched the bar's own music off: silence until somebody pays.
     if (bar.playing === false) { const was = this.now !== null; this.now = null; return was; }
-    // The admin's choice wins over the shuffle and over the Christmas carols.
+    // The admin's choice (a list, one song, or a playlist) wins over the shuffle.
     if (bar.mode !== 'all' && bar.tracks.length) {
       this.step = bar.mode === 'loop' ? 0 : (this.step + 1) % bar.tracks.length;
       const t = bar.tracks[this.step] ?? bar.tracks[0];
       this.now = { start: at, end: at + (t.duration + GAP_SECONDS) * 1000, track: { src: 'own', key: `${t.id}~${++this.plays}`, title: t.title, artist: t.artist, url: t.url, sec: t.duration } };
       return true;
     }
-    if (this.xmas()) {
-      const c = CAROLS.filter((x) => x.id !== last)[Math.floor(this.random() * (CAROLS.length - 1))] ?? CAROLS[0], sec = Math.max(30, Math.round(carolLength(c) * 2));
-      this.now = { start: at, end: at + (sec + GAP_SECONDS) * 1000, track: { src: 'own', key: c.id, title: c.title, artist: c.artist, carol: c.id, sec } };
-      return true;
-    }
-    const pool: { id: string; title: string; artist: string; url: string; duration: number }[] = [...ALL_MUSIC, ...this.library()].filter((t) => t.id !== last);
-    if (!pool.length) { this.now = null; return false; }
+    const all = this.library(), pool = all.length > 1 ? all.filter((t) => t.id !== last) : all;
+    if (!pool.length) { const was = this.now !== null; this.now = null; return was; }
     const t = pool[Math.floor(this.random() * pool.length)];
     this.now = { start: at, end: at + (t.duration + GAP_SECONDS) * 1000, track: { src: 'own', key: t.id, title: t.title, artist: t.artist, url: t.url, sec: t.duration } };
     return true;
