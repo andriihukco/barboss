@@ -269,9 +269,10 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (sub === '' && req.method === 'GET') return await lib.listAdmin(db);
       if (sub === '/playlist' && req.method === 'GET') return await lib.barGet(db);
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      if (sub === '/skip') return { halls: halls.skipBar() };
       if (sub === '/playlist') {
         // What plays when nobody has paid: everything shuffled, the admin's list in order, or one song on repeat.
-        const p = lib.barInput(JSON.parse((await body(req, 20_000)).toString() || '{}') as Record<string, unknown>);
+        const p = lib.barInput(JSON.parse((await body(req, 20_000)).toString() || '{}') as Record<string, unknown>, await lib.barGet(db));
         if (!p) throw new Refuse(400, 'bad_playlist');
         await lib.barSet(db, p); await refreshLibrary();
         return await lib.barGet(db);

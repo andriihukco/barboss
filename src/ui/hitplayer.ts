@@ -1,6 +1,6 @@
 import type { NowPlaying } from '../game/queue';
 import { carolById } from '../game/carols';
-import { joinBus, playCarol, unjoinBus } from './sound';
+import { joinBus, playCarol, setHallVolume, unjoinBus } from './sound';
 
 /** Answer of Apple's public search for one track: a 30-second preview and a page of the whole song. */
 export interface Found { url: string; page: string; art: string }
@@ -77,6 +77,8 @@ export const jukebox = {
     if (c && !muted) { carolOff = playCarol(c, t.ago); playing = true; }
     emit();
   },
+  /** The admin's volume for everybody in the hall, 0 to 1. Before the first tap the song is not on the sound bus yet, so the element itself is turned down. */
+  hall(v: number): void { setHallVolume(v); if (audio && !tapped) audio.volume = Math.min(1, Math.max(0, v)); },
   /** The player's own switch: silence this browser, or hear the machine again. */
   toggle(): void {
     muted = !muted; saveOff(muted);

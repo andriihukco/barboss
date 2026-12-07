@@ -23,3 +23,68 @@
 .jukebox .dvd-item:hover { background: linear-gradient(135deg, #ffffff 0 50%, #fbe0d8 50%); }
 .jukebox .dvd-item[aria-selected='true'] { background: linear-gradient(135deg, var(--k-blue-hi) 0 50%, var(--k-blue) 50%); }
 .jukebox .dvd-item[aria-selected='true'] .num { color: #ffd9e2; }
+
+/* The machine, phone first: a small header, what plays as one strip, tabs in one scrolling row, the list taking all the height, and ordering pinned to the bottom. */
+.jb { overflow: hidden; }
+.jb-head { display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 14px 6px; }
+.jb-head .dvd-disc { width: 28px; height: 28px; flex: none; }
+.jb-logo { margin: 0 auto 0 0; font-size: clamp(15px, 3.4vw, 26px); line-height: 1.05; min-width: 0; }
+.jb-wallet { font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 6px 10px; background: rgba(0, 0, 0, 0.22); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.jb-x { --c: 8px; width: 44px; padding: 0; font-size: 18px; flex: none; }
+
+.jb-now { --c: 10px; display: flex; align-items: center; gap: 10px; margin: 0 14px 8px; padding: 8px 8px 8px 8px; color: #fff; background: rgba(42, 10, 20, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 194, 208, 0.25);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+.jb-art { --c: 6px; width: 44px; font-size: 20px; box-shadow: none; }
+.jb-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; font-size: 16px; line-height: 1.25; }
+.jb-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; opacity: 0.78; }
+.jb-sound { flex: none; padding: 0 14px; font-size: 14px; }
+
+.jb-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 0 14px 8px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.jb-tabs::-webkit-scrollbar { display: none; }
+.jb-tabs .dvd-btn { flex: none; scroll-snap-align: start; min-height: 40px; padding: 0 14px; font-size: 15px; }
+
+.jb-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 14px 8px; }
+.jb-col { flex: 1; min-height: 0; padding: 10px; gap: 8px; }
+.jb-list { padding-right: 2px; }
+.jb-item { min-height: 54px; padding: 6px 12px; font-size: 16px; gap: 10px; }
+.jb-item .t { flex: 1; }
+.jb-len { flex: none; font-size: 13px; font-weight: 800; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.jb-item[aria-selected='true'] .jb-len { opacity: 0.9; }
+
+.jb-queue { --c: 10px; display: block; padding: 0 12px; flex: none; }
+.jb-queue summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; }
+.jb-queue summary::-webkit-details-marker { display: none; }
+.jb-queue summary .dvd-h { margin: 0; flex: none; }
+.jb-queue summary::after { content: '▾'; margin-left: auto; font-weight: 900; color: var(--k-blue); }
+.jb-queue[open] summary::after { content: '▴'; }
+.jb-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; opacity: 0.75; }
+.jb-queue .dvd-queue-list { margin-top: 0; }
+
+.jb-order { display: flex; align-items: center; gap: 12px; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); color: var(--k-ink); background: linear-gradient(135deg, var(--k-pale) 0 50%, var(--k-pale2) 50%); box-shadow: 0 -2px 0 var(--k-ink), 0 -8px 24px rgba(0, 0, 0, 0.25); }
+.jb-why { display: block; margin-top: 2px; font-size: 13px; font-weight: 800; color: var(--k-blue-lo); }
+.jb-why::before { content: '! '; }
+.jb-go { flex: none; display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px; font-size: 17px; }
+.jb-price { padding: 2px 8px; background: rgba(0, 0, 0, 0.18); font-variant-numeric: tabular-nums; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+
+/* Sound settings: a sheet from the bottom on a phone, a panel in the middle on a wide screen. */
+.jb-scrim { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 4, 10, 0.55); }
+.jb-sheet { --c: 16px; display: grid; gap: 12px; width: min(100%, 460px); max-height: 92%; overflow-y: auto; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); animation: jb-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.jb-sheet-h { margin: 0; font-size: 22px; font-weight: 900; }
+.jb-group { display: grid; gap: 8px; padding-top: 10px; border-top: 2px solid var(--k-line); }
+.jb-group .dvd-h { margin: 0; }
+.jb-admin { padding: 10px; border-top: 0; background: #fff1f4; box-shadow: inset 0 0 0 2px var(--k-blue); clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); }
+.jb-note { margin: 0; font-size: 13px; font-weight: 700; opacity: 0.8; }
+.jb-sheet .vol { padding: 6px 0; }
+@keyframes jb-up { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .jb-sheet { animation: none; } }
+
+@media (min-width: 900px) {
+  .jb-head { padding: 16px 20px 8px; }
+  .jb-now { margin: 0 20px 10px; }
+  .jb-tabs { padding: 0 20px 10px; }
+  .jb-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr); padding: 0 20px 10px; }
+  .jb-queue { align-self: start; max-height: 100%; overflow-y: auto; }
+  .jb-order { padding: 12px 20px 14px; }
+  .jb-scrim { align-items: center; }
+  .jb-item { font-size: 18px; }
+}
