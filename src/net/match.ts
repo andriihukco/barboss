@@ -1,4 +1,5 @@
 import type { Disc } from '../game/boards';
+import type { DiceState } from '../game/dice';
 import type { MatchGame } from '../game/games';
 import type { Cell } from '../game/logic';
 import type { PoolState, Shot } from '../game/pool';
@@ -9,15 +10,16 @@ export interface MatchState {
   phase: 'idle' | 'wait' | 'play' | 'end'; game: MatchGame; side: Side; rival: { id: string; name: string } | null;
   turn: Side; /** When this move runs out, on this computer's clock. */ until: number;
   cells: Cell[]; discs: Disc[]; pool: PoolState | null; /** The last shot and the table before it, for the film of it. */ shot: { n: number; shot: Shot; before: PoolState } | null;
+  dice: DiceState | null;
   end: { winner: Side | null; why: 'won' | 'draw' | 'left' | 'time'; prize: number } | null;
   /** The invited person is not free. */ refused: boolean; invited: string; /** The code of this player's table link while they wait for a friend to open it. */ link: string;
 }
 export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | { is: 'link'; code: string } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'duel'; phase: 'ready' | 'cue' | 'round' } & Partial<DuelRound>) | ({ is: 'end' } & NonNullable<MatchState['end']>));
 /** One round of a duel against a computer guest, judged by the server. */
 export interface DuelRound { round: number; mine: number; theirs: number; r: number; score: [number, number]; over: boolean; prize: number }
-interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; puck: number[] }
+interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; dice: DiceState; puck: number[] }
 
-export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: null, turn: 0, until: 0, cells: Array(9).fill(null), discs: Array(42).fill(0), pool: null, shot: null, end: null, refused: false, invited: '', link: '' };
+export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: null, turn: 0, until: 0, cells: Array(9).fill(null), discs: Array(42).fill(0), pool: null, shot: null, dice: null, end: null, refused: false, invited: '', link: '' };
 
 /** The game this player has with somebody else. The server decides everything; this only remembers what it said. */
 class MatchClient {
@@ -58,7 +60,7 @@ class MatchClient {
   lost(): void { this.call = null; if (this.state.phase === 'play') this.set({ phase: 'end', end: { winner: null, why: 'left', prize: 0 } }); else if (this.state.phase === 'wait') this.set({ ...EMPTY }); }
 
   receive(m: MatchMessage): void {
-    const view = (v: Partial<View>): Partial<MatchState> => ({ ...(v.turn === undefined ? {} : { turn: v.turn }), ...(v.left === undefined ? {} : { until: Date.now() + v.left * 1000 }), ...(v.cells && { cells: v.cells }), ...(v.discs && { discs: v.discs }), ...(v.pool && { pool: v.pool }) });
+    const view = (v: Partial<View>): Partial<MatchState> => ({ ...(v.turn === undefined ? {} : { turn: v.turn }), ...(v.left === undefined ? {} : { until: Date.now() + v.left * 1000 }), ...(v.cells && { cells: v.cells }), ...(v.discs && { discs: v.discs }), ...(v.pool && { pool: v.pool }), ...(v.dice && { dice: v.dice }) });
     if (m.is === 'ask') { if (this.state.phase !== 'play') this.ring({ from: m.from, name: m.name, game: m.game, open: m.open }); }
     else if (m.is === 'link') { if (this.state.phase === 'wait') this.set({ link: m.code }); }
     else if (m.is === 'no') { if (this.state.phase === 'wait') this.set({ refused: true }); }

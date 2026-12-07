@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { sum, type DiceState } from '../game/dice';
 import { MATCHES, type MatchGame } from '../game/games';
 import { left, mine as groupOfMine, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import type { Call, MatchState, Side } from '../net/match';
@@ -6,9 +7,10 @@ import type { Appearance } from '../models/look';
 import { saveTableCard, tableUrl } from '../net/invite';
 import { drawGameCard } from './inviteArt';
 import { Four, TicTacToe } from './Boards';
-import { GameScreen, Leaders } from './GameScreen';
+import { GameEnd, GameScreen, Leaders } from './GameScreen';
 import { Hockey } from './Hockey';
 import { Pool } from './Pool';
+import { DiceTable, type Roll } from './DiceTable';
 
 const WHY = { won: '', draw: '', left: 'Суперник вийшов із гри', time: 'Час на хід вийшов' } as const;
 const word = (s: PoolState, side: Side) => { const g = groupOfMine(s, side); return g ? `${g === 'solid' ? 'цілі' : 'смугасті'}: ${left(s, g) || '8'}` : ''; };
@@ -23,15 +25,16 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
   const [drill, setDrill] = useState<{ state: PoolState; film: { n: number; shot: Shot; before: PoolState } | null }>(() => ({ state: rack(), film: null }));
   const train = (shot: Shot) => setDrill((d) => { const r = shoot(d.state, shot); return r ? { state: r.state, film: { n: (d.film?.n ?? 0) + 1, shot, before: d.state } } : d; });
   const clock = Math.max(0, Math.ceil((s.until - now) / 1000)), foe = (1 - s.side) as Side, done = s.phase === 'end' && !film, won = s.end?.winner === s.side;
-  const tail = (side: Side) => (s.game === 'hockey' ? score[side] : <>{s.pool ? <small>{word(s.pool, side)}</small> : null}{play && s.turn === side && !film && clock <= 60 ? ` ${clock}` : ''}</>);
+  const tail = (side: Side) => (s.game === 'hockey' ? score[side] : s.game === 'dice' ? <>{s.dice?.score[side] ?? 0}{play && s.turn === side && !film && clock <= 60 ? <small> {clock} с</small> : ''}</> : <>{s.pool ? <small>{word(s.pool, side)}</small> : null}{play && s.turn === side && !film && clock <= 60 ? ` ${clock}` : ''}</>);
   const top = s.phase === 'wait' ? undefined : <div className="versus"><span data-on={s.game !== 'hockey' && play && my}><b>{me || 'Ви'}</b><i>{tail(s.side)}</i></span><span data-on={s.game !== 'hockey' && play && !my}><b>{s.rival?.name ?? 'Гість'}</b><i>{tail(foe)}</i></span></div>;
   const idle = s.phase === 'wait', train2 = idle && (s.game === 'pool' || s.game === 'hockey');
-  const note = idle ? null : s.game === 'hockey' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
+  const note = idle ? null : s.game === 'hockey' || s.game === 'dice' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
   return (
     <GameScreen title={info.title} top={top} onClose={onClose}>
       {s.game === 'pool' ? (idle ? <Pool key="drill" state={drill.state.winner === null ? drill.state : rack()} mine film={drill.film} onShot={train} onRest={() => setDrill((d) => (d.state.winner === null ? d : { state: rack(), film: d.film }))} />
         : s.pool && <Pool key="match" state={s.pool} mine={my} film={s.shot} onShot={onMove} onRest={() => setFilm(false)} />)
         : <div className="game-table">{s.game === 'hockey' ? <Hockey key={idle ? 'drill' : 'match'} side={s.side} server={idle ? undefined : puck} onHand={(x, y) => onMove({ x, y })} />
+          : s.game === 'dice' ? <DiceDuel dice={s.dice} side={s.side} my={my} idle={idle} rival={s.rival?.name ?? 'Суперник'} onThrow={() => onMove({ roll: true })} onFilm={setFilm} />
           : s.game === 'ttt' ? <TicTacToe cells={s.cells} mine={my} onMove={(at) => onMove({ at })} /> : <Four discs={s.discs} mine={my} onMove={(at) => onMove({ at })} />}</div>}
       {note && <p className="game-note" role="status">{note}</p>}
       {train2 && !s.refused && <p className="game-note" role="status">{s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}. {s.game === 'pool' ? 'Тренування: потягніть кий і відпустіть' : 'Поки що тренуйтеся'}</p>}
@@ -42,13 +45,35 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
         {!s.refused && s.link && <TableLink code={s.link} title={info.title} nick={me} look={look} />}
         <Leaders game={s.game} wins />
       </div></div>}
-      {done && <div className="game-over late"><div className="panel">
-        <h3 className="text-2xl font-black" role="status">{s.end!.winner === null ? (s.end!.why === 'draw' ? 'Нічия' : 'Гру перервано') : won ? 'Перемога!' : 'Цього разу програш'}</h3>
-        <p className="my-2 font-bold">{[s.end!.winner === null && s.end!.why === 'left' ? 'Зв’язок зник' : won || s.end!.why === 'time' ? WHY[s.end!.why] : '', s.end!.prize ? `+${s.end!.prize} ₴` : ''].filter(Boolean).join(' · ')}</p>
+      {done && <GameEnd outcome={s.end!.winner === null ? (s.end!.why === 'draw' ? 'draw' : 'stopped') : won ? 'won' : 'lost'} note={[s.end!.winner === null && s.end!.why === 'left' ? 'Зв’язок зник' : won || s.end!.why === 'time' ? WHY[s.end!.why] : '', s.end!.prize ? `+${s.end!.prize} ₴` : ''].filter(Boolean).join(' · ')}>
         <div className="mb-4 mt-3 grid grid-cols-2 gap-2"><button className="btn btn-primary !px-2" onClick={onAgain}>Реванш</button><button className="btn btn-ghost !px-2" onClick={() => onSeek(s.game)}>Інший суперник</button></div>
         <Leaders game={s.game} wins fresh={1} />
-      </div></div>}
+      </GameEnd>}
     </GameScreen>
+  );
+}
+
+/** Dice for two: each throw lands on both screens, red dice are always the player's own. */
+function DiceDuel({ dice, side, my, idle, rival, onThrow, onFilm }: { dice: DiceState | null; side: Side; my: boolean; idle: boolean; rival: string; onThrow: () => void; onFilm: (on: boolean) => void }) {
+  const seen = useRef<DiceState | null>(null), [roll, setRoll] = useState<Roll | null>(null), [rolling, setRolling] = useState(false), [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const was = seen.current; seen.current = dice;
+    setAsked(false);
+    if (!dice || !was || dice === was) return;
+    // Which side has just thrown: a new throw in this round, or the throw that closed it.
+    const closed = dice.round > was.round, by = ([0, 1] as const).find((k) => (closed ? !was.rolls[k] : !was.rolls[k] && dice.rolls[k]));
+    const faces = by === undefined ? null : closed ? dice.last![by] : dice.rolls[by];
+    if (by === undefined || !faces) return;
+    setRolling(true); onFilm(true); setRoll(by === side ? { mine: faces } : { house: faces });
+  }, [dice]); // eslint-disable-line react-hooks/exhaustive-deps
+  const other = (1 - side) as Side, last = dice?.last, a = sum(last?.[side] ?? null), b = sum(last?.[other] ?? null);
+  const note = rolling ? 'Кості котяться' : idle ? 'Ваші кості червоні' : last && !dice?.rolls[0] && !dice?.rolls[1] ? (a === b ? `Нічия ${a}:${b}. Кидаємо ще` : a > b ? `Раунд ваш, ${a}:${b}` : `Раунд суперника, ${a}:${b}`) : my ? 'Ваш кидок' : `Кидає ${rival}`;
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <div className="game-table"><DiceTable roll={roll} onRest={() => { setRolling(false); onFilm(false); }} /></div>
+      <p className="my-2 text-center text-lg font-black" role="status" aria-live="polite">{note}</p>
+      {!idle && <div className="flex justify-center pb-4"><button className="btn btn-primary min-w-[220px]" aria-busy={asked} disabled={!my || rolling || asked} onClick={() => { setAsked(true); onThrow(); }}>{asked ? 'Кидаю…' : 'Кинути кості'}</button></div>}
+    </div>
   );
 }
 

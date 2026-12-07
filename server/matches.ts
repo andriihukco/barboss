@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { drop, emptyFour, fourWinner, rps, type Disc } from '../src/game/boards';
+import { newDice, throwDice, type DiceState } from '../src/game/dice';
 import { MATCHES, isMatch, type MatchGame } from '../src/game/games';
 import { faceOff, pack, play, type HockeyState } from '../src/game/hockey';
 import { winner, type Cell } from '../src/game/logic';
@@ -9,7 +10,7 @@ import type { Member } from './halls';
 type Side = 0 | 1;
 interface Match {
   game: MatchGame; who: [Member, Member]; turn: Side; /** When the time for this move is over. */ until: number; moves: number; began: number;
-  cells: Cell[]; discs: Disc[]; pool: PoolState; hockey: HockeyState; want: [[number, number] | null, [number, number] | null]; heard: [number, number];
+  cells: Cell[]; discs: Disc[]; pool: PoolState; hockey: HockeyState; dice: DiceState; want: [[number, number] | null, [number, number] | null]; heard: [number, number];
 }
 type Message = Record<string, unknown>;
 /** A duel against a computer guest, judged here: three rounds of rock-paper-scissors, one of arm wrestling, or the first to two quick draws. */
@@ -116,14 +117,14 @@ export class Matches {
   private start(game: MatchGame, a: Member, b: Member): void {
     this.cancel(a); this.cancel(b);
     const turn: Side = Math.random() < 0.5 ? 0 : 1, now = Date.now();
-    const x: Match = { game, who: [a, b], turn, until: now + (MATCHES[game].clock || 1e9) * 1000, moves: 0, began: now, cells: Array(9).fill(null), discs: emptyFour(), pool: rack(turn), hockey: faceOff(), want: [null, null], heard: [now, now] };
+    const x: Match = { game, who: [a, b], turn, until: now + (MATCHES[game].clock || 1e9) * 1000, moves: 0, began: now, cells: Array(9).fill(null), discs: emptyFour(), pool: rack(turn), hockey: faceOff(), dice: newDice(turn), want: [null, null], heard: [now, now] };
     this.busy.set(a, x); this.busy.set(b, x);
     for (const s of [0, 1] as const) this.tell(x.who[s], { is: 'start', game, side: s, rival: { id: x.who[1 - s].id, name: this.name(x.who[1 - s]) }, ...this.view(x) });
     if (!this.timer) { this.last = performance.now(); this.timer = setInterval(() => this.tick(), TICK); this.timer.unref(); }
   }
   private view(x: Match): Message {
     const clock = { turn: x.turn, left: Math.round((x.until - Date.now()) / 1000) };
-    return x.game === 'ttt' ? { ...clock, cells: x.cells } : x.game === 'four' ? { ...clock, discs: x.discs } : x.game === 'pool' ? { ...clock, pool: x.pool } : { puck: pack(x.hockey) };
+    return x.game === 'ttt' ? { ...clock, cells: x.cells } : x.game === 'four' ? { ...clock, discs: x.discs } : x.game === 'pool' ? { ...clock, pool: x.pool } : x.game === 'dice' ? { ...clock, dice: x.dice } : { puck: pack(x.hockey) };
   }
 
   private move(m: Member, p: Message, now: number): void {
@@ -142,6 +143,11 @@ export class Matches {
       const s: Shot = { dx: num(p.dx), dy: num(p.dy), power: num(p.power), ...(p.x === undefined ? {} : { x: num(p.x), y: num(p.y) }) }, r = shoot(x.pool, s);
       if (!r) return;
       x.pool = r.state; x.turn = r.state.turn; seconds = r.seconds; shot = s; won = r.state.winner;
+    } else if (x.game === 'dice') {
+      // The browser only says "throw"; the dice fall here. The dice roll for about two seconds on both screens.
+      const d = throwDice(x.dice, side);
+      if (!d) return;
+      x.dice = d; x.turn = d.turn; won = d.winner; seconds = 2;
     } else {
       const at = num(p.at), mark = side === 0 ? 'X' : 'O';
       if (!Number.isInteger(at)) return;

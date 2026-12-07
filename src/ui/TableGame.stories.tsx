@@ -11,6 +11,8 @@ export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
 /** The link is being made: the buttons wait. */
 export const Loading: Story = { args: { busy: true } };
+/** Dice: the computer is the bar, played for a stake. */
+export const Dice: Story = { args: { game: 'dice' } };
 export const Error: Story = { args: { game: 'four', note: 'Не вдалося створити посилання. Спробуйте ще раз.' } };
 /** The same table, played against the computer. */
 export const TicTacToeAgainstComputer: Story = { render: () => <VsComputer game="ttt" onClose={no} /> };

@@ -24,12 +24,12 @@ const ICONS: Record<Key, ReactNode> = {
   words: <><P d="8,14 56,10 60,42 30,44 18,54 20,44 12,44" tone="w" /><P d="8,14 56,10 34,26" tone="l" /><P d="44,24 90,26 88,52 76,52 80,60 66,52 46,52" tone="k" /><P d="44,24 90,26 68,36" tone="d" /></>,
   phone: <><P d="10,10 56,10 56,56 10,56" tone="w" /><P d="10,10 56,10 33,30" tone="l" /><P d="18,44 30,24 42,40" tone="d" /><P d="56,48 82,14 90,20 64,54" tone="k" /><P d="56,48 64,54 54,58" tone="d" /><P d="82,14 90,20 86,10" tone="l" /></>,
 };
-type Key = SoloGame | MatchGame | PartyGame | 'dice';
+type Key = SoloGame | MatchGame | PartyGame;
 /** At a bar table only the games that are played at a table: no machines, no billiards or air hockey, which have tables of their own. */
-const AT_TABLE: MatchGame[] = ['ttt', 'four'];
+const AT_TABLE: MatchGame[] = ['dice', 'ttt', 'four'];
 const PARTY_COLORS: Record<PartyGame, [string, string]> = { durak: ['#b3123d', '#7d0b2a'], words: ['#2f5f86', '#1f4262'], phone: ['#a0673a', '#6e4424'] };
 const SOLO_COLORS: Record<SoloGame, [string, string]> = { pinball: ['#e0a52f', '#b97c14'], catch: ['#e0425f', '#a81f3c'], snake: ['#58a85a', '#367a3a'] };
-const MATCH_COLORS: Record<MatchGame, [string, string]> = { ttt: ['#5c8fc4', '#3b6794'], four: ['#e0a52f', '#b97c14'], pool: ['#3f9a6c', '#276c48'], hockey: ['#8a6fc0', '#604a98'] };
+const MATCH_COLORS: Record<MatchGame, [string, string]> = { ttt: ['#5c8fc4', '#3b6794'], four: ['#e0a52f', '#b97c14'], pool: ['#3f9a6c', '#276c48'], hockey: ['#8a6fc0', '#604a98'], dice: ['#6b5a4a', '#4a3d31'] };
 
 function Tile({ id, title, note, tone, busy, locked, onGo }: { id: Key; title: string; note: string; tone: [string, string]; busy: boolean; locked: boolean; onGo: () => void }) {
   return (
@@ -42,7 +42,7 @@ function Tile({ id, title, note, tone, busy, locked, onGo }: { id: Key; title: s
 }
 
 /** The start screen of the games, as a full-screen launcher: every game is a low-poly tile. Arrows move between tiles, Enter starts one. A games machine offers every game; a bar table only its own. */
-export function Launcher({ onSolo, onTable, onParty, onDice, onClose, starting = null, note, at = 'machine' }: { onSolo: (g: SoloGame) => void; onTable: (g: MatchGame) => void; /** Games for a company at one table. */ onParty?: (g: PartyGame) => void; /** Dice against the bar, offered at a table. */ onDice?: () => void; onClose: () => void; /** The game that is starting (its tile waits and the others are held). */ starting?: Key | null; /** A message when something went wrong, shown above the tiles. */ note?: string; /** A games machine shows every game; a bar table only the games played at a table. */ at?: 'machine' | 'table' }) {
+export function Launcher({ onSolo, onTable, onParty, onClose, starting = null, note, at = 'machine' }: { onSolo: (g: SoloGame) => void; onTable: (g: MatchGame) => void; /** Games for a company at one table. */ onParty?: (g: PartyGame) => void; onClose: () => void; /** The game that is starting (its tile waits and the others are held). */ starting?: Key | null; /** A message when something went wrong, shown above the tiles. */ note?: string; /** A games machine shows every game; a bar table only the games played at a table. */ at?: 'machine' | 'table' }) {
   const [go, setGo] = useState<Key | null>(starting), root = useRef<HTMLElement>(null), table = at === 'table';
   const solo = table ? [] : Object.keys(SOLO) as SoloGame[], matches = table ? AT_TABLE : Object.keys(MATCHES) as MatchGame[], party = Object.keys(PARTY) as PartyGame[];
   useEffect(() => { setGo(starting); }, [starting]);
@@ -68,8 +68,7 @@ export function Launcher({ onSolo, onTable, onParty, onDice, onClose, starting =
         {solo.length > 0 && <><h3 className="launch-h">Самому, за рекорд</h3>
         <div className="launch-grid">{solo.map((g) => <Tile key={g} id={g} title={SOLO[g].title} note={`Приз за ${SOLO[g].goal.toLocaleString('uk-UA')}`} tone={SOLO_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onSolo(g); }} />)}</div></>}
         <h3 className="launch-h">З суперником</h3>
-        <div className="launch-grid">{matches.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note="Комп’ютер, гість чи друг" tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}
-          {table && onDice && <Tile id="dice" title="Кості" note="Ставка проти бару" tone={['#6b5a4a', '#4a3d31']} busy={go === 'dice'} locked={!!go} onGo={() => { setGo('dice'); onDice(); }} />}</div>
+        <div className="launch-grid">{matches.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note={g === 'dice' ? 'Бар, гість чи друг' : 'Комп’ютер, гість чи друг'} tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}</div>
         {onParty && <><h3 className="launch-h">Компанією</h3>
         <div className="launch-grid">{party.map((g) => <Tile key={g} id={g} title={PARTY[g].title} note={`${PARTY[g].min}–${PARTY[g].max} гравців`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />)}</div></>}
       </div>
