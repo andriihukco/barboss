@@ -276,6 +276,9 @@ export class Engine {
   enterRoom(room: RoomView | null): void {
     if (!this.interior || (!room && !this.inRoom)) return;
     const base = this.mainInterior ?? (this.mainInterior = this.interior.config);
+    // A player's room is drawn where the bar's upper floor is, but it is deeper: the street front and the hall below would stand inside it
+    // (windows and a sign poking through the walls, their shadows on the wallpaper). Nothing outside the room is seen from it, so it is hidden.
+    this.stage.street.root.visible = this.stage.room.root.visible = !room;
     if (room) {
       this.inRoom = true;
       this.interior.apply({ version: 2, floors: { ...base.floors, upper: room.style }, layouts: { ...base.layouts, upper: room.layout } }, ROOM_GRID);
