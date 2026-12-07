@@ -17,7 +17,7 @@ import './phone.css';
 
 export type Pocket = 'cigarettes' | 'snack' | 'coffee';
 type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts' | 'profile';
-type Action = 'wallet' | 'ads' | 'wardrobe';
+type Action = 'wallet' | 'ads' | 'wardrobe' | 'about';
 
 /** Plain line icons for small controls; the pictures people look at are in Icons.tsx. */
 const L = {
@@ -219,7 +219,8 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
       <section aria-label="Профіль">
         <p className="ph-hint left">{profile.vip ? 'VIP' : 'Гість'} · {profile.wallet} ₴</p>
         <button className="ph-wide" onClick={() => leave(() => onAction('wardrobe'))}><Poly name="shirt" size={30} /><span className="grow">Змінити вигляд героя</span><Line d={L.chev} /></button>
-        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="card" size={30} /><span className="grow">Вхід: Telegram і пошта</span><Line d={L.share} /></button>}
+        <button className="ph-wide" onClick={() => leave(() => onAction('about'))}><Poly name="person" size={30} /><span className="grow">Про себе<small className="block font-semibold opacity-70">Вік, місто, хобі, соцмережі</small></span><Line d={L.chev} /></button>
+        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="card" size={30} /><span className="grow">Вхід і показ соцмереж</span><Line d={L.share} /></button>}
         <Install className="ph-wide"><Poly name="phone" size={30} /><span className="grow">Додати гру на екран</span><Line d={L.share} /></Install>
       </section>
     );
