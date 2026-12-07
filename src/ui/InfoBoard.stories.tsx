@@ -8,7 +8,7 @@ import type { Book } from '../game/guestbook';
 import { InfoBoard, type BookApi } from './InfoBoard';
 import type { PlanState } from './plan';
 
-const plan = (stage: number): PlanState => ({ stage, left: leftEdge(stage), people: [{ x: 3.2, z: 1.9, name: 'Я', kind: 'me' }, { x: 0, z: -3.8, name: 'Панас', kind: 'staff' }, { x: -1.3, z: 2.4, name: 'Оксана', kind: 'player' }, { x: -4.6, z: 4.4, name: 'Левко', kind: 'guest' }] });
+const plan = (stage: number): PlanState => ({ stage, left: leftEdge(stage), people: [{ x: 3.2, z: 1.9, name: 'Я', kind: 'me' }, { x: 0, z: -3.8, name: 'Пилип', kind: 'staff' }, { x: -1.3, z: 2.4, name: 'Оксана', kind: 'player' }, { x: -4.6, z: 4.4, name: 'Левко', kind: 'guest' }] });
 const small = plan(0), full = plan(3);
 const entries: Book['entries'] = [
   { nick: 'Оксана', scale: 'star', rating: 5, note: 'Три вишні за рецептом, караоке до ранку.', at: '2026-12-01T20:10:00Z', me: false },

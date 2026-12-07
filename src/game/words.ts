@@ -77,7 +77,9 @@ export const words = (deck: readonly string[]): PartyRules<Words> => ({
     if (s.gone[p] || s.phase === 'over') return;
     s.gone[p] = true; s.n++;
     if (team(s, 0).length < 1 || team(s, 1).length < 1) { s.phase = 'over'; s.word = ''; return; }
-    if (p === s.explainer) { s.word = ''; finish(s, now); }
+    // An explainer who leaves before the turn has begun is replaced by the next one of the same team: the team keeps its turn.
+    if (p === s.explainer && s.phase === 'ready') { const done = s.done; ready(s, now); s.done = done; }
+    else if (p === s.explainer) { s.word = ''; finish(s, now); }
     else if (team(s, s.team).length < 2) finish(s, now);
   },
   view(s, p, now) {

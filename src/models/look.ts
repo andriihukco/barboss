@@ -21,6 +21,8 @@ export interface Appearance {
   admin?: boolean;
   /** Set by the server for VIP players; shows a gold gem by the name. */
   vip?: boolean;
+  /** Bar staff: the BB print on the chest. Only the game's own people wear it; a player's look never carries it (fromRaw drops it). */
+  uniform?: boolean;
 }
 type Options = readonly (readonly [id: string, label: string])[];
 

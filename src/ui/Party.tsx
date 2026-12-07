@@ -6,7 +6,7 @@ import { drawGameCard } from './inviteArt';
 import type { Call, PartyState, Why } from '../net/party';
 import { Durak, type DurakView } from './Durak';
 import { GameScreen } from './GameScreen';
-import { Telephone, type TelephoneView } from './Telephone';
+import { Reel, Telephone, type TelephoneView } from './Telephone';
 import { TEAM, Words, type WordsView } from './Words';
 import './party.css';
 
@@ -82,6 +82,7 @@ function End({ s, me, onAgain, onClose }: { s: PartyState; me: string; onAgain: 
       {loser && <p className="font-bold">Дурень: {loser}</p>}
       {t.game === 'words' && v && <p className="font-bold">{TEAM[0]} {(v.score as number[])[0]} : {(v.score as number[])[1]} {TEAM[1]}</p>}
       {prize > 0 && <p className="text-xl font-black">+{prize} ₴</p>}
+      {t.game === 'phone' && <div className="mt-3"><Reel chains={s.reel} names={t.seats.map((x) => x.name)} /></div>}
       <div className="mt-3 grid grid-cols-2 gap-2"><button className="btn btn-primary" onClick={onAgain}>Ще раз</button><button className="btn btn-ghost" onClick={onClose}>Вийти</button></div>
     </div>
   );
