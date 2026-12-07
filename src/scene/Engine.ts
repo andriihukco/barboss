@@ -17,6 +17,9 @@ import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
 import { InteriorWorld } from './InteriorWorld';
 import { Bikes, type Bike } from './Bikes';
+import { breathe } from './breathe';
+import { Room } from './room';
+import { Street } from './street';
 import { vehicle } from './snowmobile';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
@@ -78,6 +81,7 @@ const DRAFTS = false;
 
 /** Where the camera looks, reused every frame. */
 const gaze = new THREE.Vector3();
+const WARM_BATCH = 24; // materials drawn together while warming up: few enough that linking their programs is a short pause
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -189,9 +193,14 @@ export class Engine {
     this.pack = pack;
     if (this.disposed) return;
     openStudio(this.pack);
-    this.stage = new Stage(this.scene, this.pack);
+    await breathe();
+    const room = new Room(this.pack); await breathe(); const street = new Street(this.pack); await breathe();
+    this.stage = new Stage(this.scene, this.pack, room, street);
+    await breathe();
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
+    await breathe();
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
+    await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
     
@@ -224,13 +233,16 @@ export class Engine {
     // So does the back wall, except in its doorways.
     { let from = -30; for (const [a, e] of [...BACKROOMS.map((r) => r.door), [13, 13]]) { box(a - from, WALL_H, 0.1, (a + from) / 2, WALL_H / 2, -5.1, { wall: true }); from = e; } }
     this.clickables.push(...this.floorPickers.values(), ...this.interior.clickables, ...this.stage.room.adMeshes, ...this.stage.room.movers.map((m) => m.mesh));
+    await breathe();
     this.player = new Sim(this.pack, appearance, 'me');
     this.spawnAt(START_OUT, 0.3);
     this.scene.add(this.player.holder, this.pianoKeys.group); this.player.keyboard = this.pianoKeys;
+    await breathe();
     this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
     this.crowd.onOrder = (o) => this.askOrder({ sim: o.simId, drink: o.drink.id });
     this.crowd.gate = () => this.stage.street.traffic.gate;
     
+    await breathe();
     this.cat = new Stray(this.scene, this.pack, 'cat-ginger', CAT_HOLE_POS, CAT_ROAM);
 
     this.bikes = new Bikes(this.scene, this.pack); this.clickables.push(...this.bikes.list.map((b) => b.pick));
@@ -250,7 +262,10 @@ export class Engine {
     if (DRAFTS) portalConfigs.forEach(config => this.portalManager.addPortal(config));
     
     this.hints = new Hints(this.scene, this.pack);
-    this.bind(); this.resize(); this.warm();
+    this.bind(); this.resize();
+    await breathe();
+    await this.warm();
+    if (this.disposed) return;
     this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   /** The bar's own upper floor and cellar, kept while the player is in a room of their own. */
@@ -280,14 +295,36 @@ export class Engine {
       if (!this.nav.isFree(this.player.pos.x, this.player.pos.z)) { this.player.stop(); this.player.place(landingFor(this.currentFloor), this.player.yaw); this.stage.snap = true; }
     }
   }
-  /** Draws everything once at every room size, so nothing has to be prepared while people walk. */
-  private warm(): void {
+  /** Draws everything once at every room size, so nothing has to be prepared while people walk.
+   *  The programs are compiled by the graphics driver in parallel (`compileAsync`), then each room size is drawn in a slice of its own, so no single task is long. */
+  private async warm(): Promise<void> {
     const shown: [THREE.Object3D, boolean, boolean][] = [], size = this.renderer.getSize(new THREE.Vector2());
     this.scene.traverse((o) => { if (!(o as THREE.Light).isLight) { shown.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
     this.renderer.setSize(64, 64, false);
-    for (let n = MAX_STAGE; n >= 0; n--) { this.stage.setStage(n); for (const [o] of shown) o.visible = true; this.interior.setFloor(this.currentFloor); this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera); }
-    for (const [o, visible, culled] of shown) { o.visible = visible; o.frustumCulled = culled; }
-    this.renderer.setSize(size.x, size.y); this.stage.shadowDirty = true;
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+      // The first drawing of a material links its program, which stalls the page: draw a few materials at a time, each batch in a slice of its own.
+      this.stage.setStage(MAX_STAGE); for (const [o] of shown) o.visible = true;
+      const parts = shown.map(([o]) => o as THREE.Mesh).filter((o) => o.isMesh || (o as unknown as THREE.Points).isPoints || (o as unknown as THREE.Line).isLine);
+      const mats = (o: THREE.Mesh) => (Array.isArray(o.material) ? o.material : [o.material]);
+      const groups = new Map<THREE.Material, THREE.Mesh[]>();
+      for (const o of parts) for (const m of mats(o)) { const g = groups.get(m); if (g) g.push(o); else groups.set(m, [o]); }
+      const keys = [...groups.keys()];
+      for (let i = 0; i < keys.length && !this.disposed; i += WARM_BATCH) {
+        const batch = new Set(keys.slice(i, i + WARM_BATCH));
+        for (const o of parts) o.visible = mats(o).some((m) => batch.has(m));
+        this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera);
+        await breathe();
+      }
+      for (const [o] of shown) o.visible = true;
+      for (let n = MAX_STAGE; n >= 0 && !this.disposed; n--) {
+        this.stage.setStage(n); for (const [o] of shown) o.visible = true; this.interior.setFloor(this.currentFloor); this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera);
+        await breathe();
+      }
+    } finally {
+      for (const [o, visible, culled] of shown) { o.visible = visible; o.frustumCulled = culled; }
+      this.renderer.setSize(size.x, size.y); this.stage.shadowDirty = true;
+    }
   }
 
   private bind(): void {

@@ -13,6 +13,8 @@
     "storybook": "storybook dev -p 6006 --no-open",
     "build-storybook": "storybook build",
     "check:stories": "node scripts/check-stories.mjs",
+    "check:size": "node scripts/bundle-size.mjs",
+    "perf": "scripts/perf-check.sh",
     "models": "node scripts/fetch-models.mjs && node scripts/pack-models.mjs",
     "start": "node build/server.js"
   },
