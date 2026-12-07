@@ -64,13 +64,13 @@ export interface PhoneProps {
   /** Storybook and tests can open the phone on a given screen. */
   start?: Screen;
   onClose: () => void; onWish: (n: Need) => void; onUse: (s: Exclude<Pocket, 'cigarettes'>) => void;
-  onMusic: () => void; onMic: () => void; onJukebox: () => void; onInvite: () => void; onAccount?: () => void; onAction: (a: Action) => void;
+  onMusic: () => void; onMic: () => void; onJukebox: () => void; onInvite: () => void; onAccount?: () => void; /** Opens «Моя кімната». */ onRoom?: () => void; onAction: (a: Action) => void;
   /** Only for admins and test builds: shifts the light of the bar to another hour. */
   onTime?: (ms: number) => void;
 }
 
 /** The player's phone, drawn low-poly. It opens straight on the home screen with widgets and apps. */
-export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onAction, onTime }: PhoneProps) {
+export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onRoom, onAction, onTime }: PhoneProps) {
   const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date());
   const [contacts, setContacts] = useState<string[]>(loadContacts), [name, setName] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
@@ -191,6 +191,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
         <p className="ph-hint left">У шинку зараз гостей: {hud.people}</p>
         <button className="ph-wide" onClick={() => leave(onInvite)}><Poly name="person" size={30} /><span className="grow">Поділитися посиланням</span><Line d={L.share} /></button>
         <Install className="ph-wide"><Poly name="person" size={30} /><span className="grow">Додати на екран</span><Line d={L.share} /></Install>
+        {onRoom && <button className="ph-wide" onClick={() => leave(onRoom)}><Poly name="person" size={30} /><span className="grow">Моя кімната</span><Line d={L.chev} /></button>}
         {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="person" size={30} /><span className="grow">Зберегти героя на пошту</span><Line d={L.share} /></button>}
         <h3 className="ph-h">Збережені</h3>
         <form className="ph-add" onSubmit={(e) => { e.preventDefault(); addContact(); }}>

@@ -10,7 +10,10 @@ import { COCKTAILS } from '../src/game/content';
 import { judgeMix } from '../src/game/logic';
 import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
+import { mayEnter, viewOf, type RoomView, type StoredRoom } from './rooms';
 
+/** Halls of players' rooms are numbered from here up, apart from the halls of the main bar. */
+export const ROOM_BASE = 100000;
 /** A hall never holds more than this. */
 export const HALL_SIZE = 24;
 /** Players are spread so that every hall stays near this many: a new hall opens only when all others have reached it. */
@@ -28,7 +31,7 @@ export const clothe = (look: unknown, c: Card) => {
 };
 /** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
 export interface Order { drink: string; at: number }
-export interface Member { chat?: { n: number; at: number }; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number }; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -53,6 +56,10 @@ const street = createNav(0);
 export class Halls {
   private bikes = new Map<number, BikeState[]>();
   private halls = new Map<number, Map<string, Member>>();
+  /** Players' rooms that have somebody in them: hall number by room id, and the room by hall number. */
+  private byRoom = new Map<string, number>(); private roomAt = new Map<number, RoomView>();
+  /** Finds a room in the database; the app sets it. */
+  findRoom: (id: string) => Promise<StoredRoom | null> = () => Promise.resolve(null);
   private rooms = new Map<number, Room>();
   /** Songs being paid for right now, so two quick taps cannot get past the limit. */
   private pending = new Map<string, number>();
@@ -152,35 +159,74 @@ export class Halls {
   get paying(): number { return this.pending.size; }
 
   /** The emptiest hall that is still below the target; a new one (lowest free number) opens when every hall has reached it. */
-  join(m: Member): void {
+  join(m: Member, into?: { hall: number; room: RoomView }, quiet = false): void {
     let best = 0, fewest = HALL_TARGET;
-    for (const [h, list] of this.halls) if (list.size < fewest || (list.size === fewest && best && h < best)) { best = h; fewest = list.size; }
+    if (into) best = into.hall;
+    else for (const [h, list] of this.halls) if (h < ROOM_BASE && (list.size < fewest || (list.size === fewest && best && h < best))) { best = h; fewest = list.size; }
     if (!best) { best = 1; while (this.halls.has(best)) best++; }
     const list = this.halls.get(best) ?? new Map<string, Member>();
     this.halls.set(best, list.set(m.id, m)); m.hall = best;
     const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.xmas = () => this.winter; room.play.library = () => this.library; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
-    m.send(JSON.stringify({ t: 'hall', hall: best, me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
+    if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
+    m.send(JSON.stringify({ t: 'hall', hall: best, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     m.send(JSON.stringify({ t: 'ch', lines: this.log }));
-    this.come('in', m.card.nick ?? 'Гість');
+    if (!quiet) this.come('in', m.card.nick ?? 'Гість');
     for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < 31000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
   }
-  leave(m: Member): void {
+  leave(m: Member, quiet = false): void {
     const list = this.halls.get(m.hall);
     if (!list?.delete(m.id)) return;
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
     const b = this.bikes.get(m.hall)?.find((o) => o.by === m.id); if (b) this.park(m, b, m.last as Place | null);
     this.tell(m, { t: 'out', id: m.id, people: list.size });
-    this.come('out', m.card.nick ?? 'Гість');
+    if (!quiet) this.come('out', m.card.nick ?? 'Гість');
     const room = this.rooms.get(m.hall);
     if (!list.size) {
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
       this.halls.delete(m.hall); this.rooms.delete(m.hall); this.bikes.delete(m.hall);
+      const open = this.roomAt.get(m.hall); if (open) { this.byRoom.delete(open.id); this.roomAt.delete(m.hall); }
     } else if (room?.sing.has(m.id)) { room.sing.leave(m.id, Date.now()); this.line(m.hall, Date.now()); }
+  }
+  /** Moves a player to the main bar (`room` is 'main') or into a player's room, if they may enter. The answer is a `hall` message, or `{ t: 'go', error }`. */
+  private go(m: Member, room: unknown, token: unknown, now: number): void {
+    const no = (error: string) => m.send(JSON.stringify({ t: 'go', error }));
+    if (m.going || now - (m.goAt ?? 0) < 1000) return no('too_fast');
+    if (room === 'main' || room === undefined) { if (m.hall >= ROOM_BASE) { this.leave(m, true); this.join(m, undefined, true); } return; }
+    if (typeof room !== 'string' || !/^[0-9a-f-]{36}$/.test(room)) return no('no_room');
+    m.going = true; m.goAt = now;
+    void this.findRoom(room).then((found) => {
+      if (!found) return no('no_room');
+      if (!mayEnter(found, m.uid, token)) return no('no_access');
+      const open = this.byRoom.get(found.id);
+      if (open === m.hall) return;
+      if (open !== undefined && (this.halls.get(open)?.size ?? 0) >= HALL_SIZE) return no('full');
+      let hall = open ?? ROOM_BASE;
+      if (open === undefined) while (this.halls.has(hall)) hall++;
+      this.leave(m, true); this.join(m, { hall, room: viewOf(found) }, true);
+    }, () => no('no_room')).finally(() => { m.going = false; });
+  }
+  /** The owner saved their room: everybody in it is sent the new drawing. */
+  roomChanged(room: RoomView & { id: string }): void {
+    const hall = this.byRoom.get(room.id); if (hall === undefined) return;
+    const view = { id: room.id, name: room.name, owner: this.roomAt.get(hall)!.owner, layout: room.layout, style: room.style };
+    this.roomAt.set(hall, view);
+    const text = JSON.stringify({ t: 'room', room: view });
+    for (const o of this.halls.get(hall)?.values() ?? []) o.send(text);
+  }
+  /** The owner deleted the room, or changed who may enter it: guests are sent back to the main bar (the owner too, when it is gone). */
+  roomClosed(owner: string, gone: boolean): void {
+    for (const [hall, view] of [...this.roomAt]) {
+      if (view.owner !== owner) continue;
+      for (const o of [...(this.halls.get(hall)?.values() ?? [])]) {
+        if (o.uid === owner && !gone) continue;
+        o.send(JSON.stringify({ t: 'go', error: 'closed' })); this.leave(o, true); this.join(o, undefined, true);
+      }
+    }
   }
   private tell(from: Member, what: Message): void {
     const text = JSON.stringify(what);
@@ -219,6 +265,8 @@ export class Halls {
     if (p?.t === 's') {
       m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
+    } else if (p?.t === 'go') {
+      this.go(m, p.room, p.token, now);
     } else if (p?.t === 'av') {
       // Whether this player has the microphone and the speakers on: everybody in the hall sees it on the name tag.
       m.av = { mic: p.mic === true, ear: p.ear !== false }; this.tell(m, { t: 'av', id: m.id, ...m.av });
