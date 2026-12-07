@@ -13,7 +13,7 @@ import { TimeSlider } from './TimeSlider';
 import './phone.css';
 
 export type Pocket = 'cigarettes' | 'snack' | 'coffee';
-type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts';
+type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts' | 'profile';
 type Action = 'wallet' | 'ads' | 'wardrobe';
 
 /** Plain line icons for small controls; the pictures people look at are in Icons.tsx. */
@@ -25,12 +25,14 @@ const Line = ({ d, size = 18 }: { d: string; size?: number }) => <svg width={siz
 /** The five needs, in the order the bar lists them. */
 export const NEEDS: [Need, string, string][] = [['thirst', 'Спрага', 'Випити'], ['energy', 'Енергія', 'Присісти'], ['fun', 'Веселощі', 'Танцювати'], ['social', 'Спілкування', 'Побалакати'], ['health', 'Здоров’я', 'До аптеки']];
 const POCKET: [Pocket, string, string, string | null][] = [['cigarettes', 'Цигарки', 'cigs-step', null], ['snack', 'Грінки', 'snack', 'З’їсти'], ['coffee', 'Кава', 'coffee', 'Випити']];
-const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Action }[] = [
+const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Action | 'room' }[] = [
   { id: 'health', label: 'Здоров’я', icon: 'heart', go: 'health' },
   { id: 'drinks', label: 'Напої', icon: 'glass', go: 'drinks' },
   { id: 'wallet', label: 'Гаманець', icon: 'wallet', act: 'wallet' },
   { id: 'sound', label: 'Звук', icon: 'speaker', go: 'sound' },
-  { id: 'contacts', label: 'Контакти', icon: 'person', go: 'contacts' },
+  { id: 'contacts', label: 'Друзі', icon: 'person', go: 'contacts' },
+  { id: 'room', label: 'Моя кімната', icon: 'games', act: 'room' },
+  { id: 'profile', label: 'Профіль', icon: 'shirt', go: 'profile' },
   { id: 'wardrobe', label: 'Гардероб', icon: 'shirt', act: 'wardrobe' },
   { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },
 ];
@@ -86,7 +88,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
   const leave = (fn: () => void) => { onClose(); fn(); };
   const launch = (app: (typeof APPS)[number]) => {
     if (app.go) return setScreen(app.go);
-    if (app.act) { const a = app.act; leave(() => onAction(a)); }
+    if (app.act) { const a = app.act; leave(() => (a === 'room' ? onRoom?.() : onAction(a))); }
   };
   const addContact = () => {
     const n = name.trim().slice(0, 24);
@@ -122,7 +124,7 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
           </button>
         </div>
         <div className="ph-apps">
-          {APPS.map((app) => (
+          {APPS.filter((app) => app.act !== 'room' || onRoom).map((app) => (
             <button key={app.id} className="ph-app" onClick={() => launch(app)}>
               <span className="ph-tile"><Poly name={app.icon} size={36} /></span>
               <small>{app.label}</small>
@@ -185,14 +187,20 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
         {onTime && <><h3 className="ph-h">Час доби (тест)</h3><div className="ph-item"><TimeSlider onShift={onTime} /></div></>}
       </section>
     );
+  } else if (screen === 'profile') {
+    page = (
+      <section aria-label="Профіль">
+        <p className="ph-hint left">{profile.vip ? 'VIP' : 'Гість'} · {profile.wallet} ₴</p>
+        <button className="ph-wide" onClick={() => leave(() => onAction('wardrobe'))}><Poly name="shirt" size={30} /><span className="grow">Змінити вигляд героя</span><Line d={L.chev} /></button>
+        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="person" size={30} /><span className="grow">Зберегти героя на пошту</span><Line d={L.share} /></button>}
+        <Install className="ph-wide"><Poly name="phone" size={30} /><span className="grow">Додати гру на екран</span><Line d={L.share} /></Install>
+      </section>
+    );
   } else {
     page = (
-      <section aria-label="Контакти">
+      <section aria-label="Друзі">
         <p className="ph-hint left">У шинку зараз гостей: {hud.people}</p>
         <button className="ph-wide" onClick={() => leave(onInvite)}><Poly name="person" size={30} /><span className="grow">Поділитися посиланням</span><Line d={L.share} /></button>
-        <Install className="ph-wide"><Poly name="person" size={30} /><span className="grow">Додати на екран</span><Line d={L.share} /></Install>
-        {onRoom && <button className="ph-wide" onClick={() => leave(onRoom)}><Poly name="person" size={30} /><span className="grow">Моя кімната</span><Line d={L.chev} /></button>}
-        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="person" size={30} /><span className="grow">Зберегти героя на пошту</span><Line d={L.share} /></button>}
         <h3 className="ph-h">Збережені</h3>
         <form className="ph-add" onSubmit={(e) => { e.preventDefault(); addContact(); }}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Нік друга" aria-label="Нік друга" maxLength={24} />
