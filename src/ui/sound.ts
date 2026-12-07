@@ -71,9 +71,12 @@ function pluck(f: number, when: number, gain: number, len = 1.6, to: AudioNode =
   s.connect(g).connect(to); s.start(when);
 }
 function bus(): AudioNode {
-  if (!out) { out = ctx!.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = cut; out.connect(channel('music')); }
+  if (!out) { out = ctx!.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = cut; hallGain = ctx!.createGain(); hallGain.gain.value = hallVol; out.connect(hallGain).connect(channel('music')); }
   return out;
 }
+let hallGain: GainNode | null = null, hallVol = 1;
+/** The admin's volume for the whole hall, 0 to 1. It sits before the player's own music volume, so both count. */
+export function setHallVolume(v: number): void { hallVol = Math.min(1, Math.max(0, v)); if (hallGain && ctx) hallGain.gain.setTargetAtTime(hallVol, ctx.currentTime, 0.1); }
 /** Through the wall the music is only a hum. */
 export function muffle(on: boolean): void { cut = on ? 420 : 18000; if (ctx && out) out.frequency.setTargetAtTime(cut, ctx.currentTime, 0.35); }
 /** The one audio context of the page, so one switch and one bus cover every sound. Throws when the browser has no Web Audio. */
