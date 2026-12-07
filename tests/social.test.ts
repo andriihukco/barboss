@@ -92,9 +92,11 @@ test('aura: +1 to people nearby, with limits', async () => {
   const A = await a.enter({});
   await assert.rejects(a.rpc('give_aura', { target: B.me }), /aura_new/);
   await old();
-  assert.equal((await a.rpc('give_aura', { target: B.me })).aura, 1);
-  assert.equal((await B.wait((m) => m.t === 'aura')).aura, 1);
-  assert.equal((await C.wait((m) => m.t === 'look' && m.id === B.me)).a.aura, 1);
+  // The first visit of the day already gave some aura (src/game/ranks.ts): a gift adds one to whatever is there.
+  const had = (await b.rpc('my_profile')).aura, now = had + 1;
+  assert.equal((await a.rpc('give_aura', { target: B.me })).aura, now);
+  assert.equal((await B.wait((m) => m.t === 'aura' && m.aura === now)).delta, 1);
+  assert.equal((await C.wait((m) => m.t === 'look' && m.id === B.me && m.a.aura === now)).a.aura, now);
   await assert.rejects(a.rpc('give_aura', { target: B.me }), /aura_again/);
   await assert.rejects(a.rpc('give_aura', { target: A.me }), /aura_self/);
   await assert.rejects(a.rpc('give_aura', { target: b.id }), /gone/); // a player id is not a figure

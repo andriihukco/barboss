@@ -21,6 +21,7 @@ import { Parties } from './party';
 import { card, iceServers, prepare } from './social';
 import { verifyTelegram } from './telegram-login';
 import { nickProblem } from '../src/game/names';
+import { AURA } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
 import { ROOM_KINDS, roomName, sanitizeRoom } from '../src/game/room';
@@ -43,7 +44,7 @@ const PLAYER: Record<string, string[]> = {
   my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], friend_ask: ['target'], friend_answer: ['other', 'yes'], friend_remove: ['other'], my_friends: [], drop_butt: ['place', 'x', 'z'], return_glass: ['place'], fine_crossing: [],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
-const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [] };
+const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [], admin_set_nick: ['id', 'nick'] };
 const admin_noise = new Set(['my_profile', 'my_friends', 'current_ads', 'my_bids', 'ad_click', 'ad_look', 'my_invite', 'leaderboard', 'guest_reviews', 'arcade_start']);
 const DAY = 86400, hash = (s: string) => createHash('sha256').update(s).digest();
 
@@ -92,8 +93,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const say = (a: Alert) => notify(a.text, a.keys);
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   // Games for two and tables for a company keep each other's players apart.
-  const matches: Matches = new Matches((uid, game, rival) => db.call<number>({ uid }, 'match_won', { game, rival }), (m) => parties.has(m), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
-  const parties: Parties = new Parties((uid, game) => db.call<number>({ uid }, 'match_won', { game }), (m) => matches.has(m));
+  const matches: Matches = new Matches(async (uid, game, rival) => { const n = await db.call<number>({ uid }, 'match_won', { game, rival }); if (n > 0) await act(uid, 'game_won', game); return n; }, (m) => parties.has(m), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
+  const parties: Parties = new Parties(async (uid, game) => { const n = await db.call<number>({ uid }, 'match_won', { game }); if (n > 0) await act(uid, 'game_won', game); return n; }, (m) => matches.has(m));
   /** A game link that still works, whichever kind of game it is for. */
   const linkOf = (code: string): TableLink & { uid: string } | null => {
     const m = matches.link(code);
@@ -111,7 +112,10 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   };
   halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.karaokePay = async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'karaoke' }); if (n > 0) await act(uid, 'song_sung', 'karaoke'); return n; };
-  halls.servePay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
+  halls.servePay = async (uid, kind) => { const n = await db.call<number>({ uid }, 'prize', { kind }); if (n > 0 && kind === 'serve_perfect') await act(uid, 'served', kind); return n; };
+  halls.onAct = (uid, kind) => void (AURA[kind] ? aura(uid, kind) : act(uid, kind, ''));
+  matches.ended = (uids, real, leaver) => { if (real) for (const uid of uids) void act(uid, 'match_played', ''); if (leaver) void aura(leaver, 'match_left'); };
+  parties.left = (uid) => void aura(uid, 'table_left');
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
@@ -139,7 +143,20 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   // A paid song that never got to play (its hall emptied): the money comes back once.
   halls.refund = (uid, song) => void db.call({ uid }, 'refund_song', { song }).catch((e: Error) => console.error('refund', e.message));
   /** Records an act for the admin's numbers, once the server itself has paid for it. */
-  async function act(uid: string, kind: string, item: string): Promise<void> { await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [uid, kind, item]).catch((e: Error) => console.error('activity', e.message)); }
+  async function act(uid: string, kind: string, item: string): Promise<void> {
+    await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [uid, kind, item]).catch((e: Error) => console.error('activity', e.message));
+    if (AURA[kind]) await aura(uid, kind);
+  }
+  /** Gives or takes aura by the rules in src/game/ranks.ts; the player sees only the change, and the hall sees the new number on the name tag. */
+  async function aura(uid: string, kind: string): Promise<void> {
+    const rule = AURA[kind];
+    if (!rule) return;
+    try {
+      const { rows } = await db.query('select public.aura_event($1, $2, $3, $4) r', [uid, kind, rule.delta, rule.cap]), r = rows[0]?.r as { aura: number; delta: number } | undefined;
+      if (!r?.delta) return;
+      for (const m of halls.of(uid)) { halls.renew(m, { ...m.card, aura: r.aura }); m.send(JSON.stringify({ t: 'aura', aura: r.aura, delta: r.delta })); }
+    } catch (e) { console.error('aura', (e as Error).message); }
+  }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 }), alive = new WeakSet<WebSocket>(), tries = new Map<string, number[]>(), rpcBuckets = new Map<string, { n: number; at: number }>();
 
   /** At most `n` of something per address in `seconds`. */
@@ -216,6 +233,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const { rows: seen } = await db.query('select count(*)::int as n from public.visits where ip_hash = $1', [ip]);
     const first = Number(seen[0].n) === 0, where = geo ? await place(address(req)) : '';
     await db.query('insert into public.visits (user_id, ip_hash, device, kind, place, first) values ($1, $2, $3, $4, $5, $6)', [uid, ip, d.label, d.kind, where, first]);
+    await aura(uid, 'visit_day');
     const others = Number((await db.query('select count(distinct user_id)::int as n from public.visits where ip_hash = $1', [ip])).rows[0].n);
     const { rows: who } = await db.query(`select coalesce(appearance ->> 'name', '') as name, (select count(*) from public.visits where user_id = $1)::int as times from public.profiles where user_id = $1`, [uid]);
     const name = String(who[0]?.name || 'Без імені'), times = Number(who[0]?.times ?? 1);
@@ -228,11 +246,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   async function counted(me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
     if (!me.uid) return;
     const item = String(args.item ?? args.stock ?? args.kind ?? '');
-    const kind = fn === 'buy_item' ? (COCKTAILS.has(item) ? 'cocktail' : 'purchase') : fn === 'use_item' ? (item === 'cigarettes' ? 'cigarette' : item === 'coffee' ? 'coffee' : 'snack')
+    const kind = fn === 'buy_item' ? (COCKTAILS.has(item) ? 'cocktail' : 'purchase') : fn === 'use_item' ? (item === 'cigarettes' ? 'cigarette' : item === 'coffee' ? 'coffee' : item === 'pet_food' ? 'pet_fed' : 'snack')
       : fn === 'use_bag' ? (DRINKS.has(item) ? 'soft_drink' : 'bag_item') : fn === 'order_song' ? 'song_ordered' : fn === 'play_dice' ? 'dice'
       : fn === 'claim_reward' ? (item === 'karaoke' ? 'song_sung' : item.endsWith('_win') ? 'game_won' : item.startsWith('piano') ? 'piano_played' : item === 'dishes' ? 'dishes_washed' : '') : '';
     if (fn === 'buy_cart' && args.cart && typeof args.cart === 'object') { for (const [id, n] of Object.entries(args.cart as Record<string, number>)) await db.query('insert into public.activity (user_id, kind, item) select $1, $2, $3 from generate_series(1, $4::int)', [me.uid, COCKTAILS.has(id) ? 'cocktail' : 'purchase', id.slice(0, 40), Math.min(9, Math.max(1, Number(n) || 1))]); return; }
-    if (kind) await db.query('insert into public.activity (user_id, kind, item) values ($1, $2, $3)', [me.uid, kind, item.slice(0, 40)]);
+    if (kind) await act(me.uid, kind, item.slice(0, 40));
   }
 
   /** Tells the owner about the moments that matter. */
@@ -323,11 +341,14 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
       const me = await who(req);
       if (!me?.uid) throw new Refuse(401, 'no_auth');
-      const input = JSON.parse((await body(req, 1024)).toString() || '{}') as { target?: unknown };
-      if (typeof input.target !== 'string') throw new Refuse(400, 'bad_profile_target');
-      const uid = halls.beside(me.uid, input.target);
+      const input = JSON.parse((await body(req, 1024)).toString() || '{}') as { target?: unknown; nick?: unknown };
+      // A figure in the same hall, or a name from the guest list.
+      let uid: string | null = null;
+      if (typeof input.target === 'string') uid = halls.beside(me.uid, input.target);
+      else if (typeof input.nick === 'string' && input.nick.length <= 24) uid = (await db.query('select user_id from public.profiles where public.nick_key(nick) = public.nick_key($1)', [input.nick])).rows[0]?.user_id as string | undefined ?? null;
+      else throw new Refuse(400, 'bad_profile_target');
       if (!uid) throw new Refuse(404, 'profile_unavailable');
-      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, goals, socials, share_socials, city, trait, public.friend_state($2, $1) friend from public.profiles where user_id = $1 and not blocked', [uid, me.uid]);
+      const { rows } = await db.query('select nick, aura, owned, is_admin, vip, appearance, bio, hobbies, goals, socials, share_socials, city, trait, public.friend_state($2, $1) friend, public.player_stats($1) stats from public.profiles where user_id = $1 and not blocked', [uid, me.uid]);
       if (!rows.length) throw new Refuse(404, 'profile_unavailable');
       const profile = rows[0], appearance = clothe(profile.appearance, card(profile));
       return {
@@ -342,7 +363,16 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         goals: profile.goals ?? [],
         socials: profile.share_socials ? profile.socials ?? [] : [],
         friend: String(profile.friend ?? 'none'),
+        stats: profile.stats,
+        me: uid === me.uid,
       };
+    }
+    if (path === '/api/guests') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      const { rows } = await db.query('select public.recent_guests() r');
+      return rows[0]?.r ?? [];
     }
     const pic = /^\/api\/ads\/([0-9a-f-]{36})\.jpg$/.exec(path);
     if (pic && req.method === 'GET') {
@@ -672,10 +702,13 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     // A new request or an accepted one: the other player's phone hears it at once, if they are in the bar.
     if (fn === 'friend_ask' && (out as { news?: boolean }).news) { const nick = halls.of(me.uid!)[0]?.card.nick ?? 'Гість', state = (out as { state: string }).state; for (const m of halls.of(String(args.target))) m.send(JSON.stringify({ t: 'friend', from: nick, state: state === 'yes' ? 'yes' : 'in' })); }
     if (fn === 'friend_answer' && args.yes === true) { const nick = halls.of(me.uid!)[0]?.card.nick ?? 'Гість'; for (const m of halls.of(String(args.other))) m.send(JSON.stringify({ t: 'friend', from: nick, state: 'yes' })); }
+    if ((fn === 'friend_answer' && args.yes === true) || (fn === 'friend_ask' && (out as { state?: string }).state === 'yes' && (out as { news?: boolean }).news)) for (const uid of [me.uid!, String(fn === 'friend_ask' ? args.target : args.other)]) void aura(uid, 'friend_made');
+    if (fn === 'leave_review') void aura(me.uid!, 'review_left');
+    if (fn === 'claim_invite') void db.query('select invited_by from public.profiles where user_id = $1', [me.uid]).then(({ rows }) => rows[0]?.invited_by && aura(String(rows[0].invited_by), 'invite_joined'));
     if (fn === 'friend_ask') return { state: (out as { state: string }).state };
     // Friends see each other in the bar; requests show no whereabouts.
     if (fn === 'my_friends' || fn === 'friend_answer' || fn === 'friend_remove') { const mine = halls.of(me.uid!)[0]?.hall; return (out as { id: string; state: string }[]).map((f) => { const at = f.state === 'yes' ? halls.of(f.id)[0]?.hall : undefined; return { ...f, online: at !== undefined, here: at !== undefined && at === mine }; }); }
-    if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
+    if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura, delta: 1 })); } }
     if (fn === 'room_save' || fn === 'room_rename') halls.roomChanged({ ...(out as RoomView), owner: me.uid! });
     if (fn === 'room_delete' || fn === 'room_access') halls.roomClosed(me.uid!, fn === 'room_delete');
     if (token) return { ...(out as object), token };
@@ -686,6 +719,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (fn === 'admin_theme_set') { halls.winter = args.christmas === true || args.christmas === 'true'; halls.broadcast({ t: 'theme' }); }
     if (fn === 'admin_users') return (out as { id: string }[]).map((u) => ({ ...u, hall: halls.of(u.id)[0]?.hall ?? null }));
     if (fn === 'admin_remove_users') for (const [m, ws] of sockets) if (args.target ? m.uid === String(args.target) : !m.card.admin) ws.close(4005, 'reset');
+    if (fn === 'admin_set_nick') for (const m of halls.of(String(args.id))) halls.renew(m, { ...m.card, nick: String(out) });
     if (fn === 'admin_set_vip') for (const m of halls.of(String(args.id))) halls.renew(m, { ...m.card, vip: args.vip === true || args.vip === 'true' });
     if (fn === 'admin_people_bulk' && (args.action === 'vip' || args.action === 'unvip')) for (const id of Array.isArray(args.ids) ? args.ids : []) for (const m of halls.of(String(id))) halls.renew(m, { ...m.card, vip: args.action === 'vip' });
     if (fn === 'admin_people_bulk' && (args.action === 'block' || args.action === 'remove')) for (const id of Array.isArray(args.ids) ? args.ids : []) for (const m of halls.of(String(id))) sockets.get(m)?.close(args.action === 'block' ? 4003 : 4005, args.action === 'block' ? 'blocked' : 'reset');
