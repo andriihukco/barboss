@@ -21,6 +21,8 @@ import { verifyTelegram } from './telegram-login';
 import { nickProblem } from '../src/game/names';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
+import { ROOM_KINDS, roomName, sanitizeRoom } from '../src/game/room';
+import { roomTokenHash, type RoomView, type StoredRoom } from './rooms';
 import { applyPlan, checkPlan, currentPlanConfig, sanitizePlan } from '../src/game/layout';
 import { DEFAULT_GROWTH, PLAN_COUNT, composePlan, sanitizeGrowth, type Growth } from '../src/game/growth';
 import { EMPTY_PLAN, type PlanConfig } from '../src/game/plan-types';
@@ -29,6 +31,7 @@ import { adminAlert, bidAlert, errorAlert, inviteAlert, nickAlert, topUpAlert, v
 /** What a browser may call, and with which arguments. */
 const PLAYER: Record<string, string[]> = {
   house_state: [],
+  my_room: [], room_create: ['name', 'kind', 'layout', 'style', 'token_hash'], room_save: ['layout', 'style'], room_rename: ['name'], room_access: ['kind', 'token_hash'], room_delete: [],
   my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], give_aura: ['target'], drop_butt: ['place', 'x', 'z'], return_glass: ['place'], fine_crossing: [],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
@@ -81,6 +84,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   const parties: Parties = new Parties((uid, game) => db.call<number>({ uid }, 'match_won', { game }), (m) => matches.has(m));
   const halls = new Halls();
   halls.anySeason = testMoney;
+  halls.findRoom = async (id) => {
+    const { rows } = await db.query('select id, name, owner, kind, token_hash, layout, style from public.rooms where id = $1', [id]), r = rows[0] as Record<string, unknown> | undefined;
+    if (!r) return null;
+    try { return { id: String(r.id), name: String(r.name), owner: String(r.owner), kind: r.kind as StoredRoom['kind'], tokenHash: (r.token_hash as string | null) ?? null, ...sanitizeRoom(r.layout, r.style) }; } catch { return null; }
+  };
   halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.karaokePay = async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'karaoke' }); if (n > 0) await act(uid, 'song_sung', 'karaoke'); return n; };
   halls.servePay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
@@ -532,12 +540,26 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     if (!me) throw new Refuse(401, admin ? 'not_admin' : 'no_auth');
     // One door for every database call: a player may make 20 a second (40 in a burst), whatever the call.
     if (limits && !admin && !takeFrom(rpcBuckets, me.uid!, RPC_RATE, RPC_BURST)) throw new Refuse(429, 'too_fast');
-    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' || fn === 'admin_interior_set' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
+    const given = JSON.parse((await body(req, fn === 'admin_plan_set' || fn === 'admin_plan_save' || fn === 'admin_interior_set' || fn === 'room_create' || fn === 'room_save' ? 60_000 : 10_000)).toString() || '{}') as Record<string, unknown>, args = Object.fromEntries(names.map((n) => [n, given[n] ?? null]));
     if (fn === 'admin_interior_set') {
       try { args.config = sanitizeInteriorConfig(args.config); } catch { throw new Refuse(400, 'bad_interior_settings'); }
       // Furniture in a doorway, a sealed room or two things in one place would only be found by the players: say so now.
       const drawn = args.config as ReturnType<typeof sanitizeInteriorConfig>;
       if ((['upper', 'basement'] as const).some((floor) => layoutProblems(floor, drawn.layouts[floor]).length)) throw new Refuse(400, 'blocked_interior');
+    }
+    // A player's room: the drawing is checked here, and the token of a private room is made here: the browser never chooses it, and only its hash is kept.
+    let token: string | null = null;
+    if (fn.startsWith('room_')) {
+      if (limits && fn !== 'room_delete') limit(req, 'room', 12, 60);
+      try {
+        if (fn === 'room_create' || fn === 'room_rename') args.name = roomName(args.name);
+        if (fn === 'room_create' || fn === 'room_save') { const d = sanitizeRoom(args.layout, args.style); args.layout = d.layout; args.style = d.style; }
+      } catch (e) { throw new Refuse(400, (e as Error).message); }
+      if (fn === 'room_create' || fn === 'room_access') {
+        if (!ROOM_KINDS.includes(args.kind as never)) throw new Refuse(400, 'bad_room');
+        token = args.kind === 'private' ? randomBytes(24).toString('base64url') : null;
+        args.token_hash = token ? roomTokenHash(token) : null;
+      }
     }
     if (fn === 'admin_growth_set') {
       try { const g = sanitizeGrowth({ enabled: args.enabled === true || args.enabled === 'true', rooms: args.rooms }); args.enabled = g.enabled; args.rooms = g.rooms; } catch { throw new Refuse(400, 'bad_growth'); }
@@ -575,6 +597,9 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     // The smoker's own aura changed: their name tag shows it to the hall at once.
     if (fn === 'drop_butt' || fn === 'return_glass' || fn === 'fine_crossing') { const { aura } = out as { aura: number }; for (const m of halls.of(me.uid!)) halls.renew(m, { ...m.card, aura }); }
     if (fn === 'give_aura') { const { aura } = out as { aura: number }; for (const m of halls.of(String(args.target))) { halls.renew(m, { ...m.card, aura }); m.send(JSON.stringify({ t: 'aura', aura })); } }
+    if (fn === 'room_save' || fn === 'room_rename') halls.roomChanged({ ...(out as RoomView), owner: me.uid! });
+    if (fn === 'room_delete' || fn === 'room_access') halls.roomClosed(me.uid!, fn === 'room_delete');
+    if (token) return { ...(out as object), token };
     if (fn === 'admin_overview') return { ...(out as object), halls: halls.list(), online: halls.online() };
     if (fn === 'admin_interior_set') halls.broadcast({ t: 'interior', config: out });
     if (fn === 'admin_plan_set') { effective = EMPTY_PLAN; await refreshPlan(false); halls.broadcast({ t: 'plan' }); }

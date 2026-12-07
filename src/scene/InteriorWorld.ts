@@ -203,7 +203,10 @@ export class InteriorWorld {
     }
   }
 
+  /** The drawing and colours of the floors as they are built now. */
+  config!: InteriorConfig;
   apply(config: InteriorConfig): void {
+    this.config = config;
     for (const group of this.groups.values()) { this.root.remove(group); this.clear(group); }
     for (const pad of this.pads.values()) { this.root.remove(pad); this.clear(pad); }
     this.groups.clear(); this.pads.clear(); this.doors.clear();

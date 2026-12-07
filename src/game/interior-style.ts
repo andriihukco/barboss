@@ -38,20 +38,18 @@ function color(value: unknown): string {
   return value.toLowerCase();
 }
 
+/** Checks the look of one floor or room. Throws `bad_interior_settings`. */
+export function sanitizeFloorStyle(source: unknown): FloorStyle {
+  if (!isRecord(source) || !WALLPAPERS.includes(source.wallpaper as Wallpaper) || !FLOOR_TEXTURES.includes(source.floorTexture as FloorTexture)) throw new Error('bad_interior_settings');
+  return { wall: color(source.wall), trim: color(source.trim), ceiling: color(source.ceiling), wallpaper: source.wallpaper as Wallpaper, floorTexture: source.floorTexture as FloorTexture };
+}
+
 /** Validate saved settings at both the HTTP boundary and before applying a live update. */
 export function sanitizeInteriorConfig(value: unknown): InteriorConfig {
   if (!isRecord(value) || (value.version !== 1 && value.version !== 2) || !isRecord(value.floors)) throw new Error('bad_interior_settings');
   const floors = {} as Record<CustomFloor, FloorStyle>, layouts = {} as Record<CustomFloor, FloorLayout>, drawn = value.version === 2 && isRecord(value.layouts) ? value.layouts : null;
   for (const id of ['upper', 'basement'] as const) {
-    const source = value.floors[id];
-    if (!isRecord(source) || !WALLPAPERS.includes(source.wallpaper as Wallpaper) || !FLOOR_TEXTURES.includes(source.floorTexture as FloorTexture)) throw new Error('bad_interior_settings');
-    floors[id] = {
-      wall: color(source.wall),
-      trim: color(source.trim),
-      ceiling: color(source.ceiling),
-      wallpaper: source.wallpaper as Wallpaper,
-      floorTexture: source.floorTexture as FloorTexture,
-    };
+    floors[id] = sanitizeFloorStyle(value.floors[id]);
     layouts[id] = drawn ? sanitizeLayout(drawn[id]) : DEFAULT_LAYOUTS[id];
   }
   return { version: 2, floors, layouts };
