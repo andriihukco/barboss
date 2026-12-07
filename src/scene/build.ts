@@ -10,6 +10,8 @@ export const streetMaterial = new THREE.MeshLambertMaterial({ vertexColors: true
 export const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 const tmp = new THREE.Color();
 
+/** The side of a patch of ground that is merged into one mesh, in metres. The first patch is centred on the bar, so the bar itself is not cut in pieces. */
+const CELL = 24;
 export class Builder {
   private parts: THREE.BufferGeometry[] = [];
   private glows: THREE.BufferGeometry[] = [];
@@ -54,8 +56,13 @@ export class Builder {
   build(root: THREE.Object3D, shadow = true): void {
     const make = (list: THREE.BufferGeometry[], mat: THREE.Material, s: boolean) => {
       if (!list.length) return;
-      const m = new THREE.Mesh(mergeGeometries(list), mat);
-      m.castShadow = s; m.receiveShadow = s; m.matrixAutoUpdate = false; root.add(m);
+      // One mesh per patch of ground, not one for the whole street: what is out of sight is skipped, in the picture and in the shadow pass.
+      const cells = new Map<string, THREE.BufferGeometry[]>(), tmpBox = new THREE.Box3(), mid = new THREE.Vector3();
+      for (const g of list) { g.computeBoundingBox(); tmpBox.copy(g.boundingBox!).getCenter(mid); const k = `${Math.floor(mid.x / CELL + 0.5)},${Math.floor(mid.z / CELL + 0.5)}`; const c = cells.get(k); if (c) c.push(g); else cells.set(k, [g]); }
+      for (const part of cells.values()) {
+        const m = new THREE.Mesh(mergeGeometries(part), mat);
+        m.castShadow = s; m.receiveShadow = s; m.matrixAutoUpdate = false; root.add(m);
+      }
     };
     make(this.parts, this.mat, shadow); make(this.glows, glowMaterial, false);
     this.parts = []; this.glows = [];

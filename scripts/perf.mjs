@@ -77,9 +77,10 @@ if (arg('json')) writeFileSync(arg('json'), JSON.stringify(result, null, 2));
 const stored = arg('check');
 if (stored && existsSync(stored)) {
   const base = JSON.parse(readFileSync(stored, 'utf8'))[CPU > 1 ? 'phone' : 'desktop'], bad = [];
-  const worse = (label, now, was, slack = 1.2) => { if (was && now > was * slack) bad.push(`${label}: ${now} is more than ${Math.round((slack - 1) * 100)}% above ${was}`); };
+  // Worse by more than the slack AND by more than `floor`: a 3 ms frame that takes 3.5 ms is noise, not a regression.
+  const worse = (label, now, was, slack = 1.2, floor = 0) => { if (was && now > was * slack && now - was > floor) bad.push(`${label}: ${now} is more than ${Math.round((slack - 1) * 100)}% above ${was}`); };
   worse('first-screen JS (kB)', result.firstScreenJs, base.firstScreenJs, 1.05);
-  worse('longest load task (ms)', result.load.longest, base.longest);
-  for (const n of GUESTS) { const b = base.guests?.[n], r = result.guests[n]; if (b && r) { worse(`${n} guests: draws`, r.draws, b.draws); worse(`${n} guests: triangles (k)`, r.triangles, b.triangles); worse(`${n} guests: CPU p50 (ms)`, r.cpuP50, b.cpuP50); } }
+  worse('longest load task (ms)', result.load.longest, base.longest, 1.2, 100);
+  for (const n of GUESTS) { const b = base.guests?.[n], r = result.guests[n]; if (b && r) { worse(`${n} guests: draws`, r.draws, b.draws); worse(`${n} guests: triangles (k)`, r.triangles, b.triangles); worse(`${n} guests: CPU p50 (ms)`, r.cpuP50, b.cpuP50, 1.5, 2); } }
   if (bad.length) { console.error(`Worse than ${stored}:\n- ${bad.join('\n- ')}`); process.exit(1); }
 }

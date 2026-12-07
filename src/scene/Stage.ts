@@ -68,8 +68,9 @@ export class Stage {
   private day = 1;
   shadowDirty = true;
 
-  constructor(scene: THREE.Scene, pack: Pack) {
-    this.room = new Room(pack); this.street = new Street(pack);
+  /** `room` and `street` may be built beforehand, in slices of their own, so no single task is long. */
+  constructor(scene: THREE.Scene, pack: Pack, room: Room = new Room(pack), street: Street = new Street(pack)) {
+    this.room = room; this.street = street;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006;
     Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 1, far: 70 });
     const spots: [number, number][] = [[3.2, 0], [-3.2, 0], ...Array.from({ length: MAX_STAGE }, (_, i): [number, number] => [-3.5 - BAY * (i + 1), i + 1])];

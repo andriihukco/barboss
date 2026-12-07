@@ -1,0 +1,34 @@
+{
+  "phone": {
+    "firstScreenJs": 525,
+    "longest": 440,
+    "guests": {
+      "0": {
+        "draws": 61,
+        "triangles": 94,
+        "cpuP50": 5.3
+      },
+      "24": {
+        "draws": 134,
+        "triangles": 239,
+        "cpuP50": 8.5
+      }
+    }
+  },
+  "desktop": {
+    "firstScreenJs": 525,
+    "longest": 154,
+    "guests": {
+      "0": {
+        "draws": 101,
+        "triangles": 123,
+        "cpuP50": 2.1
+      },
+      "24": {
+        "draws": 224,
+        "triangles": 359,
+        "cpuP50": 3.1
+      }
+    }
+  }
+}
