@@ -187,11 +187,11 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
       <section aria-label="Звук">
         <div className="ph-group">
           <button className="ph-wide" role="switch" aria-checked={ear} onClick={onSound}><Poly name="speaker" size={30} /><span className="grow">Звук гри</span><Switch on={ear} /></button>
-          <Volume icon="speaker" label="Загальна гучність" value={mix.master} disabled={!ear} onChange={(v) => mixer.set({ master: v })} />
+          <Volume tone="light" icon="speaker" label="Загальна гучність" value={mix.master} disabled={!ear} onChange={(v) => mixer.set({ master: v })} />
         </div>
         <h3 className="ph-h">Гучність</h3>
         <div className="ph-group">
-          {CHANNEL_ROWS.map(([c, label, icon]) => <Volume key={c} icon={icon} label={label} value={mix[c]} disabled={!ear} onChange={(v) => mixer.set({ [c]: v })} />)}
+          {CHANNEL_ROWS.map(([c, label, icon]) => <Volume key={c} tone="light" icon={icon} label={label} value={mix[c]} disabled={!ear} onChange={(v) => mixer.set({ [c]: v })} />)}
         </div>
         {!ear && <p className="ph-hint left">Звук вимкнено. Повзунки запам’ятаються й запрацюють, коли ввімкнете звук.</p>}
         <h3 className="ph-h">Мікрофон і музика</h3>
