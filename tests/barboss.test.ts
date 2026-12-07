@@ -83,7 +83,7 @@ test('admins save interior styles and active halls receive them', async () => {
   await assert.rejects(player.rpc('admin_interior_get'), /not_admin/);
   await assert.rejects(admin.rpc('admin_interior_set', { config: { version: 1 } }), /bad_interior_settings/);
   // Furniture standing in a doorway is refused with its own message.
-  const inDoor = { ...current.layouts.upper, props: [...current.layouts.upper.props, { id: 'x9', model: 'armchair', col: 3, row: 1, side: 'c', shift: 0, inward: -1.4, turn: 0 }] };
+  const inDoor = { ...current.layouts.upper, props: [...current.layouts.upper.props, { id: 'x9', model: 'armchair', col: 4, row: 1, side: 'c', shift: 0, inward: -1.4, turn: 0 }] };
   await assert.rejects(admin.rpc('admin_interior_set', { config: { ...config, layouts: { ...config.layouts, upper: inDoor } } }), /blocked_interior/);
 });
 

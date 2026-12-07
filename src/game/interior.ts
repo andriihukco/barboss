@@ -1,7 +1,7 @@
 import { NavGrid, type Point } from './logic';
 import { createNav } from './layout';
 import { THEME } from './theme';
-import { buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
+import { STAIR_CENTER, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
 import { DEFAULT_LAYOUTS } from './floor-designs';
 
 export type InteriorFloor = 'ground' | 'upper' | 'basement';
@@ -17,6 +17,23 @@ export function nearStairs(p: Point, floor: InteriorFloor): boolean {
   if (room && floor === 'upper') { const at = roomExit(room); return Math.abs(p.x - at.x) <= 1.4 && p.z >= at.z - 0.9 && p.z <= at.z + 0.9; }
   return Math.abs(p.x) <= 1.4 && (floor === 'ground' ? p.z <= -12.65 && p.z >= -14.7 : p.z <= -10.9 && p.z >= -14.4);
 }
+/** The spiral stairs: one full turn a floor, round a column, on this radius. Every floor's top step is due south, towards the landing. */
+export const STAIR_RADIUS = 0.465;
+/** The angle round the column at height `y`: it grows going up, and is the same (due south, +z) at every floor. */
+export const stairAngle = (y: number): number => Math.PI / 2 + (y / FLOOR_HEIGHT.upper) * Math.PI * 2;
+export interface StairPoint { x: number; y: number; z: number }
+/** Where the stairs are entered on a floor: just south of their foot, in the corridor downstairs and in the gap of the rail upstairs. */
+const stairFront = (floor: InteriorFloor, y: number): StairPoint => ({ x: STAIR_CENTER.x, y, z: floor === 'ground' ? -12.95 : -12.4 });
+/** The way along the stairs from one floor to another, points with heights: onto the foot, round the column step by step, and off to the landing. */
+export function stairWay(from: InteriorFloor, to: InteriorFloor): StairPoint[] {
+  const y0 = FLOOR_HEIGHT[from], y1 = FLOOR_HEIGHT[to], turns = Math.abs(y1 - y0) / FLOOR_HEIGHT.upper, n = Math.max(1, Math.round(turns * 24)), way = [stairFront(from, y0)];
+  for (let i = 0; i <= n; i++) { const y = y0 + ((y1 - y0) * i) / n, a = stairAngle(y); way.push({ x: STAIR_CENTER.x + Math.cos(a) * STAIR_RADIUS, y, z: STAIR_CENTER.z + Math.sin(a) * STAIR_RADIUS }); }
+  way.push(stairFront(to, y1));
+  if (to !== 'ground') { const land = landingFor(to); way.push({ x: land.x, y: y1, z: land.z }); }
+  return way;
+}
+/** Which floor is seen from a camera at height `y`: the one whose floor is below it. */
+export const floorSeenAt = (y: number): InteriorFloor => (y >= FLOOR_HEIGHT.upper - 0.04 ? 'upper' : y >= -0.04 ? 'ground' : 'basement');
 export type { FloorPlan, InteriorDoor, InteriorProp, InteriorRoom, InteriorWall } from './floor-layout';
 
 /** Set while the upper floor shows a room of a player instead: its grid, which is smaller and has no stairwell. */
