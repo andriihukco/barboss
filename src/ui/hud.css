@@ -71,3 +71,8 @@
 .chat input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border-radius: 0; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); background: #fff; color: #26262a; font-size: 16px; }
 .chat form .btn { min-height: 44px; padding: 0 12px; font-size: 14px; }
 .chat-badge { position: absolute; right: -4px; top: -6px; min-width: 20px; padding: 0 5px; border-radius: 4px; background: #26262a; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+/* The menu under the right-hand buttons: every row has its picture and its name. */
+.hud-menu { right: 0; top: 0; position: relative; display: grid; gap: 4px; width: max-content; min-width: 220px; padding: 6px; }
+.hud-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 8px; border: 0; background: transparent; color: var(--color-wood); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.hud-row:hover, .hud-row:focus-visible { background: rgba(26, 26, 28, 0.08); }
+.hud-row[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--color-cherry); }

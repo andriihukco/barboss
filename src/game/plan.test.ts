@@ -73,11 +73,10 @@ test('every bar keeps a music machine in the hall and one in the games room, eve
   assert.ok(STATIONS.some((s) => s.id === 'music' && s.stage === 0) && STATIONS.some((s) => s.id === 'music2' && s.stage === 0));
 });
 
-test('the stage is raised, and the DJ stands on it behind the singer', () => {
+test('the stage is raised, and the DJ booth is gone from the karaoke corner', () => {
   assert.equal(podiumY(PODIUM.x0 + 0.5, 1), PODIUM.h);
   assert.equal(podiumY(3, 1), 0);
-  const dj = planItems().find((i) => i.model === 'dj-booth')!;
-  assert.ok(dj.x > 5.45 && podiumY(dj.x, dj.z) === PODIUM.h);
+  assert.ok(!planItems().some((i) => ['dj-booth', 'turntable', 'dj-mixer'].includes(i.model)));
 });
 
 test('a new player room starts from a layout the server accepts', async () => {
