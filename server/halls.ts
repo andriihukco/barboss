@@ -84,11 +84,19 @@ export class Halls {
   /** The bar's uploaded songs for the music machine; the server refreshes it when the admin changes the library. */
   library: LibTrack[] = [];
   /** The admin's bar playlist (server/library.ts barTracks). */
-  bar: { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[] } = { mode: 'all', tracks: [] };
+  bar: { mode: 'all' | 'list' | 'loop'; tracks: LibTrack[]; playing: boolean; volume: number } = { mode: 'all', tracks: [], playing: true, volume: 100 };
   /** The bar playlist changed: every hall drops its filler and starts the new choice now. */
   setBar(bar: Halls['bar'], at = Date.now()): void {
+    // A new volume only reaches the browsers; a new choice of music starts it over.
+    const same = JSON.stringify({ ...this.bar, volume: 0 }) === JSON.stringify({ ...bar, volume: 0 });
     this.bar = bar;
-    for (const [h, room] of this.rooms) if (room.play.restart(at)) this.music(h, at);
+    for (const [h, room] of this.rooms) { if (!same) room.play.restart(at); this.music(h, at); }
+  }
+  /** The admin skips the bar's own song in every hall. @returns how many halls moved on. */
+  skipBar(at = Date.now()): number {
+    let n = 0;
+    for (const [h, room] of this.rooms) if (room.play.skip(at)) { n++; this.music(h, at); }
+    return n;
   }
 
   /** A line for everybody in every hall; rude words are starred out. */
