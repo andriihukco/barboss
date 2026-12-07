@@ -86,15 +86,16 @@ const SINGLES: { id: string; title: string; text: string; got: (s: PlayerStats) 
   { id: 'all_round', title: 'На всі руки', text: 'Співати, грати на піаніно, мити посуд і подавати коктейлі', got: (s) => ['song_sung', 'piano_played', 'dishes_washed', 'served'].every((k) => (s.acts[k] ?? 0) > 0) },
 ];
 
-export interface Achievement { id: string; title: string; text: string; got: boolean; have: number; need: number }
+/** `icon`: which picture it gets (the counted thing, or the one-off's own id); `tier`: its step on that count, 0 for one-offs. */
+export interface Achievement { id: string; title: string; text: string; got: boolean; have: number; need: number; icon: string; tier: number }
 /** Every achievement there is, earned or not, in the order of the guide. */
 export function achievements(s: PlayerStats, now = Date.now()): Achievement[] {
   const out: Achievement[] = [];
   for (const t of TRACKS) {
     const have = t.of(s, now);
-    t.steps.forEach((need, i) => out.push({ id: `${t.id}_${need}`, title: t.steps.length > 1 ? `${t.title} ${ROMAN[i]}` : t.title, text: `${t.verb} ${need} ${plural(need, t.noun)}`, got: have >= need, have: Math.min(have, need), need }));
+    t.steps.forEach((need, i) => out.push({ id: `${t.id}_${need}`, title: t.steps.length > 1 ? `${t.title} ${ROMAN[i]}` : t.title, text: `${t.verb} ${need} ${plural(need, t.noun)}`, got: have >= need, have: Math.min(have, need), need, icon: t.id, tier: i + 1 }));
   }
-  for (const x of SINGLES) { const got = x.got(s); out.push({ id: x.id, title: x.title, text: x.text, got, have: +got, need: 1 }); }
+  for (const x of SINGLES) { const got = x.got(s); out.push({ id: x.id, title: x.title, text: x.text, got, have: +got, need: 1, icon: x.id, tier: 0 }); }
   return out;
 }
 export const ACHIEVEMENT_COUNT = achievements(EMPTY_STATS).length;
@@ -135,3 +136,10 @@ export function badgesOf(s: PlayerStats, now = Date.now()): BadgeId[] {
 
 /** What the player sees when their aura changes, and nothing else: "+2 аури", "−3 аури". */
 export const auraLine = (d: number) => `${d > 0 ? '+' : '−'}${Math.abs(d)} ${plural(Math.abs(d), ['аура', 'аури', 'аур'])}`;
+
+/** The best of what was earned, for a profile: the highest step of each count and every one-off, the rarest first. */
+export function topAchievements(list: Achievement[], n: number): Achievement[] {
+  const best = new Map<string, Achievement>();
+  for (const a of list) if (a.got && (best.get(a.icon)?.tier ?? -1) < a.tier) best.set(a.icon, a);
+  return [...best.values()].sort((a, b) => (b.tier || 3) - (a.tier || 3) || b.need - a.need).slice(0, n);
+}
