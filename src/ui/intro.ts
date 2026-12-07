@@ -1,5 +1,7 @@
-/** Seconds of count-in between locking in a song and the first note. */
-export const LEAD = 3;
+/** Seconds of count-in between locking in a song and the first note: none, the song starts at once and fades in. */
+export const LEAD = 0;
+/** Seconds the song takes to fade in from silence. */
+export const FADE_IN = 2;
 /** How long the singer's name stays on the screen after the song begins. */
 export const RIBBON_AFTER = 4;
 

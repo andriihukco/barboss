@@ -3,7 +3,7 @@ import type { Karaoke } from '../net/hall';
 import { findLyrics, type Lyrics } from './lyrics';
 import { level, mixer, pauseMusic } from './sound';
 import { SongRibbon } from './SongRibbon';
-import { RIBBON_AFTER, drawCard } from './intro';
+import { FADE_IN, RIBBON_AFTER, drawCard } from './intro';
 
 /** Somebody else sings: the same preview plays here, and its lyrics run on the screen behind the stage. Draws nothing in the page itself. */
 export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; tv: (c: HTMLCanvasElement | null) => (() => void) | null; intro: (card: HTMLCanvasElement | null) => (() => void) | null }) {
@@ -16,13 +16,16 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
     let raf = 0, lyrics: Lyrics | null = null, last = 0;
     pauseMusic(true);
     // The singer's song is karaoke in the mixer.
-    const loud = () => { const l = level('karaoke'); audio.volume = l; audio.muted = l <= 0.001; }, unmix = mixer.subscribe(loud); loud();
+    // The song fades in over its first seconds, as it does for the singer.
+    const loud = () => { const l = level('karaoke') * Math.min(1, audio.currentTime / FADE_IN); audio.volume = l; audio.muted = l <= 0.001; }, unmix = mixer.subscribe(loud); loud();
     // The singer's count-in: `ago` is negative until the first note, and the same intro plays here (close-up on the big screen, the ribbon, the count).
     const lead = Math.max(0, -(song.ago ?? 0)), t0 = performance.now(), card = document.createElement('canvas'); card.width = 768; card.height = 432;
-    const cx = card.getContext('2d')!, paintCard = lead > 0 ? api.current.intro(card) : null;
+    // The close-up and the ribbon show for the song's first seconds even with no count-in.
+    const late = Math.max(0, song.ago ?? 0), shows = late < RIBBON_AFTER, cx = card.getContext('2d')!, paintCard = shows ? api.current.intro(card) : null;
     let shown = -1, startTimer = 0, endTimer = 0;
     if (lead > 0) { setRibbon({ count: Math.ceil(lead) }); startTimer = window.setTimeout(() => void audio.play().catch(() => undefined), lead * 1000); endTimer = window.setTimeout(() => { api.current.intro(null); setRibbon(null); }, (lead + RIBBON_AFTER) * 1000); }
     else {
+      if (shows) { setRibbon({ count: 0 }); endTimer = window.setTimeout(() => { api.current.intro(null); setRibbon(null); }, (RIBBON_AFTER - late) * 1000); }
       // Somebody who comes in late joins the song where it has got to.
       if (song.ago && song.ago < 29) audio.addEventListener('loadedmetadata', () => { audio.currentTime = song.ago!; }, { once: true });
       void audio.play().catch(() => undefined);
@@ -31,8 +34,9 @@ export function Watch({ song, name, tv, intro }: { song: Karaoke; name: string; 
     const loop = (ms: number) => {
       if (ms - last > 33) {
         last = ms;
-        const age = (performance.now() - t0) / 1000, left = Math.max(0, lead - age);
-        if (lead > 0 && age < lead + RIBBON_AFTER) {
+        const age = (performance.now() - t0) / 1000 + late, left = Math.max(0, lead - age);
+        if (audio.currentTime < FADE_IN + 0.2) loud();
+        if (shows && age < lead + RIBBON_AFTER) {
           const n = Math.ceil(left); if (n !== shown) { shown = n; setRibbon({ count: n }); }
           drawCard(cx, { name, title: song.title, artist: song.artist, age, left }); paintCard?.();
         }

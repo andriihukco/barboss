@@ -5,7 +5,7 @@ import { chartNow, findLyrics, pitch, previewById, searchSongs, type Charted, ty
 import { audioContext, level as mixLevel, pauseMusic } from './sound';
 import { KaraokeQueue } from './KaraokeQueue';
 import { SongRibbon } from './SongRibbon';
-import { LEAD, RIBBON_AFTER, drawCard } from './intro';
+import { FADE_IN, LEAD, RIBBON_AFTER, drawCard } from './intro';
 import { REWARDS } from '../game/content';
 import { audioUrl, library, libraryLyrics, sub as libSub, type LibSong } from '../net/library';
 import type { LineState } from '../game/queue';
@@ -146,6 +146,7 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     let began = false, shownCount = LEAD + 1;
     going.current = true; api.current.onShare({ title: pick.title, artist: pick.artist, url: pick.url, off: shift.current, sec: pick.seconds, lead: LEAD });
     setRibbon({ name: who, title: pick.title, artist: pick.artist, count: LEAD });
+    audio.volume = 0;
     const startTimer = setTimeout(() => { began = true; void audio.play().catch(() => undefined); }, LEAD * 1000);
     const endTimer = setTimeout(() => { api.current.intro(null); setRibbon(null); }, (LEAD + RIBBON_AFTER) * 1000);
     let raf = 0, stopped = false, lastDraw = 0, lastHear = 0, active = 0, voiced = 0, level = 0, hz = 0, stream: MediaStream | null = null, actx: AudioContext | null = null;
@@ -168,8 +169,8 @@ export function SingAlong({ stage, onWin, onHear, voice, onShare, onRhythm, onCl
     const loop = (ms: number) => {
       if (stopped) return;
       // The lyric clock is the audio's own clock: it stops when the sound stops (buffering, pause), so the words never run ahead of the song.
-      // The last seconds fade out, the sound and the picture on the big screen together.
-      const rest = (audio.duration || 30) - audio.currentTime, fade = began && Number.isFinite(rest) ? Math.max(0, Math.min(1, rest / FADE)) : 1;
+      // The first seconds fade in and the last seconds fade out, the sound and the picture on the big screen together.
+      const rest = (audio.duration || 30) - audio.currentTime, fade = began && Number.isFinite(rest) ? Math.max(0, Math.min(1, rest / FADE, audio.currentTime / FADE_IN)) : 0;
       const mixed = mixLevel('karaoke'); audio.volume = fade * mixed; audio.muted = mixed <= 0.001;
       const t = audio.currentTime + shift.current, age = (performance.now() - t0) / 1000, left = Math.max(0, LEAD - age);
       if (age < LEAD + RIBBON_AFTER) {
