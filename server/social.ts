@@ -76,7 +76,10 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     const ok = !!at && (at.floor ?? 'ground') === 'ground' && typeof at.x === 'number' && typeof at.z === 'number' && onZebra({ x: at.x, z: at.z }) && Math.hypot(at.x - copAt(clock.now()).x, at.z - copAt(clock.now()).z) <= COP_SIGHT && redFor(clock.now());
     if (!ok) throw refuse('no_fine');
   }
-  if (fn === 'give_aura') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }
+  if (fn === 'give_aura' || fn === 'friend_ask') { args.target = halls.beside(me.uid!, String(args.target)); if (!args.target) throw refuse('gone'); }
+  // Requests are answered and friends removed from the phone, where the other player may be anywhere: by account id, which only the list hands out.
+  if ((fn === 'friend_answer' || fn === 'friend_remove') && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(args.other))) throw refuse('friend_gone');
+  if (fn === 'friend_answer') args.yes = args.yes === true;
   if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {
     const c = card(await db.call(me, 'my_profile', {}));
     const { aura: _, ...look } = dress(sanitizeAppearance(args.look), c.owned);

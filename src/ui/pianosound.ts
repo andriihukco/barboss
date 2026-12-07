@@ -1,5 +1,5 @@
 import { frequency } from '../game/piano';
-import { audioContext, isDeaf } from './sound';
+import { audioContext, channel, isDeaf } from './sound';
 
 /** A piano made of sound waves: a note is a few sine and triangle waves with a soft knock at the start, and low notes ring longer than high ones. Nothing to download or license. */
 let ctx: AudioContext | null = null, master: GainNode | null = null;
@@ -10,7 +10,7 @@ export function unlock(): AudioContext {
   const c = audioContext();
   if (c !== ctx) {
     ctx = c; master = c.createGain(); master.gain.value = 0.9;
-    const room = c.createDynamicsCompressor(); master.connect(room).connect(c.destination);
+    const room = c.createDynamicsCompressor(); master.connect(room).connect(channel('piano'));
   }
   return c;
 }

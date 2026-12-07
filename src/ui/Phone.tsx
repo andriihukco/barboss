@@ -1,5 +1,5 @@
 import { Install } from './Install';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { overall } from '../game/body';
 import { kyivClock } from '../game/time';
 import type { Need } from '../game/logic';
@@ -9,6 +9,9 @@ import type { Hud as HudState } from '../scene/Engine';
 import { Heart, Liver, Lungs, heartOf } from './Health';
 import { NeedPic, Poly, type PolyName } from './Icons';
 import { Shot } from './Shot';
+import { mixer, type Channel } from './sound';
+import { Volume } from './Volume';
+import { waiting, type FriendsBox } from './useFriends';
 import { TimeSlider } from './TimeSlider';
 import './phone.css';
 
@@ -37,14 +40,16 @@ const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Acti
   { id: 'wardrobe', label: 'Гардероб', icon: 'shirt', act: 'wardrobe' },
   { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },
 ];
-const CONTACTS_KEY = 'barboss.contacts';
+/** The mixer's channels as the phone names them. */
+const CHANNEL_ROWS: [Channel, string, PolyName][] = [['voice', 'Голоси гравців', 'talk'], ['music', 'Музика', 'note'], ['piano', 'Піаніно', 'piano'], ['karaoke', 'Караоке', 'mic'], ['fx', 'Ефекти', 'speaker']];
+/** An iOS switch: the knob's side and the word beside it say the state, not the colour. */
+const Switch = ({ on }: { on: boolean }) => <><em>{on ? 'Увімк.' : 'Вимк.'}</em><span className="ph-switch" data-on={on} aria-hidden><i /></span></>;
+/** A round initial, like a contact without a photo; the hue comes from the name so it stays the same. */
+const Ava = ({ nick }: { nick: string }) => { let h = 0; for (const ch of nick) h = (h * 31 + ch.codePointAt(0)!) % 360; return <span className="ph-ava" style={{ background: `linear-gradient(160deg, hsl(${h} 45% 62%), hsl(${h} 50% 42%))` }} aria-hidden>{[...nick][0]?.toUpperCase() ?? '?'}</span>; };
 
 const tone = (v: number) => (v > 55 ? '#3f8f4f' : v > 25 ? '#d98a14' : '#c2341f');
 const word = (v: number) => (v > 80 ? 'добре' : v > 50 ? 'терпимо' : v > 25 ? 'погано' : 'критично');
 const Bar = ({ v }: { v: number }) => <span className="ph-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: tone(v) }} /></span>;
-const loadContacts = (): string[] => {
-  try { const raw = JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]'); return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, 50) : []; } catch { return []; }
-};
 
 /** The wallpaper: a jittered grid cut into triangles, each one a flat shade, cherry at the top fading to black. */
 const MESH = (() => {
@@ -67,17 +72,22 @@ export interface PhoneProps {
   /** Storybook and tests can open the phone on a given screen. */
   start?: Screen;
   onClose: () => void; onWish: (n: Need) => void; onUse: (s: Exclude<Pocket, 'cigarettes'>) => void;
-  onMusic: () => void; onMic: () => void; onJukebox: () => void; onInvite: () => void; onAccount?: () => void; /** Opens «Моя кімната». */ onRoom?: () => void; onAction: (a: Action) => void;
+  onMusic: () => void; onMic: () => void; onJukebox: () => void; onInvite: () => void;
+  /** Friends from the server: requests to answer, friends with whether they are in the bar, requests sent. */
+  friends?: FriendsBox; onAccount?: () => void; /** Opens «Моя кімната». */ onRoom?: () => void; onAction: (a: Action) => void;
   /** Only for admins and test builds: shifts the light of the bar to another hour. */
   onTime?: (ms: number) => void;
 }
 
 /** The player's phone, drawn low-poly. It opens straight on the home screen with widgets and apps. */
-export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, onAccount, onRoom, onAction, onTime }: PhoneProps) {
-  const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date());
-  const [contacts, setContacts] = useState<string[]>(loadContacts), [name, setName] = useState('');
+export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, friends, onAccount, onRoom, onAction, onTime }: PhoneProps) {
+  const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date()), [dropping, setDropping] = useState<string | null>(null);
+  const mix = useSyncExternalStore(mixer.subscribe, mixer.get);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
-  useEffect(() => { try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts)); } catch { /* private mode */ } }, [contacts]);
+  // The list is fetched each time the friends screen opens, so who is in the bar is fresh.
+  const loadFriends = friends?.onLoad;
+  useEffect(() => { if (screen === 'contacts') loadFriends?.(); }, [screen, loadFriends]);
+  const asks = waiting(friends?.list ?? null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     addEventListener('keydown', onKey);
@@ -90,12 +100,6 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
   const launch = (app: (typeof APPS)[number]) => {
     if (app.go) return setScreen(app.go);
     if (app.act) { const a = app.act; leave(() => (a === 'room' ? onRoom?.() : onAction(a))); }
-  };
-  const addContact = () => {
-    const n = name.trim().slice(0, 24);
-    if (!n) return;
-    setContacts((c) => [n, ...c.filter((x) => x !== n)].slice(0, 50));
-    setName('');
   };
 
   let page: ReactNode;
@@ -126,8 +130,8 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
         </div>
         <div className="ph-apps">
           {APPS.filter((app) => app.act !== 'room' || onRoom).map((app) => (
-            <button key={app.id} className="ph-app" onClick={() => launch(app)}>
-              <span className="ph-tile"><Poly name={app.icon} size={36} /></span>
+            <button key={app.id} className="ph-app" onClick={() => launch(app)} aria-label={app.id === 'contacts' && asks ? `${app.label}, запитів: ${asks}` : undefined}>
+              <span className="ph-tile"><Poly name={app.icon} size={36} />{app.id === 'contacts' && asks > 0 && <b className="ph-badge" aria-hidden>{asks}</b>}</span>
               <small>{app.label}</small>
             </button>
           ))}
@@ -178,13 +182,35 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
       </section>
     );
   } else if (screen === 'sound') {
+    const muted = Object.entries(mix.people).filter(([, p]) => p.mute || p.vol < 1);
     page = (
       <section aria-label="Звук">
-        <button className="ph-wide" aria-pressed={mic} onClick={onMic}><Poly name="mic" size={30} /><span className="grow">Мікрофон (V)</span><em>{mic ? 'Увімк.' : 'Вимк.'}</em></button>
-        <button className="ph-wide" aria-pressed={ear} onClick={onSound}><Poly name="speaker" size={30} /><span className="grow">Чути інших і музику</span><em>{ear ? 'Увімк.' : 'Вимк.'}</em></button>
-        <button className="ph-wide" aria-pressed={music} onClick={onMusic}><Poly name="speaker" size={30} /><span className="grow">Фонова музика</span><em>{music ? 'Увімк.' : 'Вимк.'}</em></button>
-        <button className="ph-wide" onClick={() => leave(onJukebox)}><Poly name="note" size={30} /><span className="grow">Музичний автомат</span><Line d={L.chev} /></button>
-        <p className="ph-hint left">ТОП-100 золотих хітів Незалежної України. Кожен фрагмент — 30 секунд.</p>
+        <div className="ph-group">
+          <button className="ph-wide" role="switch" aria-checked={ear} onClick={onSound}><Poly name="speaker" size={30} /><span className="grow">Звук гри</span><Switch on={ear} /></button>
+          <Volume icon="speaker" label="Загальна гучність" value={mix.master} disabled={!ear} onChange={(v) => mixer.set({ master: v })} />
+        </div>
+        <h3 className="ph-h">Гучність</h3>
+        <div className="ph-group">
+          {CHANNEL_ROWS.map(([c, label, icon]) => <Volume key={c} icon={icon} label={label} value={mix[c]} disabled={!ear} onChange={(v) => mixer.set({ [c]: v })} />)}
+        </div>
+        {!ear && <p className="ph-hint left">Звук вимкнено. Повзунки запам’ятаються й запрацюють, коли ввімкнете звук.</p>}
+        <h3 className="ph-h">Мікрофон і музика</h3>
+        <div className="ph-group">
+          <button className="ph-wide" role="switch" aria-checked={mic} onClick={onMic}><Poly name="mic" size={30} /><span className="grow">Мікрофон (V)</span><Switch on={mic} /></button>
+          <button className="ph-wide" role="switch" aria-checked={music} onClick={onMusic}><Poly name="note" size={30} /><span className="grow">Фонова музика</span><Switch on={music} /></button>
+          <button className="ph-wide" onClick={() => leave(onJukebox)}><Poly name="note" size={30} /><span className="grow">Музичний автомат</span><Line d={L.chev} /></button>
+        </div>
+        <h3 className="ph-h">Гравці</h3>
+        {muted.length ? (
+          <ul className="ph-group ph-list" aria-label="Гравці з особливою гучністю">
+            {muted.map(([nick, p]) => (
+              <li key={nick} className="ph-item">
+                <Ava nick={nick} /><span className="grow"><b>{nick}</b><small>{p.mute ? 'Не чути' : `Гучність ${Math.round(p.vol * 100)}%`}</small></span>
+                <button className="ph-pill" onClick={() => mixer.setPerson(nick, { mute: false, vol: 1 })}>Повернути звук</button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="ph-hint left">Щоб приглушити когось, відкрийте його профіль у барі.</p>}
         {onTime && <><h3 className="ph-h">Час доби (тест)</h3><div className="ph-item"><TimeSlider onShift={onTime} /></div></>}
       </section>
     );
@@ -198,24 +224,48 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
       </section>
     );
   } else {
+    const list = friends?.list ?? null, rows = (state: 'in' | 'yes' | 'out') => list?.filter((f) => f.state === state) ?? [];
+    const busy = (id: string) => friends?.busy === id;
     page = (
       <section aria-label="Друзі">
-        <p className="ph-hint left">У шинку зараз гостей: {hud.people}</p>
-        <button className="ph-wide" onClick={() => leave(onInvite)}><Poly name="person" size={30} /><span className="grow">Поділитися посиланням</span><Line d={L.share} /></button>
-        <h3 className="ph-h">Збережені</h3>
-        <form className="ph-add" onSubmit={(e) => { e.preventDefault(); addContact(); }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Нік друга" aria-label="Нік друга" maxLength={24} />
-          <button className="ph-pill" disabled={!name.trim()}>Зберегти</button>
-        </form>
-        <ul className="ph-list">
-          {contacts.map((c) => (
-            <li key={c} className="ph-item">
-              <Poly name="person" size={30} /><span className="grow"><b>{c}</b></span>
-              <button className="ph-pill ghost" aria-label={`Видалити ${c}`} onClick={() => setContacts((list) => list.filter((x) => x !== c))}><Line d={L.close} size={14} /></button>
+        <div className="ph-group">
+          <button className="ph-wide" onClick={() => leave(onInvite)}><Poly name="person" size={30} /><span className="grow">Запросити друга в бар</span><Line d={L.share} /></button>
+        </div>
+        {friends?.error && <div className="ph-error" role="alert"><span>{friends.error}</span><button className="ph-pill" onClick={friends.onLoad}>Спробувати ще раз</button></div>}
+        {!list && !friends?.error && <ul className="ph-group ph-list" aria-busy="true" aria-label="Завантаження друзів">{[0, 1, 2].map((i) => <li key={i} className="ph-item ph-skel"><span className="ph-ava" /><span className="grow"><i /><i /></span></li>)}</ul>}
+        {!!rows('in').length && <>
+          <h3 className="ph-h">Запити · {rows('in').length}</h3>
+          <ul className="ph-group ph-list">{rows('in').map((f) => (
+            <li key={f.id} className="ph-item ph-ask" aria-busy={busy(f.id)}>
+              <Ava nick={f.nick} /><span className="grow"><b>{f.nick}</b><small>Хоче дружити</small></span>
+              <span className="ph-acts">
+                <button className="ph-pill ghost" disabled={busy(f.id)} onClick={() => friends?.onAnswer(f.id, false)}>Відхилити</button>
+                <button className="ph-pill" disabled={busy(f.id)} onClick={() => friends?.onAnswer(f.id, true)}>Прийняти</button>
+              </span>
             </li>
-          ))}
-        </ul>
-        {!contacts.length && <p className="ph-hint left">Тут з’являються друзі, яких ти зберіг. Список лишається на цьому пристрої.</p>}
+          ))}</ul>
+        </>}
+        {list && <>
+          <h3 className="ph-h">Друзі · {rows('yes').length}</h3>
+          {rows('yes').length ? <ul className="ph-group ph-list">{rows('yes').map((f) => (
+            <li key={f.id} className="ph-item" aria-busy={busy(f.id)}>
+              <Ava nick={f.nick} />
+              <span className="grow"><b>{f.nick}</b><small className="ph-where" data-on={f.online}>{f.here ? 'Поруч, у вашій залі' : f.online ? 'У барі' : 'Не в барі'}</small></span>
+              {dropping === f.id
+                ? <><button className="ph-pill ghost" onClick={() => setDropping(null)}>Ні</button><button className="ph-pill danger" disabled={busy(f.id)} onClick={() => { setDropping(null); friends?.onRemove(f.id); }}>Видалити</button></>
+                : <button className="ph-pill ghost ph-x" aria-label={`Видалити ${f.nick} з друзів`} onClick={() => setDropping(f.id)}><Line d={L.close} size={14} /></button>}
+            </li>
+          ))}</ul> : <p className="ph-hint left">Друзів ще немає. Торкніться гравця в барі, відкрийте профіль і натисніть «Додати в друзі».</p>}
+        </>}
+        {!!rows('out').length && <>
+          <h3 className="ph-h">Надіслані</h3>
+          <ul className="ph-group ph-list">{rows('out').map((f) => (
+            <li key={f.id} className="ph-item" aria-busy={busy(f.id)}>
+              <Ava nick={f.nick} /><span className="grow"><b>{f.nick}</b><small>Чекає на відповідь</small></span>
+              <button className="ph-pill ghost" disabled={busy(f.id)} onClick={() => friends?.onRemove(f.id)}>Скасувати</button>
+            </li>
+          ))}</ul>
+        </>}
       </section>
     );
   }

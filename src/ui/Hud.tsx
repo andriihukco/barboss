@@ -10,6 +10,7 @@ import { Shot } from './Shot';
 import { Poly, type PolyName } from './Icons';
 import { ChatButton } from './Chat';
 import { NEEDS, Phone } from './Phone';
+import type { FriendsBox } from './useFriends';
 import './hud.css';
 
 const tone = (v: number) => (v > 55 ? '#3f8f4f' : v > 25 ? '#d98a14' : '#c2341f');
@@ -17,11 +18,11 @@ const Track = ({ v, label }: { v: number; label: string }) => <span className="h
 
 interface HudProps {
   first: boolean; onView: () => void; ear: boolean; onSound: () => void; phone: boolean; onPhone: (open: boolean) => void;
-  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; /** Only for admins: opens the staff panel from anywhere. */ onAdmin?: () => void; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onRoom?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void;
+  hud: HudState; profile: Profile; look: Appearance; music: boolean; calm: boolean; canTime: boolean; mic: boolean; /** Only for admins: opens the staff panel from anywhere. */ onAdmin?: () => void; unread: number; called: boolean; onChat: () => void; onMic: () => void; onGestures: () => void; onBag: () => void; onMusic: () => void; onEdit: () => void; onInvite: () => void; onAccount?: () => void; onRoom?: () => void; onWallet: () => void; onJukebox: () => void; onAds: () => void; onTime: (ms: number) => void; friends?: FriendsBox;
   onUse: (s: 'cigarettes' | 'snack' | 'coffee') => void; onWish: (n: Need) => void; onTurn: (d: number) => void; onZoom: (k: number) => void;
 }
 /** One job per corner: the profile card opens the phone, microphone, sound and chat on the right with a menu under them, camera at the bottom left, the pocket at the bottom right. */
-export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile, look, music, calm, canTime, mic, onAdmin, unread, called, onChat, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onRoom, onWallet, onJukebox, onAds, onTime, onUse, onWish, onTurn, onZoom }: HudProps) {
+export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile, look, music, calm, canTime, mic, onAdmin, unread, called, onChat, onMic, onGestures, onBag, onMusic, onEdit, onInvite, onAccount, onRoom, onWallet, onJukebox, onAds, onTime, friends, onUse, onWish, onTurn, onZoom }: HudProps) {
   const v = mood(hud.needs), alarm = Math.min(hud.body.lungs, hud.body.liver, ...NEEDS.map(([k]) => hud.needs[k])) <= 30;
   const stuff = carriedCount(profile);
   const [menu, setMenu] = useState(false);
@@ -38,7 +39,7 @@ export function Hud({ first, onView, ear, onSound, phone, onPhone, hud, profile,
           <span className="grid w-16 gap-1.5 text-left leading-none"><b>{profile.wallet} ₴{profile.vip && <> <Gem size={14} title="VIP" /></>}</b><Track v={v} label="Настрій" /></span>
         </button>
       </div>}
-      {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} ear={ear} onSound={onSound} onClose={() => onPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} onAccount={onAccount} onRoom={onRoom} onAction={onAction} onTime={canTime ? onTime : undefined} />}
+      {!calm && phone && <Phone hud={hud} profile={profile} look={look} music={music} mic={mic} ear={ear} onSound={onSound} onClose={() => onPhone(false)} onWish={onWish} onUse={onUse} onMusic={onMusic} onMic={onMic} onJukebox={onJukebox} onInvite={onInvite} friends={friends} onAccount={onAccount} onRoom={onRoom} onAction={onAction} onTime={canTime ? onTime : undefined} />}
       {!calm && <div className="hud hud-tr">
         <button className="hud-key hud-nav" aria-pressed={mic} aria-label={mic ? 'Вимкнути мікрофон (V)' : 'Увімкнути мікрофон (V)'} title={mic ? 'Мікрофон увімкнено (V)' : 'Мікрофон вимкнено (V)'} onClick={onMic}><Poly name="mic" size={30} />{!mic && <i className="hud-off" aria-hidden />}</button>
         <button className="hud-key hud-nav" aria-pressed={ear} aria-label={ear ? 'Вимкнути звук' : 'Увімкнути звук'} title={ear ? 'Звук увімкнено. Чути інших і музику' : 'Звук вимкнено'} onClick={onSound}><Poly name="speaker" size={30} />{!ear && <i className="hud-off" aria-hidden />}</button>

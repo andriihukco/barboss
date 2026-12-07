@@ -12,3 +12,4 @@ export const Default: Story = {};
 export const Loading: Story = { args: { loading: true } };
 export const Error: Story = { args: { look: { ...DEFAULT_APPEARANCE, name: '' }, passport: { age: null, city: '', trait: '' }, details: { hobbies: [] } } };
 export const Verified: Story = { args: { telegram: 'barboss_guest' } };
+export const FullCard: Story = { args: { look: { ...DEFAULT_APPEARANCE, name: 'Олександра_Щербак', pet: 'dog-corgi', petName: 'Рекс' }, telegram: 'barboss_guest' } };

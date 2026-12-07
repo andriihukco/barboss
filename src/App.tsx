@@ -59,7 +59,8 @@ import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
 import { THEME } from './game/theme';
-import { ding, doorbell, knock, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
+import { ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic } from './ui/sound';
+import { useFriends } from './ui/useFriends';
 import { Jukebox } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
 
@@ -76,6 +77,8 @@ import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
 import './ui/lowpoly.css';
+import './ui/volume.css';
+import './ui/passport.css';
 
 type Open = Exclude<GameEvent, { type: 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'fined' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu' } | { type: 'table'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
@@ -106,7 +109,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false), [chatLines, setChatLines] = useState<ChatLine[]>([]), [unread, setUnread] = useState(0), [called, setCalled] = useState(false);
   const chatOpenRef = useRef(false), nickRef = useRef<string | null>(null);
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
-  const [mic, setMic] = useState(false), [ear, setEar] = useState(true), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [inviter, setInviter] = useState<Inviter | null>(null), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
+  const [mic, setMic] = useState(false), [ear, setEar] = useState(() => !mixer.get().off), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [inviter, setInviter] = useState<Inviter | null>(null), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
   const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); void syncClock(); }, []);
   // A friend link was opened on this device: show who sent it on the first screen.
@@ -122,7 +125,9 @@ export default function App() {
   useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
   useEffect(() => { engine.current?.phone(phone); return () => engine.current?.phone(false); }, [phone]);
   const [toast, setToast] = useState('');
-  const [playerCard, setPlayerCard] = useState<{ profile: PublicProfile | null; loading: boolean; error: string } | null>(null);
+  const [playerCard, setPlayerCard] = useState<{ simId: string; profile: PublicProfile | null; loading: boolean; error: string; asking?: boolean; friendError?: string } | null>(null);
+  const friends = useFriends();
+  const mix = useSyncExternalStore(mixer.subscribe, mixer.get);
   const cardRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   // Linking Telegram: the bot to show the widget for (null: not set up on this server), and the state of the last attempt.
@@ -143,15 +148,25 @@ export default function App() {
   const say = useCallback((t: string) => setToast(t), []);
   const showPlayerCard = useCallback(async (target: string) => {
     const request = ++cardRequest.current;
-    setPlayerCard({ profile: null, loading: true, error: '' });
+    setPlayerCard({ simId: target, profile: null, loading: true, error: '' });
     try {
       const card = await store.playerCard(target);
-      if (request === cardRequest.current) setPlayerCard({ profile: card, loading: false, error: '' });
+      if (request === cardRequest.current) setPlayerCard({ simId: target, profile: card, loading: false, error: '' });
     } catch (e) {
-      if (request === cardRequest.current) setPlayerCard({ profile: null, loading: false, error: (e as Error).message });
+      if (request === cardRequest.current) setPlayerCard({ simId: target, profile: null, loading: false, error: (e as Error).message });
     }
   }, []);
   const closePlayerCard = () => { cardRequest.current++; setPlayerCard(null); };
+  /** «Додати в друзі» on a card: shows as sent at once; the server's answer (or its refusal) follows. Asking back someone who asked first accepts. */
+  const askFriend = () => {
+    const c = playerCard; if (!c?.profile) return;
+    const was = c.profile.friend ?? 'none', set = (f: Partial<NonNullable<typeof playerCard>>) => setPlayerCard((p) => (p && p.simId === c.simId ? { ...p, ...f } : p));
+    set({ asking: true, friendError: '', profile: { ...c.profile, friend: was === 'in' ? 'yes' : 'out' } });
+    void store.askFriend(c.simId).then((state) => { set({ asking: false, profile: { ...c.profile!, friend: state } }); if (state === 'yes') ding(); void friends.reload(); },
+      (e: Error) => set({ asking: false, friendError: e.message, profile: { ...c.profile!, friend: was } }));
+  };
+  /** A player's own volume and mute; the voice line follows at once. */
+  const personMute = (simId: string, nick: string, on: boolean) => { mixer.setPerson(nick, { mute: on }); voice.current?.mute(simId, on); };
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t); }, [toast]);
 
   /** Runs a store action once at a time, updates the wallet and reports problems. */
@@ -201,7 +216,7 @@ export default function App() {
     if (e.type === 'music') return setOpen(e);
     if (e.type === 'roommusic') { const on = !roomMusicOn(); setRoomMusic(on); return say(on ? 'Музика в ігровій ввімкнена: її чути лише там' : 'Музику в ігровій вимкнено'); }
     if (e.type === 'mic') return void toggleMic();
-    if (e.type === 'mute') return say(voice.current?.mute(e.simId) ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено');
+    if (e.type === 'mute') { const nick = engine.current?.nameOf(e.simId) ?? 'Гість', on = !mixer.person(nick).mute; personMute(e.simId, nick, on); return say(on ? 'Ви більше не чуєте одне одного' : 'Голос знову ввімкнено'); }
     // The server says what the butt did to the aura; the line names the result first.
     if (e.type === 'glass') return void store.returnGlass(e.place).then((r) => {
       setProfile((p) => p && { ...p, aura: r.aura });
@@ -280,8 +295,12 @@ export default function App() {
       const mine = nickRef.current, news = lines.filter((l) => l.kind === 'say' && l.from !== mine);
       if (news.length) setUnread((n) => n + news.length);
       if (news.some((l) => mentions(l.text, mine))) { setCalled(true); ding(); }
-    }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'));
-    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on));
+    }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'), (from, state) => { ding(); say(state === 'yes' ? `${from} тепер у ваших друзях` : `${from} хоче додати вас у друзі. Відповісти можна в телефоні`); void friends.reload(); });
+    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') }; });
+    // The sound switch is saved on this device: a player who left it off comes back to silence.
+    if (mixer.get().off) { v.setEar(false); setDeaf(true); }
+    const unmix = mixer.subscribe(() => v.volumes());
+    void friends.reload();
     hall.current = h; voice.current = v;
     // A link to somebody's room: «#room=<id>» or «#room=<id>:<key>». Followed once, when the bar is entered.
     // Rooms are hidden for now; uncomment to bring the invite links back (the phone app in Phone.tsx goes with them).
@@ -290,7 +309,7 @@ export default function App() {
     // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
     let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
     if (want) void v.start().then(() => setMic(true), () => undefined);
-    return () => { v.close(); setMic(false); setEar(true); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
+    return () => { unmix(); v.close(); setMic(false); setEar(!mixer.get().off); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
   }, [playing]);
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
@@ -311,7 +330,7 @@ export default function App() {
   /** The speaker button: everything that is heard. Off silences other players' voices and the music; on brings back what it paused. */
   const toggleSound = () => {
     const next = !ear;
-    setEar(next); voice.current?.setEar(next); setDeaf(!next);
+    setEar(next); voice.current?.setEar(next); setDeaf(!next); mixer.set({ off: !next });
     if (!next && (music || jukebox.playing)) { musicPaused.current = true; toggleMusic(); }
     else if (next && musicPaused.current) { musicPaused.current = false; toggleMusic(); }
     say(next ? 'Звук увімкнено' : 'Звук вимкнено: ви не чуєте інших і музику');
@@ -433,7 +452,7 @@ export default function App() {
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onAdmin={isAdmin ? () => { setOpen(null); setOffice(true); engine.current?.enterOffice(); } : undefined} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
-          onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)}
+          onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)} friends={friends}
           first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}
@@ -509,7 +528,9 @@ export default function App() {
       {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} />}
-      {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard} />}
+      {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
+        friend={{ busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend }}
+        sound={playerCard.profile ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
       {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} onRefresh={reload} />}
     </main>

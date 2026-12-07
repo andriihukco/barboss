@@ -1,0 +1,20 @@
+/* A volume row: the slider has a white fill up to the thumb (iOS), and the level is also written in words. */
+.vol { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 6px 10px; padding: 10px 14px; font-size: 15px; font-weight: 500; }
+.vol .lp { grid-row: span 2; align-self: start; margin-top: 2px; }
+.vol-val { font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+.vol input { grid-column: 2 / -1; width: 100%; height: 30px; margin: 0; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: pan-y; }
+.vol input:disabled { cursor: default; opacity: 0.45; }
+.vol input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--fill) var(--v), var(--rail) var(--v)); }
+.vol input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rail); }
+.vol input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--fill); }
+.vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: #fff; box-shadow: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); transition: transform 0.12s; }
+.vol input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0.5px 4px rgba(0, 0, 0, 0.12), 0 6px 13px rgba(0, 0, 0, 0.12); }
+.vol input:active:not(:disabled)::-webkit-slider-thumb { transform: scale(1.12); }
+.vol input:focus-visible { outline: none; }
+.vol input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--ring); }
+.vol input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--ring); }
+.vol-dark { --fill: #fff; --rail: rgba(255, 255, 255, 0.22); --ring: rgba(255, 255, 255, 0.55); color: #fff; }
+.vol-light { --fill: var(--color-cherry); --rail: rgba(120, 120, 128, 0.2); --ring: rgba(179, 18, 61, 0.35); color: var(--color-wood); }
+.vol[data-off='true'] .vol-val { opacity: 1; font-weight: 700; }
+@media (hover: hover) { .vol:hover input:not(:disabled)::-webkit-slider-thumb { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .vol input::-webkit-slider-thumb { transition: none; } }

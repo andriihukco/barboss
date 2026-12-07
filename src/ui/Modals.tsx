@@ -11,7 +11,7 @@ export function Screen({ title, onClose, children, max = 560, bare, z = 30 }: { 
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className={`screen absolute inset-0 ${z === 40 ? 'z-40' : 'z-30'} flex flex-col text-cream`}>
       <header className="flex items-center gap-2 px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button className="hud-key !text-wood" aria-label="Назад" onClick={onClose}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
+        <button className="hud-key" aria-label="Назад" onClick={onClose}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
         <h2 className="screen-title text-xl font-black">{title}</h2>
       </header>
       <div className="scroll-y grid min-h-0 flex-1 content-start px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:content-center">
