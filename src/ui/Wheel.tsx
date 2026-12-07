@@ -10,11 +10,13 @@ const ICONS: Record<string, PolyName> = {
   shop: 'shop', inventory: 'bag', medicine: 'medicine', petfood: 'shop', feed: 'treat', atm: 'atm', ad: 'megaphone', sit: 'sit', smoke: 'smoke', staff: 'staff', tidy: 'tidy',
 };
 const OUT = 150, IN = 54, at = (a: number, r: number) => `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
-/** One slice of a ring cut into `n` equal parts: one plain shape with straight sides; the first is at the top. */
+/** One slice of a ring cut into `n` equal parts: one plain shape; the middle of each edge keeps the full radius, so the content fits inside. The first is at the top. */
 const slice = (i: number, n: number): string => {
-  const w = (Math.PI * 2) / n, a = (i - 0.5) * w + 0.012, b = a + w - 0.024;
-  return `${at(a, OUT)} ${at(b, OUT)} ${at(b, IN)} ${at(a, IN)}`;
+  const w = (Math.PI * 2) / n, a = (i - 0.5) * w + 0.012, b = a + w - 0.024, m = (a + b) / 2;
+  return `${at(a, OUT)} ${at(m, OUT)} ${at(b, OUT)} ${at(b, IN)} ${at(m, IN)} ${at(a, IN)}`;
 };
+/** Icon size and the gap under it, in wheel units. */
+const PIC = 32, GAP = 3, ROW = 13;
 const HUB = Array.from({ length: 8 }, (_, k) => at((k / 8) * Math.PI * 2 + Math.PI / 8, IN - 5)).join(' ');
 /** Words go on up to three lines, so that a slice stays readable. */
 const lines = (t: string) => t.split(' ').reduce<string[]>((l, w) => (l.length && `${l.at(-1)} ${w}`.length < 12 ? [...l.slice(0, -1), `${l.at(-1)} ${w}`] : [...l, w]), []);
@@ -50,13 +52,13 @@ export function Wheel({ menu, onClose }: { menu: Menu; onClose: () => void }) {
     <svg className="action-wheel" role="menu" aria-label={menu.title} viewBox="-158 -158 316 316" style={{ left: fit(menu.x, innerWidth), top: fit(menu.y, innerHeight), width: half * 2 }} onPointerMove={aim}>
       {Array.from({ length: slots }, (_, i) => {
         const a = (i / slots) * Math.PI * 2, r = 104, x = Math.sin(a) * r, y = -Math.cos(a) * r, act = menu.actions[i];
-        if (!act) return <g key={`empty${i}`} className="off" data-off="true" aria-hidden="true"><polygon className="slice" points={slice(i, slots)} /><circle cx={x} cy={y} r="3" /></g>;
-        const [id, text] = act, rows = lines(text), top = y - (rows.length * 13 + 36) / 2;
+        if (!act) return <g key={`empty${i}`} className="off" data-off="true" aria-hidden="true"><polygon className="slice" points={slice(i, slots)} /></g>;
+        const [id, text] = act, rows = lines(text), top = y - (PIC + GAP + rows.length * ROW) / 2;
         return (
           <g key={id} role="menuitem" tabIndex={0} aria-label={text} data-on={on === i} onClick={() => run(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(id); } }} onFocus={() => setOn(i)}>
             <polygon className="slice" points={slice(i, slots)} />
-            <g className="pic" transform={`translate(${x - 19} ${top - 4}) scale(.8)`}>{polyArt(ICONS[id] ?? 'aura')}</g>
-            {rows.map((t, k) => <text key={t + k} x={x} y={top + 48 + k * 13}>{t}</text>)}
+            <g className="pic" transform={`translate(${x - PIC / 2} ${top}) scale(${PIC / 48})`}>{polyArt(ICONS[id] ?? 'aura')}</g>
+            {rows.map((t, k) => <text key={t + k} x={x} y={top + PIC + GAP + 10 + k * ROW}>{t}</text>)}
           </g>
         );
       })}
