@@ -57,6 +57,8 @@ export function buildDoor(d: Doorway, material: DoorMaterial, swing = false): TH
       // Glass: a steel frame round one pane, and a walnut kick rail so the door has weight.
       const aluminium = mat('#aab0b6', { metal: 0.7, rough: 0.35 }), pane = material === 'glass' ? clear : milk, rail = mat('#6e4527');
       part(pane, lw - 0.1, lh - 0.42, 0.012, 0, 0.16, 0);
+      // Frosted band at ~1.05 m: makes the glass readable as a surface, not open air.
+      if (material === 'glass') part(milk, lw - 0.1, 0.22, 0.016, 0, 1.05 - lh / 2 - 0.03, 0);
       for (const s of [-1, 1]) part(aluminium, 0.06, lh, 0.04, s * (lw / 2 - 0.03), 0, 0);
       part(aluminium, lw, 0.06, 0.04, 0, lh / 2 - 0.03, 0);
       part(rail, lw, 0.36, 0.05, 0, -lh / 2 + 0.18, 0); part(brass, lw - 0.1, 0.025, 0.055, 0, -lh / 2 + 0.375, 0);

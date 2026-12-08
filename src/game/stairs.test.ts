@@ -58,10 +58,10 @@ test('nobody walks through the column or a step at head height, nor over the hol
   assert.ok(stairLift(-0.4, STAIR_CENTER.z + 0.55, 'ground') > 0, 'the low steps beside the foot are stood on');
 });
 
-test('the ground floor is closed over the flight down: the corridor is walkable past the foot, and the landing asks up or down', () => {
+test('the ground floor is open over the flight down: nobody walks into the hole, and from the landing the way up and the way down are both a push away', () => {
   const ground = navForFloor('ground'), land = landingFor('ground');
   assert.ok(ground.isFree(land.x, land.z), 'the landing');
-  for (const z of [-12.8, -13.6]) assert.ok(ground.isFree(STAIR_CENTER.x + 0.6, z), `floor east of the foot at z ${z}`);
+  for (const z of [-12.8, -13.6, -14.4]) assert.ok(!ground.isFree(STAIR_CENTER.x + 0.5, z), `hole at z ${z}`);
   assert.equal(stairEntry(land, 'ground', 0, -1), 0, 'north from the landing asks up or down');
   assert.equal(stairEntry(land, 'ground', 0.7, -0.7), 0, 'north-east asks too');
   assert.equal(stairEntry(land, 'ground', -0.3, -0.96), 0, 'a little west of north (the camera turned) still steps on');

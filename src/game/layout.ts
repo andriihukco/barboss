@@ -117,15 +117,16 @@ put(0, 'music-box', 3.55, -4.62); put(0, 'hifi-stack', 6.65, -0.2, -PI / 2);
 export const SPEAKERS: (Point & { y: number })[] = [[6.5, -0.9, -PI / 2], [-6.65, -3.2, PI / 2], [-0.05, 4.7, PI], [-3.35, 4.7, PI], [-6.7, 4.7, PI]].map(([x, z, yaw]) => { put(0, 'pa-speaker', x, z, yaw); return { x, z, y: 1.1 }; });
 /** Things that stand on something or hang on a wall take no floor. */
 const on = (stage: number, model: string, x: number, y: number, z: number, yaw = 0) => addBase(stage, model, x, z, yaw, y, undefined, false);
-on(0, 'espresso-machine', 2.45, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.6, COUNTER, -2.95, PI);
+// Each counter model carries a barrel of its own (x 0.11..0.49 and -2.97..-2.59 here): everything else stands clear of both and of each other.
+on(0, 'espresso-machine', 1.95, COUNTER, -2.95, PI); on(0, 'soda-fountain', -2.1, COUNTER, -2.95, PI);
 // The bar's back edge, between the stools: a till, bottles, a cocktail tray and champagne on ice.
-on(0, 'pos-terminal', 0.2, COUNTER, -3.06, PI); on(0, 'bottle-row', 1.0, COUNTER, -3.18, PI); on(0, 'cocktail-tray', -1.1, COUNTER, -3.08, PI); on(0, 'champagne-bucket', -2.05, COUNTER, -3.12, PI);
+on(0, 'pos-terminal', -0.3, COUNTER, -3.0, PI); on(0, 'bottle-row', 0.95, COUNTER, -3.08, PI); on(0, 'cocktail-tray', -0.85, COUNTER, -3.0, PI); on(0, 'champagne-bucket', -1.45, COUNTER, -3.05, PI);
 /** The stage: a low platform along the right wall under the karaoke screen. The singer stands at its front edge. Everything standing on it, and everybody walking on it, is lifted by `h`. */
 export const PODIUM = { x0: 4.15, x1: RIGHT, z0: -0.4, z1: 2.6, h: 0.3 };
 export const podiumY = (x: number, z: number): number => (x >= PODIUM.x0 && x <= PODIUM.x1 && z >= PODIUM.z0 && z <= PODIUM.z1 ? PODIUM.h : 0);
 // A mirror ball over the dance floor, lamps either side of the fireplace, a banner by the games.
 on(0, 'mirror-ball', 3.6, WALL_H - 0.9, 0.9);
-for (const x of [-6.35, -4.05]) on(0, 'globe-sconce-single', x, 1.75, -4.99);
+for (const x of [-6.35, -4.3]) on(0, 'globe-sconce-single', x, 1.75, -4.99);
 on(0, 'poster-banner', 6.99, 1.45, -1.6, -PI / 2);
 // ---- sections that open when it gets crowded ----
 for (let s = 1; s <= MAX_STAGE; s++) {
@@ -212,6 +213,10 @@ export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z:
 /** In front of the staff door, at the dark end of the passage. */
 export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
 fixedSolid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
+/** The first bar is closed at its ends, from the counter back to the wall: a solid panel on the left (inside the games doorway's jamb) and,
+ *  on the right, a half-door nobody is stopped by: it is the barman's way in and out. */
+export const BAR_END = { x: -2.6, z0: -HALF_D, z1: -3.23 }, BAR_GATE = { x: 3.07, z0: -4.48, z1: -3.26 };
+fixedSolid.push({ x: BAR_END.x, z: (BAR_END.z0 + BAR_END.z1) / 2, w: 0.08, d: BAR_END.z1 - BAR_END.z0, stage: 0 });
 /** The games room: billiards and air hockey in the middle, machines along the far wall, sofas by the door. */
 group = 'games';
 for (const x of [-5.4, -8.6]) put(0, 'pool-table', x, -8.5);
@@ -250,8 +255,12 @@ export const STAIRS_AT: Point = { x: 0, z: -13.55 };
 export const STAIR_BLOCKS: Rect[] = [[-0.85, -0.12, -14.4, -13.25], [-0.12, 0.2, -14.4, -13.8], [-0.18, 0.18, -13.73, -13.37]]
   .map(([x0, x1, z0, z1]) => ({ x: STAIRS_AT.x + (x0 + x1) / 2, z: STAIRS_AT.z + 13.55 + (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }));
 /** The stairs fill the corridor's width, so its south wall steps back round them: a bay in front of the foot (under the stairwell of the
- *  floors above), with the flight up in front. The ground floor is closed over the flight down: the cellar is reached by the stairs (see Engine). */
+ *  floors above), with the flight up on the left and the hole down on the right, both open towards whoever walks in. */
 export const STAIR_BAY = { x0: STAIRS_AT.x - 1.5, x1: STAIRS_AT.x + 1.5, z1: -11.0 };
+/** The hole in the ground floor's corridor over the flight down: its first two metres lie in the east half of the circle (the flight up in
+ *  the west half), so the floor there is open, railed, the whole depth of the corridor. Nobody walks into it but by the stairs. */
+export const STAIR_HOLE = { x0: STAIRS_AT.x, x1: STAIRS_AT.x + 0.95 };
+const HOLE_BLOCK: Rect = { x: STAIRS_AT.x + 0.5, z: (-14.7 - 12.75) / 2, w: 0.9, d: 1.95 };
 function walls(x0: number): Rect[] {
   const W = 0.12, hz = (a: number, b: number, z: number, d = W): Rect => ({ x: (a + b) / 2, z, w: b - a, d }), vz = (z0: number, z1: number, x: number): Rect => ({ x, z: (z0 + z1) / 2, w: W, d: z1 - z0 });
   const gap = (a: number, b: number, z: number, [g0, g1]: [number, number]) => [hz(a, g0, z), hz(g1, b, z)];
@@ -283,7 +292,7 @@ export function createNav(stage = 0): NavGrid {
 }
 function buildNav(stage: number): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS,
+  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS, HOLE_BLOCK,
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
     ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
@@ -478,7 +487,7 @@ export function sanitizePlan(value: unknown): PlanConfig {
  */
 export interface AdSlot { id: number; name: string; at: [number, number, number, number, number, number]; also?: [number, number, number, number][]; wrap?: number; street?: true }
 export const AD_SLOTS: AdSlot[] = [
-  { id: 1, name: 'Біля музичного автомата', at: [3.75, 2.55, -4.9, 0, 1.45, 0.95] },
+  { id: 1, name: 'Біля музичного автомата', at: [3.85, 2.55, -4.9, 0, 1.45, 0.95] },
   { id: 2, name: 'Біля ігрових автоматів', at: [6.9, 2.75, -3.2, -PI / 2, 1.7, 1.05] },
   { id: 3, name: 'Біля входу', at: [6.9, 2.3, 4, -PI / 2, 1.1, 1.5] },
   { id: 4, name: 'На фасаді, біля дверей', at: [3.36, 1.75, 5.3, 0, 0.62, 0.95] },
