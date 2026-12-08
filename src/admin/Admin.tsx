@@ -9,9 +9,10 @@ import { Overview } from './Overview';
 import { People } from './People';
 import { Player } from './Player';
 import { Rooms } from './Rooms';
+import { TvAdmin } from './TvAdmin';
 import { api, type Overview as Data } from './api';
 
-const TABS = { overview: 'Огляд', people: 'Люди', ads: 'Реклама', rooms: 'Зали', music: 'Музика', events: 'Події', access: 'Доступ' } as const;
+const TABS = { overview: 'Огляд', people: 'Люди', ads: 'Реклама', rooms: 'Зали', music: 'Музика', tv: 'Телевізор', events: 'Події', access: 'Доступ' } as const;
 type Tab = keyof typeof TABS;
 
 export default function Admin() {
@@ -62,6 +63,7 @@ export function Panel({ onOut, embedded = false }: { onOut: () => void; embedded
       {!player && tab === 'ads' && o && <AdsAdmin bids={bids} slots={o.slots} onSet={(id, s, note) => act(api.setBid(id, s, note))} onSlot={(x) => act(api.setSlot(x))} />}
       {!player && tab === 'rooms' && <Rooms o={o} embedded={embedded} onError={setError} start={!embedded && location.hash === '#plan' ? 'editor' : 'plans'} />}
       {!player && tab === 'music' && <Music onError={setError} />}
+      {!player && tab === 'tv' && <TvAdmin onError={setError} />}
       {!player && tab === 'events' && <Events onError={setError} />}
       {!player && tab === 'access' && <Access onError={setError} />}
     </main>
