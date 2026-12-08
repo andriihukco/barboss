@@ -18,6 +18,8 @@ export interface House { till: number; dirty: number; glasses: number; sold: num
 export type Stock = 'cigarettes' | 'snack' | 'coffee' | 'pet_food';
 
 
+/** What the server refused, in words. */
+export const refusal = (code: string): string => MESSAGES[code] ?? 'Бар не зміг налити напій';
 const MESSAGES: Record<string, string> = {
   telegram_bad: 'Telegram не підтвердив вхід. Спробуй ще раз.', last_link: 'Спершу прив’яжи пошту або Telegram: героя має бути чим повернути.', telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя.', telegram_off: 'Прив’язка Telegram ще не налаштована.', telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й прив’яжи його в кроці «Про тебе».',
   nick_taken: 'Цей нікнейм уже зайнятий', nick_wait: 'Нікнейм можна змінювати раз на добу', nick_rude: 'Такий нікнейм заборонено', nick_reserved: 'Цей нікнейм зарезервовано', nick_form: 'Неправильний нікнейм',
@@ -27,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   review_new: 'Щоб залишити відгук, спершу створи героя', review_rude: 'Приберіть грубі слова з відгуку', review_link: 'У відгуку не можна лишати посилань і контактів', bad_review: 'Перевірте оцінку і текст відгуку',
   low_aura: 'Для цього замало аури', gone: 'Цього гравця вже немає поруч', aura_new: 'Ауру можна дарувати після 10 хвилин гри', aura_again: 'Ви вже дали цьому гравцю ауру сьогодні', aura_limit: 'На сьогодні все: 3 аури на добу', aura_self: 'Собі ауру не дають', far_bin: 'Бичок не долетів до урни', no_butt: 'Бичок уже викинуто', far_table: 'Склянка не на столі в мийній', glass_gone: 'Склянку вже поставили',
   no_glass: 'Чистих склянок немає. Помийте посуд за баром', no_dirty: 'Увесь посуд уже чистий',
+  one_order: 'Ваше замовлення вже в черзі',
   no_money: 'Не вистачає гривень', queue_full: 'У вас уже є дві пісні в черзі. Дочекайтеся однієї', no_hall: 'Зайдіть до зали, щоб замовити пісню', no_item: 'Цю пісню не можна замовити', song_gone: 'Цієї пісні вже немає в автоматі', no_preview: 'Для цієї пісні немає запису', no_season: 'Різдвяні пісні можна замовити лише взимку', no_stock: 'У вас цього немає', no_device: 'Спершу купіть пристрій для цього', have_it: 'Це у вас уже є', too_fast: 'Зачекайте трохи', bad_stake: 'Неправильна ставка', blocked: 'Цей профіль заблоковано', not_found: 'Оплату ще не підключено', no_find: 'Спершу знайдіть інгредієнт у Задзеркаллі', no_stars: 'Не вистачає зірок' };
 async function rpc<T extends object = object>(fn: string, args: object = {}): Promise<Profile & T> {
   const p = await call<Profile & T>(fn, args).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); });

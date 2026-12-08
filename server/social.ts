@@ -12,7 +12,7 @@ import { LIB_BASE, asHit } from './library';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, admin: !!is_admin, vip: !!vip }; };
 /** Everything the browser may not claim by itself: the server has seen the act (a match, a duel, an order served, a song sung, a tune played) and pays it. */
-export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'durak_win', 'words_win', 'duel_win', 'serve_perfect', 'serve_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
+export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'durak_win', 'words_win', 'duel_win', 'serve_perfect', 'serve_ok', 'tend_perfect', 'tend_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 

@@ -7,3 +7,5 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.1.0 | Cut v1.1.0 for production | CHANGELOG.md, package.json
 2026-12-08 | [GAME] | [SCOPE: BIG] | Release: v1.2.0-unreleased | Full bar menu (22 new drinks), visible preparation, redesigned glassware, interior-designer agent | src/game/content.ts, src/game/logic.ts, src/scene/prepare.ts, src/scene/glass.ts, src/scene/goods.ts, src/scene/Engine.ts, src/ui/Modals.tsx, server/migrations/049_full_bar.sql, server/halls.ts
 2026-12-08 | [FIX] | [SCOPE: SMALL] | Release: v1.1.1-unreleased | Umami is not loaded on /admin | server/seo.ts, tests/analytics.test.ts
+2026-12-08 | [GAME] | [SCOPE: BIG] | Release: v1.2.0-unreleased | Live order queue for a player behind the bar, pouring game for every drink, pay on delivery, wage capped at the price | server/halls.ts, server/app.ts, server/migrations/050_bar_tending.sql, src/game/barorders.ts, src/ui/Shift.tsx, src/ui/OrderTicket.tsx, src/App.tsx, src/net/hall.ts
+2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.2.0 | Cut v1.2.0 for production | CHANGELOG.md, package.json
