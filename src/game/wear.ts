@@ -12,6 +12,13 @@ export const WEAR: Record<string, { price: number; aura?: number }> = {
   'outer:jacket': { price: 150 }, 'outer:coat': { price: 260 }, 'outer:puffer': { price: 220 }, 'outer:santa': { price: 350 },
   'petHat:cap': { price: 80 }, 'petHat:santa': { price: 100 }, 'petScarf:red': { price: 70 }, 'petScarf:blue': { price: 70 }, 'petScarf:stripe': { price: 90 }, 'petCoat:sweater': { price: 120 }, 'petCoat:hoodie': { price: 140 }, 'petCoat:xmas': { price: 150 },
   'extra:santa-hat': { price: 120 }, 'extra:antlers': { price: 180 }, 'extra:snowflake': { price: 200 },
+  'outer:hoodie': { price: 140 }, 'outer:knit': { price: 160 }, 'outer:cardigan': { price: 180 }, 'outer:breton': { price: 150 }, 'outer:dots': { price: 170 }, 'outer:hearts': { price: 170 }, 'outer:stars': { price: 180 }, 'outer:argyle': { price: 190 }, 'outer:fair-isle': { price: 200 },
+  'outer:xmas-trees': { price: 220 }, 'outer:xmas-snow': { price: 220 }, 'outer:xmas-deer': { price: 240 }, 'outer:xmas-candles': { price: 240 },
+  'outer:plaid': { price: 150 }, 'outer:vest': { price: 120 }, 'outer:puffer-vest': { price: 180 }, 'outer:bomber': { price: 200 }, 'outer:raincoat': { price: 160 }, 'outer:parka': { price: 280 },
+  'scarf:red': { price: 60 }, 'scarf:blue': { price: 60 }, 'scarf:knit': { price: 70 }, 'scarf:stripe': { price: 80 },
+  'extra:beanie': { price: 90 }, 'extra:beret': { price: 110 }, 'extra:top-hat': { price: 220 }, 'extra:party-hat': { price: 80 }, 'extra:bow': { price: 70 }, 'extra:flower': { price: 90 }, 'extra:earmuffs': { price: 100 },
+  'petHat:beanie': { price: 80 }, 'petHat:bow': { price: 60 }, 'petHat:party': { price: 70 }, 'petScarf:green': { price: 70 }, 'petScarf:knit': { price: 80 }, 'petScarf:bandana': { price: 70 },
+  'petCoat:snow': { price: 150 }, 'petCoat:dots': { price: 130 }, 'petCoat:raincoat': { price: 130 }, 'petCoat:puffer': { price: 150 },
   'extra:vinok': { price: 250 }, 'extra:ears': { price: 300 }, 'extra:horns': { price: 400 }, 'extra:crown': { price: 1500, aura: 10 }, 'extra:halo': { price: 800, aura: 25 },
 };
 /** Free to everybody: two hairstyles, the first 4 hair and clothes colours, every skin tone. The rest is bought. */
@@ -23,7 +30,7 @@ price('hat:trucker', 100); price('glasses:student-m', 100);
 PETS.forEach(([id]) => { if (id) price(`pet:${id}`, id.startsWith('dog') ? 250 : 220); });
 HAIR_COLORS.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 60));
 CLOTHES.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 50));
-const SLOTS = ['outfit', 'outer', 'hat', 'glasses', 'extra', 'hair', 'beard', 'pet', 'petHat', 'petScarf', 'petCoat'] as const;
+const SLOTS = ['outfit', 'outer', 'scarf', 'hat', 'glasses', 'extra', 'hair', 'beard', 'pet', 'petHat', 'petScarf', 'petCoat'] as const;
 const COLOURS = ['skin', 'hairColor', 'topColor', 'layerColor', 'bottomColor', 'shoeColor', 'outerColor'] as const;
 export const has = (owned: readonly string[], item: string) => !Object.hasOwn(WEAR, item) || owned.includes(item);
 
