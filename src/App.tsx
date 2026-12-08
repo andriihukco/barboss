@@ -302,12 +302,14 @@ export default function App() {
   }, [say]);
 
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
+  // In the wardrobe from the bar the player stays in the hall: the others see them see-through, and they still see and hear everyone.
+  const inHall = playing || (ready && agreed && screen === 'edit' && editFrom === 'play' && !hud?.over);
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
   /** A friend's table link was opened: join that game as soon as the hall is connected. */
   useEffect(() => { if (playing) { const c = takeTable(); if (c) { if (c.length >= 9) party.join(c); else match.join(c); } } }, [playing]);
   useEffect(() => {
-    if (!playing || !engine.current) return;
+    if (!inHall || !engine.current) return;
     const h = enterHall(engine.current, () => lookRef.current, (m) => {
       if (m.kind !== 'ask') return setInbox((list) => [...list, m]);
       setCall((c) => c ?? m);
@@ -338,7 +340,7 @@ export default function App() {
     let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
     if (want) void v.start().then(() => setMic(true), () => undefined);
     return () => { unmix(); v.close(); setMic(false); setEar(!mixer.get().off); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
-  }, [playing]);
+  }, [inHall]);
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
   useEffect(() => engine.current?.guide(open || rival || inGame ? null : goal), [goal, open, rival, inGame]);
@@ -502,8 +504,8 @@ export default function App() {
       {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
       {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
-      {playing && !hud?.cig && !hud?.glass && hud?.counter && !open && !menu && <Bell counter={hud.counter} onRing={() => { counterBell(); engine.current?.ringBell(); }} />}
-      {playing && !hud?.cig && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
+      {playing && !welcome && !hud?.cig && !hud?.glass && hud?.counter && !open && !menu && <Bell counter={hud.counter} onRing={() => { counterBell(); engine.current?.ringBell(); }} />}
+      {playing && !welcome && !hud?.cig && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setOffice(true); engine.current?.enterOffice(); }} />}
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}

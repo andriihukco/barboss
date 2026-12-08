@@ -9,7 +9,7 @@ import { ROOM_GRID, STAIR_CENTER, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
 import { FEED_NEEDS } from '../game/feeding';
-import type { Pose } from '../models/Animator';
+import { SIP_SECONDS, type Pose } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import { Pack } from '../models/pack';
 import { petName } from '../models/pets';
@@ -21,6 +21,8 @@ import { breathe } from './breathe';
 import { Room } from './room';
 import { Street } from './street';
 import { vehicle } from './snowmobile';
+import { Puffs } from './puff';
+import { tickSeeThrough } from './seethrough';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
 import { Drink, type DrinkState, type GlassPlace } from './drink';
@@ -97,6 +99,8 @@ export class Engine {
   private ads: Ad[] = [];
   private smoke!: Smoke;
   private barrier!: Barrier;
+  /** Players appearing and vanishing in a ghostly cloud. */
+  private puffs!: Puffs;
   private neonSign!: NeonSign;
   private streetNeon: NeonDecoration[] = [];
   private roomManager!: RoomManager;
@@ -206,7 +210,7 @@ export class Engine {
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
-    this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene);
+    this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene); this.puffs = new Puffs(this.scene);
     
     // Drafts: English neon signs that the awnings cover, and doors to rooms made of grey boxes.
     if (DRAFTS) {
@@ -668,6 +672,8 @@ export class Engine {
     // Two people play at one table: the second stands across from the first.
     const b = st.box, far = { x: 2 * b[0] - st.spot.x, z: 2 * b[2] - st.spot.z, yaw: st.spot.yaw + Math.PI }, taken = (id === 'pool' || id === 'hockey') && [...this.remotes.values()].some((r) => Math.hypot(r.sim.pos.x - st.spot.x, r.sim.pos.z - st.spot.z) < 0.6), spot = taken ? far : st.spot;
     if (id === 'sit') { const seat = this.seatAt(st); if (seat) this.sitDown(seat); else this.cb.onHint('Усі місця зайняті'); return; }
+    // Coming to work the first counter: Пилип nods and makes room before the player gets there.
+    if (id === 'work') this.crowd.barman.handOver(this.player.pos);
     this.go(id === 'dance' ? DANCE : spot, () => { this.player.yaw = spot.yaw; this.doStation(id, spot); }, id === 'work');
   }
   /** The nearest free seat to a table or bench (within reach of it), if there is one. */
@@ -911,16 +917,23 @@ export class Engine {
   welcomeAt(then: () => void): void {
     const seat = this.crowd.freeSeat('bar') ?? this.crowd.freeSeat();
     this.locked = true;
+    // Somebody else keeps the counter (or Пилип is out): he comes over and greets the newcomer by the stool, on the guest side.
+    const b = this.crowd.barman;
+    if (b.duty !== 'duty') { const at = seat ?? this.player.pos; b.greet({ x: at.x + 0.75, z: at.z + 0.45 }, at); }
     if (seat) this.go(seat, () => { this.player.place(seat, seat.yaw); this.player.sit(seat); then(); }); else then();
   }
   barmanTalks(on: boolean): void { this.keeperTalks = on; }
   /** The free first cocktail: the player is already at the bar. */
+  /** The free first cocktail: seen through the newcomer's own eyes, the glass comes up for the first sip, then the view goes back. The glass stays in the hand. */
   welcomeDrink(c: Cocktail): void {
-    this.did('drink');
-    this.player.hold(c); this.player.act('drink', 14, () => { this.needs = addNeeds(this.needs, { thirst: 45, fun: 12 }); });
+    this.drink(c);
+    setTimeout(() => {
+      this.sip();
+      setTimeout(() => { if (this.heldEyes && this.glass) { this.heldEyes = false; this.stage.setFirst(false); } }, SIP_SECONDS * 1000 + 500);
+    }, 700);
   }
   /** The scene is over: the player is free again. */
-  unlock(): void { this.locked = false; this.keeperTalks = false; }
+  unlock(): void { this.locked = false; this.keeperTalks = false; this.crowd.barman.release(); }
   /** Returning guests start at the bar, not on the street. */
   /** `saved` is where the server says this player was last; without it the browser's own note is used. */
   startInside(saved?: { x: number; z: number; yaw: number } | null): void {
@@ -1079,13 +1092,14 @@ export class Engine {
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
     const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
-    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
+    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : this.stage.mode === 'edit' ? ('dress' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor };
   }
   /** Others announce where they are going; their figure walks there by itself. */
-  private get remoteEnv() { return { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes }; }
+  private get remoteEnv() { return { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes, puffs: this.puffs }; }
   remote(s: PlayerState): void { syncRemote(this.remotes, s, this.remoteEnv, this.waiting); }
   relook(id: string, a: Appearance): void { this.remotes.get(id)?.sim.setAppearance(a); }
-  leave(id: string): void { const r = this.remotes.get(id); if (r) { r.sim.dispose(); this.remotes.delete(id); } this.waiting.delete(id); this.av.delete(id); }
+  /** A player left or lost the connection: they dissolve in a puff where they stood. */
+  leave(id: string): void { const r = this.remotes.get(id); if (r) { this.remotes.delete(id); const sim = r.sim; this.puffs.burst(sim.pos.clone(), sim.holder, false, () => sim.dispose()); } this.waiting.delete(id); this.av.delete(id); }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
 
   /** The hall from above, as it is right now. People on the street are not on the plan. */
@@ -1180,12 +1194,13 @@ export class Engine {
     if (this.riding && (this.player.seat || (this.player.busy && !this.player.moving))) this.getOff();
     { const r = this.riders; r.length = 0; r.push(this.player); for (const m of this.remotes.values()) r.push(m.sim); this.bikes.update(r); }
     // Пилип keeps the counter unless a player stands behind it, here or in another browser. Never during the welcome: he greets the newcomer.
-    this.crowd.counterTaken = !this.locked && (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
-    this.crowd.keepers[0].speak(this.keeperTalks && this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken);
+    this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
+    this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb) this.seeFromStairs(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
-    for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else { r.sim.update(dt, r.sim.pos.distanceTo(cam)); const k = r.sim.holder.scale.x; if (k < 1) r.sim.holder.scale.setScalar(Math.min(1, k + dt * 2.5)); }
+    for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
+    this.puffs.update(dt); tickSeeThrough(dt);
     const everyone = this.all; everyone.length = 0; everyone.push(this.player); for (const g of this.crowd.sims.values()) everyone.push(g); for (const m of this.remotes.values()) everyone.push(m.sim);
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
