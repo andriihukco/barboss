@@ -211,8 +211,15 @@ export const XMAS_TREES: (Point & { stage: number })[] = [{ x: RIGHT - 0.6, z: 3
 const FLOWERS = new Set(['flower-stand', 'planter-box']);
 /** Where somebody stands to wash glasses. */
 export const SINKS: (Point & { yaw: number })[] = [0.7, 2.2].map((x) => ({ x, z: -7.35, yaw: PI }));
-/** In front of the staff door, at the dark end of the passage. */
-export const STAFF_DOOR: Point & { yaw: number } = { x: 5.75, z: -8.75, yaw: PI };
+/** In front of the staff door, at the east end of the rear corridor, past the lounge. */
+export const STAFF_DOOR: Point & { yaw: number } = { x: 11.95, z: -13.675, yaw: PI / 2 };
+/** In front of the security room's door, in the corridor's back wall beside the staff door. Anybody may go in. */
+export const SECURITY_DOOR: Point & { yaw: number } = { x: 11, z: -14.15, yaw: PI };
+/** The WC at the dark end of the passage, where the staff door used to be: one doorway [from, to] in the passage's back wall. */
+export const WC = { x0: 4.62, x1: 6.6, z0: -12.6, z1: -9.4, h: 2.2, door: [5.2, 6.3] as [number, number] };
+/** The lounge's old television, on a stand against the south wall, facing the sofas. */
+export const TV = { x: 9.6, z: -5.8 };
+fixedSolid.push({ x: TV.x, z: TV.z, w: 1.4, d: 0.55, stage: 0 }, { x: 4.88, z: -10.6, w: 0.45, d: 0.7, stage: 0 }, { x: 5.2, z: -12.2, w: 0.55, d: 0.75, stage: 0 });
 fixedSolid.push({ x: 1.45, z: -8.05, w: 3.36, d: 0.7, stage: 0 }, { x: -1.28, z: -6.9, w: 0.56, d: 1.9, stage: 0 }, { x: 6.08, z: -6.35, w: 1, d: 0.95, stage: 0 }, { x: 4.9, z: -9.05, w: 0.5, d: 0.45, stage: 0 });
 /** The first bar is closed at its ends, from the counter back to the wall: a solid panel on the left (inside the games doorway's jamb) and,
  *  on the right, a half-door nobody is stopped by: it is the barman's way in and out. */
@@ -262,11 +269,11 @@ function walls(x0: number): Rect[] {
   for (const r of BACKROOMS) { out.push(hz(from, r.door[0], -5.05, 0.3)); from = r.door[1]; }
   out.push(hz(from, 13, -5.05, 0.3));
   for (const r of BACKROOMS) {
-    out.push(vz(r.z, -5.2, r.x0), ...(r.id === 'games' ? [] : [hz(r.x0, r.x1, r.z)]));
+    out.push(vz(r.z, -5.2, r.x0), ...(r.id === 'games' ? [] : r.id === 'passage' ? gap(r.x0, r.x1, r.z, WC.door) : [hz(r.x0, r.x1, r.z)]));
     // The passage opens east into the lounge; the games room opens at its back into the corridor.
     if (r.id === 'passage') out.push(vz(r.z, LOOP.passageSide[0], r.x1), vz(LOOP.passageSide[1], -5.2, r.x1)); else out.push(vz(r.z, -5.2, r.x1));
   }
-  out.push(...gap(BACKROOMS[0].x0, BACKROOMS[0].x1, BACKROOMS[0].z, LOOP.gamesBack));
+  out.push(...gap(BACKROOMS[0].x0, BACKROOMS[0].x1, BACKROOMS[0].z, LOOP.gamesBack), vz(WC.z0, WC.z1, WC.x0));
   // The lounge and the corridor behind everything.
   out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, STAIR_BAY.x0, LOOP.wallZ), hz(STAIR_BAY.x1, LOUNGE.x0, LOOP.wallZ), vz(LOOP.wallZ, STAIR_BAY.z1, STAIR_BAY.x0), vz(LOOP.wallZ, STAIR_BAY.z1, STAIR_BAY.x1), hz(STAIR_BAY.x0, STAIR_BAY.x1, STAIR_BAY.z1), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
   return out;
@@ -319,7 +326,10 @@ export const STATIONS: Station[] = [
   ...SINKS.map((spot, i): Station => ({ id: `sink${i}`, title: 'Мийка', stage: 0, spot, box: [spot.x, 0.8, -8.05, 1.4, 1.6, 0.75], actions: [['wash', 'Помити склянки'], ['till', 'Каса бару']] })),
   { id: 'karaoke', title: 'Караоке', stage: 0, spot: SING, box: [6.6, 1.6, 1, 0.7, 3, 2.9], actions: [['karaoke', 'Співати'], ['dance', 'Танцювати']] },
   machine('catch', 'Автомат «Вишнепад»', -4.2), machine('snake', 'Автомат «Змійка»', -3.3), { ...machine('pinball', 'Пінбол', -2.3), spot: { x: 5.1, z: -2.3, yaw: PI / 2 }, box: [6.2, 0.9, -2.3, 1.4, 1.9, 0.8] },
-  { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [STAFF_DOOR.x, 1.2, -9.25, 1.2, 2.4, 0.3], actions: [['staff', 'Ввести код']] },
+  { id: 'staff', title: 'Службовий вхід', stage: 0, spot: STAFF_DOOR, box: [12.5, 1.2, STAFF_DOOR.z, 0.3, 2.4, 1.2], actions: [['staff', 'Ввести код']] },
+  { id: 'security', title: 'Кімната охорони', stage: 0, spot: SECURITY_DOOR, box: [SECURITY_DOOR.x, 1.2, -14.65, 1.2, 2.4, 0.3], actions: [['security', 'Увійти']] },
+  { id: 'wc', title: 'Умивальник', stage: 0, spot: { x: 5.5, z: -10.6, yaw: -PI / 2 }, box: [4.78, 1.3, -10.6, 0.35, 1.6, 0.8], actions: [['handwash', 'Помити руки'], ['looks', 'Поправити образ']] },
+  { id: 'tv', title: 'Телевізор', stage: 0, spot: { x: TV.x, z: -6.65, yaw: 0 }, box: [TV.x, 1, TV.z, 1.4, 1.6, 0.55], actions: [['tv', 'Дивитися']] },
   { id: 'music2', title: 'Музичний автомат ігрової', stage: 0, spot: { x: -2.5, z: -11.43, yaw: PI }, box: [-2.5, 0.8, -12.2, 0.9, 1.6, 0.7], actions: [['roommusic', 'Музика в ігровій']] },
   { id: 'music', title: 'Музичний автомат', stage: 0, spot: { x: 3.55, z: -3.85, yaw: PI }, box: [3.55, 0.8, -4.62, 0.9, 1.6, 0.7], actions: [['music', 'Музика'], ['dance', 'Танцювати']] },
   { id: 'plan', title: 'Куточок споживача', stage: 0, spot: { x: BOARD[0] - 0.95, z: BOARD[2], yaw: PI / 2 }, box: [BOARD[0], 0.55, BOARD[2], 0.6, 1.1, 1.1], actions: [['plan', 'План і правила']] },
@@ -354,11 +364,12 @@ export const DOORWAYS: Doorway[] = [
   ...BACKROOMS.map((r): Doorway => ({ id: r.id, label: DOOR_LABELS[r.id] ?? r.id, axis: 'x', at: -HALF_D, from: r.door[0], to: r.door[1], h: r.h })),
   { id: 'gamesBack', label: 'Ігрова → службовий коридор', axis: 'x', at: LOOP.wallZ, from: LOOP.gamesBack[0], to: LOOP.gamesBack[1], h: 2.3 },
   { id: 'loungeBack', label: 'Службовий коридор → лаунж', axis: 'x', at: LOOP.wallZ, from: LOOP.loungeBack[0], to: LOOP.loungeBack[1], h: 2.3 },
+  { id: 'wc', label: 'Темний коридор → вбиральня', axis: 'x', at: WC.z1, from: WC.door[0], to: WC.door[1], h: WC.h },
   { id: 'passageSide', label: 'Темний коридор → лаунж', axis: 'z', at: LOOP.lounge.x0, from: LOOP.passageSide[0], to: LOOP.passageSide[1], h: 2.3 },
 ];
 
 /** The door each doorway gets until the plan says otherwise: glass into the games room so the lights show, frosted glass for the scullery, dark oak into the dark passage and the lounge. */
-export const DEFAULT_DOORS: Record<string, DoorMaterial> = { games: 'glass', scullery: 'frosted', passage: 'oak', gamesBack: 'glass', loungeBack: 'oak', passageSide: 'wood' };
+export const DEFAULT_DOORS: Record<string, DoorMaterial> = { games: 'glass', scullery: 'frosted', passage: 'oak', gamesBack: 'glass', loungeBack: 'oak', wc: 'wood', passageSide: 'wood' };
 
 let currentPlan: PlanConfig = EMPTY_PLAN;
 export const currentPlanConfig = (): PlanConfig => currentPlan;
@@ -385,7 +396,7 @@ const MACHINES = new Set(['pool-table', 'air-hockey-table', 'pinball-machine', '
 interface Anchor { station: Station; id: string; at: Point & { yaw: number }; spot: Station['spot']; box: Station['box']; stage: number }
 const ANCHORS: Anchor[] = [];
 for (const st of STATIONS) {
-  if (st.outside || /^(table|sink|bar)/.test(st.id) || ['karaoke', 'staff', 'plan'].includes(st.id)) continue;
+  if (st.outside || /^(table|sink|bar)/.test(st.id) || ['karaoke', 'staff', 'security', 'wc', 'tv', 'plan'].includes(st.id)) continue;
   let best: BaseItem | undefined, gap = 0.3;
   for (const b of BASE) { const d = Math.hypot(b.x - st.box[0], b.z - st.box[2]); if (!b.locked && MACHINES.has(b.model) && d < gap) { best = b; gap = d; } }
   if (best) ANCHORS.push({ station: st, id: best.id, at: { x: best.x, z: best.z, yaw: best.yaw }, spot: st.spot, box: st.box, stage: st.stage });

@@ -154,3 +154,25 @@
 .wash-keys .btn { display: inline-flex; flex: 1; min-width: 0; min-height: 52px; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; font-size: 15px; font-weight: 800; white-space: nowrap; }
 .wash-keys .btn-primary[aria-pressed='true'] { background: linear-gradient(135deg, #34343a 0 50%, #26262a 50%); box-shadow: inset 0 -4px 0 var(--color-cherry); }
 .wash-keys .btn[aria-busy='true'] { cursor: progress; }
+
+/* The lounge television: a wooden set round YouTube's player. The tape wear lives on the set and in the break between clips, never over the video. */
+.telly { padding: 14px; border-radius: 26px; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 4px), linear-gradient(160deg, #8a5a34, #4a2f20); box-shadow: inset 0 0 0 3px #c79a4e, 0 18px 40px rgba(0, 0, 0, 0.5); }
+.telly-glass { position: relative; aspect-ratio: 4 / 3; max-height: 62dvh; width: 100%; overflow: hidden; border-radius: 18px; background: #0b0d12; border: 6px solid #1a110b; }
+.telly-glass iframe { width: 100%; height: 100%; border: 0; }
+.telly-snow { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font-weight: 800; color: #fff; background: repeating-linear-gradient(0deg, #1b2433 0 2px, #3a4458 2px 3px, #11161f 3px 5px); animation: telly-roll 0.35s steps(5) infinite; }
+.telly-snow p { padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.7); text-shadow: 2px 0 #ff4fa0, -2px 0 #4ff0ff; }
+.telly-panel { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 12px; }
+@keyframes telly-roll { to { background-position: 0 25px; } }
+
+/* A camera in the security room's list: its live picture with the name on it. */
+.cctv-card { position: relative; display: block; overflow: hidden; padding: 0; line-height: 0; border: 3px solid #1a1a1c; border-radius: 12px; background: #10303a; cursor: pointer; }
+.cctv-card canvas { display: block; width: 100%; height: auto; }
+.cctv-card span { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(20, 16, 12, 0.78); color: #fff; font-size: 14px; line-height: 1.4; font-weight: 800; }
+.cctv-card:hover, .cctv-card:focus-visible { border-color: #b3123d; transform: translateY(-1px); }
+.cctv-card:active { transform: translateY(1px); }
+
+/* A security camera over the whole screen. */
+.cctv-lines { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 20, 12, 0.18) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.7); }
+.cctv-text { padding: 6px 10px; border-radius: 8px; background: rgba(20, 16, 12, 0.72); color: #fff; font-size: 14px; font-weight: 800; }
+.cctv-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff4d5e; }
+@media (prefers-reduced-motion: reduce) { .telly-snow { animation: none; } }
