@@ -33,11 +33,11 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   // What is in the hand: the same phone, glass or cigarette the player sees, so the hands close round it the same way.
   const held = heldThing(s.held, s.pose);
   if (held !== undefined) { if (r.sim.holding !== held.right) r.sim.hold(held.right); if (!sameGlass(r.sim.glass, held.glass)) r.sim.holdGlass(held.glass); }
-  // On the stairs: the figure walks the spiral to the height heard; off them, it steps down where it was told.
+  // On the stairs: the figure walks to the spot heard; off them, it steps down where it was told.
   if (typeof s.st === 'number') {
-    r.sim.floor = floor;
-    if (!r.sim.stair) { if (r.sim.climbing) r.sim.unclimb(); r.sim.stop(); r.sim.onSteps(s.st); }
-    r.sim.stair!.to = s.st; r.last = ''; return;
+    const at = { x: s.x, y: s.st, z: s.z };
+    if (!r.sim.stair || r.sim.floor !== floor) { r.sim.stop(); r.sim.floor = floor; r.sim.pos.set(at.x, at.y, at.z); }
+    r.sim.onSteps(at); r.last = ''; return;
   }
   if (r.sim.stair) { r.sim.onSteps(null); r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
