@@ -8,6 +8,8 @@ import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
 import { MENU } from '../src/game/content';
 import { judgeMix } from '../src/game/logic';
+import { BAR_LINE, BAR_WAIT, type BarOrder, type BarResult, type BarTicket } from '../src/game/barorders';
+import { behindCounter } from '../src/game/barman';
 import { FIND, PICK_SLACK, cellAt, depthOf, findById, mazeDay, mazePianoNear, mazeSeed, nearRooms, roomKind, type Cell } from '../src/game/maze';
 import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
@@ -36,6 +38,8 @@ export interface Order { drink: string; at: number }
 export interface MazeTrail { cell: Cell; seen: Set<string>; deepest: number; flips: Set<string>; seed: number }
 export interface Member { /** In the maze: see MazeTrail. */ maze?: MazeTrail; /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
+/** One hall's first counter: who stood behind it (the first still there takes the orders), the line, and who was last shown it. */
+interface Bar { staff: string[]; orders: (BarOrder & { guest: string; at: number })[]; shown: string }
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 /** The chat's own budget: one line a second, three in a burst. */
@@ -76,6 +80,10 @@ export class Halls {
   /** Pays for a song sung on the karaoke stage, and for a drink served against an order the server handed out. Each answers with the amount (0 when refused). */
   karaokePay: (uid: string) => Promise<number> = () => Promise.resolve(0);
   servePay: (uid: string, kind: 'serve_perfect' | 'serve_ok') => Promise<number> = () => Promise.resolve(0);
+  /** A real guest's drink was mixed by a real player: the guest pays (the answer is null, or why not), then the mixer is paid. */
+  sell: (uid: string, drink: string) => Promise<string | null> = () => Promise.resolve('no_item');
+  tendPay: (uid: string, kind: 'tend_perfect' | 'tend_ok', drink: string) => Promise<number> = () => Promise.resolve(0);
+  private bars = new Map<number, Bar>();
   /** Something a player did that the server saw itself: a move to another floor, a flood of chat lines. */
   onAct: (uid: string, kind: string) => void = () => undefined;
   /** Pays a find picked up in the maze (game/maze); answers 'ok', 'have' (picked up before), 'limit' (the day's limit) or 'no'. */
@@ -167,6 +175,12 @@ export class Halls {
       const marks = inside.map((m) => ({ id: m.id, i: m.maze!.cell.i, j: m.maze!.cell.j }));
       for (const m of inside) m.send(JSON.stringify({ t: 'mm', list: marks.filter((k) => k.id !== m.id) }));
     }
+    for (const [h, bar] of this.bars) {
+      const late = bar.orders.filter((o) => at - o.at >= BAR_WAIT);
+      for (const o of late) this.ticket(h, o.guest, { state: 'self', drink: o.drink });
+      if (late.length) bar.orders = bar.orders.filter((o) => !late.includes(o));
+      if (late.length || (this.keeper(h)?.id ?? '') !== bar.shown) this.counter(h);
+    }
     for (const [h, room] of this.rooms) {
       const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
       if (moved) this.mute(h, singer, room);
@@ -174,6 +188,50 @@ export class Halls {
       if (played) this.music(h, at);
     }
     const took = performance.now() - began; this.ticks++; this.tickMs += took; this.tickMax = Math.max(this.tickMax, took);
+  }
+  /** The player who takes the orders now: the first who stood behind the counter and still does. */
+  private keeper(h: number): Member | undefined {
+    const list = this.halls.get(h);
+    return this.bars.get(h)?.staff.map((id) => list?.get(id)).find((m) => { const at = m?.last as Place | null | undefined; return !!at && at.floor === 'ground' && behindCounter(at); });
+  }
+  private ticket(h: number, to: string, t: BarTicket): void { this.halls.get(h)?.get(to)?.send(JSON.stringify({ t: 'bo', ...t })); }
+  /** The line changed, or who serves it: the keeper sees it, the others behind the counter see nothing, and every guest their place.
+   * With nobody behind the counter every waiting guest gets the drink the usual way. */
+  private counter(h: number): void {
+    const bar = this.bars.get(h), list = this.halls.get(h);
+    if (!bar) return;
+    const keeper = this.keeper(h);
+    bar.shown = keeper?.id ?? '';
+    if (!keeper) { for (const o of bar.orders) this.ticket(h, o.guest, { state: 'self', drink: o.drink }); bar.orders = []; }
+    for (const id of bar.staff) list?.get(id)?.send(JSON.stringify({ t: 'bq', orders: id === keeper?.id ? bar.orders.map(({ id: n, name, drink }) => ({ id: n, name, drink })) : [] }));
+    bar.orders.forEach((o, i) => this.ticket(h, o.guest, { state: 'wait', drink: o.drink, place: i + 1, by: keeper!.card.nick ?? 'Гість' }));
+    if (!bar.staff.length) this.bars.delete(h);
+  }
+  /** Leaves the counter and the line: on going home, to another hall, or away from the counter. */
+  private unbar(m: Member): void {
+    const bar = this.bars.get(m.hall);
+    if (!bar) return;
+    bar.staff = bar.staff.filter((id) => id !== m.id);
+    bar.orders = bar.orders.filter((o) => o.guest !== m.id);
+    this.counter(m.hall);
+  }
+  /** The keeper's mix for the first guest it fits: the server judges it, charges the guest and pays the keeper. */
+  private tended(m: Member, p: Message, now: number): void {
+    const bar = this.bars.get(m.hall), answer = (r: BarResult) => m.send(JSON.stringify({ t: 'bs', ...r }));
+    const o = this.keeper(m.hall) === m ? bar?.orders.find((x) => x.id === p.id) : undefined;
+    const guest = o && this.halls.get(m.hall)?.get(o.guest);
+    if (!bar || !o || !guest) return answer({ state: 'gone', pay: 0, perfect: false, name: '' });
+    const grade = now - o.at < ORDER_MIN_AGE ? null : judgeMix(MENU.find((c) => c.id === o.drink)!, { base: String(p.base), mixer: String(p.mixer), garnish: String(p.garnish) });
+    const perfect = grade === 'serve_perfect', who = { perfect, name: o.name };
+    if (!grade) return answer({ state: 'redo', pay: 0, ...who });
+    // Out of the line before the money moves, so one order is never sold twice.
+    bar.orders = bar.orders.filter((x) => x !== o);
+    this.counter(m.hall);
+    void this.sell(guest.uid, o.drink).then(async (error) => {
+      guest.send(JSON.stringify({ t: 'bo', ...(error ? { state: 'no', error } : { state: 'served' }), drink: o.drink }));
+      if (error) return answer({ state: 'no', pay: 0, ...who });
+      answer({ state: 'ok', pay: await this.tendPay(m.uid, perfect ? 'tend_perfect' : 'tend_ok', o.drink), ...who });
+    }).catch((e: Error) => console.error('tend', e.message));
   }
   /** The singer's song stops for everybody when the turn is no longer theirs. */
   private mute(h: number, was: string | undefined, room: Room): void {
@@ -229,6 +287,7 @@ export class Halls {
   leave(m: Member, quiet = false): void {
     const list = this.halls.get(m.hall);
     if (!list?.delete(m.id)) return;
+    this.unbar(m);
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
     const b = this.bikes.get(m.hall)?.find((o) => o.by === m.id); if (b) this.park(m, b, m.last as Place | null);
     this.tell(m, { t: 'out', id: m.id, people: list.size });
@@ -237,7 +296,7 @@ export class Halls {
     if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest);
     m.maze = undefined;
     if (!list.size) {
-      this.taken.delete(m.hall);
+      this.taken.delete(m.hall); this.bars.delete(m.hall);
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
       this.halls.delete(m.hall); this.rooms.delete(m.hall); this.bikes.delete(m.hall);
       const open = this.roomAt.get(m.hall); if (open) { this.byRoom.delete(open.id); this.roomAt.delete(m.hall); }
@@ -416,6 +475,30 @@ export class Halls {
       const ordered = MENU.find((c) => c.id === order.drink)!, kind = now - order.at < ORDER_MIN_AGE || now - order.at > ORDER_TTL ? null : judgeMix(ordered, { base: String(p.base), mixer: String(p.mixer), garnish: String(p.garnish) });
       if (kind !== 'serve_perfect' && kind !== 'serve_ok') return void m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay: 0, grade: 'none' }));
       void this.servePay(m.uid, kind).then((pay) => m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay, grade: kind })), () => undefined);
+    } else if (p?.t === 'bw') {
+      // Steps behind the first counter, or away from it. A player's room has no shift.
+      if (p.on !== true) { this.unbar(m); m.send(JSON.stringify({ t: 'bq', orders: [] })); return; }
+      if (m.hall >= ROOM_BASE) return;
+      const bar = this.bars.get(m.hall) ?? { staff: [], orders: [], shown: '' };
+      this.bars.set(m.hall, bar);
+      if (!bar.staff.includes(m.id)) bar.staff.push(m.id);
+      // Whoever now stands behind the counter cannot be waiting at it.
+      bar.orders = bar.orders.filter((o) => o.guest !== m.id);
+      this.counter(m.hall);
+    } else if (p?.t === 'bo') {
+      const drink = MENU.find((c) => c.id === p.drink)?.id;
+      if (!drink) return;
+      const bar = this.bars.get(m.hall), keeper = this.keeper(m.hall);
+      if (bar?.orders.some((o) => o.guest === m.id)) return this.ticket(m.hall, m.id, { state: 'no', drink, error: 'one_order' });
+      // Nobody to ask (or only oneself, or the line is full): the usual way.
+      if (!bar || !keeper || keeper.uid === m.uid || bar.orders.length >= BAR_LINE) return this.ticket(m.hall, m.id, { state: 'self', drink });
+      bar.orders.push({ id: randomUUID().slice(0, 12), guest: m.id, name: m.card.nick ?? 'Гість', drink, at: now });
+      this.counter(m.hall);
+    } else if (p?.t === 'bx') {
+      const bar = this.bars.get(m.hall);
+      if (bar) { bar.orders = bar.orders.filter((o) => o.guest !== m.id); this.counter(m.hall); }
+    } else if (p?.t === 'bs') {
+      this.tended(m, p, now);
     } else if (p?.t === 'mf') {
       this.pick(m, String(p.id ?? '').slice(0, 24));
     } else if (p?.t === 'mgo') {
