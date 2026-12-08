@@ -17,3 +17,4 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.3.0 | Production build failed: stories imported a helper from .storybook, which the upload leaves out | src/ui/testing/inBar.tsx
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.4.0 | Cut v1.4.0 for production | CHANGELOG.md, package.json
 2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: unreleased | A browser could claim the dice and board-game prizes without playing; only 'dishes' can be claimed now | server/social.ts, tests/trust.test.ts
+2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.4.1 | Cut v1.4.1 for production | CHANGELOG.md, package.json
