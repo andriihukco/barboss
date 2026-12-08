@@ -16,5 +16,7 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [GAME] | [SCOPE: BIG] | Release: unreleased | Seven board games with settings and computer rival; launcher tiles show real boards | src/game/board/, src/ui/BoardPlay.tsx, src/ui/Preview.tsx, server/matches.ts, 051_board_games.sql
 2026-12-08 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.3.0 | Production build failed: stories imported a helper from .storybook, which the upload leaves out | src/ui/testing/inBar.tsx
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.4.0 | Cut v1.4.0 for production | CHANGELOG.md, package.json
+2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: unreleased | A browser could claim the dice and board-game prizes without playing; only 'dishes' can be claimed now | server/social.ts, tests/trust.test.ts
+2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.4.1 | Cut v1.4.1 for production | CHANGELOG.md, package.json
 2026-12-09 | [FEAT] | [SCOPE: BIG] | Release: unreleased | WC in the old staff spot, staff door moved past the lounge, open security room with cameras, lounge TV with admin-set YouTube links (migration 052) | src/game/layout.ts, src/scene/, src/ui/Cameras.tsx, src/ui/Telly.tsx, src/admin/TvAdmin.tsx, server/app.ts, server/migrations/052_bar_tv.sql
 2026-12-09 | [FEAT] | [SCOPE: SMALL] | Release: v1.5.0 | Cut v1.5.0; shipped without a staging preview at the owner's request | CHANGELOG.md, package.json
