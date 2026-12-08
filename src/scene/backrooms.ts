@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_BAY, STAIR_HOLE, XMAS_TREES, type Backroom } from '../game/layout';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_BAY, XMAS_TREES, type Backroom } from '../game/layout';
+import { FLIGHTS, FLIGHT_WIDTH } from '../game/flights';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
@@ -124,11 +125,24 @@ export class Backrooms {
   private rear(pack: Pack): void {
     const { corridor: c, lounge: l, wallZ } = LOOP, H = 2.7, b = new Builder(pack, solidMaterial), L = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, cd = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2;
     // Floor and ceiling of the corridor, dark cloth walls, a warm strip of light every few metres.
-    // The floor is open over the flight down to the cellar (the stairs' own pit and rail are built with them).
-    for (const [a, e] of [[c.x0, STAIR_HOLE.x0], [STAIR_HOLE.x1, c.x1]] as const) b.box('#82777f', e - a, 0.04, cd, (a + e) / 2, -0.02, cz);
-    // The ceiling has an opening where the spiral stairs rise to the upper floor.
-    const hole = 1; b.box('#5e5964', -hole - c.x0, 0.08, cd, (c.x0 - hole) / 2, H + 0.04, cz); b.box('#5e5964', c.x1 - hole, 0.08, cd, (c.x1 + hole) / 2, H + 0.04, cz);
-    b.box('#9488a0', L, H, 0.1, cx, H / 2, c.z0 - 0.05); b.box('#675d72', L, 1.1, 0.02, cx, 0.55, c.z0 + 0.01);
+    // The floor is open over the DOWN flight to the cellar (x ± FLIGHT_WIDTH/2+0.02, from c.z0 to the flight's foot).
+    const fDown = FLIGHTS.find((f) => f.floor === 'ground' && f.to === 'basement')!;
+    const fUp = FLIGHTS.find((f) => f.floor === 'ground' && f.to === 'upper')!;
+    const hx0 = fDown.x - FLIGHT_WIDTH / 2 - 0.02, hx1 = fDown.x + FLIGHT_WIDTH / 2 + 0.02;
+    b.box('#82777f', hx0 - c.x0, 0.04, cd, (c.x0 + hx0) / 2, -0.02, cz);
+    b.box('#82777f', c.x1 - hx1, 0.04, cd, (hx1 + c.x1) / 2, -0.02, cz);
+    // South strip of floor between the flight foot and c.z1 (the section that is not open).
+    if (c.z1 - fDown.foot > 0.02) b.box('#82777f', hx1 - hx0, 0.04, c.z1 - fDown.foot, (hx0 + hx1) / 2, -0.02, (fDown.foot + c.z1) / 2);
+    // Ceiling is now closed — the flights enter through openings in the north wall, not through the ceiling.
+    b.box('#5e5964', L, 0.08, cd, cx, H + 0.04, cz);
+    // North wall of the corridor: solid except for openings where both ground flights pass through.
+    // Each opening is FLIGHT_WIDTH + 0.1 wide and 2.3 m tall; a lintel fills above each opening.
+    const nz = c.z0 - 0.05, openH = 2.3, wallH = H;
+    const uw = FLIGHT_WIDTH + 0.1, dw = FLIGHT_WIDTH + 0.1;
+    const ux0 = fUp.x - uw / 2, ux1 = fUp.x + uw / 2, dx0 = fDown.x - dw / 2, dx1 = fDown.x + dw / 2;
+    const nWall = (a: number, e: number, h = wallH, y0 = 0) => { if (e - a > 0.01) { b.box('#9488a0', e - a, h, 0.1, (a + e) / 2, y0 + h / 2, nz); b.box('#675d72', e - a, Math.min(1.1, h), 0.02, (a + e) / 2, y0 + Math.min(1.1, h) / 2, nz + 0.08); } };
+    nWall(c.x0, ux0); nWall(ux1, dx0); nWall(dx1, c.x1);
+    nWall(ux0, ux1, wallH - openH, openH); nWall(dx0, dx1, wallH - openH, openH);
     for (const x of [c.x0, c.x1]) b.box('#9488a0', 0.1, H, cd, x + (x === c.x0 ? -0.05 : 0.05), H / 2, cz);
     for (let x = c.x0 + 1.4; x < c.x1; x += 2.8) b.box('#ffd9a0', 0.9, 0.04, 0.12, x, H - 0.03, cz, true);
     // Wall to the rooms, with doorways into the games room and the lounge, and a plaque above each.

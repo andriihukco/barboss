@@ -1,7 +1,8 @@
 import { NavGrid, type Point } from './logic';
 import { createNav } from './layout';
 import { THEME } from './theme';
-import { STAIR_CENTER, Z0, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
+import { FLIGHTS, flightFrom, type Flight } from './flights';
+import { Z0, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
 import { DEFAULT_LAYOUTS } from './floor-designs';
 import { MAZE_START, MAZE_Y } from './maze';
 
@@ -12,106 +13,38 @@ export const FLOORS: InteriorFloor[] = ['ground', 'upper', 'basement'];
 /** Every floor a player can be on, the maze included. */
 export const ALL_FLOORS: InteriorFloor[] = [...FLOORS, 'maze'];
 export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3.8, basement: -3.8, maze: MAZE_Y };
-/** Where the player stands when they arrive by the stairs, on every floor. */
+/** Where the player stands on arriving on the ground floor: between the two stairs. */
 export const STAIR_LANDING: Point = { x: 0, z: -12.1 };
 /** Where the player stands on arriving by the stairs: in the corridor on the ground floor, in the stairwell's front on the floors above and below. */
 export const landingFor = (floor: InteriorFloor): Point => (floor === 'maze' ? MAZE_START : room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
-/** The area in front of the stairs: near it the player is offered "up" and "down". On the ground floor the stairs stand in the service corridor behind the rooms. */
+export { FLIGHTS, FLIGHT_WIDTH, flightFrom, type Flight } from './flights';
+/** The flight a player at `p` stands in front of, if any. */
+export function stairAt(p: Point, floor: InteriorFloor): Flight | null {
+  if (room && floor === 'upper') return null;
+  return FLIGHTS.find((f) => f.floor === floor && Math.abs(p.x - f.x) <= 0.65 && p.z >= f.foot - 0.1 && p.z <= f.foot + 0.9) ?? null;
+}
+/** At the stairs: in front of a flight or, in a room of a player, on the pad just inside the south wall, which is the way out. */
 export function nearStairs(p: Point, floor: InteriorFloor): boolean {
-  if (floor === 'maze') return false;
-  // In a room of a player the way out is a pad just inside the south wall.
   if (room && floor === 'upper') { const at = roomExit(room); return Math.abs(p.x - at.x) <= 1.4 && p.z >= at.z - 0.9 && p.z <= at.z + 0.9; }
-  return Math.abs(p.x) <= 1.4 && (floor === 'ground' ? p.z <= -11.0 && p.z >= -14.7 : p.z <= -10.9 && p.z >= -14.4);
+  return !!stairAt(p, floor);
 }
-/** The spiral stairs: one full turn a floor, round a column, on this radius. Every floor's top step is due south, towards the landing. */
-export const STAIR_RADIUS = 0.465;
-/** The angle round the column at height `y`: it grows going up, and is the same (due south, +z) at every floor. */
-export const stairAngle = (y: number): number => Math.PI / 2 + (y / FLOOR_HEIGHT.upper) * Math.PI * 2;
 export interface StairPoint { x: number; y: number; z: number }
-/** Where the stairs are entered on a floor: just south of their foot, in the corridor downstairs and in the gap of the rail upstairs. */
-export const stairFront = (floor: InteriorFloor, y: number): StairPoint => (floor === 'ground' ? { x: STAIR_CENTER.x, y, z: -12.45 } : { x: STAIR_CENTER.x, y, z: -12.4 });
-/** The lowest and highest heights the stairs reach. */
-export const STAIR_BOTTOM = FLOOR_HEIGHT.basement, STAIR_TOP = FLOOR_HEIGHT.upper;
-/** The spot on the spiral at height `y`. */
-export function stairSpot(y: number): StairPoint {
-  const a = stairAngle(y);
-  return { x: STAIR_CENTER.x + Math.cos(a) * STAIR_RADIUS, y, z: STAIR_CENTER.z + Math.sin(a) * STAIR_RADIUS };
+/** The point `k` of the way up a flight: 0 at its first step, 1 where the picture fades. */
+export const stairPoint = (f: Flight, k: number): StairPoint => ({ x: f.x, y: FLOOR_HEIGHT[f.floor] + f.rise * k, z: f.foot - f.run * k });
+/** The way from one floor to the next: `first` is walked, the picture fades, the hero is put at `jump` and walks `then` off the other
+ *  floor's flight to its landing. Null when no stairs join the two (upstairs and the cellar are joined only through the ground floor). */
+export function stairTrip(from: InteriorFloor, to: InteriorFloor): { first: StairPoint[]; jump: StairPoint; then: StairPoint[] } | null {
+  const out = flightFrom(from, to), back = flightFrom(to, from);
+  if (!out || !back) return null;
+  const land = landingFor(to);
+  return { first: [stairPoint(out, 0), stairPoint(out, 1)], jump: stairPoint(back, 1), then: [stairPoint(back, 0), { x: land.x, y: FLOOR_HEIGHT[to], z: land.z }] };
 }
-/** Metres climbed for every metre walked along the spiral. */
-export const STAIR_RISE = FLOOR_HEIGHT.upper / Math.hypot(2 * Math.PI * STAIR_RADIUS, FLOOR_HEIGHT.upper);
-/** The way a hero on the spiral at height `y` faces, going up (`dir` 1) or down (-1). */
-export function stairYaw(y: number, dir: 1 | -1): number { const a = stairAngle(y); return Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir); }
-/** The floor whose level is at height `y`, if there is one. */
-export const floorAtLevel = (y: number): InteriorFloor | null => FLOORS.find((f) => Math.abs(FLOOR_HEIGHT[f] - y) < 1e-3) ?? null;
-/** The next floor level from height `y`, going up or down; null past the top or the bottom. */
-export function nextLevel(y: number, dir: 1 | -1): number | null {
-  const levels = FLOORS.map((f) => FLOOR_HEIGHT[f]).sort((a, b) => a - b);
-  return (dir > 0 ? levels.find((l) => l > y + 1e-3) : levels.reverse().find((l) => l < y - 1e-3)) ?? null;
+/** The floor a hero at `p` walks to by pushing towards (dx, dz): only from right in front of a flight and mostly northwards, so walking
+ *  along the corridor past the stairs does not take them. */
+export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): InteriorFloor | null {
+  const f = stairAt(p, floor), n = Math.hypot(dx, dz);
+  return f && n && dz <= -0.6 * n && Math.abs(p.x - f.x) <= 0.5 && p.z <= f.foot + 0.55 ? f.to : null;
 }
-/** Off the spiral at a floor's level: the step onto the floor and, upstairs and down, on to the landing. */
-export function stairExit(to: InteriorFloor): StairPoint[] {
-  const y = FLOOR_HEIGHT[to], way = [stairFront(to, y)];
-  if (to !== 'ground') { const land = landingFor(to); way.push({ x: land.x, y, z: land.z }); }
-  return way;
-}
-/** The way from height `y0` on the spiral to another floor: round the column step by step, and off to the landing. */
-export function stairWayFrom(y0: number, to: InteriorFloor): StairPoint[] {
-  const y1 = FLOOR_HEIGHT[to], n = Math.max(1, Math.round((Math.abs(y1 - y0) / FLOOR_HEIGHT.upper) * 24)), way: StairPoint[] = [];
-  for (let i = 0; i <= n; i++) way.push(stairSpot(y0 + ((y1 - y0) * i) / n));
-  return [...way, ...stairExit(to)];
-}
-/** The way along the stairs from one floor to another, points with heights: onto the foot, round the column step by step, and off to the landing. */
-export function stairWay(from: InteriorFloor, to: InteriorFloor): StairPoint[] {
-  return [stairFront(from, FLOOR_HEIGHT[from]), ...stairWayFrom(FLOOR_HEIGHT[from], to)];
-}
-/** Between the ground floor and the cellar the stairs pass under a closed floor: nobody sees that part. The hero walks to the edge of it,
- *  the picture fades out, and they go on from the other side: on the cellar's flight at this height, or at the ground floor's foot. */
-export const FADE_Y = -1.5;
-/** The way to `to` from height `y0` on the stairs (or from a floor's level, `start` the step onto the foot), cut where it passes under the
- *  ground floor: `first` is walked, then the picture fades and the hero is put at `jump` to walk `then`. No cut: `jump` is null. */
-export function stairLegs(y0: number, to: InteriorFloor, start: StairPoint[] = []): { first: StairPoint[]; jump: StairPoint | null; then: StairPoint[] } {
-  const y1 = FLOOR_HEIGHT[to];
-  if (y0 > FADE_Y + 1e-6 && to === 'basement') {
-    // Down: round the spiral to the ground floor's foot, then on from mid-flight in the cellar.
-    const first = y0 > 1e-6 ? [...start, ...stairWayFrom(y0, 'ground').slice(0, -1)] : [...start, stairSpot(Math.min(y0, 0))];
-    return { first, jump: stairSpot(FADE_Y), then: stairWayFrom(FADE_Y, 'basement') };
-  }
-  if (y0 < -1e-6 && y1 > -1e-6) {
-    // Up from the cellar: to the fade, then from the ground floor's foot on to the floor asked for.
-    const first = [...start]; if (y0 < FADE_Y) first.push(...stairWayFrom(y0, 'ground').filter((p) => p.y <= FADE_Y + 1e-6));
-    const foot = stairSpot(0);
-    return { first, jump: foot, then: to === 'ground' ? stairExit('ground') : stairWayFrom(0, to).slice(1) };
-  }
-  return { first: [...start, ...stairWayFrom(y0, to)], jump: null, then: [] };
-}
-/** Whether a hero at `p` on `floor`, pushing towards (dx, dz), is walking onto the stairs; and which way: up (1), down (-1), or 0 for a choice.
- *  On the ground floor both flights meet at the foot, so walking in asks which way (the «Сходи» menu) instead of guessing from the push:
- *  from anywhere in the bay in front of the stairs, left or right of the foot. Upstairs the only way is down, in the cellar up. */
-export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): 1 | -1 | 0 | null {
-  if ((room && floor === 'upper') || floor === 'maze') return null;
-  const foot = stairSpot(FLOOR_HEIGHT[floor]), gx = foot.x - p.x, gz = foot.z - p.z, d = Math.hypot(gx, gz), n = Math.hypot(dx, dz);
-  // Only from the front and mostly northwards: the foot faces south on every floor, so walking along the corridor past it does not
-  // step on, while any push into the stairs near the foot does (it need not aim at the foot itself, which is hard with the camera turned).
-  if (!n || d > (floor === 'ground' ? 1.6 : 1) || dz > -0.5 * n || gz > 0.05) return null;
-  if (floor === 'upper') return -1;
-  if (floor === 'basement') return 1;
-  return 0;
-}
-/** How high the step over (x, z) stands above the floor its flight starts from, if any. Every floor's flight starts due south and turns once. */
-export function stepUnder(x: number, z: number): number {
-  const dx = x - STAIR_CENTER.x, dz = z - STAIR_CENTER.z, r = Math.hypot(dx, dz);
-  if (r < 0.1 || r > 0.85) return 0;
-  const turn = Math.PI * 2, t = (((Math.atan2(dz, dx) - Math.PI / 2) % turn) + turn) % turn;
-  return (Math.round(t / (turn / 16)) % 16) * (FLOOR_HEIGHT.upper / 16);
-}
-/** Walking past the foot of the stairs on the ground floor or in the cellar: the low steps are stood on, the high ones walked under. */
-export const stairLift = (x: number, z: number, floor: InteriorFloor): number => {
-  if (floor === 'upper' || floor === 'maze') return 0;
-  const h = stepUnder(x, z);
-  return h < 0.6 ? h : 0;
-};
-/** Which floor is seen from a camera at height `y`: the one whose floor is below it. */
-export const floorSeenAt = (y: number): InteriorFloor => (y >= FLOOR_HEIGHT.upper - 0.04 ? 'upper' : y >= -0.04 ? 'ground' : 'basement');
 export type { FloorPlan, InteriorDoor, InteriorProp, InteriorRoom, InteriorWall } from './floor-layout';
 
 /** Set while the upper floor shows a room of a player instead: its grid, which is smaller and has no stairwell. */
