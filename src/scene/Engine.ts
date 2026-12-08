@@ -49,7 +49,7 @@ import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
 import { bindInput, KEYS } from './input';
-import { BusCabin } from './busride';
+import type { BusCabin } from './busride';
 import { arrivalOf, boardingOpen, busAt } from '../game/bus';
 import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
 import { Sim } from './Sim';
@@ -541,8 +541,8 @@ export class Engine {
   private mazeMirror!: Mirror;
   /** The floor whose mirror the hero came through: «Повернутися» brings them out of it. */
   private mazeFrom: 'upper' | 'basement' | null = null;
-  /** Through the cellar's mirror: the maze is heaven (light blue, open to clouds), and the glass flashes sky blue. */
-  private skyGlass = false;
+  /** Which mirror the hero goes through: upstairs to heaven (the glass flashes sky blue), in the cellar to hell (it flashes red). */
+  private glassTheme: 'heaven' | 'hell' | null = null;
   /** Going through a mirror: the hero is walked, nothing else moves them. */
   private passing = false;
   private veil: HTMLDivElement | null = null;
@@ -570,10 +570,10 @@ export class Engine {
     if (!from || !m) { this.changeFloor('ground', true); this.cb.onEvent({ type: 'maze', on: false }); return; }
     this.passing = true; this.player.stop(); glassStep(false);
     await this.flash(true, 320);
-    this.setHeaven(false); this.changeFloor(from, true); this.mazeFrom = null;
+    this.setTheme(null); this.changeFloor(from, true); this.mazeFrom = null;
     this.player.place({ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }, m.yaw); this.stage.look(m.yaw);
     m.mirror.ripple(); this.cb.onEvent({ type: 'maze', on: false });
-    await this.wait(60); void this.flash(false, 480); this.skyGlass = false;
+    await this.wait(60); void this.flash(false, 480); this.glassTheme = null;
     this.player.stroll([m.stand], () => { this.passing = false; });
   }
   /** Next to a friend in the maze (the server checked the friendship and sent where they stand). */
@@ -682,7 +682,7 @@ export class Engine {
       Object.assign(this.veil.style, { position: 'absolute', inset: '0', opacity: '0', pointerEvents: 'none', zIndex: '5' });
       this.el0.append(this.veil);
     }
-    if (on) this.veil.style.background = dark ? '#000' : this.skyGlass ? 'radial-gradient(circle, #ffffff 0%, #d8eeff 55%, #9fcdf5 100%)' : 'radial-gradient(circle, #ffffff 0%, #e8f6ff 60%, #cfe6f5 100%)';
+    if (on) this.veil.style.background = dark ? '#000' : this.glassTheme === 'hell' ? 'radial-gradient(circle, #ff5a2a 0%, #6a0d08 60%, #140202 100%)' : this.glassTheme === 'heaven' ? 'radial-gradient(circle, #ffffff 0%, #d8eeff 55%, #9fcdf5 100%)' : 'radial-gradient(circle, #ffffff 0%, #e8f6ff 60%, #cfe6f5 100%)';
     this.veil.style.transition = calm ? 'none' : `opacity ${ms}ms ease-in-out`;
     this.veil.style.opacity = on ? '1' : '0';
     return new Promise((r) => setTimeout(r, calm ? 0 : ms));
@@ -694,22 +694,22 @@ export class Engine {
     const loading = this.loadMaze();
     this.passing = true; this.cb.onMenu(null); this.player.stop();
     this.player.place(m.stand, m.yaw + Math.PI);
-    this.skyGlass = from === 'basement';
+    this.glassTheme = from === 'basement' ? 'hell' : 'heaven';
     m.mirror.ripple(); glassStep(true);
     this.player.stroll([{ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }]);
     await this.wait(500); await this.flash(true, 380);
     // The maze's code is usually here already (it starts loading when the mirror's menu opens); a failed load leaves the hero at the mirror.
     if (!(await loading.then(() => true, () => false))) { this.mazeLoading = null; void this.flash(false, 300); this.player.place(m.stand, m.yaw); this.passing = false; return; }
     this.mazeFrom = from;
-    this.setHeaven(from === 'basement'); this.changeFloor('maze', true);
+    this.setTheme(from === 'basement' ? 'hell' : 'heaven'); this.changeFloor('maze', true);
     this.mazeMirror.reset(); this.mazeMirror.ripple();
     this.player.place({ x: MAZE_MIRROR.x, z: MAZE_MIRROR.z + 0.1 }, 0); this.stage.look(0);
     this.cb.onEvent({ type: 'maze', on: true });
     await this.wait(60); void this.flash(false, 520);
     this.player.stroll([{ x: MAZE_START.x, z: MAZE_START.z }], () => { this.passing = false; });
   }
-  /** The heavenly maze on or off: the rooms are built again in its colours, and the light and the sky follow. */
-  private setHeaven(on: boolean): void { if (this.maze) this.maze.heaven = on; this.stage.heaven = on; }
+  /** The maze as heaven or hell (or neither, on leaving): the rooms are built again in its colours, and the light, the sky and the shades follow. */
+  private setTheme(t: 'heaven' | 'hell' | null): void { if (this.maze && t) this.maze.theme = t; this.stage.heaven = t === 'heaven'; this.stage.hell = t === 'hell'; }
   private wait(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
   /** A machine in a maze room: the same game as in the bar. */
   private mazeMachine(p: MazeProp, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
@@ -746,7 +746,8 @@ export class Engine {
     this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null); this.marker.visible = false;
     const { depart } = busAt(serverNow());
     traffic.board(stop); this.ride = { from: stop, depart, arrive: arrivalOf(depart) }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
-    (this.cabin ??= new BusCabin(this.pack)).open();
+    // The cabin's code loads on the first ride; until then (a moment) the street is shown from the bus shot.
+    if (this.cabin) this.cabin.open(); else void import('./busride').then(({ BusCabin: C }) => { if (this.disposed) return; this.cabin ??= new C(this.pack); if (this.ride) this.cabin.open(); });
     this.cb.onEvent({ type: 'bus', on: true, from: STOPS[stop].name, to: STOPS[1 - stop].name, depart: this.ride.depart, arrive: this.ride.arrive });
   }
   /** Step off while the doors are still open: back onto the same stop. Once the bus has left, it goes to the end of the ride. */
@@ -1540,7 +1541,7 @@ export class Engine {
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    const dread = this.currentFloor === 'basement'; this.updateLighter(dt, dread && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
+    const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.currentFloor === 'basement' && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && this.steps.dir > 0 && this.player.stair.y < 0 && this.player.stair.y > FADE_Y) this.walkStairs(this.steps.to >= FLOOR_HEIGHT.upper - 1e-3 ? 'upper' : 'ground'); else if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));

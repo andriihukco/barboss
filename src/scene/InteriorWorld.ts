@@ -26,22 +26,6 @@ function moodStyle(floor: 'upper' | 'basement', style: FloorStyle): FloorStyle {
     ? { ...style, wall: tone(style.wall, '#f6f0e6', 0.75), trim: tone(style.trim, '#f3e3b8', 0.5), ceiling: tone(style.ceiling, '#ffffff', 0.85) }
     : { ...style, wall: tone(style.wall, '#0d0c10', 0.4), trim: tone(style.trim, '#1a1512', 0.35), ceiling: tone(style.ceiling, '#050407', 0.55) };
 }
-/** The sky over the upper floor: an open-ended dome of pale blue (no bottom, so it never covers the floor) and low-poly clouds drifting nowhere. */
-function heavenSky(): THREE.Group {
-  const g = new THREE.Group(), sky = new THREE.MeshBasicMaterial({ color: '#cfe8ff', side: THREE.BackSide, fog: false });
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 16, 24, 1, true), sky); wall.position.set(0, HEIGHT - 0.3 + 8, -4.75); g.add(wall);
-  const top = new THREE.Mesh(new THREE.CircleGeometry(26, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b9ddff', fog: false })); top.position.set(0, HEIGHT - 0.3 + 16, -4.75); g.add(top);
-  const puff = new THREE.IcosahedronGeometry(1, 0), white = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), soft = new THREE.MeshBasicMaterial({ color: '#eef3fb', fog: false });
-  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 16; i++) {
-    const a = rnd() * Math.PI * 2, r = 3 + rnd() * 15, x = Math.cos(a) * r, z = -4.75 + Math.sin(a) * r, y = HEIGHT + 2.2 + rnd() * 3.5;
-    for (let k = 0; k < 4; k++) {
-      const m = new THREE.Mesh(puff, k % 2 ? soft : white), sz = 0.7 + rnd() * 0.9;
-      m.scale.set(sz * 1.5, sz * 0.75, sz * 1.2); m.position.set(x + (k - 1.5) * 0.9, y + rnd() * 0.3, z + (rnd() - 0.5) * 0.8); g.add(m);
-    }
-  }
-  return g;
-}
 /** Signs that every floor has, besides the room names. */
 const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '1 ПОВЕРХ', '2 ПОВЕРХ'];
 /** The opening in the upper floor round the stairs. */
@@ -279,7 +263,8 @@ export class InteriorWorld {
     const shell = new THREE.Mesh(new THREE.PlaneGeometry(room ? room.cols * CELL + 0.3 : 21.3, room ? room.rows * CELL + 0.3 : 19.5).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: style.ceiling }));
     if (room) shell.position.set(room.x0 + (room.cols * CELL) / 2, HEIGHT, room.z0 + (room.rows * CELL) / 2); else shell.position.set(0, HEIGHT, -4.75);
     // Upstairs is heaven: no ceiling, an always-bright sky and soft clouds over the walls. A player's room keeps its ceiling.
-    if (floor === 'upper' && !room) group.add(heavenSky()); else group.add(shell);
+    // (Built after the first screen: it is not needed until somebody goes upstairs.)
+    if (floor === 'upper' && !room) void import('./heaven').then(({ heavenSky }) => group.add(heavenSky(HEIGHT))); else group.add(shell);
     const wallMaterial = new THREE.MeshLambertMaterial({ color: style.wall, map: wallpaper });
     // The wall over every doorway, from the top of the door frame to the ceiling: without it the room next door shows through a slot.
     const headers = plan.doors.map((door) => door.axis === 'x' ? wallBlock(DOOR, HEIGHT - DOOR_TOP, WALL, door.center, door.at, DOOR_TOP) : wallBlock(WALL, HEIGHT - DOOR_TOP, DOOR, door.at, door.center, DOOR_TOP));

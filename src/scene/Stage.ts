@@ -112,6 +112,10 @@ export class Stage {
   /** The floor whose light is shown: the cellar dark (everybody in it a dark figure), upstairs light like a summer sky. */
   private moodOf: InteriorFloor = 'ground';
   private heavenOn = false;
+  private hellOn = false;
+  /** The maze through the cellar's mirror: a red, dim hell light, everybody a dark figure. */
+  get hell(): boolean { return this.hellOn; }
+  set hell(on: boolean) { if (on !== this.hellOn) { this.hellOn = on; this.light(); } }
   /** The maze through the cellar's mirror: heaven, bright and pale blue, with clouds over the open rooms (see `clouds`). */
   get heaven(): boolean { return this.heavenOn; }
   set heaven(on: boolean) { if (on !== this.heavenOn) { this.heavenOn = on; if (this.clouds) this.clouds.visible = on; this.light(); } }
@@ -177,6 +181,9 @@ export class Stage {
     if (this.moodOf === 'maze' && this.heavenOn) {
       this.hemi.color.set('#ffffff'); this.hemi.groundColor.set('#cfe6ff'); this.hemi.intensity = 3.4;
       solidMaterial.color.set('#ffffff'); personMaterial.color.set('#ffffff');
+    } else if (this.moodOf === 'maze' && this.hellOn) {
+      this.hemi.color.set('#ff6a48'); this.hemi.groundColor.set('#1a0303'); this.hemi.intensity = 1.7;
+      solidMaterial.color.set('#e08a78'); personMaterial.color.setScalar(0.22);
     } else if (this.moodOf === 'basement') {
       this.hemi.color.set('#7a8090'); this.hemi.groundColor.set('#1a1410'); this.hemi.intensity = 1.15; this.sun.intensity *= 0.08;
       solidMaterial.color.multiplyScalar(0.72); personMaterial.color.setScalar(0.3); this.fog.color.set('#0b090c');

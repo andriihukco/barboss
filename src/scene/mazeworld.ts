@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+export { skyClouds } from './heaven';
 import { findModel, glow } from './findmodels';
 import { sign } from './sign';
 import { CELL, DOOR, DOOR_TOP, FIND, MAZE_MIRROR, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
@@ -16,9 +17,12 @@ const PALETTES: [number, Palette][] = [
   [25, { wall: '#cbbbe8', low: '#a596c8', carpet: '#5d5378', ceil: '#e6def5', lamp: '#f1e3ff', fog: '#b7a8d6' }],
   [50, { wall: '#a9dccf', low: '#7db6a8', carpet: '#3e6b63', ceil: '#d8f0ea', lamp: '#d8fff6', fog: '#93c7b9' }],
 ];
-/** The maze seen through the cellar's mirror: heaven, all light blue, open to the sky. */
+/** The maze seen through the upper floor's mirror: heaven, all light blue, open to the sky. */
 const SKY: Palette = { wall: '#d4eaff', low: '#a9cdee', carpet: '#bcd9f4', ceil: '#e8f4ff', lamp: '#ffffff', fog: '#dcefff' };
 const SKY_GOLD: Palette = { wall: '#fff1c4', low: '#e9d08c', carpet: '#f4e2a8', ceil: '#fffaf0', lamp: '#ffffff', fog: '#fff3d6' };
+/** The maze seen through the cellar's mirror: hell, embers and soot. */
+const HELL: Palette = { wall: '#5a1410', low: '#2e0807', carpet: '#1c0403', ceil: '#2a0606', lamp: '#ff6a2a', fog: '#3c0806' };
+const HELL_GOLD: Palette = { wall: '#9a3a12', low: '#5c1c08', carpet: '#2c0a04', ceil: '#4a1206', lamp: '#ffb04a', fog: '#6a1a08' };
 const GOLD: Palette = { wall: '#f1c84b', low: '#c99a2c', carpet: '#8a5a12', ceil: '#fbe7a6', lamp: '#fff2bf', fog: '#e8c262' };
 export const paletteAt = (c: Cell): Palette => PALETTES.reduce((p, [from, pal]) => (depthOf(c) >= from ? pal : p), PALETTES[0][1]);
 const key = (c: Cell) => `${c.i},${c.j}`;
@@ -42,9 +46,9 @@ export class MazeWorld {
   private cat: { home: string; mesh: THREE.Group; way: THREE.Vector3[]; at: number; pos: THREE.Vector3; done: boolean } | null = null;
   private cats = new Map<string, THREE.Group>();
   seed = 0;
-  /** Built as heaven (entered through the cellar's mirror): light blue, no ceilings, clouds overhead. Rooms are let go when the maze is
-   *  left, so the next visit builds anew. */
-  heaven = false;
+  /** Through the upper floor's mirror the maze is heaven (light blue, no ceilings, clouds overhead), through the cellar's it is hell (red,
+   *  shades in the rooms). Rooms are let go when the maze is left, so the next visit builds anew. */
+  theme: 'heaven' | 'hell' = 'heaven';
   /** A room whose kind is told once on arrival (the HUD and the server both note it). */
   onRoom: (c: Cell, kind: ReturnType<typeof roomKind>) => void = () => undefined;
 
@@ -114,7 +118,7 @@ export class MazeWorld {
   }
   back(id: string): void { this.taken.delete(id); const s = this.shown.get(id); if (s) { s.mesh.visible = true; s.halo.visible = true; } }
   fogColor(c: Cell): string { return this.pal(c).fog; }
-  private pal(c: Cell): Palette { const gold = roomKind(this.seed, c) === 'golden'; return this.heaven ? (gold ? SKY_GOLD : SKY) : gold ? GOLD : paletteAt(c); }
+  private pal(c: Cell): Palette { const gold = roomKind(this.seed, c) === 'golden'; return this.theme === 'heaven' ? (gold ? SKY_GOLD : SKY) : this.theme === 'hell' ? (gold ? HELL_GOLD : HELL) : gold ? GOLD : paletteAt(c); }
 
   private drop(k: string): void {
     const r = this.rooms.get(k);
@@ -133,8 +137,8 @@ export class MazeWorld {
     const group = new THREE.Group(), pickers: THREE.Mesh[] = [];
     // The carpet and the ceiling; in a flipped room they swap, lamps and all.
     b.box(flip ? pal.ceil : pal.carpet, CELL, 0.04, CELL, x, y - 0.02, z);
-    if (!this.heaven) b.box(flip ? pal.carpet : pal.ceil, CELL, 0.06, CELL, x, y + MAZE_H + 0.03, z);
-    if (!this.heaven) for (const [dx, dz] of [[-1.3, -1.3], [1.3, 1.3]]) b.box(pal.lamp, 1.2, 0.03, 0.6, x + dx, flip ? y + 0.03 : y + MAZE_H - 0.01, z + dz, true);
+    if (this.theme !== 'heaven') b.box(flip ? pal.carpet : pal.ceil, CELL, 0.06, CELL, x, y + MAZE_H + 0.03, z);
+    if (this.theme !== 'heaven') for (const [dx, dz] of [[-1.3, -1.3], [1.3, 1.3]]) b.box(pal.lamp, 1.2, 0.03, 0.6, x + dx, flip ? y + 0.03 : y + MAZE_H - 0.01, z + dz, true);
     // The north and west sides belong to this room; south and east to the next ones, so no wall is built twice.
     const side = (cx: number, cz: number, along: 'x' | 'z', open: boolean): void => {
       const run = (a: number, len: number): void => {
@@ -252,15 +256,3 @@ export class MazeWorld {
   }
 }
 
-/** A pale sky lid and soft low-poly clouds, `y` the height of the rooms' tops below them: heaven's ceiling. */
-export function skyClouds(y: number): THREE.Group {
-  const g = new THREE.Group(), lid = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b9ddff', fog: false }));
-  lid.position.y = y + 14; g.add(lid);
-  const puff = new THREE.IcosahedronGeometry(1, 0), white = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), soft = new THREE.MeshBasicMaterial({ color: '#eef4fc', fog: false });
-  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 22; i++) {
-    const a = rnd() * Math.PI * 2, r = 2 + rnd() * 22, x = Math.cos(a) * r, z = Math.sin(a) * r, cy = y + 2.5 + rnd() * 5;
-    for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(puff, k % 2 ? soft : white), sz = 0.8 + rnd(); m.scale.set(sz * 1.6, sz * 0.7, sz * 1.2); m.position.set(x + (k - 1.5), cy + rnd() * 0.3, z + (rnd() - 0.5)); g.add(m); }
-  }
-  return g;
-}
