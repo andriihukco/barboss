@@ -6,10 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FILES=(index.html package.json package-lock.json tsconfig.json vite.config.ts public server src)
-if [ "${1:-}" = --copy ]; then mkdir -p "$2"; cp -R "${FILES[@]}" "$2"; exit; fi
+# check-env.mjs is the pre-deploy command in .railway/railway.ts, so it goes up too, in its folder.
+pack() { cp -R "${FILES[@]}" "$1"; mkdir -p "$1/scripts"; cp scripts/check-env.mjs "$1/scripts/"; }
+if [ "${1:-}" = --copy ]; then mkdir -p "$2"; pack "$2"; exit; fi
 ENV=${1:-}; case "$ENV" in staging|production) shift;; *) echo "Usage: $0 staging|production [railway up args]" >&2; exit 1;; esac
 DIR=$(mktemp -d); trap 'rm -rf "$DIR"' EXIT
-cp -R "${FILES[@]}" "$DIR"
+pack "$DIR"
 # Licensed assets are git-ignored and live only in the main checkout; a worktree or temporary checkout borrows them from there.
 MAIN=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 if [ "$MAIN" != "$PWD" ]; then for a in models.pack music; do [ -e "$MAIN/public/$a" ] && { mkdir -p "$DIR/public"; [ -L "$DIR/public/$a" ] && rm -f "$DIR/public/$a"; cp -Rn "$MAIN/public/$a" "$DIR/public/"; }; done; fi
