@@ -1,0 +1,62 @@
+/* The bar's printed card. Colours come from the theme (tokens.ts); sizes follow its type and space scales. */
+.dm { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left)); background: var(--color-cream); color: var(--color-wood); box-shadow: inset 0 0 0 3px var(--color-wood-2), inset 0 0 0 7px var(--color-cream), inset 0 0 0 8px var(--color-gold); }
+.dm-head { display: grid; justify-items: center; padding: 20px 0 8px; line-height: 1.15; }
+.dm-head b { font-size: 1.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+.dm-head span { color: var(--color-wood-2); font-size: 0.875rem; font-weight: 600; letter-spacing: 0.08em; }
+
+.dm-nav { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; margin: 0 -4px; padding: 6px 4px 10px; overflow-x: auto; scrollbar-width: none; background: var(--color-cream); border-bottom: 1px solid var(--color-gold); }
+.dm-nav .chip { flex: none; }
+.dm-nav .chip:first-child { margin-left: auto; }
+.dm-nav .chip:last-child { margin-right: auto; }
+
+.dm-part h3 { display: flex; align-items: center; gap: 12px; margin: 20px 0 8px; color: var(--color-cherry); font-size: 1.25rem; font-weight: 800; text-align: center; }
+.dm-part h3::before, .dm-part h3::after { content: ''; flex: 1; border-top: 1px solid var(--color-gold); }
+.dm-part ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 4px 20px; }
+.dm-part li { display: grid; }
+
+.dm-item { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 8px 8px 4px; text-align: left; transition: transform 0.07s ease, background 0.12s ease; }
+.dm-item:hover:enabled { background: var(--color-cream-2); }
+.dm-item:active:enabled { transform: scale(0.98); background: var(--color-cream-2); }
+.dm-item[aria-pressed='true'] { background: var(--color-cream-2); box-shadow: inset 0 0 0 3px var(--color-cherry); }
+.dm-item:disabled { cursor: progress; }
+.dm-item:focus-visible { outline: 3px solid var(--color-cherry); outline-offset: -3px; }
+.dm-shot { display: block; width: 64px; height: 64px; flex: none; }
+.dm-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.dm-line { display: flex; align-items: baseline; gap: 6px; }
+.dm-line i { flex: 1; min-width: 12px; border-bottom: 2px dotted var(--color-wood-2); opacity: 0.45; }
+.dm-price { flex: none; font-variant-numeric: tabular-nums; }
+.dm-recipe { font-size: 0.875rem; font-weight: 600; }
+.dm-note { color: var(--color-wood-2); font-size: 0.8125rem; }
+.dm-have { font-size: 0.8125rem; font-weight: 800; }
+.dm-lack { color: var(--color-cherry-dark); font-size: 0.8125rem; font-weight: 800; }
+
+.dm-bar { display: grid; flex: none; justify-items: center; padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.dm-bar-card { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 720px; gap: 8px; padding: 10px; background: var(--color-cream); color: var(--color-wood); box-shadow: inset 0 0 0 3px var(--color-wood-2); }
+.dm-chosen { display: grid; padding: 0 4px; line-height: 1.3; }
+.dm-chosen .dm-line { justify-content: space-between; }
+.dm-chosen-name { overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
+.dm-chosen small { font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dm-actions { display: flex; gap: 8px; }
+.dm-round { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+/* A box that fills when the round is on, so the switch does not speak by colour alone. */
+.dm-round i { width: 14px; height: 14px; box-shadow: inset 0 0 0 2px currentColor; }
+.dm-round[aria-pressed='true'] i { background: currentColor; box-shadow: inset 0 0 0 2px currentColor, inset 0 0 0 4px #26262a; }
+.dm-round:disabled { opacity: 0.45; }
+.dm-cta { flex: 1; min-width: 0; font-size: 1rem; }
+/* An order button that is off still says why, so its text stays readable. */
+.dm-cta.btn-primary:disabled { background: var(--color-cream-2); color: var(--color-wood); text-shadow: none; }
+
+@media (min-width: 640px) {
+  .dm { padding-left: 24px; padding-right: 24px; }
+  .dm-bar-card { grid-template-columns: minmax(0, 1fr) minmax(300px, auto); align-items: center; }
+}
+@media (max-height: 500px) {
+  .dm-head { grid-auto-flow: column; justify-content: center; align-items: baseline; gap: 12px; padding: 12px 0 4px; }
+  .dm-head b { font-size: 1.25rem; }
+  .dm-bar { padding-top: 4px; }
+  .dm-bar-card { padding: 6px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dm-item { transition: none; }
+  .dm-item:active:enabled { transform: none; }
+}

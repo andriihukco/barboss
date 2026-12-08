@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { Profile } from '../net/store';
 import { Modal } from './Modals';
 import { Shot } from './Shot';
@@ -22,21 +22,47 @@ export function Stepper({ n, name, disabled, onChange, max = MAX_EACH }: { n: nu
   );
 }
 
+const payLabel = (total: number, count: number, wallet: number, busy: boolean) => (busy ? 'Оплата…' : count === 0 ? 'Оберіть товар' : total > wallet ? `Бракує ${total - wallet} ₴` : `Сплатити ${total} ₴`);
+
+const CartLines = ({ goods, cart }: { goods: ShopGood[]; cart: Cart }) => <>{goods.filter((g) => cart[g.id]).map((g) => <li key={g.id}><span>{g.name} × {cart[g.id]}</span><b>{g.price * cart[g.id]} ₴</b></li>)}</>;
+
 /** Total, a line for every chosen thing, and the one primary action: pay. Everything bought goes to the inventory. */
 export function PayPanel({ goods, cart, wallet, busy, onPay, onClear, children }: { goods: ShopGood[]; cart: Cart; wallet: number; busy: boolean; onPay: () => void; onClear: () => void; children?: ReactNode }) {
-  const total = cartTotal(goods, cart), count = cartCount(cart), short = total - wallet;
-  const label = busy ? 'Оплата…' : count === 0 ? 'Оберіть товар' : short > 0 ? `Бракує ${short} ₴` : `Сплатити ${total} ₴`;
+  const total = cartTotal(goods, cart), count = cartCount(cart);
   return (
     <aside className="shop-pay" aria-label="Кошик">
       <div className="shop-pay-head"><b>Кошик</b><span aria-live="polite">{count > 0 ? `${count} шт.` : 'порожній'}</span></div>
       <ul className="shop-lines">
-        {count === 0 ? <li className="shop-empty">Натисніть «+» біля товару</li> : goods.filter((g) => cart[g.id]).map((g) => <li key={g.id}><span>{g.name} × {cart[g.id]}</span><b>{g.price * cart[g.id]} ₴</b></li>)}
+        {count === 0 ? <li className="shop-empty">Натисніть «+» біля товару</li> : <CartLines goods={goods} cart={cart} />}
       </ul>
       <div className="shop-wallet"><span>У гаманці</span><b>{wallet} ₴</b></div>
-      <button className="btn btn-primary w-full !min-h-12 !text-base" disabled={busy || count === 0 || short > 0} onClick={onPay}>{label}</button>
+      <button className="btn btn-primary w-full !min-h-12 !text-base" disabled={busy || count === 0 || total > wallet} onClick={onPay}>{payLabel(total, count, wallet, busy)}</button>
       {count > 0 && <button className="btn btn-ghost mt-2 w-full" disabled={busy} onClick={onClear}>Очистити</button>}
       {children}
     </aside>
+  );
+}
+
+/** The pay panel of a phone: fixed under the shelf, one row, and the cart lines open on demand. `bought` says the last payment went through; `start` is for stories only. */
+export function PayBar({ goods, cart, wallet, busy, bought, start = false, onPay, onClear }: { goods: ShopGood[]; cart: Cart; wallet: number; busy: boolean; bought?: boolean; start?: boolean; onPay: () => void; onClear: () => void }) {
+  const total = cartTotal(goods, cart), count = cartCount(cart), [open, setOpen] = useState(start), id = useId();
+  if (open && count === 0) setOpen(false);
+  return (
+    <div className="shop-bar" role="region" aria-label="Оплата">
+      <div className="shop-bar-card">
+        {open && <div id={id} className="shop-bar-cart">
+          <ul className="shop-lines"><CartLines goods={goods} cart={cart} /></ul>
+          <button type="button" className="chip" disabled={busy} onClick={onClear}>Очистити кошик</button>
+        </div>}
+        <div className="shop-bar-row">
+          <button type="button" className="shop-bar-sum" aria-expanded={open} aria-controls={open ? id : undefined} disabled={count === 0} onClick={() => setOpen((o) => !o)}>
+            <span><b aria-live="polite">{count > 0 ? `${count} шт. · ${total} ₴` : bought ? 'Покупка в інвентарі' : 'Кошик порожній'}</b><small>У гаманці {wallet} ₴</small></span>
+            {count > 0 && <span className="shop-bar-more">{open ? 'Сховати' : 'Кошик'}</span>}
+          </button>
+          <button type="button" className="btn btn-primary shop-cta" disabled={busy || count === 0 || total > wallet} onClick={onPay}>{payLabel(total, count, wallet, busy)}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -51,11 +77,11 @@ export function useCart(goods: ShopGood[], profile: Profile, busy: boolean, onPa
 /** `limit`: how many of a thing may go in the cart (a device is bought once); `lock`: why it cannot be bought yet, given the cart. */
 export interface Cabinet { title: string; theme: 'vend' | 'pharma'; brand: string; status: string; tag: string; foot: string; empty: string; have: (id: string) => number; limit?: (id: string) => number; lock?: (id: string, cart: Cart) => string | null }
 
-/** The full-screen shop, one frame for the vending machine and the pharmacy: a cabinet of slots with a price tag and plus and minus each, the cart beside it, and a tray where the purchase drops. */
+/** The full-screen shop, one frame for the vending machine and the pharmacy: a cabinet of slots with a price tag and plus and minus each, the cart beside it (a bar fixed under it on a narrow or low screen), and a tray where the purchase drops. */
 export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab: Cabinet; goods: ShopGood[]; profile: Profile; busy: boolean; onBuy: (cart: Cart) => Promise<boolean>; onClose: () => void }) {
   const { cart, set, pay, clear, bought } = useCart(goods, profile, busy, onBuy);
   return (
-    <Modal screen bare max={1040} title={cab.title} onClose={onClose}>
+    <Modal screen bare max={1040} title={cab.title} onClose={onClose} footer={<PayBar goods={goods} cart={cart} wallet={profile.wallet} busy={busy} bought={!!bought} onPay={pay} onClear={clear} />}>
       <div className={`vend ${cab.theme === 'pharma' ? 'pharma' : ''}`}>
         <div className="vend-top"><b>{cab.brand}</b><span className="vend-wallet">{cab.status}</span></div>
         <div className="vend-body">

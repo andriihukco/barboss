@@ -1,3 +1,4 @@
+import { inBar } from '../../.storybook/gameLink';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Arcade } from './Games';
 
@@ -5,7 +6,7 @@ import { Arcade } from './Games';
 const answer = (reply: () => Promise<Response>) => () => { const real = window.fetch; window.fetch = (url, init) => (String(url).startsWith('/api/') ? reply() : real(url, init)); return () => { window.fetch = real; }; };
 const top = answer(() => Promise.resolve(Response.json([{ nick: 'Оксана', best: 12, me: false, place: 1 }, { nick: 'Тарас', best: 9, me: true, place: 2 }])));
 
-const meta = { title: 'Ігри/Автомати', component: Arcade, beforeEach: top, args: { kind: 'pinball', onPrize: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Arcade>;
+const meta = { title: 'Ігри/Автомати', component: Arcade, decorators: [inBar], beforeEach: top, args: { kind: 'pinball', onPrize: () => undefined, onClose: () => undefined } } satisfies Meta<typeof Arcade>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

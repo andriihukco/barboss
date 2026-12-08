@@ -1415,6 +1415,8 @@ export class Engine {
   /** A player left or lost the connection: they dissolve in a puff where they stood. */
   leave(id: string): void { const r = this.remotes.get(id); if (r) { this.remotes.delete(id); const sim = r.sim; this.puffs.burst(sim.pos.clone(), sim.holder, false, () => sim.dispose()); } this.waiting.delete(id); this.av.delete(id); }
   nameOf(id: string): string { return this.remotes.get(id)?.sim.appearance.name ?? 'Гість'; }
+  /** The looks of another player in this hall, for their face on a game screen. */
+  lookOf(id: string) { return this.remotes.get(id)?.sim.appearance; }
 
   /** The hall from above, as it is right now. People on the street are not on the plan. */
   plan(): PlanState | null {

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { REWARDS } from '../game/content';
 import { MATCHES, SOLO, type MatchGame, type SoloGame } from '../game/games';
 import { PARTY, type PartyGame } from '../game/party';
 import './launcher.css';
@@ -31,9 +32,10 @@ const PARTY_COLORS: Record<PartyGame, [string, string]> = { durak: ['#b3123d', '
 const SOLO_COLORS: Record<SoloGame, [string, string]> = { pinball: ['#e0a52f', '#b97c14'], catch: ['#e0425f', '#a81f3c'], snake: ['#58a85a', '#367a3a'] };
 const MATCH_COLORS: Record<MatchGame, [string, string]> = { ttt: ['#5c8fc4', '#3b6794'], four: ['#e0a52f', '#b97c14'], pool: ['#3f9a6c', '#276c48'], hockey: ['#8a6fc0', '#604a98'], dice: ['#6b5a4a', '#4a3d31'] };
 
-function Tile({ id, title, note, tone, busy, locked, onGo }: { id: Key; title: string; note: string; tone: [string, string]; busy: boolean; locked: boolean; onGo: () => void }) {
+function Tile({ id, title, note, tone, busy, locked, mark, onGo }: { id: Key; title: string; note: string; tone: [string, string]; busy: boolean; locked: boolean; mark?: boolean; onGo: () => void }) {
   return (
-    <button className="tile" data-game={id} data-busy={busy} aria-busy={busy} disabled={locked && !busy} style={{ '--a': tone[0], '--b': tone[1] } as React.CSSProperties} onClick={onGo}>
+    <button className="tile" data-game={id} data-busy={busy} data-first={mark} aria-busy={busy} disabled={locked && !busy} style={{ '--a': tone[0], '--b': tone[1] } as React.CSSProperties} onClick={onGo}>
+      {mark && <em className="tile-mark">Цей автомат</em>}
       <svg viewBox="0 0 96 64" aria-hidden className="tile-art">{ICONS[id]}</svg>
       <b className="tile-name">{title}</b>
       <span className="tile-note">{busy ? 'Запускаю…' : note}</span>
@@ -41,37 +43,67 @@ function Tile({ id, title, note, tone, busy, locked, onGo }: { id: Key; title: s
   );
 }
 
+/** The full-screen frame of everything before a game: the way back top left (where the games have it), a name, a scrolling body and a bar at the bottom. */
+export function LaunchFrame({ title, kicker = 'BARBOSS', label = title, back = 'Закрити', onClose, root, foot, fit, children }: { title: string; kicker?: string; label?: string; back?: string; onClose: () => void; root?: Ref<HTMLElement>; foot?: ReactNode; /** The body is exactly the screen and scrolls inside itself. */ fit?: boolean; children: ReactNode }) {
+  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [onClose]);
+  return (
+    <section ref={root} className="launch" role="dialog" aria-modal="true" aria-label={label}>
+      <header className="launch-top">
+        <button className="hud-key" aria-label={back} onClick={onClose}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
+        <h2 className="launch-logo"><small>{kicker}</small>{title}</h2>
+      </header>
+      <div className="launch-body" data-fit={fit}>{children}</div>
+      {foot && <footer className="launch-foot">{foot}</footer>}
+    </section>
+  );
+}
+
+function Shelf({ title, count, note, children }: { title: string; count: string; note: string; children: ReactNode }) {
+  return (
+    <section className="launch-shelf" aria-label={title}>
+      <h3 className="launch-h">{title}<span>{count}</span></h3>
+      <p className="launch-sub">{note}</p>
+      <div className="launch-grid">{children}</div>
+    </section>
+  );
+}
+
+/** Arrows move between tiles as they lie on the screen, whatever the number of columns. */
+function neighbour(tiles: HTMLElement[], at: number, key: string): number {
+  if (key === 'ArrowRight' || key === 'ArrowLeft') return Math.max(0, Math.min(tiles.length - 1, at + (key === 'ArrowRight' ? 1 : -1)));
+  const down = key === 'ArrowDown', from = tiles[at]?.getBoundingClientRect();
+  if (!from) return 0;
+  const boxes = tiles.map((t, i) => ({ i, r: t.getBoundingClientRect() })).filter(({ r }) => (down ? r.top > from.top + 4 : r.top < from.top - 4));
+  boxes.sort((a, b) => Math.abs(a.r.top - from.top) - Math.abs(b.r.top - from.top) || Math.abs(a.r.left - from.left) - Math.abs(b.r.left - from.left));
+  return boxes[0]?.i ?? at;
+}
+
 /** The start screen of the games, as a full-screen launcher: every game is a low-poly tile. Arrows move between tiles, Enter starts one. A games machine offers every game; a bar table only its own. */
-export function Launcher({ onSolo, onTable, onParty, onClose, starting = null, note, at = 'machine' }: { onSolo: (g: SoloGame) => void; onTable: (g: MatchGame) => void; /** Games for a company at one table. */ onParty?: (g: PartyGame) => void; onClose: () => void; /** The game that is starting (its tile waits and the others are held). */ starting?: Key | null; /** A message when something went wrong, shown above the tiles. */ note?: string; /** A games machine shows every game; a bar table only the games played at a table. */ at?: 'machine' | 'table' }) {
+export function Launcher({ onSolo, onTable, onParty, onClose, starting = null, note, at = 'machine', first }: { onSolo: (g: SoloGame) => void; onTable: (g: MatchGame) => void; /** Games for a company at one table. */ onParty?: (g: PartyGame) => void; onClose: () => void; /** The game that is starting (its tile waits and the others are held). */ starting?: Key | null; /** A message when something went wrong, shown above the tiles. */ note?: string; /** A games machine shows every game; a bar table only the games played at a table. */ at?: 'machine' | 'table'; /** The game of the machine the player walked up to: it has the focus. */ first?: SoloGame }) {
   const [go, setGo] = useState<Key | null>(starting), root = useRef<HTMLElement>(null), table = at === 'table';
   const solo = table ? [] : Object.keys(SOLO) as SoloGame[], matches = table ? AT_TABLE : Object.keys(MATCHES) as MatchGame[], party = Object.keys(PARTY) as PartyGame[];
   useEffect(() => { setGo(starting); }, [starting]);
-  useEffect(() => { root.current?.querySelector<HTMLButtonElement>('.tile')?.focus(); }, []);
+  useEffect(() => { root.current?.querySelector<HTMLButtonElement>(first ? `.tile[data-game="${first}"]` : '.tile')?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
-      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[e.key as 'ArrowRight'];
-      if (!step) return;
-      const tiles = [...(root.current?.querySelectorAll<HTMLButtonElement>('.tile:not(:disabled)') ?? [])], at = tiles.indexOf(document.activeElement as HTMLButtonElement);
-      e.preventDefault(); tiles[Math.max(0, Math.min(tiles.length - 1, at + step))]?.focus();
+      if (!e.key.startsWith('Arrow')) return;
+      const tiles = [...(root.current?.querySelectorAll<HTMLButtonElement>('.tile:not(:disabled)') ?? [])];
+      e.preventDefault(); tiles[neighbour(tiles, tiles.indexOf(document.activeElement as HTMLButtonElement), e.key)]?.focus();
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
-  }, [onClose]);
+  }, []);
   return (
-    <section ref={root} className="launch" role="dialog" aria-modal="true" aria-label="Вибір гри">
-      <header className="launch-top">
-        <button className="hud-key" aria-label="Закрити" onClick={onClose}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
-        <h2 className="launch-logo"><small>BARBOSS</small>ОБЕРІТЬ ГРУ</h2>
-      </header>
-      <div className="launch-body">
-        {note && <p role="alert" className="launch-note">{note}</p>}
-        {solo.length > 0 && <><h3 className="launch-h">Самому, за рекорд</h3>
-        <div className="launch-grid">{solo.map((g) => <Tile key={g} id={g} title={SOLO[g].title} note={`Приз за ${SOLO[g].goal.toLocaleString('uk-UA')}`} tone={SOLO_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onSolo(g); }} />)}</div></>}
-        <h3 className="launch-h">З суперником</h3>
-        <div className="launch-grid">{matches.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note={g === 'dice' ? 'Бар, гість чи друг' : 'Комп’ютер, гість чи друг'} tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}</div>
-        {onParty && <><h3 className="launch-h">Компанією</h3>
-        <div className="launch-grid">{party.map((g) => <Tile key={g} id={g} title={PARTY[g].title} note={`${PARTY[g].min}–${PARTY[g].max} гравців`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />)}</div></>}
-      </div>
-    </section>
+    <LaunchFrame root={root} title="ОБЕРІТЬ ГРУ" label="Вибір гри" onClose={onClose}>
+      {note && <p role="alert" className="launch-note">{note}</p>}
+      {solo.length > 0 && <Shelf title="Самому, за рекорд" count="1 гравець" note={`Наберіть ціль і отримайте ${REWARDS.arcade} ₴`}>
+        {solo.map((g) => <Tile key={g} id={g} mark={first === g} title={SOLO[g].title} note={`Ціль ${SOLO[g].goal.toLocaleString('uk-UA')}`} tone={SOLO_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onSolo(g); }} />)}
+      </Shelf>}
+      <Shelf title="З суперником" count="2 гравці" note={table ? 'Приз за перемогу над людиною. У костях проти бару грають на ставку' : 'Приз за перемогу над людиною. З комп’ютером без призу'}>
+        {matches.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note={`Приз ${REWARDS[MATCHES[g].reward]} ₴`} tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}
+      </Shelf>
+      {onParty && <Shelf title="Компанією" count="2–10 гравців" note="Зберіть стіл із залу або покличте друзів посиланням">
+        {party.map((g) => { const p = PARTY[g]; return <Tile key={g} id={g} title={p.title} note={`${p.min}–${p.max} гравців · ${p.reward ? `приз ${REWARDS[p.reward]} ₴` : 'без призу'}`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />; })}
+      </Shelf>}
+    </LaunchFrame>
   );
 }

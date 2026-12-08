@@ -1,16 +1,29 @@
 /* Company tables: flat faces, hard shadows, the same palette as the launcher. The body scrolls on short phones; the main button stays at the bottom. */
-.party { position: relative; display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; max-width: 720px; margin: 0 auto; overflow-y: auto; touch-action: pan-y; }
+.party { position: relative; display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; width: 100%; max-width: 720px; margin: 0 auto; overflow-y: auto; touch-action: pan-y; }
 .party-no { padding: 8px 12px; border: 2px solid var(--color-cherry); border-radius: 12px; background: #3a0d18; color: #fff; font-weight: 700; }
 .party-pick, .party-lobby { display: flex; flex: 1; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: linear-gradient(#fffaf2, var(--color-cream)); color: var(--color-wood); }
-.party-main { margin-top: auto; width: 100%; }
+/* The lobby: who is here, then what to do. The main button stays in reach at the bottom while the list scrolls. */
+.party-who { min-width: 0; }
+.party-side { display: flex; flex: 1; flex-direction: column; gap: 12px; }
+.party-main { position: sticky; bottom: 0; margin-top: auto; width: 100%; }
+.party-wait { padding: 12px; border-radius: 14px; background: var(--color-cream-2); text-align: center; font-weight: 800; }
+@media (min-width: 900px), (orientation: landscape) and (max-height: 560px) {
+  .party[data-phase='lobby'] { max-width: 960px; }
+  .party-lobby { display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-content: start; }
+  .party-side { justify-content: flex-start; }
+  .party-side .party-main { margin-top: 0; }
+}
+@media (min-width: 900px) and (min-height: 561px) { .party-lobby { flex: 0 0 auto; margin-block: auto; } }
 .party-list, .party-people, .party-teams ul { display: grid; gap: 6px; }
-.party-list li, .party-people li, .party-teams li { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border: 2px solid #d6cdbf; border-radius: 12px; background: #fff; }
+.party-people { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.party-list li { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border: 2px solid #d6cdbf; border-radius: 12px; background: #fff; }
 .party-list li > span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.party li[data-me='true'] { border-color: var(--color-wood); }
-.party li small { margin-left: auto; padding: 2px 8px; border-radius: 99px; background: var(--color-cream-2); font-size: 12px; font-weight: 800; }
-.party li b + small + small { margin-left: 0; }
+.party .seat[data-me='true'] { border-color: var(--color-wood); }
+.party-list li small { font-size: 12px; font-weight: 800; }
 .party-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.party-teams li { flex-wrap: wrap; }
+.party-teams .seat { gap: 6px; padding: 5px 6px; }
+.party-teams .seat[data-team] { border-top-width: 2px; }
+.party-teams .seat-face { width: 30px; height: 30px; }
 .party-teams .btn { padding-inline: 6px; font-size: 14px; }
 .party-teams section { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 8px; border-radius: 14px; border-top: 6px solid; }
 .party-teams section[data-team='0'] { border-color: var(--color-cherry); background: #fbe6eb; }
@@ -105,3 +118,19 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
 @keyframes tel-blink { 50% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) { .pcard, button.pcard[data-play='true'] { transition: none; transform: none; } .tel-color[aria-pressed='true'], .tel-width[aria-pressed='true'] { transform: none; } .tel-caret { animation: none; } }
+
+/* A lying phone is short: the table gives up height so the hand and the answer field stay on screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .durak, .words { gap: 4px; }
+  .durak-mid { min-height: 92px; padding: 6px; }
+  .durak-acts { min-height: 44px; }
+  .durak-hand { padding-top: 8px; }
+  .durak-hand .pcard { width: 50px; height: 70px; }
+  .words-card { gap: 2px; padding: 6px 44px; }
+  .words-word { font-size: 28px; }
+  .words-feed { min-height: 0; }
+  .words-input { flex-direction: row; flex-wrap: wrap; }
+  .words-input > div { flex: 1; }
+  .words-input > .btn { width: auto; }
+  .words-bad { width: 100%; }
+}

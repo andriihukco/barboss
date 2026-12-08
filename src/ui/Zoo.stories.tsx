@@ -11,6 +11,9 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
+/** Not enough money for the chosen food: the button says how much is missing. */
 export const Poor: Story = { args: { profile: { ...profile, wallet: 10 } } };
 export const Loading: Story = { args: { start: 'working' } };
 export const Error: Story = { args: { start: 'failed' } };
+export const Success: Story = { args: { start: 'done' } };
+// no Empty: the two foods are a fixed list in game/content.

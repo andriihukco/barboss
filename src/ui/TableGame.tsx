@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { COLS, drop, emptyFour, fourMove, fourWinner, type Disc } from '../game/boards';
+import { REWARDS } from '../game/content';
 import { MATCHES, type MatchGame, type SoloGame } from '../game/games';
 import type { PartyGame } from '../game/party';
 import { npcMove, winner, type Cell } from '../game/logic';
@@ -7,29 +8,39 @@ import { pcShot, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import { Four, TicTacToe } from './Boards';
 import { GameEnd, GameScreen, Leaders } from './GameScreen';
 import { Hockey } from './Hockey';
-import { Launcher } from './Launcher';
-import { Modal } from './Modals';
+import { LaunchFrame, Launcher } from './Launcher';
 import { Pool } from './Pool';
+import { GameContext } from './gameLink';
+import { ballGroup } from './Match';
+import { Seat, Seats, type SeatInfo } from './Seat';
 import type { Player } from '../net/match';
 
 export type TableKind = MatchGame;
 type Level = 0 | 1 | 2;
 const LEVELS: [Level, string, string][] = [[0, 'Легко', 'Для розминки'], [1, 'Звичайно', 'Чесна гра'], [2, 'Важко', 'Комп’ютер майже не схибить']];
 
-/** What to do at a table game: play the computer, call guests from the hall, or send a link to a friend. */
+const TONES = { pc: ['#6b5a4a', '#4a3d31'], guests: ['#b3123d', '#7d0b2a'], link: ['#2f5f86', '#1f4262'] } as const;
+function Mode({ tone, title, note, disabled, onGo, focus }: { tone: keyof typeof TONES; title: string; note: string; disabled?: boolean; onGo: () => void; focus?: boolean }) {
+  return <button className="mode" autoFocus={focus} disabled={disabled} style={{ '--a': TONES[tone][0], '--b': TONES[tone][1] } as React.CSSProperties} onClick={onGo}><b>{title}</b><span>{note}</span></button>;
+}
+
+/** What to do at a table game: call guests from the hall, send a link to a friend, or play the computer. */
 export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onClose }: { game: TableKind; busy?: boolean; note?: string; onComputer: () => void; onGuests: () => void; onLink: () => void; onClose: () => void }) {
   const info = MATCHES[game];
   return (
-    <Modal title={info.title} onClose={onClose}>
-      <p className="text-sm text-wood/80">{info.help}. Як будемо грати?</p>
-      {note && <p className="mt-3 text-sm text-cherry" role="alert">{note}</p>}
-      <div className="mt-3 grid gap-2">
-        <button className="btn btn-ghost !justify-start !py-2 text-left" disabled={busy} onClick={onComputer}>{game === 'dice' ? <span>Проти бару<br /><span className="text-sm font-semibold">Ставка 10, 25 або 50 ₴. Більша сума забирає ставку</span></span> : <span>З комп’ютером<br /><span className="text-sm font-semibold">Без призу: можна потренуватися</span></span>}</button>
-        <button className="btn btn-ghost !justify-start !py-2 text-left" disabled={busy} onClick={onGuests}><span>Покликати гравців<br /><span className="text-sm font-semibold">Оберіть, кого запросити, або покличте всіх. Перемога приносить гривні</span></span></button>
-        <button className="btn btn-ghost !justify-start !py-2 text-left" disabled={busy} onClick={onLink}><span>Посилання для друга<br /><span className="text-sm font-semibold">Друг відкриє його й сяде проти вас</span></span></button>
+    <LaunchFrame title={info.title} kicker="2 ГРАВЦІ" onClose={onClose} fit>
+      <div className="modes">
+        <div className="modes-list">
+          <p className="launch-sub">{info.help}. Як будемо грати?</p>
+          {note && <p className="launch-note" role="alert">{note}</p>}
+          <Mode tone="guests" focus title="Покликати гравців" note={`Оберіть, кого запросити, або покличте всіх. Приз за перемогу ${REWARDS[info.reward]} ₴`} disabled={busy} onGo={onGuests} />
+          <Mode tone="link" title="Посилання для друга" note="Друг відкриє його й сяде проти вас" disabled={busy} onGo={onLink} />
+          {game === 'dice' ? <Mode tone="pc" title="Проти бару" note="Ставка 10, 25 або 50 ₴. Більша сума забирає ставку" disabled={busy} onGo={onComputer} />
+            : <Mode tone="pc" title="З комп’ютером" note="Без призу: можна потренуватися" disabled={busy} onGo={onComputer} />}
+        </div>
+        <div className="modes-info"><div className="panel modes-board"><Leaders game={game} wins /></div></div>
       </div>
-      <div className="mt-4"><Leaders game={game} wins /></div>
-    </Modal>
+    </LaunchFrame>
   );
 }
 
@@ -42,29 +53,29 @@ export function PlayerPicker({ game, people, onInvite, onAll, onRetry, onLink, o
   const flip = (id: string) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : l.length < MAX_INVITES ? [...l, id] : l));
   const chosen = people?.filter((p) => picked.includes(p.id)) ?? [];
   return (
-    <Modal title="Покликати гравців" onClose={onBack}>
-      <p className="text-sm text-wood/80">{MATCHES[game].title}. Можна обрати до {MAX_INVITES} людей: грає той, хто першим погодиться.</p>
-      <button className="btn btn-ghost mt-3 w-full" disabled={!people || !free.length} onClick={onAll}>Покликати всіх у барі</button>
-      <div className="mt-3 max-h-[42dvh] overflow-y-auto" aria-busy={!people}>
+    <LaunchFrame title="Покликати гравців" kicker={MATCHES[game].title.toUpperCase()} back="Назад" onClose={onBack} fit
+      foot={<button className="btn btn-primary w-full" disabled={!chosen.length} onClick={() => onInvite(chosen)}>{chosen.length ? `Запросити (${chosen.length})` : 'Оберіть, кого запросити'}</button>}>
+      <p className="launch-sub">Можна обрати до {MAX_INVITES} людей: грає той, хто першим погодиться.</p>
+      <button className="btn btn-ghost w-full !text-wood" disabled={!people || !free.length} onClick={onAll}>Покликати всіх у барі</button>
+      <div className="pick-people" aria-busy={!people}>
         {!people ? (late
-          ? <div role="alert" className="py-4 text-center"><p className="mb-2 font-bold">Список не завантажився</p><button className="btn btn-ghost" onClick={onRetry}>Спробувати ще раз</button></div>
-          : <p className="py-4 text-center font-bold">Дивимося, хто в барі…</p>)
-          : !people.length ? <div className="py-4 text-center"><p className="mb-2 font-bold">Зараз у барі більше нікого</p><button className="btn btn-ghost" onClick={onLink}>Надіслати посилання другові</button></div>
-          : <ul className="grid gap-1.5" aria-label="Хто в барі">{people.map((p) => {
+          ? <div role="alert" className="pick-empty"><p className="mb-2">Список не завантажився</p><button className="btn btn-ghost !text-wood" onClick={onRetry}>Спробувати ще раз</button></div>
+          : <p className="pick-empty">Дивимося, хто в барі…</p>)
+          : !people.length ? <div className="pick-empty"><p className="mb-2">Зараз у барі більше нікого</p><button className="btn btn-ghost !text-wood" onClick={onLink}>Надіслати посилання другові</button></div>
+          : <ul aria-label="Хто в барі">{people.map((p) => {
             const on = picked.includes(p.id);
-            return <li key={p.id}><button className="btn btn-ghost min-h-11 w-full !justify-between !py-2 text-left" aria-pressed={on} disabled={p.busy} onClick={() => flip(p.id)}>
+            return <li key={p.id}><button className="btn btn-ghost min-h-12 w-full !justify-between !py-2 text-left !text-wood aria-pressed:!text-white" aria-pressed={on} disabled={p.busy} onClick={() => flip(p.id)}>
               <span className="min-w-0 truncate">{p.name}<span className="ml-2 text-sm font-semibold opacity-75">{p.busy ? 'у грі' : p.here ? 'поруч' : 'в іншому залі'}</span></span>
               <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-md border-2 border-wood/40 ${on ? 'bg-cherry text-white' : ''}`}>{on && <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}</span>
             </button></li>;
           })}</ul>}
       </div>
-      <button className="btn btn-primary mt-3 w-full" disabled={!chosen.length} onClick={() => onInvite(chosen)}>{chosen.length ? `Запросити (${chosen.length})` : 'Оберіть, кого запросити'}</button>
-    </Modal>
+    </LaunchFrame>
   );
 }
 
 /** The start screen of the games: every game in the bar at a games machine, the table games at a bar table. */
-export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onClose: () => void; at?: 'machine' | 'table' }) { return <Launcher {...props} />; }
+export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onClose: () => void; at?: 'machine' | 'table'; first?: SoloGame }) { return <Launcher {...props} />; }
 
 /** The result of a game against the computer; null while it goes on. */
 export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: readonly Disc[]): 'won' | 'lost' | 'draw' | null => {
@@ -78,7 +89,7 @@ export function VsComputer({ game, onClose }: { game: TableKind; onClose: () => 
   const [level, setLevel] = useState<Level | null>(null);
   if (game === 'ttt' || game === 'four') return <BoardVs game={game} onClose={onClose} />;
   if (level === null) return (
-    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} onClose={onClose}>
+    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} voice={[]} onClose={onClose}>
       <div className="game-over"><div className="panel">
         <h3 className="text-xl font-black">Який суперник?</h3>
         <p className="my-2 text-sm font-semibold">{MATCHES[game].help}. Гра з комп’ютером без призу.</p>
@@ -87,6 +98,12 @@ export function VsComputer({ game, onClose }: { game: TableKind; onClose: () => 
     </GameScreen>
   );
   return game === 'pool' ? <PoolVs level={level} onClose={onClose} /> : <HockeyVs level={level} onClose={onClose} />;
+}
+
+/** The player against the computer: the same two cards as in a game between people. */
+function Versus({ me, pc }: { me: Omit<SeatInfo, 'name' | 'role'>; pc: Omit<SeatInfo, 'name' | 'role'> }) {
+  const own = useContext(GameContext)?.me;
+  return <Seats><Seat {...me} role="me" name={own?.name || 'Ви'} look={own?.look} /><Seat {...pc} role="computer" name="Комп’ютер" /></Seats>;
 }
 
 const Result = ({ won, onAgain, onClose }: { won: boolean | null; onAgain: () => void; onClose: () => void }) => (
@@ -108,7 +125,7 @@ function PoolVs({ level, onClose }: { level: Level; onClose: () => void }) {
   }, [rolling, t.state, level]); // eslint-disable-line react-hooks/exhaustive-deps
   const over = t.state.winner !== null && !rolling;
   return (
-    <GameScreen title="Більярд: з комп’ютером" onClose={onClose}>
+    <GameScreen title="Більярд: з комп’ютером" voice={[]} onClose={onClose} seats={<Versus me={{ note: ballGroup(t.state, 0), turn: !over && t.state.turn === 0 }} pc={{ note: ballGroup(t.state, 1), turn: !over && t.state.turn === 1 }} />}>
       <Pool key="pc" state={t.state} mine={my} film={t.film} onShot={(sh) => play(sh, t.state)} onRest={() => setRolling(false)} />
       {!over && <p className="game-note" role="status">{rolling ? '' : `${t.state.note ? `${t.state.note}. ` : ''}${my ? (t.state.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Комп’ютер цілиться…'}`}</p>}
       {over && <Result won={t.state.winner === 0} onAgain={() => { setT({ state: rack(), film: null }); setRolling(false); }} onClose={onClose} />}
@@ -120,7 +137,7 @@ function PoolVs({ level, onClose }: { level: Level; onClose: () => void }) {
 function HockeyVs({ level, onClose }: { level: Level; onClose: () => void }) {
   const [score, setScore] = useState<[number, number]>([0, 0]), [end, setEnd] = useState<0 | 1 | null>(null), [round, setRound] = useState(0);
   return (
-    <GameScreen title="Аерохокей: з комп’ютером" top={<div className="versus"><span><b>Ви</b><i>{score[0]}</i></span><span><b>Комп’ютер</b><i>{score[1]}</i></span></div>} onClose={onClose}>
+    <GameScreen title="Аерохокей: з комп’ютером" voice={[]} onClose={onClose} seats={<Versus me={{ score: score[0] }} pc={{ score: score[1] }} />}>
       <div className="game-table"><Hockey key={round} level={level} onScore={setScore} onEnd={setEnd} /></div>
       {end !== null && <Result won={end === 0} onAgain={() => { setScore([0, 0]); setEnd(null); setRound((r) => r + 1); }} onClose={onClose} />}
     </GameScreen>
@@ -145,9 +162,9 @@ function BoardVs({ game, onClose }: { game: 'ttt' | 'four'; onClose: () => void 
   };
   const again = () => { setCells(Array(9).fill(null)); setDiscs(emptyFour()); setMine(true); };
   return (
-    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} onClose={onClose}>
+    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} voice={[]} onClose={onClose} seats={<Versus me={{ turn: !end && mine }} pc={{ turn: !end && !mine }} />}>
       <div className="game-table">{game === 'ttt' ? <TicTacToe cells={cells} mine={mine && !end} onMove={move} /> : <Four discs={discs} mine={mine && !end} onMove={move} />}</div>
-      {!end && <p className="game-note" role="status">{mine ? 'Ваш хід' : 'Комп’ютер думає…'}</p>}
+      {!end && <p className="sr-only" role="status">{mine ? 'Ваш хід' : 'Комп’ютер думає…'}</p>}
       {end && <Result won={end === 'draw' ? null : end === 'won'} onAgain={again} onClose={onClose} />}
     </GameScreen>
   );

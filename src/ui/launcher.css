@@ -4,10 +4,17 @@
 .launch-top .hud-key { color: var(--color-wood); }
 .launch-logo { display: grid; line-height: 1; font-size: clamp(22px, 5vw, 34px); font-weight: 900; letter-spacing: 0.06em; color: var(--color-gold); text-shadow: 0 3px 0 #6e0a26; }
 .launch-logo small { font-size: 11px; letter-spacing: 0.3em; color: #f2d9a8; text-shadow: none; }
-.launch-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: grid; align-content: start; gap: 10px; }
-.launch-h { margin-top: 6px; font-size: 13px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: #f2d9a8; }
+.launch-body { --wide: 1040px; flex: 1; min-height: 0; overflow-y: auto; padding: 8px max(14px, env(safe-area-inset-right), calc((100% - var(--wide)) / 2)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left), calc((100% - var(--wide)) / 2)); display: flex; flex-direction: column; gap: 14px; }
+.launch-body > * { flex: none; }
+.launch-body[data-fit='true'] { overflow: hidden; }
+.launch-foot { padding: 10px max(14px, env(safe-area-inset-right), calc((100% - 560px) / 2)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left), calc((100% - 560px) / 2)); border-top: 2px solid rgba(242, 217, 168, 0.18); }
+.launch-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: #f2d9a8; }
+.launch-h span { padding: 2px 8px; border-radius: 99px; background: rgba(242, 217, 168, 0.16); font-size: 12px; letter-spacing: 0.02em; text-transform: none; }
+.launch-sub { margin: 2px 0 8px; font-size: 13px; font-weight: 600; color: var(--color-cream); }
 .launch-note { padding: 10px 14px; background: var(--color-cherry); color: #fff; font-weight: 800; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
-.launch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; max-width: 880px; }
+.launch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 12px; }
+@media (min-width: 760px) { .launch-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } .tile { min-height: 172px !important; } .tile-art { height: 88px !important; max-width: 136px !important; } }
+@media (orientation: landscape) and (max-height: 560px) { .launch-top { padding-top: max(4px, env(safe-area-inset-top)); } .tile { min-height: 108px !important; } .tile-art { height: 46px !important; } }
 
 .tile { --c: 14px; position: relative; display: grid; justify-items: center; gap: 4px; min-height: 148px; padding: 12px 10px 14px; border: 0; color: #fff; text-align: center; cursor: pointer; font: inherit;
   background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50%); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35), inset 0 -6px 0 rgba(0, 0, 0, 0.28);
@@ -22,7 +29,34 @@
 .tile-art { width: 100%; max-width: 112px; height: 72px; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.3)); }
 .tile-name { font-size: 18px; font-weight: 900; line-height: 1.1; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
 .tile-note { font-size: 12px; font-weight: 800; opacity: 0.92; }
+/* The game of the machine the player stands at: named on the tile and ringed. */
+.tile[data-first='true'] { box-shadow: inset 0 0 0 4px var(--color-gold), inset 0 -8px 0 rgba(0, 0, 0, 0.28); }
+.tile-mark { position: absolute; top: 7px; left: 50%; z-index: 1; width: max-content; padding: 2px 8px; border-radius: 99px; background: var(--color-gold); color: var(--color-wood); font-size: 12px; font-style: normal; font-weight: 900; transform: translateX(-50%); }
+
+/* How to play one game: three big choices at the bottom, the records above them (beside them on a lying or wide screen). */
+.modes { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; width: 100%; }
+.modes-info { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.modes-board { padding: 14px; color: var(--color-wood); }
+.modes-list { display: grid; flex: none; gap: 10px; }
+.mode { display: grid; min-height: 64px; padding: 10px 16px; border: 0; color: #fff; text-align: left; font: inherit; cursor: pointer; background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50%); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.28); clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); transition: transform 0.1s, filter 0.1s; }
+.mode b { font-size: 18px; font-weight: 900; line-height: 1.2; }
+.mode span { font-size: 13px; font-weight: 700; }
+.mode:hover:enabled { filter: brightness(1.12); }
+.mode:focus-visible { outline: 3px solid var(--color-gold); outline-offset: -6px; }
+.mode:active:enabled { transform: translateY(2px); filter: brightness(0.95); }
+.mode:disabled { filter: grayscale(0.75) brightness(0.7); cursor: default; }
+@media (min-width: 760px), (orientation: landscape) and (max-height: 560px) {
+  .modes { flex-direction: row-reverse; align-items: stretch; }
+  .modes-list { flex: 1.3; align-content: safe center; overflow-y: auto; }
+  .modes-info { justify-content: safe center; }
+}
+
+/* Who to call: names fill the screen, the one button stays at the bottom. */
+.pick-people { flex: 1 0 120px !important; overflow-y: auto; }
+.pick-people ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+.pick-empty { padding: 20px 8px; text-align: center; font-weight: 800; }
+
 .lp-l { fill: rgba(255, 255, 255, 0.85); } .lp-d { fill: rgba(255, 255, 255, 0.5); } .lp-k { fill: rgba(30, 14, 8, 0.72); } .lp-w { fill: #fff; }
 @keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
 @keyframes tile-wait { 50% { transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .tile, .tile * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .mode { transition: none; } .tile, .tile * { animation: none !important; transition: none !important; } }

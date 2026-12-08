@@ -2,24 +2,39 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DEFAULT_APPEARANCE } from '../models/look';
 import { EMPTY_PROFILE_DETAILS } from '../models/profile';
 import type { Profile } from '../net/store';
-import { DrinkMenu } from './Modals';
+import { DrinkMenu } from './DrinkMenu';
 
-// DrinkMenu lives in Modals.tsx; these stories show the bar's menu: sections as chips, secret cocktails from Задзеркалля under «Коктейлі».
 const no = () => undefined;
 const profile: Profile = { ...EMPTY_PROFILE_DETAILS, welcomed: true, adult: true, wallet: 180, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, bag: { 'secret-zoriana-nich': 1 }, stars: 3, finds: { 'star-cherry': 2, 'silver-mint': 1, 'night-lime': 1 }, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
-const meta = { title: 'Бар/Меню бару', component: DrinkMenu, decorators: [(S) => <div style={{ position: 'relative', height: 760 }}><S /></div>], args: { profile, busy: false, title: 'Меню бару', guests: 2, onBuy: no, onRound: no, onBrew: no, onClose: no } } satisfies Meta<typeof DrinkMenu>;
+const meta = { title: 'Бар/Меню бару', component: DrinkMenu, decorators: [(S) => <div style={{ position: 'fixed', inset: 0 }}><S /></div>], args: { profile, busy: false, title: 'Меню бару', guests: 2, onBuy: no, onRound: no, onBrew: no, onClose: no } } satisfies Meta<typeof DrinkMenu>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Two ingredients found: their secret cocktails show; one has enough stars, one does not. */
+/** Taps the first button that holds each text, in order, waiting for React between taps. */
+const tap = (...texts: string[]): NonNullable<Story['play']> => async ({ canvasElement }) => {
+  for (const text of texts) {
+    [...canvasElement.querySelectorAll('button')].find((b) => b.textContent?.includes(text))?.click();
+    await new Promise((done) => setTimeout(done, 50));
+  }
+};
+
+/** Just opened (also the empty order): nothing is chosen, so nothing can be spent by accident. */
 export const Default: Story = {};
-export const Hover: Story = { parameters: { pseudo: { hover: true } } };
-export const Active: Story = { parameters: { pseudo: { active: true } } };
-/** A purchase is on its way: every button waits. */
-export const Loading: Story = { args: { busy: true } };
-/** No money and no stars: every button is off, and each secret says what is missing. */
-export const Error: Story = { args: { profile: { ...profile, wallet: 20, stars: 0 } } };
-/** Nothing found yet: the secret section stays hidden. */
+export const Hover: Story = { parameters: { pseudo: { hover: true } }, play: tap('Три вишні') };
+export const Active: Story = { parameters: { pseudo: { active: true } }, play: tap('Три вишні') };
+/** A purchase is on its way: the list and the order button wait. */
+export const Loading: Story = { args: { busy: true }, play: tap() };
+/** Not enough money: each line and the button say how much is missing. A failed server order is told by the app's toast. */
+export const Error: Story = { args: { profile: { ...profile, wallet: 20, stars: 0 } }, play: tap('Три вишні') };
+/** A drink is chosen. Success closes the menu, so it has no picture here. */
+export const Chosen: Story = { play: tap('Київський мул') };
+/** One for everybody nearby: every price is times three. */
+export const Round: Story = { args: { profile: { ...profile, wallet: 600 } }, play: tap('Раунд на 3', 'Три вишні') };
+/** Buying for one other guest: no round and no secret cocktails. */
+export const Treat: Story = { args: { title: 'Чим пригостити?', guests: 0, onRound: undefined, onBrew: undefined }, play: tap('Лате') };
+/** A secret cocktail with enough stars: brewed, not bought. After brewing the line counts it in the inventory. */
+export const SecretReady: Story = { play: tap('Таємні', 'Зоряна ніч') };
+/** A secret cocktail one star short. */
+export const SecretShort: Story = { args: { profile: { ...profile, stars: 2 } }, play: tap('Таємні', 'Срібний туман') };
+/** Nothing found in Задзеркалля yet: the secret section stays hidden. */
 export const Empty: Story = { args: { profile: { ...profile, finds: {}, bag: {} } } };
-/** Another section: the row says what the glass does. */
-export const Coffee: Story = { play: ({ canvasElement }) => { [...canvasElement.querySelectorAll('button')].find((b) => b.textContent === 'Кава й чай')?.click(); } };
