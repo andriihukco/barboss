@@ -8,9 +8,23 @@ export type Smokable = 'cig' | 'stick' | 'vape';
 /** What lights a cigarette, from the free matches to the petrol lighter. */
 export type Lighter = 'matches' | 'lighter' | 'lighter-clip' | 'lighter-petrol';
 
-/** Bought lighters, best first: the best one owned is used. */
+/** Bought lighters, best first: the one the player picked is used if they still have it, else the best one owned. */
 const BOUGHT: Lighter[] = ['lighter-petrol', 'lighter-clip', 'lighter'];
-export const lighterOf = (bag: Record<string, number>): Lighter => BOUGHT.find((l) => (bag[l] ?? 0) > 0) ?? 'matches';
+export const isLighter = (id: string): id is Lighter => id === 'matches' || (BOUGHT as string[]).includes(id);
+export const lighterOf = (bag: Record<string, number>, picked: Lighter | null = null): Lighter =>
+  picked === 'matches' ? 'matches' : picked && (bag[picked] ?? 0) > 0 ? picked : BOUGHT.find((l) => (bag[l] ?? 0) > 0) ?? 'matches';
+/** What the lighter is called on the button that takes it. */
+export const LIGHTER_NAME: Record<Lighter, string> = { matches: 'сірники', lighter: 'запальничку', 'lighter-clip': 'кліпер', 'lighter-petrol': 'бензинову' };
+
+/**
+ * A drag: tapped, it is a short puff (about 1.5 s, PUFF in models/gesture.ts). Held, it goes on: every second past `long` costs the
+ * lungs `perSecond` more and burns `burn` more of it, and at `cough` seconds (less on weak lungs) the player coughs for `coughFor` seconds.
+ */
+export const DRAW = { tap: 1.5, tapHurts: 1.5, long: 1.5, perSecond: 2.5, burn: 0.06, cough: 3, coughFor: 1.6, coughHurts: 3 } as const;
+/** Seconds a held drag lasts before the cough: weak lungs give out sooner. */
+export const coughAt = (lungs: number): number => (lungs < 30 ? DRAW.cough / 2 : DRAW.cough);
+/** What a drag held `held` seconds costs the lungs, on top of a tap's (`tapHurts`). */
+export const drawHurt = (held: number): number => Math.max(0, held - DRAW.long) * DRAW.perSecond;
 
 export interface Kit {
   /** Where its refills are counted: the cigarettes column or an item of the bag. */

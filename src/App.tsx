@@ -8,7 +8,7 @@ import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
-import { cannotSmoke, firstSmokable, lighterOf, type Smokable } from './game/smoking';
+import { cannotSmoke, firstSmokable, isLighter, lighterOf, type Lighter, type Smokable } from './game/smoking';
 import { ME, Voice } from './net/voice';
 import { asProfile, store, testMoney, type Profile, type PublicProfile } from './net/store';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
@@ -203,20 +203,28 @@ export default function App() {
   }, [say]);
   /** What was smoked last: the gesture menu's «Закурити» lights the same again. */
   const lastSmoke = useRef<Smokable | null>(null);
-  /** The next one, lit by itself after the last one is finished; «Досить» stops it. */
-  const [relight, setRelight] = useState<Smokable | null>(null);
+  /** The lighter the player picked in the inventory (kept on this device); the best one owned when none was, or it is gone. */
+  const [picked, setPicked] = useState<Lighter | null>(() => { try { const l = localStorage.getItem('barboss-lighter'); return l && isLighter(l) ? l : null; } catch { return null; } });
+  const pick = useCallback((l: Lighter) => { setPicked(l); try { localStorage.setItem('barboss-lighter', l); } catch { /* private mode */ } }, []);
   const out = !!hud?.out;
-  /** Takes one out of the pocket on the server, then lights it with the best lighter owned (matches are free). */
+  /**
+   * Starts smoking `kind`; whatever else was smoked is put out first. A cigarette's pack comes out and nothing is taken until «Взяти
+   * цигарку»; a heated stick or the vape is taken out of the pocket on the server at once, then warms up.
+   */
   const light = useCallback((kind: Smokable) => {
-    setRelight(null);
-    if (!profile || engine.current?.smoking) return;
+    const e = engine.current;
+    if (!profile || !e) return;
+    if (e.smokingKind === kind) return;
     if (!out) return say('Курити можна тільки надворі');
     const no = cannotSmoke(kind, profile);
     if (no) return say(no);
+    e.putOut();
     lastSmoke.current = kind;
-    void run(() => store.lightUp(kind)).then((p) => p && engine.current?.smokeCigarette(kind, lighterOf(p.bag)));
-  }, [profile, out, say, run]);
-  useEffect(() => { if (!relight) return; const t = setTimeout(() => light(relight), 1600); return () => clearTimeout(t); }, [relight, light]);
+    if (kind === 'cig') return e.smokeCigarette('cig', lighterOf(profile.bag, picked));
+    void run(() => store.lightUp(kind)).then((p) => p && engine.current?.smokeCigarette(kind, lighterOf(p.bag, picked)));
+  }, [profile, out, say, run, picked]);
+  /** One cigarette out of the pack: the server counts it; with none left, the pack is put away. */
+  const takeCig = useCallback(() => { void run(() => store.lightUp('cig')).then((p) => { if (p) engine.current?.takeCig(); else engine.current?.putOut(); }); }, [run]);
   const purse = useRef(0); purse.current = profile?.wallet ?? 0;
   const reward = useCallback((kind: Reward) => run(() => store.reward(kind)).then((p) => { if (p) { const paid = p.wallet - purse.current; ding(); track.earn(paid); say(paid ? `+${paid} ₴` : 'Каса порожня: сьогодні без зарплати'); } }), [run, say]);
 
@@ -285,8 +293,8 @@ export default function App() {
     if (e.type === 'washed') void reward('dishes');
     else if (e.type === 'smoke') light(lastSmoke.current ?? firstSmokable(profile));
     else if (e.type === 'smoked') {
-      // Finished: the next one is lit by itself if there is one, unless the player says «Досить».
-      if (profile && !cannotSmoke(e.kind, profile)) setRelight(e.kind);
+      // A cigarette finished: the pack comes out again, if there is one in it; «Сховати» puts it away.
+      if (e.kind === 'cig' && profile && !cannotSmoke('cig', profile)) engine.current?.smokeCigarette('cig', lighterOf(profile.bag, picked));
     } else if (e.type === 'water') {
       ding(); say('Пиш воду');
       engine.current?.feed(WATER_EFFECT.gives);
@@ -485,9 +493,14 @@ export default function App() {
   /** Uses one thing from the inventory. The server checks that the player has it; the needs change here. */
   const useCarried = useCallback((c: Carried) => {
     if (c.kind === 'cigarettes' || c.kind === 'smoke') { close(); light(c.id === 'heat-sticks' ? 'stick' : c.id === 'vape-liquid' ? 'vape' : 'cig'); return; }
+    // A device is smoked with its refill; a lighter becomes the one used.
+    if (c.kind === 'gear') {
+      if (c.id === 'heater' || c.id === 'vape') { close(); light(c.id === 'heater' ? 'stick' : 'vape'); return; }
+      if (isLighter(c.id)) { pick(c.id); ding(); say(`Підпалюю: ${c.name}`); return; }
+    }
     const job = c.kind === 'stock' ? () => store.use(c.id as 'snack' | 'coffee') : c.kind === 'bag' ? () => store.useBag(c.id) : null;
     if (job) void run(job).then((p) => { if (p) { engine.current?.feed(c.gives ?? {}); ding(); say(`${c.name}: ${c.note}`); } });
-  }, [run, say, close, light]);
+  }, [run, say, close, light, pick]);
 
   /** One glass for each person at the table, bought one by one so the server charges every glass. */
   const buyRound = async (c: Cocktail, n: number) => {
@@ -536,8 +549,8 @@ export default function App() {
       )}
       {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
-      {playing && hud?.cig && <SmokeBar cig={hud.cig} onPuff={() => engine.current?.puff()} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} onPutAway={() => engine.current?.putAway()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
-      {playing && relight && !hud?.cig && <section className="pad-status relight" role="status" aria-label="Наступна"><span>{relight === 'cig' ? 'Запалюю наступну' : relight === 'stick' ? 'Вставляю наступний стік' : 'Ще раз вейп'}</span><button type="button" className="btn btn-ghost !min-h-11" onClick={() => setRelight(null)}>Досить</button></section>}
+      {playing && hud?.cig && <SmokeBar cig={hud.cig} pack={profile?.cigarettes} onDraw={(on) => engine.current?.draw(on)} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} onPutAway={() => engine.current?.putAway()}
+        onTake={takeCig} onLighter={() => engine.current?.takeLighter()} onStrike={() => engine.current?.strike()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
       {playing && !welcome && !hud?.cig && !hud?.glass && hud?.counter && !open && !menu && <Bell counter={hud.counter} onRing={() => { counterBell(); engine.current?.ringBell(); }} />}
       {playing && !welcome && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
       {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}

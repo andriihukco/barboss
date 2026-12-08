@@ -12,6 +12,7 @@
 .pad-main .pad-disc { width: var(--main); height: var(--main); background: radial-gradient(circle at 50% 30%, #e0365f, var(--color-cherry) 60%, var(--color-cherry-dark)); border-color: #4a0718; box-shadow: 0 5px 0 #4a0718, 0 12px 26px rgba(125,11,42,.45), inset 0 2px 0 rgba(255,255,255,.25); }
 .pad-btn:hover:enabled .pad-disc { filter: brightness(1.08); }
 .pad-btn:active:enabled .pad-disc { transform: translateY(4px) scale(.94); box-shadow: 0 0 0 #3a2a20, 0 4px 10px rgba(20,16,12,.35); }
+.pad-btn[data-held] .pad-disc, .pad[aria-busy='true'] .pad-btn[data-held] .pad-disc { animation: none; transform: translateY(4px) scale(.94); box-shadow: 0 0 0 #3a2a20, 0 4px 10px rgba(20,16,12,.35), 0 0 0 6px rgba(255,179,71,.35); }
 .pad-btn:focus-visible { outline: none; } .pad-btn:focus-visible .pad-disc { outline: 3px solid var(--color-gold); outline-offset: 3px; }
 .pad-btn:disabled { cursor: default; } .pad-btn:disabled .pad-disc { filter: grayscale(.8); opacity: .5; } .pad-btn:disabled > span { opacity: .6; }
 .pad[aria-busy='true'] .pad-main .pad-disc { animation: pad-wait 1s ease-in-out infinite; }
