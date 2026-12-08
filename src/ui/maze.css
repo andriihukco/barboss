@@ -1,0 +1,18 @@
+.maze-top { position: absolute; top: calc(env(safe-area-inset-top) + 62px); left: 50%; transform: translateX(-50%); z-index: 20; pointer-events: none; padding: 6px 12px; border-radius: 14px; background: rgba(30, 22, 10, .62); color: #fff3d6; font-size: 13px; line-height: 1.35; text-align: center; backdrop-filter: blur(6px); width: max-content; max-width: calc(100vw - 150px); }
+@media (max-width: 560px) { .maze-top { top: calc(env(safe-area-inset-top) + 116px); left: 12px; transform: none; text-align: left; } }
+.maze-top b { font-size: 15px; letter-spacing: .02em; }
+.maze-top .is-full { color: #ffd27a; font-weight: 700; }
+.maze-bottom { position: absolute; inset-inline: 0; bottom: calc(env(safe-area-inset-bottom) + 92px); z-index: 20; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-left: 16px; max-width: calc(100% - 150px); pointer-events: none; }
+.maze-bottom > * { pointer-events: auto; }
+.maze-toast { pointer-events: none !important; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(30, 22, 10, .78); color: #fff3d6; font-weight: 700; animation: maze-rise .35s ease-out; }
+.maze-toast .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 10px currentColor; flex: none; }
+.maze-friends { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.maze-friend { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 4px 4px 12px; border-radius: 999px; background: rgba(30, 22, 10, .7); color: #fff3d6; font-size: 14px; }
+.maze-friend .arrow { display: inline-block; width: 18px; text-align: center; transition: transform .3s ease-out; }
+.maze-friend button { min-height: 36px; padding: 0 12px; border-radius: 999px; background: #fff3d6; color: #3a2a14; font-weight: 800; }
+.maze-friend button:hover:not(:disabled), .maze-friend button:focus-visible { background: #ffe39a; outline: 2px solid #ffe39a; outline-offset: 2px; }
+.maze-friend button:active:not(:disabled) { transform: translateY(1px); }
+.maze-friend button:disabled { opacity: .6; cursor: wait; }
+.maze-error { padding: 6px 12px; border-radius: 10px; background: rgba(120, 20, 30, .85); color: #fff; font-size: 14px; font-weight: 700; }
+@keyframes maze-rise { from { transform: translateY(10px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .maze-toast { animation: none; } .maze-friend .arrow { transition: none; } }

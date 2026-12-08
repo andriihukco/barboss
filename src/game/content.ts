@@ -24,6 +24,17 @@ export const COCKTAILS: Cocktail[] = [
   { id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
 ];
 
+/** Secret cocktails: one ingredient found in Закулісся and a few stars (never money). Made at the bar, drunk from the bag.
+ *  `need` is the find (game/maze FIND); the server holds the same list (server/migrations/048_maze.sql brew_secret). */
+export interface Secret extends Cocktail { need: 'star-cherry' | 'silver-mint' | 'night-lime' | 'fire-pepper' | 'gold-honey'; stars: number; note: string; gives: Partial<Needs> }
+export const SECRETS: Secret[] = [
+  { id: 'secret-zoriana-nich', name: 'Зоряна ніч', need: 'star-cherry', stars: 2, price: 0, base: 'Вишнівка', mixer: 'Ігристе', garnish: 'Вишня', color: '#5b2a86', glass: 'coupe', note: 'Настрій +40, спілкування +20', gives: { fun: 40, social: 20 } },
+  { id: 'secret-sribnyi-tuman', name: 'Срібний туман', need: 'silver-mint', stars: 3, price: 0, base: 'Горілка', mixer: 'Березовий сік', garnish: 'М’ята', color: '#cfe8ee', glass: 'highball', note: 'Спрага +50, настрій +30', gives: { thirst: 50, fun: 30 } },
+  { id: 'secret-pivnichne-siaivo', name: 'Північне сяйво', need: 'night-lime', stars: 4, price: 0, base: 'Медовуха', mixer: 'Імбирний ель', garnish: 'Лайм', color: '#3fd6a0', glass: 'highball', note: 'Енергія +50, настрій +35', gives: { energy: 50, fun: 35 } },
+  { id: 'secret-vohnianyi-tanok', name: 'Вогняний танок', need: 'fire-pepper', stars: 5, price: 0, base: 'Хріновуха', mixer: 'Узвар', garnish: 'Стручок перцю', color: '#e2451f', glass: 'rocks', note: 'Енергія +70, спілкування +30', gives: { energy: 70, social: 30 } },
+  { id: 'secret-medovyi-misiats', name: 'Медовий місяць', need: 'gold-honey', stars: 8, price: 0, base: 'Медовуха', mixer: 'Ігристе', garnish: 'М’ята', color: '#f2b632', glass: 'coupe', note: 'Усе по +40', gives: { thirst: 40, energy: 40, fun: 40, social: 40 } },
+];
+
 /** Goods with a `stock` go into the pocket; the others go into the bag (see game/bag.ts). Both are used from the inventory. */
 export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock?: 'cigarettes' | 'snack' | 'coffee'; gives?: Partial<Needs> }
 export const SHOP: ShopItem[] = [

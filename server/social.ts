@@ -31,7 +31,7 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');
     // The winter-event things are sold only while the Christmas theme is on.
     if (NEW_YEAR.has(item) && !(await db.query('select 1 from public.site_settings where one and christmas')).rows.length) throw refuse('no_item');
-    args.price = WEAR[item].price; args.need = WEAR[item].aura ?? 0;
+    args.price = WEAR[item].price; args.need = WEAR[item].aura ?? 0; args.stars = WEAR[item].stars ?? 0;
   }
   if (fn === 'order_song') {
     // The price and the song come from the server's own list; the browser only says which number.

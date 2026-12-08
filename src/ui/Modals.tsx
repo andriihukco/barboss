@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BASES, COCKTAILS, GARNISHES, MIXERS, type Cocktail, type Reward } from '../game/content';
+import { BASES, COCKTAILS, GARNISHES, MIXERS, SECRETS, type Cocktail, type Reward, type Secret } from '../game/content';
+import { FIND } from '../game/maze';
+import { starsText } from '../game/wear';
 import { judgeMix, type Mix } from '../game/logic';
 import type { Profile } from '../net/store';
 import type { Order } from '../scene/crowd';
@@ -49,12 +51,30 @@ const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string;
 );
 
 /** The cocktail list. With `guests`, a switch pays one for everybody sitting nearby: a round, the way friends do it. */
-export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Cocktail) => void; onRound?: (c: Cocktail, n: number) => void; onClose: () => void }) {
+export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onBrew, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Cocktail) => void; onRound?: (c: Cocktail, n: number) => void; onBrew?: (s: Secret) => void; onClose: () => void }) {
   const [round, setRound] = useState(false), n = round ? guests + 1 : 1;
+  const stars = profile.stars ?? 0, finds = profile.finds ?? {};
+  const known = onBrew && SECRETS.filter((s) => (finds[s.need] ?? 0) > 0 || (profile.bag?.[s.id] ?? 0) > 0);
   return (
     <Modal title={title} onClose={onClose}>
       {guests > 0 && onRound && <button className="chip mb-2" aria-pressed={round} onClick={() => setRound((r) => !r)}>Раунд для всіх поруч ({guests + 1} {guests + 1 < 5 ? 'напої' : 'напоїв'})</button>}
       {COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price * n} disabled={busy || profile.wallet < c.price * n} onBuy={() => (round && onRound ? onRound(c, n) : onBuy(c))} />)}
+      {known && known.length > 0 && <>
+        <h3 className="mt-3 text-sm font-extrabold">Таємні коктейлі · {starsText(stars)}</h3>
+        {known.map((s) => {
+          const has = (finds[s.need] ?? 0) > 0, short = stars < s.stars;
+          return (
+            <div key={s.id} className="flex items-center gap-3 border-b border-wood/10 py-2 last:border-0">
+              <Shot of={{ goods: s.id }} className="size-18 shrink-0" />
+              <div className="min-w-0 flex-1"><b>{s.name}</b><div className="text-[13px] text-wood/75">{FIND[s.need].name} · {s.note}</div>
+                {(profile.bag?.[s.id] ?? 0) > 0 && <div className="text-[13px] font-bold">В інвентарі {profile.bag?.[s.id]}</div>}
+                {!has && <div className="text-[13px] font-bold">Потрібна {FIND[s.need].name.toLowerCase()} із Закулісся</div>}
+                {has && short && <div className="text-[13px] font-bold">Не вистачає: {starsText(s.stars - stars)}</div>}</div>
+              <button className="btn btn-primary shrink-0" disabled={busy || !has || short} onClick={() => onBrew(s)}>{starsText(s.stars)}</button>
+            </div>
+          );
+        })}
+      </>}
     </Modal>
   );
 }

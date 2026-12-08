@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COCKTAILS, type Cocktail } from '../game/content';
+import { COCKTAILS, SECRETS, type Cocktail } from '../game/content';
 
 type Opts = THREE.MeshPhysicalMaterialParameters;
 /** Every material is flat-shaded: the models are drawn with few, visible facets, like the rest of the game. */
@@ -169,5 +169,5 @@ export const GOODS: Record<string, () => THREE.Group> = {
   },
   'pet-food-small': () => petFood(0.7, 0.92, '#e8903a', '#a8521b', 'СМАКОЛИК', 'для котів і собак'),
   'pet-food-big': () => petFood(0.95, 1.2, '#3b8fb8', '#1d4f6e', 'МУРЧИК', 'великий мішок'),
-  ...Object.fromEntries(COCKTAILS.map((c) => [c.id, () => cocktail(c)])),
+  ...Object.fromEntries([...COCKTAILS, ...SECRETS].map((c) => [c.id, () => cocktail(c)])),
 };

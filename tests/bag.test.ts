@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KEPT, STOCK_EFFECT, carried, carriedCount } from '../src/game/bag';
-import { MEDICINE, SHOP } from '../src/game/content';
+import { MEDICINE, SECRETS, SHOP } from '../src/game/content';
 
 const none = { cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, bag: {} };
 
-test('every vending item that is not a pocket stock, and every medicine, can be kept and used', () => {
-  const ids = [...SHOP.filter((s) => !s.stock).map((s) => s.id), ...MEDICINE.map((m) => m.id)];
+test('every vending item that is not a pocket stock, every medicine and every secret cocktail can be kept and used', () => {
+  const ids = [...SHOP.filter((s) => !s.stock).map((s) => s.id), ...MEDICINE.map((m) => m.id), ...SECRETS.map((s) => s.id)];
   assert.deepEqual(KEPT.map((k) => k.id), ids);
   assert.ok(KEPT.every((k) => k.verb && Object.keys(k.gives).length > 0));
-  assert.deepEqual(KEPT.filter((k) => k.verb === 'Випити').map((k) => k.id), ['red-bull', 'zhyvchyk', 'kvas', 'soda']);
+  assert.deepEqual(KEPT.filter((k) => k.verb === 'Випити').map((k) => k.id), ['red-bull', 'zhyvchyk', 'kvas', 'soda', ...SECRETS.map((s) => s.id)]);
 });
 
 test('the inventory lists only what the player has, with a number for the bag button', () => {

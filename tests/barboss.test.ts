@@ -7,7 +7,8 @@ import { createApp, type App } from '../server/app';
 import { createBot } from '../server/bot';
 import { HALL_TARGET } from '../server/halls';
 import { openDb, type Db } from '../server/db';
-import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SHOP } from '../src/game/content';
+import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SECRETS, SHOP } from '../src/game/content';
+import { FIND, findsIn, mazeSeed, type Find } from '../src/game/maze';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { STATIONS } from '../src/game/layout';
 import { CYCLE_MS, clock } from '../src/game/lights';
@@ -229,6 +230,40 @@ test('piano notes reach the hall only from somebody standing at a piano', async 
   const heard = await B.wait((m) => m.t === 'n');
   assert.deepEqual([heard.id, heard.m, heard.v, heard.on], [A.hall.me, 64, 0.7, true]);
   assert.equal(B.got.filter((m) => m.t === 'n').length, 1);
+  A.ws.close(); B.ws.close();
+});
+
+test('Закулісся: a find is paid only at its place and once; a rare one pays everybody in its room and is gone for the hall', async () => {
+  const seed = mazeSeed(), near: Find[] = [];
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) near.push(...findsIn(seed, { i, j }));
+  const mine = near.find((f) => !FIND[f.kind].shared)!, rare = near.find((f) => f.kind === 'star')!;
+  assert.ok(mine && rare, 'the rooms near the entrance hold an ingredient and a star');
+  const [a, b] = await Promise.all([Browser.open(), Browser.open()]);
+  const A = await a.enter('Шукач'), B = await b.enter('Друг');
+  assert.equal(A.hall.maze.seed, seed);
+  const stand = (P: typeof A, x: number, z: number) => P.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'idle', floor: 'maze' }));
+  const ask = async (P: typeof A, id: string) => { P.got.length = 0; P.ws.send(JSON.stringify({ t: 'mf', id })); return P.wait((m) => m.t === 'mf' || m.t === 'mg'); };
+  // Far from it, or a made-up id: nothing.
+  stand(A, mine.x + 4, mine.z + 4); await new Promise((r) => setTimeout(r, 80));
+  assert.equal((await ask(A, mine.id)).state, 'no');
+  assert.equal((await ask(A, '999,999,0')).state, 'no');
+  // At it: paid once, a second time changes nothing.
+  stand(A, mine.x, mine.z); await new Promise((r) => setTimeout(r, 80));
+  const got = await ask(A, mine.id);
+  assert.deepEqual([got.state, got.finds[mine.kind], got.today], ['ok', 1, 1]);
+  assert.equal((await ask(A, mine.id)).today, 1);
+  assert.equal((await a.rpc('my_profile')).finds[mine.kind], 1);
+  // A star: both stand in its room, one picks it up, both are paid, and it is gone for the hall.
+  stand(A, rare.x, rare.z); stand(B, rare.x + 0.5, rare.z); await new Promise((r) => setTimeout(r, 120));
+  B.got.length = 0;
+  assert.deepEqual([(await ask(A, rare.id)).got], [1]);
+  assert.equal((await B.wait((m) => m.t === 'mf')).got, 1);
+  assert.ok(B.got.some((m) => m.t === 'mg' && m.id === rare.id));
+  assert.equal((await ask(B, rare.id)).t, 'mg');
+  assert.equal((await b.rpc('my_profile')).stars, 1);
+  // A secret cocktail wants its ingredient and enough stars.
+  await assert.rejects(b.rpc('brew_secret', { item: 'secret-zoriana-nich' }), /no_find|інгредієнт/i);
+  await assert.rejects(a.rpc('brew_secret', { item: SECRETS.find((x) => x.need === mine.kind)!.id }), /no_stars|зірок/i);
   A.ws.close(); B.ws.close();
 });
 

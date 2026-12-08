@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { FLOORS, navForFloor } from '../game/interior';
+import { ALL_FLOORS, navForFloor } from '../game/interior';
 import type { Pack } from '../models/pack';
 import type { Seat } from '../game/layout';
 import { RIDE, RUN, WALK } from './constants';
@@ -20,7 +20,7 @@ const BUILD_MS = 4;
 
 /** Others announce where they are going; their figure walks there by itself. A newcomer waits in `waiting` until `buildWaiting` makes them. */
 export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: Env, waiting: Waiting): void {
-  const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', nav = navForFloor(floor, env.stage);
+  const floor = ALL_FLOORS.includes(s.floor) ? s.floor : 'ground', nav = navForFloor(floor, env.stage);
   const r = remotes.get(s.id);
   if (!r) { if (s.a) waiting.set(s.id, s); return; }
   // The look object only changes when the player changes clothes: comparing the reference is enough.
@@ -62,7 +62,7 @@ export function buildWaiting(remotes: Map<string, Remote>, waiting: Waiting, env
   for (const [id, s] of waiting) {
     waiting.delete(id);
     if (remotes.size >= 40 || !s.a) continue;
-    const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', sim = new Sim(env.pack, s.a, s.id);
+    const floor = ALL_FLOORS.includes(s.floor) ? s.floor : 'ground', sim = new Sim(env.pack, s.a, s.id);
     sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); env.scene.add(sim.holder); env.puffs.burst(sim.pos.clone(), sim.holder, true);
     remotes.set(id, { sim, seen: 0, last: '' });
     syncRemote(remotes, s, env, waiting);

@@ -3,6 +3,7 @@ import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH,
 import { floorPlan, floorSeenAt, roomGridNow } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
+import { CELL as MAZE_CELL, MAZE_H, MAZE_Y, cellAt } from '../game/maze';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
@@ -75,6 +76,13 @@ export class Stage {
   fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
   /** The hero is walking the stairs: the lens stays in the stairwell and turns to follow them round the column. */
   stairs = false;
+  /** In Закулісся: the fog closes in and takes the colour of the room; the lens keeps inside the hero's room. */
+  maze: { fog: THREE.Color } | null = null;
+  /** Into Закулісся (with its fog colour) or back: the bar, the street and the sky are not drawn down there. */
+  setMaze(fog: string | null): void {
+    if (fog) { if (this.maze) this.maze.fog.set(fog); else { this.maze = { fog: new THREE.Color(fog) }; this.fog.color.set(fog); } } else this.maze = null;
+    this.room.root.visible = this.street.root.visible = this.sky.visible = !fog;
+  }
   private shift = 0;
   /** Seen through the player's own eyes. */
   first = false;
@@ -144,6 +152,10 @@ export class Stage {
   private reach(t: THREE.Vector3, d: THREE.Vector3, max: number, floor = 0): number {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
     // On the stairs: on the ground floor in the corridor round the column (long east to west, shallow), elsewhere in the stairwell (deep to the south).
+    if (this.maze) {
+      const c = cellAt(t.x, t.z), cx = c.i * MAZE_CELL, cz = c.j * MAZE_CELL, m = MAZE_CELL / 2 - 0.3;
+      return Math.max(0.3, Math.min(max, hit(t.x, d.x, cx - m, cx + m), hit(t.y, d.y, MAZE_Y + 0.25, MAZE_Y + MAZE_H - 0.15), hit(t.z, d.z, cz - m, cz + m)));
+    }
     if (this.stairs) {
       // On the ground floor: under the corridor's ceiling while the hero's head is below it; once it is up in the shaft, inside the shaft
       // (it is only 2 m wide: outside it the lens went over the ceiling and saw nothing but its top).
@@ -191,6 +203,8 @@ export class Stage {
   update(dt: number, p: THREE.Vector3, yaw: number, moving: boolean, seated: boolean, crossing: boolean, w: number, h: number): void {
     this.time += dt; this.idle += dt;
     if ((this.lightIn -= dt) < 0) { this.lightIn = 20; this.light(); }
+    // The maze's own short, warm fog; back in the bar the day's colour returns with the next light().
+    if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else if (this.fog.far !== 62) { this.fog.near = 24; this.fog.far = 62; this.light(); }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
     this.sky.position.copy(this.camera.position);
     const fov = this.eyes ? this.wide : 54;

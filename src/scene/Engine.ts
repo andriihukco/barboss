@@ -3,8 +3,8 @@ import type { Av } from './textures';
 import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
-import { addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { FLOOR_HEIGHT, FLOORS, floorAtLevel, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairWay, stairWayFrom, stairYaw, type InteriorFloor } from '../game/interior';
+import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
+import { ALL_FLOORS, FLOOR_HEIGHT, FLOORS, floorAtLevel, hatchAt, setMazeNav, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairWay, stairWayFrom, stairYaw, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, STAIR_CENTER, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -16,6 +16,8 @@ import { petName } from '../models/pets';
 import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
 import { InteriorWorld } from './InteriorWorld';
+import { MazeWorld, sign } from './mazeworld';
+import { CELL as MAZE_CELL, MAZE_START, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
 import { Room } from './room';
@@ -73,7 +75,7 @@ export interface Menu { x: number; y: number; title: string; actions: [string, s
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
 /** Where a guest orders at the first counter, Пилип's. */
 const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
-export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -209,6 +211,8 @@ export class Engine {
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
     await breathe();
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
+    this.maze = new MazeWorld(this.pack); this.scene.add(this.maze.root); this.maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
+    this.buildHatches();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene); this.puffs = new Puffs(this.scene);
@@ -354,7 +358,7 @@ export class Engine {
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
     const open = this.stage.room.stage, out = this.outside, pets = [...[this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : [])), ...(this.currentFloor === 'ground' && this.cat.out ? [this.cat.pet.pick] : [])];
     // The sliding wall hides whatever is behind it; the street wall stops everything else.
-    const hit = ray.intersectObjects([...this.clickables, ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
+    const hit = ray.intersectObjects([...this.clickables, ...(this.currentFloor === 'maze' ? this.maze.pickers : []), ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
       if (o.userData.floorLayer && o.userData.floorLayer !== this.currentFloor) return false;
       if (o.userData.floorPick) return this.currentFloor === 'ground'
         ? (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || nearEntry(point.x) !== null
@@ -372,6 +376,8 @@ export class Engine {
     if (d.wall) return;
     if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
+    else if (d.hatch) this.hatchMenu(menu);
+    else if (d.mazeProp) this.mazeMachine(d.mazeProp as MazeProp, menu);
     else if (d.door) this.go(out ? { x: d.entry, z: 3.2 } : { x: d.entry, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
     else if (d.bike !== undefined) menu(vehicle().name, [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
@@ -459,7 +465,7 @@ export class Engine {
   private stepsMenu(menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const y = this.player.stair?.y;
     if (y === undefined) return;
-    const up = nextLevel(y, 1), down = nextLevel(y, -1), name: Record<InteriorFloor, [string, string]> = { upper: ['на другий поверх', 'на другий поверх'], ground: ['на перший поверх', 'на перший поверх'], basement: ['', 'у підвал'] };
+    const up = nextLevel(y, 1), down = nextLevel(y, -1), name: Record<InteriorFloor, [string, string]> = { upper: ['на другий поверх', 'на другий поверх'], ground: ['на перший поверх', 'на перший поверх'], basement: ['', 'у підвал'], maze: ['', ''] };
     const links: [InteriorFloor, string][] = [];
     const fu = up === null ? null : floorAtLevel(up), fd = down === null ? null : floorAtLevel(down);
     if (fu) links.push([fu, `Вгору ${name[fu][0]}`]);
@@ -474,13 +480,128 @@ export class Engine {
   }
   /** `place` false keeps the hero where they stand (they walked there by the stairs). */
   private changeFloor(floor: InteriorFloor, force = false, place = true): void {
-    if ((floor === this.currentFloor && !force && !this.climb && !this.steps) || !FLOORS.includes(floor)) return;
+    if ((floor === this.currentFloor && !force && !this.climb && !this.steps) || !ALL_FLOORS.includes(floor)) return;
+    if (floor === 'maze') this.mazeNav(cellAt(MAZE_START.x, MAZE_START.z));
     if (this.climb || this.steps) { this.climb = null; this.steps = null; this.stage.stairs = false; this.player.unclimb(); }
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
-    this.interior.setFloor(floor);
+    this.interior.setFloor(floor); this.mazeView(floor === 'maze');
+    for (const [f, g] of this.hatches) g.visible = f === floor;
     if (place) { this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw); } else { this.player.floor = floor; this.player.pos.y = FLOOR_HEIGHT[floor]; }
     this.marker.visible = false; this.stage.snap = place; this.stage.shadowDirty = true;
+    if (floor === 'maze') this.player.yaw = MAZE_START.yaw;
+  }
+  // ---- Закулісся ----
+  private maze!: MazeWorld;
+  /** The room the maze's walking grid was last built round. */
+  private mazeAt = '';
+  /** Finds sent to the server and not answered yet, and those it refused for the day's limit (they glow on, but are not sent again). */
+  private mazeAsked = new Set<string>();
+  private hatches = new Map<InteriorFloor, THREE.Group>();
+  /** Sends a pickup to the server; the hall sets it. */
+  askFind: (id: string) => void = () => undefined;
+  get inMaze(): boolean { return this.currentFloor === 'maze'; }
+  /** Today's maze, as the server says (it changes at 06:00 Kyiv for everybody). */
+  mazeSeed(seed: number): void {
+    if (seed === this.maze.seed) return;
+    this.maze.setSeed(seed); this.mazeAsked.clear(); this.mazeAt = '';
+    if (this.inMaze) this.leaveMaze();
+  }
+  /** Down the hatch. */
+  enterMaze(): void {
+    if (!this.maze.seed || this.inMaze) return;
+    this.cb.onMenu(null); this.changeFloor('maze', true);
+    this.spawnAt(MAZE_START, MAZE_START.yaw); this.stage.look(0);
+    this.cb.onEvent({ type: 'maze', on: true });
+  }
+  /** «Повернутися»: back to the stairs on the ground floor, from anywhere in the maze. */
+  leaveMaze(): void {
+    if (!this.inMaze) return;
+    this.changeFloor('ground', true);
+    this.cb.onEvent({ type: 'maze', on: false });
+  }
+  /** Next to a friend in the maze (the server checked the friendship and sent where they stand). */
+  mazeJump(x: number, z: number): void {
+    if (!this.inMaze) return;
+    this.player.stop(); this.mazeNav(cellAt(x, z)); this.spawnAt({ x, z }, this.player.yaw); this.stage.snap = true;
+  }
+  /** The server's answer to a pickup: kept, refused (it comes back, and may be tried again) or over the day's limit (it stays, and is not sent again). */
+  mazeAnswer(id: string, state: 'ok' | 'no' | 'limit'): void {
+    if (state === 'ok') return;
+    this.maze.back(id);
+    if (state === 'no') setTimeout(() => this.mazeAsked.delete(id), 4000);
+  }
+  /** Where the hero is in the maze, and which way the camera looks (radians, 0 = +z), for the friends' arrows. */
+  mazeWhere(): { i: number; j: number; yaw: number } | null {
+    if (!this.inMaze) return null;
+    const c = cellAt(this.player.pos.x, this.player.pos.z), d = this.stage.camera.getWorldDirection(new THREE.Vector3());
+    return { i: c.i, j: c.j, yaw: Math.atan2(d.x, d.z) };
+  }
+  /** Somebody in the hall took a rare find: gone for everybody. */
+  mazeGone(id: string): void { this.maze.take(id); }
+  private mazeView(on: boolean): void {
+    this.maze.show(on); this.back.root.visible = this.interior.root.visible = this.doors.root.visible = !on;
+    this.stage.setMaze(on ? this.maze.fogColor(cellAt(MAZE_START.x, MAZE_START.z)) : null);
+    if (on) this.mazeAt = '';
+  }
+  /** The walking grid round room `c`, as far as people are seen: walls and furniture come from the seed. */
+  private mazeNav(c: MazeCell): void {
+    const k = `${c.i},${c.j}`;
+    if (k === this.mazeAt) return;
+    this.mazeAt = k;
+    const r = 3.5 * MAZE_CELL, { x, z } = cellCenter(c), seed = this.maze.seed, walls = new Map<string, ReturnType<typeof wallsOf>>();
+    // Each room's walls are worked out once for the whole grid, not once for every one of its cells.
+    const blocked = (px: number, pz: number) => {
+      const at = cellAt(px, pz), key = `${at.i},${at.j}`;
+      let w = walls.get(key);
+      if (!w) { w = wallsOf(seed, at); walls.set(key, w); }
+      return w.some((q) => Math.abs(px - q.x) < q.w / 2 + 0.2 && Math.abs(pz - q.z) < q.d / 2 + 0.2);
+    };
+    const nav = new NavGrid(x - r, x + r, z - r, z + r, [], 0.2, { wall: blocked, pockets: false });
+    setMazeNav(nav);
+    if (this.inMaze) this.nav = nav;
+  }
+  /** Per frame in the maze: rooms round the hero, the grid, the fog's colour, finds underfoot, and only nearby people. */
+  private mazeFrame(dt: number, t: number): void {
+    const p = this.player.pos, c = cellAt(p.x, p.z);
+    this.maze.update(dt, p, t);
+    if (this.climb) return;
+    this.mazeNav(c);
+    if (this.stage.maze) this.stage.setMaze(this.maze.fogColor(c));
+    const f = this.maze.near(p);
+    if (f && !this.maze.taken.has(f.id) && !this.mazeAsked.has(f.id)) { this.mazeAsked.add(f.id); this.maze.take(f.id); this.askFind(f.id); this.cb.onEvent({ type: 'mazeFind', id: f.id, kind: f.kind }); }
+    for (const r of this.remotes.values()) if (r.sim.floor === 'maze') r.sim.holder.visible = !r.away && nearRooms(cellAt(r.sim.pos.x, r.sim.pos.z), c);
+  }
+  /** The hatches into the maze: upstairs and in the cellar, a glowing trapdoor with a sign. */
+  private buildHatches(): void {
+    for (const floor of ['upper', 'basement'] as const) {
+      const at = hatchAt(floor), y = FLOOR_HEIGHT[floor], g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: '#5a4128' }), light = new THREE.MeshBasicMaterial({ color: '#ffe7a0' });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 1.2), wood), lid = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.03, 0.98), light);
+      frame.position.set(at.x, y + 0.02, at.z); lid.position.set(at.x, y + 0.05, at.z);
+      const label = sign('ЗАКУЛІССЯ', 1.1, 0.26); label.position.set(at.x, y + 1.9, at.z);
+      const pick = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.6, 1.3), new THREE.MeshBasicMaterial({ visible: false }));
+      pick.position.set(at.x, y + 0.3, at.z); pick.userData = { hatch: floor, floorLayer: floor };
+      g.add(frame, lid, label, pick); g.visible = floor === this.currentFloor;
+      this.scene.add(g); this.clickables.push(pick); this.hatches.set(floor, g);
+    }
+  }
+  private nearHatch(): boolean {
+    const f = this.currentFloor;
+    if (f !== 'upper' && f !== 'basement') return false;
+    const at = hatchAt(f); return Math.hypot(this.player.pos.x - at.x, this.player.pos.z - at.z) < 1.5;
+  }
+  private hatchMenu(menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
+    const f = this.currentFloor;
+    if (f !== 'upper' && f !== 'basement') return;
+    const at = hatchAt(f);
+    menu('Люк у Закулісся', [['go', 'Спуститися в Закулісся']], () => this.go(at, () => this.enterMaze()));
+  }
+  /** A machine in a maze room: the same game as in the bar. */
+  private mazeMachine(p: MazeProp, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
+    if (!p.act || !p.spot) return;
+    const name: Record<NonNullable<MazeProp['act']>, [string, string]> = { catch: ['Автомат «Вишнепад»', 'Грати'], snake: ['Автомат «Змійка»', 'Грати'], pinball: ['Пінбол', 'Грати'], dice: ['Кості', 'Кинути кості'], piano: ['Рояль', 'Грати на роялі'] };
+    const spot = p.spot, act = p.act;
+    menu(name[act][0], [[act, name[act][1]]], () => this.go(spot, () => { this.player.yaw = spot.yaw; this.doStation(act, spot); }));
   }
   // ---- the bus ----
   /** On the bus: the stop it left from, and when it leaves and arrives by the timetable (server ms). Nobody controls anything until it ends. */
@@ -614,6 +735,7 @@ export class Engine {
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (this.steps) return this.stepsMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
+    if (this.nearHatch()) return this.hatchMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if ('pet' in f) this.strokeCat();
@@ -1273,6 +1395,7 @@ export class Engine {
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     this.doors.update(dt, this.pick(this.onGround, everyone, (s) => this.currentFloor === 'ground' && s.floor === 'ground'));
+    if (this.inMaze) this.mazeFrame(dt, t);
     this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;
