@@ -344,6 +344,8 @@ export default function App() {
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
   useEffect(() => engine.current?.guide(open || rival || inGame ? null : goal), [goal, open, rival, inGame]);
+  // In an interface (music machine, karaoke, a game, a shop...) the others see this player as a digital projection. Not behind the counter: the guests need the bartender.
+  useEffect(() => engine.current?.setPanel(!!(open && open.type !== 'work') || !!rival || !!inGame), [open, rival, inGame]);
   useEffect(() => muffle(hud?.out ?? false), [hud?.out]);
   /** The microphone button. Switching on asks the browser; a refusal opens the gate with what to do, and the player can keep listening. */
   const toggleMic = async () => {
@@ -396,7 +398,8 @@ export default function App() {
   // The title screen is the bar on a busy night.
   // Only the barman works in the bar: no computer guests, not even on the title screen. Strangers ride the bus (src/scene/busride.ts).
   useEffect(() => { if (ready) engine.current?.simulate(null, screen === 'title' ? 0 : null); }, [ready, screen]);
-  const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next); };
+  // The wardrobe opened from the bar keeps the hero on the spot they stood on.
+  const go = (next: typeof screen) => { setMenu(null); setOpen(null); setScreen(next); engine.current?.setMode(next === 'quick' ? 'edit' : next, screen === 'play' && next === 'edit'); };
 
   /** Goes into the bar as the hero on the badge. The microphone is not needed: without it the player listens, and is asked when they try to talk. */
   const enterBar = async () => {
