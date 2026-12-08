@@ -38,9 +38,32 @@ Ukrainian online bar: React 19 HUD over a Three.js scene, one Node server (HTTP 
 | Rig, IK, sockets, expressions, clothes | `technical-artist` | claude-sonnet-4-6 |
 | Brief, states, feedback table, Ukrainian copy, feature review (no code) | `game-designer` | claude-sonnet-4-6 |
 | Sound effects, mix, mute and volume, haptics (`src/ui/sound.ts`) | `audio-director` | claude-sonnet-4-6 |
-| Tests, types, lint, PR text, small fixes | `qa-engineer` | claude-haiku-4-5 |
+| Tests, types, lint, PR text, small fixes, release notes | `qa-engineer` | claude-haiku-4-5 |
+| New minigame: design critique, rules, isolated state | `minigame-architect` | claude-sonnet-4-6 |
+| Telegram login, bot, Mini App controls, fallbacks | `tg-controls-expert` | claude-sonnet-4-6 |
 
-Delegate only when the user asks or a slash command does it: `/plan-feature`, `/build-ui`, `/qa-check`, `/game-brief`, `/game-review`. Small edits stay in the current session. `architect` plans and reviews; it does not write features.
+Delegate only when the user asks or a slash command does it: `/start-task`, `/new-minigame`, `/plan-feature`, `/build-ui`, `/qa-check` (`/qa-pass`), `/game-brief`, `/game-review`, `/cut-release`. One specialist per task; two only when their folders do not overlap. Small edits stay in the current session. `architect` plans and reviews; it does not write features. Routing details: [AGENTS.md](AGENTS.md).
+
+## Workflow: one task at a time
+
+1. **Preflight**: `git status --short`, `git branch -vv`, `git fetch origin`. Stop and report if unrelated files are dirty or the branch is behind its remote.
+2. **One task per turn.** Never bundle unrelated work. Suggest `/clear` between unrelated tasks.
+3. **Classify before coding:**
+   - `SMALL FIX`: 1 or 2 files, an isolated bug, copy, style or token tweak, one small asset. State the fix, build it, verify, log it.
+   - `BIG CHANGE`: new mechanic or minigame, state, schema or socket change, Telegram flow change, multi-file scene, character or rig work. Plan first (plan mode or `/plan-feature`), split into atomic steps, build one step at a time and verify after each.
+4. **Rollback**: a step that fails verification is fixed or reverted before the next step starts.
+5. **Verification gate**: `npm run typecheck`, `npm run lint` and the relevant tests pass, and `git status` shows only the task's files, before calling a task done.
+6. **Telegram check**: only when the change touches sign-in, account linking, invites, HUD controls or the bot. Then check the Telegram path and the fallback outside Telegram, or name the gap.
+
+## Release log
+
+- When a task is done, add one line to `docs/releases/NEXT_RELEASE.md` under `[FEAT]`, `[FIX]`, `[GAME]`, `[UI]`, `[3D]`, `[CHAR]`, `[TG]` or `[HOTFIX]`, and one line to `docs/ADMIN_LOG.md`.
+- `/cut-release` moves `NEXT_RELEASE.md` into `CHANGELOG.md` with a SemVer version (`patch` for fixes and hotfixes, `minor` for big changes and minigames), bumps `package.json`, and resets the file. Run it before `/go-live`.
+
+## Data and secrets
+
+- Socket messages and hall state stay typed in one shared contract; schema changes come as a new migration that can be undone by the next one.
+- Never read, print, log or commit `.env*`, keys or credentials. A hook blocks edits to `.env` files.
 
 ## Game design: the `game-studio` skill
 
