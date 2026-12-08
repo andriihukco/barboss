@@ -1,7 +1,7 @@
 import { NavGrid, type Point } from './logic';
 import { createNav } from './layout';
 import { THEME } from './theme';
-import { STAIR_CENTER, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
+import { STAIR_CENTER, Z0, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
 import { DEFAULT_LAYOUTS } from './floor-designs';
 import { MAZE_START, MAZE_Y } from './maze';
 
@@ -29,7 +29,7 @@ export const STAIR_RADIUS = 0.465;
 export const stairAngle = (y: number): number => Math.PI / 2 + (y / FLOOR_HEIGHT.upper) * Math.PI * 2;
 export interface StairPoint { x: number; y: number; z: number }
 /** Where the stairs are entered on a floor: just south of their foot, in the corridor downstairs and in the gap of the rail upstairs. */
-const stairFront = (floor: InteriorFloor, y: number): StairPoint => (floor === 'ground' ? { x: STAIR_CENTER.x, y, z: -12.45 } : { x: STAIR_CENTER.x, y, z: -12.4 });
+export const stairFront = (floor: InteriorFloor, y: number): StairPoint => (floor === 'ground' ? { x: STAIR_CENTER.x, y, z: -12.45 } : { x: STAIR_CENTER.x, y, z: -12.4 });
 /** The lowest and highest heights the stairs reach. */
 export const STAIR_BOTTOM = FLOOR_HEIGHT.basement, STAIR_TOP = FLOOR_HEIGHT.upper;
 /** The spot on the spiral at height `y`. */
@@ -63,6 +63,26 @@ export function stairWayFrom(y0: number, to: InteriorFloor): StairPoint[] {
 /** The way along the stairs from one floor to another, points with heights: onto the foot, round the column step by step, and off to the landing. */
 export function stairWay(from: InteriorFloor, to: InteriorFloor): StairPoint[] {
   return [stairFront(from, FLOOR_HEIGHT[from]), ...stairWayFrom(FLOOR_HEIGHT[from], to)];
+}
+/** Between the ground floor and the cellar the stairs pass under a closed floor: nobody sees that part. The hero walks to the edge of it,
+ *  the picture fades out, and they go on from the other side: on the cellar's flight at this height, or at the ground floor's foot. */
+export const FADE_Y = -1.5;
+/** The way to `to` from height `y0` on the stairs (or from a floor's level, `start` the step onto the foot), cut where it passes under the
+ *  ground floor: `first` is walked, then the picture fades and the hero is put at `jump` to walk `then`. No cut: `jump` is null. */
+export function stairLegs(y0: number, to: InteriorFloor, start: StairPoint[] = []): { first: StairPoint[]; jump: StairPoint | null; then: StairPoint[] } {
+  const y1 = FLOOR_HEIGHT[to];
+  if (y0 > FADE_Y + 1e-6 && to === 'basement') {
+    // Down: round the spiral to the ground floor's foot, then on from mid-flight in the cellar.
+    const first = y0 > 1e-6 ? [...start, ...stairWayFrom(y0, 'ground').slice(0, -1)] : [...start, stairSpot(Math.min(y0, 0))];
+    return { first, jump: stairSpot(FADE_Y), then: stairWayFrom(FADE_Y, 'basement') };
+  }
+  if (y0 < -1e-6 && y1 > -1e-6) {
+    // Up from the cellar: to the fade, then from the ground floor's foot on to the floor asked for.
+    const first = [...start]; if (y0 < FADE_Y) first.push(...stairWayFrom(y0, 'ground').filter((p) => p.y <= FADE_Y + 1e-6));
+    const foot = stairSpot(0);
+    return { first, jump: foot, then: to === 'ground' ? stairExit('ground') : stairWayFrom(0, to).slice(1) };
+  }
+  return { first: [...start, ...stairWayFrom(y0, to)], jump: null, then: [] };
 }
 /** Whether a hero at `p` on `floor`, pushing towards (dx, dz), is walking onto the stairs; and which way: up (1), down (-1), or 0 for a choice.
  *  On the ground floor both flights meet at the foot, so walking in asks which way (the «Сходи» menu) instead of guessing from the push:
@@ -138,12 +158,17 @@ export function mirrorAt(floor: 'upper' | 'basement'): Point & { yaw: number } {
   if (hit) return hit;
   const nav = navForFloor(floor), land = landingFor(floor), sides: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
   let found: (Point & { yaw: number }) | null = null;
+  // In the cellar it hangs on the stairwell's own wall, beside its door: the first thing seen on the way out of the stairs.
+  if (floor === 'basement' && !room) for (const x of [-1.8, 1.8, -2.1, 2.1]) {
+    const z = Z0 + 0.25, stand = { x, z: z + 1.1 };
+    if (nav.isFree(x, z) && nav.isFree(x - 0.45, z) && nav.isFree(x + 0.45, z) && nav.isFree(stand.x, stand.z) && nav.path(land, stand).length > 0) { found = { x, z, yaw: 0 }; break; }
+  }
   for (let r = 3; r <= 10 && !found; r += 0.5) for (let a = 0; a < 48 && !found; a++) {
     const x = Math.round((land.x + Math.cos((a / 48) * Math.PI * 2) * r) * 4) / 4, z = Math.round((land.z + Math.sin((a / 48) * Math.PI * 2) * r) * 4) / 4;
     if (!nav.isFree(x, z) || nearStairs({ x, z }, floor)) continue;
     for (const [dx, dz] of sides) {
-      // A wall right behind, the glass's width free on both sides, and a free spot to stand in front that the stairs lead to.
-      const behind = !nav.isFree(x - dx * 0.35, z - dz * 0.35), wide = nav.isFree(x + dz * 0.6, z - dx * 0.6) && nav.isFree(x - dz * 0.6, z + dx * 0.6);
+      // A wall right behind the whole glass (never a doorway), the glass's width free on both sides, and a free spot to stand in front that the stairs lead to.
+      const back = (k: number) => !nav.isFree(x - dx * 0.35 + dz * k, z - dz * 0.35 - dx * k), behind = back(0) && back(0.65) && back(-0.65), wide = nav.isFree(x + dz * 0.6, z - dx * 0.6) && nav.isFree(x - dz * 0.6, z + dx * 0.6);
       const stand = { x: x + dx * 1.1, z: z + dz * 1.1 };
       if (behind && wide && nav.isFree(stand.x, stand.z) && nav.isFree(x + dx * 0.6, z + dz * 0.6) && nav.path(land, stand).length > 0) { found = { x, z, yaw: Math.atan2(dx, dz) }; break; }
     }

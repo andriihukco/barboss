@@ -112,9 +112,13 @@ export class Stage {
   private hemi = new THREE.HemisphereLight('#fffaf2', '#c4b59e', 2.5);
   /** The floor whose light is shown: the cellar dark (everybody in it a dark figure), upstairs light like a summer sky. */
   private moodOf: InteriorFloor = 'ground';
+  private hellOn = false;
+  /** The maze through the cellar's mirror: a red, dim hell light, and everybody a dark figure. */
+  get hell(): boolean { return this.hellOn; }
+  set hell(on: boolean) { if (on !== this.hellOn) { this.hellOn = on; this.light(); } }
   setMood(floor: InteriorFloor): void { if (floor !== this.moodOf) { this.moodOf = floor; this.light(); } }
   /** The fog's reach by floor: close and black in the cellar, a soft haze upstairs. */
-  private fogReach(): [number, number] { return this.moodOf === 'basement' ? [2.5, 13] : this.moodOf === 'upper' ? [12, 40] : [24, 62]; }
+  private fogReach(): [number, number] { return this.moodOf === 'basement' ? [5, 20] : this.moodOf === 'upper' ? [12, 40] : [24, 62]; }
   /** Seen through the player's own eyes. */
   first = false;
   /** In first person: the player walks by themselves, so the eyes follow the way. */
@@ -166,9 +170,12 @@ export class Stage {
     glowMaterial.color.setScalar(lerp(1, 0.62, day)); this.outLamp.intensity = (1 - day) * 42;
     for (const l of this.lamps) l.intensity = lerp(5, 3, day);
     // The floor's own mood on top of the day's light.
-    if (this.moodOf === 'basement') {
-      this.hemi.color.set('#56627a'); this.hemi.groundColor.set('#0a070c'); this.hemi.intensity = 0.6; this.sun.intensity *= 0.08;
-      solidMaterial.color.multiplyScalar(0.55); personMaterial.color.setScalar(0.13); this.fog.color.set('#040306');
+    if (this.moodOf === 'maze' && this.hellOn) {
+      this.hemi.color.set('#ff6a48'); this.hemi.groundColor.set('#1a0303'); this.hemi.intensity = 1.7;
+      solidMaterial.color.set('#e08a78'); personMaterial.color.setScalar(0.22);
+    } else if (this.moodOf === 'basement') {
+      this.hemi.color.set('#7a8090'); this.hemi.groundColor.set('#1a1410'); this.hemi.intensity = 1.15; this.sun.intensity *= 0.08;
+      solidMaterial.color.multiplyScalar(0.72); personMaterial.color.setScalar(0.3); this.fog.color.set('#0b090c');
     } else if (this.moodOf === 'upper') {
       this.hemi.color.set('#fffdf7'); this.hemi.groundColor.set('#efe6ff'); this.hemi.intensity = 3.5;
       solidMaterial.color.lerp(new THREE.Color('#ffffff'), 0.6); personMaterial.color.copy(solidMaterial.color); this.fog.color.set('#f6f1ff');

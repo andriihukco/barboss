@@ -16,6 +16,9 @@ const PALETTES: [number, Palette][] = [
   [25, { wall: '#cbbbe8', low: '#a596c8', carpet: '#5d5378', ceil: '#e6def5', lamp: '#f1e3ff', fog: '#b7a8d6' }],
   [50, { wall: '#a9dccf', low: '#7db6a8', carpet: '#3e6b63', ceil: '#d8f0ea', lamp: '#d8fff6', fog: '#93c7b9' }],
 ];
+/** The maze seen through the cellar's mirror: embers and soot. */
+const HELL: Palette = { wall: '#5a1410', low: '#2e0807', carpet: '#1c0403', ceil: '#2a0606', lamp: '#ff6a2a', fog: '#3c0806' };
+const HELL_GOLD: Palette = { wall: '#9a3a12', low: '#5c1c08', carpet: '#2c0a04', ceil: '#4a1206', lamp: '#ffb04a', fog: '#6a1a08' };
 const GOLD: Palette = { wall: '#f1c84b', low: '#c99a2c', carpet: '#8a5a12', ceil: '#fbe7a6', lamp: '#fff2bf', fog: '#e8c262' };
 export const paletteAt = (c: Cell): Palette => PALETTES.reduce((p, [from, pal]) => (depthOf(c) >= from ? pal : p), PALETTES[0][1]);
 const key = (c: Cell) => `${c.i},${c.j}`;
@@ -39,6 +42,8 @@ export class MazeWorld {
   private cat: { home: string; mesh: THREE.Group; way: THREE.Vector3[]; at: number; pos: THREE.Vector3; done: boolean } | null = null;
   private cats = new Map<string, THREE.Group>();
   seed = 0;
+  /** Built in hell's colours (entered through the cellar's mirror). Rooms are let go when the maze is left, so the next visit builds anew. */
+  hell = false;
   /** A room whose kind is told once on arrival (the HUD and the server both note it). */
   onRoom: (c: Cell, kind: ReturnType<typeof roomKind>) => void = () => undefined;
 
@@ -107,7 +112,8 @@ export class MazeWorld {
     s.mesh.visible = false; s.halo.visible = false;
   }
   back(id: string): void { this.taken.delete(id); const s = this.shown.get(id); if (s) { s.mesh.visible = true; s.halo.visible = true; } }
-  fogColor(c: Cell): string { return roomKind(this.seed, c) === 'golden' ? GOLD.fog : paletteAt(c).fog; }
+  fogColor(c: Cell): string { return this.pal(c).fog; }
+  private pal(c: Cell): Palette { const gold = roomKind(this.seed, c) === 'golden'; return this.hell ? (gold ? HELL_GOLD : HELL) : gold ? GOLD : paletteAt(c); }
 
   private drop(k: string): void {
     const r = this.rooms.get(k);
@@ -121,7 +127,7 @@ export class MazeWorld {
   }
 
   private build(c: Cell): void {
-    const kind = roomKind(this.seed, c), pal = kind === 'golden' ? GOLD : paletteAt(c), flip = kind === 'flip';
+    const kind = roomKind(this.seed, c), pal = this.pal(c), flip = kind === 'flip';
     const { x, z } = cellCenter(c), y = MAZE_Y, h = CELL / 2, o = doorsOf(this.seed, c), b = new Builder(this.pack);
     const group = new THREE.Group(), pickers: THREE.Mesh[] = [];
     // The carpet and the ceiling; in a flipped room they swap, lamps and all.

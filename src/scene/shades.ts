@@ -16,7 +16,7 @@ export class Shades {
   private dir = new THREE.Vector3();
 
   constructor() {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 4; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: '#07060b', transparent: true, opacity: 0, depthWrite: false, fog: false });
       const mesh = new THREE.Group();
       // A tall thin body that frays towards the floor, a head, and drooping shoulders: read as a person only at a glance.
@@ -28,8 +28,8 @@ export class Shades {
     }
   }
 
-  /** `on` while the hero is in the cellar. */
-  update(dt: number, on: boolean, nav: NavGrid, hero: THREE.Vector3, camera: THREE.Camera): void {
+  /** `on` while the hero is in the cellar or the hellish maze; `often` there: they come more often. */
+  update(dt: number, on: boolean, nav: NavGrid, hero: THREE.Vector3, camera: THREE.Camera, often = false): void {
     for (const f of this.figures) {
       if (!f.mesh.visible) continue;
       f.t += dt;
@@ -42,7 +42,7 @@ export class Shades {
     }
     if (!on) { this.wait = 5; return; }
     if ((this.wait -= dt) > 0) return;
-    this.wait = 9 + Math.random() * 10;
+    this.wait = often ? 3 + Math.random() * 4 : 9 + Math.random() * 10;
     const f = this.figures.find((x) => !x.mesh.visible);
     if (!f) return;
     // A free spot 5 to 9 m ahead of the lens, past the hero, up to 40° off the middle of the view.
