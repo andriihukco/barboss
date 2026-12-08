@@ -26,12 +26,12 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   if (s.a && s.a !== r.sim.appearance) r.sim.setAppearance(s.a);
   r.seen = performance.now();
   // Somebody riding the bus is not on the street for the others.
-  const away = (s.pose as string) === 'away', dress = (s.pose as string) === 'dress';
+  const away = (s.pose as string) === 'away', screen = (s.pose as string) === 'screen';
   r.sim.holder.visible = !away;
   if (away) return;
-  // In the wardrobe: still in the hall, but see-through, standing still while they dress.
-  r.sim.seeThrough(dress);
-  if (dress) s = { ...s, pose: 'idle' };
+  // In the wardrobe or another interface: still in the hall, drawn as a digital projection, standing (or sitting) still meanwhile.
+  r.sim.seeThrough(screen);
+  if (screen) s = { ...s, pose: 'idle' };
   if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h}`;
   if (key === r.last) return;
