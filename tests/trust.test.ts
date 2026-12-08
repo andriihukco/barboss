@@ -7,7 +7,6 @@ import { clientAddress, createApp, takeFrom, type App } from '../server/app';
 import { openDb, type Db } from '../server/db';
 import { CHAT_BURST, Halls, ORDER_MIN_AGE, SING_MIN, type Member } from '../server/halls';
 import { Matches } from '../server/matches';
-import { SERVER_PAID } from '../server/social';
 import { COCKTAILS } from '../src/game/content';
 import { KEEPER } from '../src/game/layout';
 
@@ -44,8 +43,10 @@ const fresh = (uid: string) => db.query(`update public.profiles set last_reward 
 
 test('a browser cannot claim any reward the server judges', async () => {
   const a = await player('Claimer01');
-  for (const kind of SERVER_PAID) await assert.rejects(a.rpc('claim_reward', { kind }), /no_reward/, kind);
-  for (const kind of ['serve_perfect', 'serve_ok', 'duel_win', 'karaoke']) assert.ok(SERVER_PAID.has(kind), kind);
+  // Every reward the database knows, so a new game's prize is covered the day it is added.
+  const kinds = (await db.query(`select kind from public.rewards where kind <> 'dishes'`)).rows.map((r) => String(r.kind));
+  for (const kind of ['serve_perfect', 'karaoke', 'dice_win', 'chess_win', 'sea_win']) assert.ok(kinds.includes(kind), kind);
+  for (const kind of kinds) { await fresh(a.uid); await assert.rejects(a.rpc('claim_reward', { kind }), /no_reward/, kind); }
   assert.equal(await wallet(a.uid), 1000, 'nothing was paid');
 });
 
