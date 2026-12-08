@@ -1,10 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BASES, EFFECTS, GARNISHES, isCocktail, MENU, MIXERS, SECRETS, type Beverage, type Kind, type Reward, type Secret } from '../game/content';
+import { EFFECTS, isCocktail, MENU, SECRETS, type Beverage, type Kind, type Secret } from '../game/content';
 import { FIND } from '../game/maze';
 import { starsText } from '../game/wear';
-import { judgeMix, type Mix } from '../game/logic';
 import type { Profile } from '../net/store';
-import type { Order } from '../scene/crowd';
 import { Shot } from './Shot';
 import { Grabber, useSheet } from './Sheet';
 
@@ -52,10 +50,10 @@ const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string;
 
 /** The menu's sections: name, the kinds in it, and what a working player picks from to serve one of them. */
 const SECTIONS: [string, Kind[], string][] = [['Коктейлі', ['cocktail'], ''], ['Кава й чай', ['coffee', 'tea'], 'Кавомашина'], ['Соки', ['soft'], 'Сік'], ['Пиво', ['beer'], 'Кран'], ['Вино', ['wine'], 'Пляшка'], ['Міцне', ['spirit'], 'Пляшка']];
-const sectionOf = (d: Beverage) => SECTIONS.find((s) => s[1].includes(d.kind))!;
+export const sectionOf = (d: Beverage) => SECTIONS.find((s) => s[1].includes(d.kind))!;
 const NEED: Record<string, string> = { thirst: 'спрага', energy: 'енергія', fun: 'настрій' };
 /** What a row says under the name: a cocktail's recipe, otherwise what the glass does. */
-const about = (d: Beverage): string => {
+export const about = (d: Beverage): string => {
   if (isCocktail(d)) return `${d.base}, ${d.mixer.toLowerCase()}, ${d.garnish.toLowerCase()}`;
   const { gives, liver } = EFFECTS[d.kind], text = [...Object.entries(gives).map(([k, v]) => `${NEED[k]} +${v}`), ...(liver ? ['печінка ' + `−${-liver}`] : [])].join(', ');
   return text[0].toUpperCase() + text.slice(1);
@@ -87,32 +85,6 @@ export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, on
             </div>
           );
         })}
-      </>}
-    </Modal>
-  );
-}
-
-const EMPTY: Mix = { base: null, mixer: null, garnish: null };
-export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; onShake: () => void; onServe: (o: Order, mix: Mix, r: Reward | null) => void; onClose: () => void }) {
-  const [id, setId] = useState<string | null>(null);
-  const [mix, setMix] = useState<Mix>(EMPTY);
-  const [recipe, setRecipe] = useState(false);
-  const order = orders.find((o) => o.simId === id) ?? orders[0];
-  useEffect(() => { setMix(EMPTY); setRecipe(false); }, [order?.simId]);
-  const group = (title: string, key: keyof Mix, opts: string[]) => (
-    <div className="mb-3"><h3 className="mb-1 text-sm font-extrabold">{title}</h3><div className="flex flex-wrap gap-1.5">{opts.map((o) => <button key={o} className="chip" aria-pressed={mix[key] === o} onClick={() => setMix((m) => ({ ...m, [key]: o }))}>{o}</button>)}</div></div>
-  );
-  return (
-    <Modal title="Ваша зміна" onClose={onClose} side>
-      {!order ? <p className="py-6 text-center font-bold">Замовлень поки немає</p> : <>
-        <div className="mb-3 flex flex-wrap gap-1.5">{orders.map((o) => <button key={o.simId} className="chip" aria-pressed={o === order} onClick={() => setId(o.simId)}>{o.name}</button>)}</div>
-        <div className="mb-3 rounded-xl bg-cream-2 p-3"><b>«{order.drink.name}»</b>
-          {isCocktail(order.drink) && (recipe ? <div className="text-sm">{about(order.drink)}</div> : <button className="ml-3 font-bold text-cherry underline" onClick={() => setRecipe(true)}>Рецепт</button>)}
-        </div>
-        {isCocktail(order.drink)
-          ? <>{group('Основа', 'base', BASES)}{group('Наповнювач', 'mixer', MIXERS)}{group('Прикраса', 'garnish', GARNISHES)}</>
-          : group(sectionOf(order.drink)[2], 'base', MENU.filter((d) => sectionOf(order.drink)[1].includes(d.kind)).map((d) => d.name))}
-        <button className="btn btn-primary w-full" disabled={isCocktail(order.drink) ? !mix.base || !mix.mixer || !mix.garnish : !mix.base} onClick={() => { if (isCocktail(order.drink)) onShake(); onServe(order, mix, judgeMix(order.drink, mix)); setMix(EMPTY); }}>{isCocktail(order.drink) ? 'Змішати й подати' : 'Налити й подати'}</button>
       </>}
     </Modal>
   );

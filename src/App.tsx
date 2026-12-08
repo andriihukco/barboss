@@ -1,16 +1,16 @@
 import { syncClock } from './net/clock';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
-import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Beverage, type Reward, type Secret } from './game/content';
+import { COCKTAILS, HOUSE_ADS, MENU, WATER_EFFECT, type Ad, type Beverage, type Reward, type Secret } from './game/content';
 import { adStore } from './net/ads';
-import { enterHall, type DuelMessage, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
+import { enterHall, type DuelMessage, type BarEvent, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
 import { cannotSmoke, firstSmokable, isLighter, lighterOf, type Lighter, type Smokable } from './game/smoking';
 import { ME, Voice } from './net/voice';
-import { asProfile, store, testMoney, type Profile, type PublicProfile } from './net/store';
+import { asProfile, refusal, store, testMoney, type Profile, type PublicProfile } from './net/store';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
@@ -51,7 +51,10 @@ import { party } from './net/party';
 import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
-import { DrinkMenu, Modal, Shift } from './ui/Modals';
+import { DrinkMenu, Modal } from './ui/Modals';
+import { OrderTicket } from './ui/OrderTicket';
+import type { BarOrder, BarTicket } from './game/barorders';
+import { judgeMix } from './game/logic';
 import { Pharmacy } from './ui/Pharmacy';
 import { Vending } from './ui/Vending';
 import { Zoo } from './ui/Zoo';
@@ -83,6 +86,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 // The maze panel loads with the maze (it is never on the first screen).
 // The piano opens only at the piano.
+const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Piano = lazy(() => import('./ui/Piano').then((m) => ({ default: m.Piano })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 import './ui/passport.css';
@@ -237,6 +241,9 @@ export default function App() {
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
   useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); reload(); } }; addEventListener('bb-piano-pay', f); return () => removeEventListener('bb-piano-pay', f); }, [reload]);
+  // The first counter kept by a player: their line of orders, and a guest's own order in somebody else's line.
+  const [line1, setBarLine] = useState<BarOrder[]>([]), [ticket, setTicket] = useState<BarTicket | null>(null), [mixing, setMixing] = useState({ busy: false, attempt: 0, note: '' });
+  const barSeen = useRef({ line: 0, waiting: false, working: false });
   /** The server paid for a drink served or a song sung. */
   useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); say(`+${pay} ₴`); reload(); } }; addEventListener('bb-paid', f); return () => removeEventListener('bb-paid', f); }, [reload, say]);
   const prize = useCallback((n: number) => { engine.current?.feed({ fun: 25 }); ding(); track.earn(n); reload(); }, [reload]);
@@ -298,7 +305,8 @@ export default function App() {
     } else if (e.type === 'water') {
       ding(); say('Пиш воду');
       engine.current?.feed(WATER_EFFECT.gives);
-    } else if (e.type === 'endWork') setOpen((o) => (o?.type === 'work' ? null : o));
+    } else if (e.type === 'endWork') { barSeen.current.working = false; hall.current?.tend(false); setBarLine([]); setOpen((o) => (o?.type === 'work' ? null : o)); }
+    else if (e.type === 'work') { barSeen.current.working = true; hall.current?.tend(true); setMixing({ busy: false, attempt: 0, note: '' }); setOpen(e); }
     else if (e.type === 'bus') setOnBus(e.on ? { from: e.from, to: e.to, depart: e.depart, arrive: e.arrive } : null);
     else if (isMatch(e.type)) setOpen({ type: 'table', game: e.type });
     else if (e.type === 'tablegames') setOpen({ type: 'menu', at: 'table' });
@@ -516,6 +524,8 @@ export default function App() {
   };
   const buyDrink = async (c: Beverage) => {
     const target = open;
+    // A player behind the counter makes it: the order joins their line and is paid when served.
+    if (target?.type === 'order' && engine.current?.playerBehindBar() && hall.current?.order(c.id)) { setOpen(null); setTicket((t) => t ?? { state: 'wait', drink: c.id }); return; }
     if (!(await run(() => store.buy(c.id)))) return;
     track.buy(c.id);
     ding(); setOpen(null);
@@ -523,6 +533,29 @@ export default function App() {
     const by = engine.current?.prepare(c, () => engine.current?.drink(c));
     if (by) say(`${by} готує: ${c.name}`);
   };
+  /** What the server says about the bar's line. */
+  const barNews = useRef<(e: BarEvent) => void>(() => undefined);
+  barNews.current = (e) => {
+    const seen = barSeen.current;
+    if (e.t === 'reset') { seen.line = 0; seen.waiting = false; setBarLine([]); setTicket(null); setMixing({ busy: false, attempt: 0, note: '' }); if (e.back && seen.working) hall.current?.tend(true); }
+    else if (e.t === 'bq') { if (e.orders.length > seen.line) ding(); seen.line = e.orders.length; setBarLine(e.orders); }
+    else if (e.t === 'bs') {
+      setMixing((m) => ({ busy: false, attempt: m.attempt + (e.state === 'redo' ? 1 : 0), note: e.state === 'redo' ? 'Рецепт не той. Змішайте ще раз' : e.state === 'gone' ? 'Гість уже не чекає' : e.state === 'no' ? 'Гість не зміг заплатити' : '' }));
+      if (e.state === 'ok') { ding(); say(e.pay > 0 ? `Подано: ${e.name} · +${e.pay} ₴` : `Подано: ${e.name}`); engine.current?.serveMixed(); if (e.pay > 0) { track.earn(e.pay); reload(); } }
+    } else {
+      const c = MENU.find((d) => d.id === e.drink);
+      if (!c) return;
+      if (e.state === 'wait') { seen.waiting = true; setTicket(e); return; }
+      if (e.state === 'no' && e.error === 'one_order') return say(refusal(e.error));
+      const waited = seen.waiting;
+      seen.waiting = false; setTicket(null);
+      if (e.state === 'no') return say(refusal(e.error ?? ''));
+      if (e.state === 'served') { track.buy(c.id); ding(); reload(); engine.current?.drink(c); say(`Готово: ${c.name}`); return; }
+      // Nobody could take it: bought the usual way.
+      void run(() => store.buy(c.id)).then((p) => { if (!p) return; track.buy(c.id); ding(); if (waited) say(`${c.name}: налито без черги`); const by = engine.current?.prepare(c, () => engine.current?.drink(c)); if (by && !waited) say(`${by} готує: ${c.name}`); });
+    }
+  };
+  useEffect(() => { const f = (e: Event) => barNews.current((e as CustomEvent<BarEvent>).detail); addEventListener('bb-bar', f); return () => removeEventListener('bb-bar', f); }, []);
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
@@ -568,12 +601,17 @@ export default function App() {
       {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} onPhone={() => { close(); setPhone(true); }} />}
       {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
-      {hud && open?.type === 'work' && <Shift orders={hud.orders} onClose={close} onShake={() => engine.current?.shake()} onServe={(o, mix, r) => {
-          if (!o.id) return say('Замовлення ще не дійшло до бару. Зачекайте секунду');
+      {hud && open?.type === 'work' && <Suspense fallback={null}><Shift {...mixing} onClose={close} onShake={() => engine.current?.shake()}
+        orders={[...line1.flatMap((o) => { const d = MENU.find((x) => x.id === o.drink); return d ? [{ key: o.id, name: o.name, drink: d }] : []; }), ...hud.orders.map((o) => ({ key: o.simId, name: o.name, drink: o.drink }))]}
+        onServe={(o, mix) => {
+          if (line1.some((x) => x.id === o.key)) { setMixing((m) => ({ ...m, busy: true, note: '' })); hall.current?.mixed(o.key, mix); return; }
+          const npc = hud.orders.find((x) => x.simId === o.key);
+          if (!npc?.id) return say('Замовлення ще не дійшло до бару. Зачекайте секунду');
           // The server judges the mix against the order it handed out, and pays.
-          engine.current?.serve(o); hall.current?.serve(o.id, mix);
-          if (!r) say('Гість не заплатив: рецепт не той');
-        }} />}
+          engine.current?.serve(npc); hall.current?.serve(npc.id, mix);
+          if (!judgeMix(npc.drink, mix)) say('Гість не заплатив: замовляли інше');
+        }} /></Suspense>}
+      {playing && !bare && !office && !open && !inGame && ticket && (() => { const d = MENU.find((x) => x.id === ticket.drink); return d && <OrderTicket drink={d.name} price={d.price} place={ticket.place} by={ticket.by} onCancel={() => { hall.current?.unorder(); barSeen.current.waiting = false; setTicket(null); say('Замовлення скасовано'); }} />; })()}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} />}
