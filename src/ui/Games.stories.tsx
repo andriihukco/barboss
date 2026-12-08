@@ -1,4 +1,4 @@
-import { inBar } from '../../.storybook/gameLink';
+import { inBar } from './testing/inBar';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Arcade } from './Games';
 
