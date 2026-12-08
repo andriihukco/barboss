@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { Cocktail } from '../game/content';
+import type { Beverage } from '../game/content';
 import type { Pose } from '../models/Animator';
 import { HELD, sipReach, sipTilt } from '../models/gesture';
+import type { HandShape } from '../models/hands';
 import type { Appearance } from '../models/look';
-import { glassMesh, glassSize, gripAt, setLevel } from './glass';
+import { glassMesh, glassSize, gripAt, offSaucer, setLevel, vesselShape } from './glass';
 import { ViewHand, place } from './viewhand';
 
 /**
@@ -25,10 +26,10 @@ export class DrinkerHand {
   private level = 1;
   private down = 0;
 
-  constructor(look: Appearance, c: Cocktail) {
+  constructor(look: Appearance, c: Beverage) {
     const { h } = glassSize(c), { at, wall } = gripAt(c);
-    this.hand = new ViewHand('Left', look, c.glass);
-    this.glass = glassMesh(c);
+    this.hand = new ViewHand('Left', look, vesselShape(c.glass) as HandShape);
+    this.glass = offSaucer(glassMesh(c));
     // As on the body (Sim.holdGlass): upright along the thumb, against the palm, the fingers round it.
     this.glass.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0)));
     this.glass.position.set(HELD.glass.along, -(HELD.glass.palm + wall), -at);

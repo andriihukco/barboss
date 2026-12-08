@@ -6,7 +6,6 @@ import type { Pack } from '../models/pack';
 import { wearDesigns } from '../models/patterns';
 import type { PetWear } from '../models/pets';
 import { Person } from '../models/Person';
-import { GOODS } from './goods';
 import { Pet } from './Pet';
 
 /** Soft studio light: real reflections on glass, foil and card. */
@@ -21,7 +20,9 @@ export function lightStudio(r: THREE.WebGLRenderer, scene: THREE.Scene): void {
 let studio: { r: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null;
 let pack: Pack | null = null;
 /** Products are photographed while the game loads, so menus open with their pictures. */
-export function openStudio(p: Pack): void { pack = p; for (const id of Object.keys(GOODS)) shoot({ goods: id }, () => undefined); }
+export function openStudio(p: Pack): void { pack = p; void products().then(({ GOODS }) => { for (const id of Object.keys(GOODS)) shoot({ goods: id }, () => undefined); }, () => undefined); }
+/** The product models are a chunk of their own: the first screen does not wait for them. */
+const products = () => import('./goods');
 const cloth = wearDesigns(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
 
 /** Where the camera looks on a person: height, visible height, turn of the body. */
@@ -49,8 +50,8 @@ function person(look: Appearance, frame: Frame, scale = 1): Promise<string> {
   p.dispose();
   return url;
 }
-function goods(id: string): Promise<string> {
-  const g = GOODS[id](), b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3());
+async function goods(id: string): Promise<string> {
+  const g = (await products()).GOODS[id](), b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3());
   const url = draw(g, 220, 220, b.getCenter(new THREE.Vector3()), Math.max(s.y * 1.12 + s.z * 0.3, (s.x + s.z * 0.4) * 1.12), new THREE.Vector3(0.45, 0.32, 1));
   g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); } } });
   return url;

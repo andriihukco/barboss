@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Av } from './textures';
-import { type Ad, type Cocktail } from '../game/content';
+import { EFFECTS, type Ad, type Beverage } from '../game/content';
 import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
@@ -30,7 +30,7 @@ import { heldOf } from './held';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
 import { DRAW, coughAt, drawHurt, type Lighter, type Smokable } from '../game/smoking';
-import { Drink, type DrinkState, type GlassPlace } from './drink';
+import { Drink, SIPS, type DrinkState, type GlassPlace } from './drink';
 import type { DrinkerHand } from './drinkHand';
 import { AimArc } from './aim';
 import { glassMesh, setLevel } from './glass';
@@ -170,6 +170,9 @@ export class Engine {
   /** The first-visit scene: no walking or clicking, and the barman talks. */
   private locked = false;
   private keeperTalks = false;
+  /** The barman's work on an order (scene/prepare, loaded after the first screen). */
+  private making: typeof import('./prepare') | null = null;
+  private job: { who: number; work: import('./prepare').Preparing } | null = null;
   private last = 0;
   private working = false;
   private singing = false;
@@ -267,6 +270,7 @@ export class Engine {
     this.scene.add(this.player.holder, this.pianoKeys.group); this.player.keyboard = this.pianoKeys;
     await breathe();
     this.crowd = new Crowd(this.scene, this.pack, this.nav, () => [this.player.seat, ...[...this.remotes.values()].map((r) => r.sim.seat)]);
+    void import('./prepare').then((m) => { if (this.disposed) return; this.making = m; this.scene.add(m.beerTap()); });
     this.crowd.onOrder = (o) => this.askOrder({ sim: o.simId, drink: o.drink.id });
     this.crowd.gate = () => this.stage.street.traffic.gate;
     
@@ -782,7 +786,7 @@ export class Engine {
   private meet(sim: Sim, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const i = this.crowd.keepers.indexOf(sim), real = this.remotes.has(sim.id);
     if (i === 0 && this.crowd.barman.duty !== 'duty') return menu(sim.appearance.name, [['talk', 'Побалакати'], ['wave', 'Помахати']], (id) => { if (id === 'wave') { this.player.yaw = this.facing(sim); this.player.act('wave', 2.5); } else this.approach(sim, () => this.talk(sim)); });
-    if (i >= 0) { const s = STATIONS.find((x) => x.id === `bar${i}`)!.spot; return menu(`За стійкою ${sim.appearance.name}`, [['order', 'Замовити коктейль'], ['talk', 'Побалакати']], (id) => this.go(s, () => { this.player.yaw = s.yaw; if (id === 'order') this.doStation('order'); else this.talk(sim); })); }
+    if (i >= 0) { const s = STATIONS.find((x) => x.id === `bar${i}`)!.spot; return menu(`За стійкою ${sim.appearance.name}`, [['order', 'Замовити напій'], ['talk', 'Побалакати']], (id) => this.go(s, () => { this.player.yaw = s.yaw; if (id === 'order') this.doStation('order'); else this.talk(sim); })); }
     const acts: [string, string][] = real ? [['profile', 'Профіль'], ['aura', '+1 аура'], ['wave', 'Помахати'], ['games', 'Грати разом'], ['mute', 'Вимкнути або ввімкнути голос']] : [['talk', 'Поговорити'], ['games', 'Грати разом'], ['wave', 'Помахати']];
     if (!real) acts.push(['treat', 'Пригостити']);
     menu(sim.appearance.name, acts, (id) => {
@@ -1032,8 +1036,27 @@ export class Engine {
   private counterEmpty(): boolean { return this.crowd.barman.counter(this.crowd.counterTaken) !== null; }
   /** The bell on the first counter: Пилип comes back. */
   ringBell(): void { this.crowd.barman.call(); }
+  /**
+   * The barman at the counter the player stands by makes the order, then `then` hands it over. With nobody there to make it, it is handed
+   * over at once. @returns the barman's name while it is being made, else null.
+   */
+  prepare(c: Beverage, then: () => void): string | null {
+    this.job?.work.finish(false); this.job = null;
+    const i = this.crowd.keepers.findIndex((k, n) => k.holder.visible && k.pos.distanceTo(this.player.pos) < 4.5 && (n > 0 || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
+    if (!this.making || i < 0) { then(); return null; }
+    const who = this.crowd.keepers[i];
+    this.job = { who: i, work: new this.making.Preparing(this.scene, who, this.nav, c, i === 0, then) };
+    return who.appearance.name;
+  }
+  /** Every frame: the order in the making. A player stepping behind the first counter gets the glass handed over at once. */
+  private brew(dt: number): void {
+    const j = this.job;
+    if (j && j.who === 0 && (this.crowd.barman.duty !== 'duty' || this.crowd.counterTaken)) { this.job = null; j.work.finish(false); }
+    else if (j?.work.update(dt) && this.job === j) this.job = null;
+    this.crowd.preparing = this.job?.who === 0;
+  }
   /** The bought glass goes into the hand, seen through the player's own eyes; it is sipped with «Відпити» and carried anywhere. */
-  drink(c: Cocktail): void {
+  drink(c: Beverage): void {
     this.getOff();
     this.did('drink');
     // The glass goes in the left hand: a cigarette in the right one stays lit.
@@ -1043,10 +1066,11 @@ export class Engine {
     void import('./drinkHand').then(({ DrinkerHand: H }) => { if (this.glass !== g) return; this.drinkHand?.dispose(); this.drinkHand = new H(this.player.appearance, c); this.scene.add(this.drinkHand.group); });
     this.eyesOn(); this.pushHud();
   }
-  /** One sip: the needs a whole glass used to give, a fifth at a time. */
+  /** One sip: a fifth of what a whole glass of this kind gives (EFFECTS). */
   sip(): void {
     if (this.cig?.state.busy || !this.glass?.sip()) return;
-    this.needs = addNeeds(this.needs, { thirst: 9, fun: 2.4 }); this.hurt({ liver: -2.8 }); this.pushHud();
+    const { gives, liver } = EFFECTS[this.glass.c.kind];
+    this.needs = addNeeds(this.needs, Object.fromEntries(Object.entries(gives).map(([k, v]) => [k, v / SIPS]))); if (liver) this.hurt({ liver: liver / SIPS }); this.pushHud();
   }
   putGlass(): void { this.glass?.put(); }
   /** The glass leaves the hand without anybody being told (a reset). */
@@ -1150,12 +1174,12 @@ export class Engine {
   nearbyGuests(): number { return this.guestsNear().length; }
   private guestsNear(): Sim[] { return [...this.crowd.sims.values()].filter((x) => !this.crowd.isKeeper(x.id) && x.holder.visible && !x.moving && x.pos.distanceTo(this.player.pos) < 9).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 5); }
   /** A round: everyone close by gets a glass, the bar cheers, and the host feels the company. */
-  round(c: Cocktail): void {
+  round(c: Beverage): void {
     for (const s of this.guestsNear()) s.hold(c);
     this.crowd.cheer(); this.drink(c);
     this.needs = addNeeds(this.needs, { social: 40, fun: 15 }); this.did('talk');
   }
-  treat(simId: string, c: Cocktail): void {
+  treat(simId: string, c: Beverage): void {
     const s = this.crowd.sims.get(simId);
     if (!s) return;
     const order = this.crowd.orders.find((x) => x.simId === simId);
@@ -1215,7 +1239,7 @@ export class Engine {
   barmanTalks(on: boolean): void { this.keeperTalks = on; }
   /** The free first cocktail: the player is already at the bar. */
   /** The free first cocktail: seen through the newcomer's own eyes, the glass comes up for the first sip, then the view goes back. The glass stays in the hand. */
-  welcomeDrink(c: Cocktail): void {
+  welcomeDrink(c: Beverage): void {
     this.drink(c);
     setTimeout(() => {
       this.sip();
@@ -1487,6 +1511,7 @@ export class Engine {
     { const r = this.riders; r.length = 0; r.push(this.player); for (const m of this.remotes.values()) r.push(m.sim); this.bikes.update(r); }
     // Пилип keeps the counter unless a player stands behind it, here or in another browser. Never during the welcome: he greets the newcomer.
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
+    this.brew(dt);
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.currentFloor === 'basement' && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }

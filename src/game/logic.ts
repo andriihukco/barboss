@@ -1,7 +1,9 @@
-import type { Cocktail, Reward } from './content';
+import { isCocktail, type Beverage, type Reward } from './content';
 
 export interface Mix { base: string | null; mixer: string | null; garnish: string | null }
-export function judgeMix(c: Cocktail, m: Mix): Reward | null {
+export function judgeMix(c: Beverage, m: Mix): Reward | null {
+  // Anything but a cocktail is one choice (the right tap, bottle or button, sent as `base`) and pays as a simple serve.
+  if (!isCocktail(c)) return m.base === c.name ? 'serve_ok' : null;
   const hits = +(m.base === c.base) + +(m.mixer === c.mixer) + +(m.garnish === c.garnish);
   return hits === 3 ? 'serve_perfect' : hits === 2 ? 'serve_ok' : null;
 }

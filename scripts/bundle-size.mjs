@@ -1,11 +1,11 @@
 // The JavaScript a player downloads before the first screen, compressed: everything in dist/assets except the chunks named in LATER,
 // which load only when needed (the Admin panel for admins, the piano at the piano, the mirrors after the first screen, the maze and its panel when a player first opens a mirror,
-// the first-person hands when a player first smokes or drinks, the cellar's shades and sounds on the first visit to the cellar, the skies upstairs and in the heavenly maze, the bus cabin on the first ride).
+// the first-person hands when a player first smokes or drinks, the cellar's shades and sounds on the first visit to the cellar, the skies upstairs and in the heavenly maze, the bus cabin on the first ride, the barman's pouring and the product pictures' models after the first screen).
 // Fails above the limit (default 550 kB), so a heavy dependency cannot slip in. Needs `npm run build` first. Usage: node scripts/bundle-size.mjs [limit in kB]
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LATER = ['Admin-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-'];
+const LATER = ['Admin-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-', 'prepare-', 'goods-'];
 const limit = Number(process.argv[2] ?? 550), dir = 'dist/assets';
 let files;
 try { files = readdirSync(dir).filter((f) => f.endsWith('.js')); } catch { console.error('Build first: npm run build'); process.exit(2); }

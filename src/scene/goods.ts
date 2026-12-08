@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COCKTAILS, SECRETS, type Cocktail } from '../game/content';
+import { COCKTAILS, DRINKS, SECRETS, type Beverage, type Vessel } from '../game/content';
+import { VESSEL_DATA } from './glass';
 import { lighterMesh } from './props';
 
 type Opts = THREE.MeshPhysicalMaterialParameters;
@@ -81,25 +82,78 @@ function petFood(w: number, h: number, top: string, bottom: string, name: string
   });
 }
 
-function glassOf(kind: Cocktail['glass']): { wall: [number, number][]; drink: [number, number][]; top: number; r: number } {
-  if (kind === 'coupe') return { wall: [[0.001, 0], [0.26, 0.01], [0.24, 0.03], [0.03, 0.06], [0.025, 0.5], [0.08, 0.55], [0.3, 0.66], [0.42, 0.84], [0.44, 0.98]], drink: [[0.001, 0.56], [0.09, 0.57], [0.29, 0.675], [0.4, 0.84], [0.405, 0.88], [0.001, 0.88]], top: 0.88, r: 0.4 };
-  const [r, h] = kind === 'highball' ? [0.24, 1.15] : [0.34, 0.68];
-  return { wall: [[0.001, 0], [r * 0.9, 0], [r, h]], drink: [[0.001, 0.06], [r * 0.86, 0.06], [r * 0.95, h * 0.8], [0.001, h * 0.8]], top: h * 0.8, r };
+function glassOf(kind: Vessel): { wall: [number, number][]; drink: [number, number][]; top: number; r: number; s: number } {
+  const d = VESSEL_DATA[kind];
+  const H = d.W[d.W.length - 1][1];
+  const maxW = Math.max(...d.W.map(([r]) => r), d.saucer ?? 0, d.handle ? (d.wall + d.handle[0] * 2) : 0);
+  const s = Math.min(1 / Math.max(H, .11), 1.2 / Math.max(maxW, .04));
+  const sc = (pts: [number, number][]): [number, number][] => pts.map(([r, y]) => [r * s, y * s]);
+  const wall = sc(d.W);
+  const L = d.L;
+  const topY = L[L.length - 1][1];
+  const drink = sc([[.001, L[0][1]], ...L, [.001, topY]]);
+  return { wall, drink, top: topY * s, r: d.W[d.W.length - 1][0] * s, s };
 }
-function cocktail(c: Cocktail): THREE.Group {
-  const s = glassOf(c.glass), lathe = (p: [number, number][], m: THREE.Material) => mesh(new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 8), m);
-  const g = group(lathe(s.drink, mat(c.color, { roughness: 0.12, transparent: true, opacity: 0.88, side: THREE.DoubleSide })), lathe(s.wall, mat('#eaf6ff', GLASS)));
-  if (c.glass !== 'coupe') for (let i = 0; i < 3; i++) g.add(at(mesh(RBox(0.19, 0.19, 0.19, 3, 0.03), mat('#f4fbff', { transparent: true, opacity: 0.55, roughness: 0.08, clearcoat: 1 })), Math.cos(i * 2.1) * s.r * 0.42, s.top - 0.02 + i * 0.025, Math.sin(i * 2.1) * s.r * 0.42, i, 0.4 * i, 0.3));
-  const x = s.r * 0.55, y = s.top + 0.07;
-  if (c.garnish === 'Вишня') for (const d of [0, 0.13]) g.add(mesh(new THREE.SphereGeometry(0.075, 6, 4), mat('#9c0f2c', { roughness: 0.15, clearcoat: 1 }), x - d, y, 0.12), at(mesh(cyl(0.007, 0.007, 0.24), mat('#4d6b2a')), x - d * 0.6, y + 0.15, 0.12, 0, 0, d ? -0.35 : 0.2));
-  else if (c.garnish === 'Лайм') {
-    const face = print(256, 256, (k) => { fill(k, '#5c9a2e', 0, 0, 256, 256); k.fillStyle = '#eef5c8'; k.beginPath(); k.arc(128, 128, 116, 0, 7); k.fill(); k.fillStyle = '#a9cf52'; for (let i = 0; i < 8; i++) { k.beginPath(); k.moveTo(128, 128); k.arc(128, 128, 104, i * 0.785 + 0.05, i * 0.785 + 0.73); k.fill(); } });
-    g.add(at(mesh(cyl(0.17, 0.17, 0.035), [mat('#4f8f2a'), mat('#ffffff', { map: face }), mat('#ffffff', { map: face })]), s.r * 0.95, s.top + 0.2, 0.02, 0, Math.PI / 2 - 0.15, 0));
-  } else if (c.garnish === 'М’ята') for (let i = 0; i < 6; i++) { const l = mesh(new THREE.SphereGeometry(0.11, 5, 3), mat(i % 2 ? '#3f8a3c' : '#58a64a', { roughness: 0.7 })); l.scale.set(0.55, 0.14, 1); g.add(at(l, Math.sin(i * 1.05) * 0.09, y + 0.03 + (i % 3) * 0.04, Math.cos(i * 1.05) * 0.09, i * 1.05, -0.5)); }
-  else { const path = new THREE.CatmullRomCurve3([[0, 0, 0], [0.05, 0.14, 0], [0.03, 0.3, 0], [-0.04, 0.42, 0]].map((p) => new THREE.Vector3(...p))); g.add(at(mesh(new THREE.TubeGeometry(path, 6, 0.035, 5), mat('#c71f16', { roughness: 0.15, clearcoat: 1 })), x, s.top - 0.05, 0.05), mesh(cyl(0.015, 0.03, 0.08), mat('#3f7a2c'), x - 0.04, s.top + 0.4, 0.05)); }
+function bevGlass(c: Beverage): THREE.Group {
+  const s = glassOf(c.glass), lth = (p: [number, number][], m: THREE.Material) => mesh(new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 8), m);
+  const d = VESSEL_DATA[c.glass];
+  // Choose wall material: copper or ceramic or glass
+  const wallMat = d.mat === 'copper' ? mat('#c87941', { roughness: 0.35, metalness: 0.7 })
+    : d.mat === 'ceramic' ? mat('#f4efe4', { roughness: 0.65 })
+    : mat('#eaf6ff', GLASS);
+  const g = group(lth(s.drink, mat(c.color, { roughness: 0.12, transparent: true, opacity: 0.88, side: THREE.DoubleSide })), lth(s.wall, wallMat));
+
+  // Top layer (foam / crema)
+  if (c.top && d.topT) {
+    const topR = d.L[d.L.length - 1][0] * s.s + .002;
+    const topH = d.topT * s.s;
+    g.add(mesh(cyl(topR, topR, topH), mat(c.top, { roughness: 0.65 }), 0, s.top + topH * .5, 0));
+  }
+
+  // Ice cubes (vessels that carry ice)
+  if (d.ice) {
+    const [count, e] = d.ice;
+    const e2 = e * s.s;
+    for (let i = 0; i < count; i++) g.add(at(mesh(RBox(e2, e2, e2, 3, 0.03), mat('#f4fbff', { transparent: true, opacity: 0.55, roughness: 0.08, clearcoat: 1 })), Math.cos(i * 2.1) * s.r * 0.42, s.top - e2 * .5 + i * e2 * .3, Math.sin(i * 2.1) * s.r * 0.42, i, 0.4 * i, 0.3));
+  }
+
+  // Handle (TorusGeometry half-ring)
+  if (d.handle) {
+    const [R, tube, cy] = d.handle, fs = s.s;
+    const hMat = d.handleBrass ? mat('#d9b25a', { roughness: 0.35 }) : wallMat;
+    g.add(mesh(new THREE.TorusGeometry(R * fs, tube * fs, 4, 6, Math.PI).rotateZ(-Math.PI / 2), hMat, d.wall * fs, cy * fs, 0));
+  }
+
+  // Saucer for ceramic cups
+  if (d.saucer) {
+    const R = d.saucer * s.s, sm = mat('#f4efe4', { roughness: 0.65 });
+    const spts: [number, number][] = [[.001,0],[R*.6,0],[R,.010*s.s],[R-.004*s.s,.010*s.s],[R*.55,.006*s.s],[.001,.006*s.s]];
+    g.add(lth(spts, sm));
+  }
+
+  // Garnish
+  const gx = s.r * 0.65, gy = s.top + 0.08;
+  const garnish = c.garnish;
+  if (garnish === 'Вишня') {
+    for (const dv of [0, 0.13]) g.add(mesh(new THREE.SphereGeometry(0.075, 6, 4), mat('#9c0f2c', { roughness: 0.15, clearcoat: 1 }), gx - dv, gy, 0.12), at(mesh(cyl(0.007, 0.007, 0.24), mat('#4d6b2a')), gx - dv * .6, gy + .15, .12, 0, 0, dv ? -.35 : .2));
+  } else if (garnish === 'Лайм') {
+    const face = print(256, 256, (k) => { fill(k, '#5c9a2e', 0, 0, 256, 256); k.fillStyle = '#eef5c8'; k.beginPath(); k.arc(128, 128, 116, 0, 7); k.fill(); k.fillStyle = '#a9cf52'; for (let i = 0; i < 8; i++) { k.beginPath(); k.moveTo(128, 128); k.arc(128, 128, 104, i * .785 + .05, i * .785 + .73); k.fill(); } });
+    g.add(at(mesh(cyl(0.17, 0.17, 0.035), [mat('#4f8f2a'), mat('#ffffff', { map: face }), mat('#ffffff', { map: face })]), s.r * .95, s.top + .2, .02, 0, Math.PI / 2 - .15, 0));
+  } else if (garnish === 'Апельсин') {
+    const face = print(256, 256, (k) => { fill(k, '#d4700a', 0, 0, 256, 256); k.fillStyle = '#ffd080'; k.beginPath(); k.arc(128, 128, 110, 0, 7); k.fill(); k.fillStyle = '#f08a0c'; for (let i = 0; i < 8; i++) { k.beginPath(); k.moveTo(128, 128); k.arc(128, 128, 98, i * .785 + .05, i * .785 + .73); k.fill(); } });
+    g.add(at(mesh(cyl(0.22, 0.22, 0.045), [mat('#f08a0c'), mat('#ffffff', { map: face }), mat('#ffffff', { map: face })]), s.r * .95, s.top + .22, .02, 0, Math.PI / 2 - .15, 0));
+  } else if (garnish === 'Лимон') {
+    const face = print(256, 256, (k) => { fill(k, '#d4b80f', 0, 0, 256, 256); k.fillStyle = '#fdf0a0'; k.beginPath(); k.arc(128, 128, 110, 0, 7); k.fill(); k.fillStyle = '#f2d21f'; for (let i = 0; i < 6; i++) { k.beginPath(); k.moveTo(128, 128); k.arc(128, 128, 96, i * 1.047 + .04, i * 1.047 + .98); k.fill(); } });
+    g.add(at(mesh(cyl(0.19, 0.19, 0.04), [mat('#d4b80f'), mat('#ffffff', { map: face }), mat('#ffffff', { map: face })]), s.r * .9, s.top + .18, .01, 0, Math.PI / 2 - .15, 0));
+  } else if (garnish === 'М’ята') {
+    for (let i = 0; i < 6; i++) { const l = mesh(new THREE.SphereGeometry(.11, 5, 3), mat(i % 2 ? '#3f8a3c' : '#58a64a', { roughness: .7 })); l.scale.set(.55, .14, 1); g.add(at(l, Math.sin(i * 1.05) * .09, gy + .03 + (i % 3) * .04, Math.cos(i * 1.05) * .09, i * 1.05, -.5)); }
+  } else if (garnish) {
+    // Стручок перцю (default)
+    const path = new THREE.CatmullRomCurve3([[0,0,0],[.05,.14,0],[.03,.3,0],[-.04,.42,0]].map(([x,y,z]) => new THREE.Vector3(x, y, z)));
+    g.add(at(mesh(new THREE.TubeGeometry(path, 6, .035, 5), mat('#c71f16', { roughness: .15, clearcoat: 1 })), gx, s.top - .05, .05), mesh(cyl(.015, .03, .08), mat('#3f7a2c'), gx - .04, s.top + .4, .05));
+  }
   return g;
 }
-
 /** A drinks can; the print goes round it. */
 const can = (draw: Draw): THREE.Group => {
   const tin = mat('#d5dade', { metalness: 0.85, roughness: 0.28 });
@@ -185,5 +239,5 @@ export const GOODS: Record<string, () => THREE.Group> = {
   lighter: () => lighterMesh('lighter'),
   'lighter-clip': () => lighterMesh('lighter-clip'),
   'lighter-petrol': () => { const g = lighterMesh('lighter-petrol'), lid = g.getObjectByName('lid'); if (lid) lid.rotation.z = -2.1; return g; },
-  ...Object.fromEntries([...COCKTAILS, ...SECRETS].map((c) => [c.id, () => cocktail(c)])),
+  ...Object.fromEntries([...COCKTAILS, ...DRINKS, ...SECRETS].map((c) => [c.id, () => bevGlass(c)])),
 };

@@ -1,7 +1,7 @@
 import { syncClock } from './net/clock';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
-import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward, type Secret } from './game/content';
+import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Beverage, type Reward, type Secret } from './game/content';
 import { adStore } from './net/ads';
 import { enterHall, type DuelMessage, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
@@ -503,21 +503,25 @@ export default function App() {
   }, [run, say, close, light, pick]);
 
   /** One glass for each person at the table, bought one by one so the server charges every glass. */
-  const buyRound = async (c: Cocktail, n: number) => {
+  const buyRound = async (c: Beverage, n: number) => {
     for (let i = 0; i < n; i++) if (!(await run(() => store.buy(c.id)))) { if (i) engine.current?.round(c); return; }
-    track.buy(c.id); ding(); setOpen(null); engine.current?.round(c); say(`Раунд для компанії: ${n} × ${c.name}`);
+    track.buy(c.id); ding(); setOpen(null);
+    const by = engine.current?.prepare(c, () => engine.current?.round(c));
+    say(by ? `${by} готує: ${n} × ${c.name}` : `Раунд для компанії: ${n} × ${c.name}`);
   };
   /** A secret cocktail goes into the bag: stars and one find from Задзеркалля, judged by the server. */
   const brewSecret = async (sc: Secret) => {
     if (!(await run(() => store.brew(sc.id)))) return;
     ding(); say(`${sc.name} у сумці`);
   };
-  const buyDrink = async (c: Cocktail) => {
+  const buyDrink = async (c: Beverage) => {
     const target = open;
     if (!(await run(() => store.buy(c.id)))) return;
     track.buy(c.id);
     ding(); setOpen(null);
-    if (target?.type === 'treat') engine.current?.treat(target.simId, c); else engine.current?.drink(c);
+    if (target?.type === 'treat') return engine.current?.treat(target.simId, c);
+    const by = engine.current?.prepare(c, () => engine.current?.drink(c));
+    if (by) say(`${by} готує: ${c.name}`);
   };
 
   return (
@@ -558,7 +562,7 @@ export default function App() {
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
-      {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} />}
+      {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} />}
       {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'petfood' && <Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} />}
       {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}

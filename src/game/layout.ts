@@ -65,7 +65,7 @@ export const BUS_BOARDS = [{ x: -6.85, z: 6.6 }, { x: 2.6, z: 15.0 + FAR }] as c
 /** The bench at the park's stop, facing the road. */
 const STOP_BENCH = [4.6, 15.85 + FAR] as const;
 /** Height of the bar top. */
-const COUNTER = 1.06;
+export const COUNTER = 1.06;
 /** Ground size of each model: width, depth. */
 export const SIZE: Record<string, [number, number]> = { 'bar-counter': [3.08, 0.76], 'back-shelf': [1.68, 0.44], 'lobby-sofa': [1.72, 0.84], 'lobby-sofa-3': [2.42, 0.84], 'lobby-table': [1, 0.55], 'manor-fireplace': [2.1, 0.8], 'office-aquarium': [1.01, 0.42], 'torchiere-lamp': [0.37, 0.37], 'coat-stand': [0.4, 0.4], 'gumball-machine': [0.44, 0.42], 'hifi-stack': [0.52, 0.48], 'mood-lamp': [0.16, 0.16], 'flower-stand': [1.44, 0.71], 'bus-shelter': [4.66, 1.4], 'air-hockey-table': [1.22, 2.38], 'grand-piano': [1.5, 2], popcorn: [0.6, 0.52], 'fridge-cooler': [1.6, 0.87], 'retro-chair': [0.88, 0.9], 'bistro-table': [0.6, 0.6], 'bistro-chair': [0.34, 0.34], 'bar-stool': [0.34, 0.34], armchair: [0.8, 0.84], 'upright-cabinet': [0.68, 0.88], 'pinball-machine': [0.78, 1.4], 'claw-crane': [0.95, 1], 'pool-table': [2.25, 1.3], 'foosball-table': [1.47, 1.35], 'music-box': [0.86, 0.66], 'parlour-plant': [0.5, 0.5], 'floor-planter': [0.5, 0.5], 'pa-speaker': [0.5, 0.5], 'vending-machine': [0.9, 0.84], 'street-bench': [1.8, 0.54], 'ash-urn': [0.3, 0.3], 'planter-box': [1.67, 0.64] };
 

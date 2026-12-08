@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COCKTAILS, NPC_NAMES, type Cocktail } from '../game/content';
+import { COCKTAILS, DRINKS, NPC_NAMES, type Beverage } from '../game/content';
 import { DANCE, KEEPER, PHARMACIST, leftEdge, MAX_STAGE, SEATS, SMOKE, STATIONS, STREET_ENDS, keeperAt, type Seat, type Station } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
 import { randomAppearance, seededRandom, type Appearance } from '../models/look';
@@ -10,7 +10,7 @@ import { Sim } from './Sim';
 import { BARMAN } from '../models/barman';
 
 /** `id` is the number the server handed out for this order; a serving is paid against it. */
-export interface Order { simId: string; name: string; drink: Cocktail; id?: string }
+export interface Order { simId: string; name: string; drink: Beverage; id?: string }
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const keeper = (name: string, over: Partial<Appearance>): Appearance => ({ ...randomAppearance(seededRandom(3), name, 'male'), outfit: 'trucker', outer: '', hair: 'commuter', hat: '', glasses: '', beard: 'van-cruiser', topColor: '', hairColor: '#3a2a20', ...over });
 /** The pharmacist wears a white coat over a shirt. She is not a guest and not a keeper, so she stays out of the crowd's lists. */
@@ -37,6 +37,8 @@ export class Crowd {
   size = 0;
   /** A player stands behind the first counter (this one or another); Пилип then goes off duty. Set by the engine every frame. */
   counterTaken = false;
+  /** Пилип is making a player's order: guests' orders wait. */
+  preparing = false;
   /** Пилип, who keeps the first counter: keepers[0]. */
   readonly barman: Barman;
 
@@ -83,7 +85,8 @@ export class Crowd {
     if (now) { sim.place(at); stay(); } else sim.walk(this.nav, at, stay);
   }
   private order(sim: Sim): void {
-    const drink = pick(COCKTAILS);
+    // Half the orders are cocktails, the rest anything else the bar serves.
+    const drink = pick(Math.random() < 0.5 ? COCKTAILS : DRINKS);
     const o = { simId: sim.id, name: sim.appearance.name, drink, wait: 0 };
     this.orders.push(o); this.onOrder(o);
   }
@@ -130,6 +133,6 @@ export class Crowd {
     for (const o of this.orders) o.wait += dt;
     this.barman.update(dt, this.counterTaken);
     const o = this.orders[0], k = this.keepers[0];
-    if (this.barman.duty === 'duty' && !this.counterTaken && o && o.wait > 12 && !k.busy) k.act('mix', 4, () => this.serve(o));
+    if (this.barman.duty === 'duty' && !this.counterTaken && !this.preparing && o && o.wait > 12 && !k.busy) k.act('mix', 4, () => this.serve(o));
   }
 }
