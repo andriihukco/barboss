@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { findModel, glow } from './findmodels';
+import { sign } from './sign';
 import { CELL, DOOR, DOOR_TOP, FIND, MAZE_MIRROR, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
 import type { Pack } from '../models/pack';
 import { Builder } from './build';
@@ -19,16 +20,6 @@ const GOLD: Palette = { wall: '#f1c84b', low: '#c99a2c', carpet: '#8a5a12', ceil
 export const paletteAt = (c: Cell): Palette => PALETTES.reduce((p, [from, pal]) => (depthOf(c) >= from ? pal : p), PALETTES[0][1]);
 const key = (c: Cell) => `${c.i},${c.j}`;
 
-/** A sign drawn on a canvas, for the entrance room. */
-export function sign(text: string, w: number, h: number): THREE.Mesh {
-  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round((512 * h) / w);
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#2b2116'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#ffe9a8'; g.font = `700 ${Math.round(c.height * 0.5)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, c.width / 2, c.height / 2 + 2);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
-}
 
 interface BuiltRoom { group: THREE.Group; pickers: THREE.Mesh[] }
 interface Shown { find: Find; mesh: THREE.Mesh; halo: THREE.Mesh; t0: number }

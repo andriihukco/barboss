@@ -1,5 +1,5 @@
 import { syncClock } from './net/clock';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
 import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward, type Secret } from './game/content';
 import { adStore } from './net/ads';
@@ -40,7 +40,6 @@ import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
 import { catchInvite, catchTable, claimInvite, inviterOf, takeTable, waitingInvite, type Inviter } from './net/invite';
 import { BusRide } from './ui/BusRide';
-import { MazeHud } from './ui/MazeHud';
 import { useMaze } from './ui/useMaze';
 import { BusSchedule } from './ui/BusSchedule';
 import { Party, TableCall } from './ui/Party';
@@ -83,6 +82,8 @@ import { PlayerCard } from './ui/PlayerCard';
 import { auraLine, type PlayerStats } from './game/ranks';
 import './ui/lowpoly.css';
 import './ui/volume.css';
+// The maze panel loads with the maze (it is never on the first screen).
+const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 import './ui/passport.css';
 
 type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'smoked' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
@@ -569,7 +570,7 @@ export default function App() {
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {onBus !== null && playing && <BusRide {...onBus} onLeave={() => engine.current?.leaveBus()} />}
-      {maze.on && playing && !open && <MazeHud {...maze.hud} best={profile?.maze_best ?? 0} onBack={() => engine.current?.leaveMaze()} />}
+      {maze.on && playing && !open && <Suspense fallback={null}><MazeHud {...maze.hud} best={profile?.maze_best ?? 0} onBack={() => engine.current?.leaveMaze()} /></Suspense>}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => { if (open.game === 'dice') { track.game('dice'); setOpen({ type: 'dice' }); } else setOpen({ type: 'vs', game: open.game }); }} onGuests={() => { match.who(); setOpen({ type: 'invite', game: open.game }); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'invite' && <PlayerPicker game={open.game} people={online} onRetry={() => match.who()} onBack={() => setOpen({ type: 'table', game: open.game })}

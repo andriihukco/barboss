@@ -16,7 +16,8 @@ import { petName } from '../models/pets';
 import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
 import { InteriorWorld } from './InteriorWorld';
-import { MazeWorld, sign } from './mazeworld';
+import type { MazeWorld } from './mazeworld';
+import { sign } from './sign';
 import { Mirror } from './mirror';
 import { CELL as MAZE_CELL, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
@@ -215,7 +216,6 @@ export class Engine {
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
     await breathe();
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
-    this.maze = new MazeWorld(this.pack); this.scene.add(this.maze.root); this.maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
     this.buildMirrors();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
@@ -362,7 +362,7 @@ export class Engine {
     const all = [...this.crowd.sims.values(), ...[...this.remotes.values()].map((r) => r.sim)].filter((s) => s.holder.visible && s.floor === this.currentFloor);
     const open = this.stage.room.stage, out = this.outside, pets = [...[this.player, ...all].flatMap((s) => (s.pet ? [s.pet.pick] : [])), ...(this.currentFloor === 'ground' && this.cat.out ? [this.cat.pet.pick] : [])];
     // The sliding wall hides whatever is behind it; the street wall stops everything else.
-    const hit = ray.intersectObjects([...this.clickables, ...(this.currentFloor === 'maze' ? this.maze.pickers : []), ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
+    const hit = ray.intersectObjects([...this.clickables, ...(this.currentFloor === 'maze' && this.maze ? this.maze.pickers : []), ...pets, ...all.map((s) => s.pick)], false).find(({ object: o, point }) => {
       if (o.userData.floorLayer && o.userData.floorLayer !== this.currentFloor) return false;
       if (o.userData.floorPick) return this.currentFloor === 'ground'
         ? (out ? point.z > OUT_Z : point.z < OUT_Z && (point.x > this.stage.room.left || point.z < -HALF_D)) || nearEntry(point.x) !== null
@@ -496,7 +496,22 @@ export class Engine {
     if (floor === 'maze') this.player.yaw = MAZE_START.yaw;
   }
   // ---- Задзеркалля ----
-  private maze!: MazeWorld;
+  /** The maze's rooms and finds: loaded the first time somebody goes near a mirror, so the bar's first screen stays light. */
+  private maze: MazeWorld | null = null;
+  private mazeLoading: Promise<MazeWorld> | null = null;
+  /** Today's seed (from the server) and the finds already gone, kept until the maze is loaded. */
+  private mazeDaySeed = 0;
+  private mazeGoneIds = new Set<string>();
+  private loadMaze(): Promise<MazeWorld> {
+    this.mazeLoading ??= import('./mazeworld').then(({ MazeWorld }) => {
+      const maze = new MazeWorld(this.pack);
+      maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
+      maze.setSeed(this.mazeDaySeed); for (const id of this.mazeGoneIds) maze.take(id);
+      maze.root.add(this.mazeMirror.root); this.scene.add(maze.root);
+      return (this.maze = maze);
+    });
+    return this.mazeLoading;
+  }
   /** The room the maze's walking grid was last built round. */
   private mazeAt = '';
   /** Finds sent to the server and not answered yet, and those it refused for the day's limit (they glow on, but are not sent again). */
@@ -513,13 +528,14 @@ export class Engine {
   get inMaze(): boolean { return this.currentFloor === 'maze'; }
   /** Today's maze, as the server says (it changes at 06:00 Kyiv for everybody). */
   mazeSeed(seed: number): void {
-    if (seed === this.maze.seed) return;
-    this.maze.setSeed(seed); this.mazeAsked.clear(); this.mazeAt = '';
+    if (seed === this.mazeDaySeed) return;
+    this.mazeDaySeed = seed; this.mazeGoneIds.clear(); this.maze?.setSeed(seed); this.mazeAsked.clear(); this.mazeAt = '';
     if (this.inMaze) this.leaveMaze();
   }
   /** Straight in, without a mirror (tests and the admin): the hero stands in the first room. */
-  enterMaze(): void {
-    if (!this.maze.seed || this.inMaze) return;
+  async enterMaze(): Promise<void> {
+    if (!this.mazeDaySeed || this.inMaze) return;
+    await this.loadMaze();
     this.cb.onMenu(null); this.changeFloor('maze', true); this.mazeMirror.reset();
     this.spawnAt(MAZE_START, MAZE_START.yaw); this.stage.look(0);
     this.cb.onEvent({ type: 'maze', on: true });
@@ -540,12 +556,12 @@ export class Engine {
   /** Next to a friend in the maze (the server checked the friendship and sent where they stand). */
   mazeJump(x: number, z: number): void {
     if (!this.inMaze) return;
-    this.player.stop(); this.maze.recentre(); this.mazeNav(cellAt(x, z), true); this.spawnAt({ x, z }, this.player.yaw); this.stage.snap = true;
+    this.player.stop(); this.maze?.recentre(); this.mazeNav(cellAt(x, z), true); this.spawnAt({ x, z }, this.player.yaw); this.stage.snap = true;
   }
   /** The server's answer to a pickup: kept, refused (it comes back, and may be tried again) or over the day's limit (it stays, and is not sent again). */
   mazeAnswer(id: string, state: 'ok' | 'no' | 'limit'): void {
     if (state === 'ok') return;
-    this.maze.back(id);
+    this.maze?.back(id);
     if (state === 'no') setTimeout(() => this.mazeAsked.delete(id), 4000);
   }
   /** Where the hero is in the maze, and which way the camera looks (radians, 0 = +z), for the friends' arrows. */
@@ -555,11 +571,11 @@ export class Engine {
     return { i: c.i, j: c.j, yaw: Math.atan2(d.x, d.z) };
   }
   /** Somebody in the hall took a rare find: gone for everybody. */
-  mazeGone(id: string): void { this.maze.take(id); }
+  mazeGone(id: string): void { this.mazeGoneIds.add(id); this.maze?.take(id); }
   private mazeView(on: boolean): void {
-    this.maze.show(on); this.back.root.visible = this.interior.root.visible = this.doors.root.visible = !on;
-    this.stage.mazeSeed = this.maze.seed;
-    this.stage.setMaze(on ? this.maze.fogColor(cellAt(MAZE_START.x, MAZE_START.z)) : null);
+    this.maze?.show(on); this.back.root.visible = this.interior.root.visible = this.doors.root.visible = !on;
+    this.stage.mazeSeed = this.mazeDaySeed;
+    this.stage.setMaze(on && this.maze ? this.maze.fogColor(cellAt(MAZE_START.x, MAZE_START.z)) : null);
     if (on) this.mazeAt = '';
   }
   /** The walking grid round room `c`, as far as people are seen: walls and furniture come from the seed. */
@@ -568,7 +584,7 @@ export class Engine {
     // It reaches 3.5 rooms each way, so it is built again only two rooms on (a tap lands at most about 3 rooms away, in the fog).
     if (k === this.mazeAt || (!now && Math.max(Math.abs(c.i - ai), Math.abs(c.j - aj)) < 2)) return;
     this.mazeAt = k;
-    const r = 3.5 * MAZE_CELL, { x, z } = cellCenter(c), seed = this.maze.seed, walls = new Map<string, ReturnType<typeof wallsOf>>();
+    const r = 3.5 * MAZE_CELL, { x, z } = cellCenter(c), seed = this.mazeDaySeed, walls = new Map<string, ReturnType<typeof wallsOf>>();
     // Each room's walls are worked out once for the whole grid, not once for every one of its cells.
     const blocked = (px: number, pz: number) => {
       const at = cellAt(px, pz), key = `${at.i},${at.j}`;
@@ -583,16 +599,18 @@ export class Engine {
   /** Per frame in the maze: rooms round the hero, the grid, the fog's colour, finds underfoot, and only nearby people. */
   private mazeFrame(dt: number, t: number): void {
     const p = this.player.pos, c = cellAt(p.x, p.z);
-    const building = this.maze.update(dt, p, t);
+    const maze = this.maze;
+    if (!maze) return;
+    const building = maze.update(dt, p, t);
     // The mirror the hero stepped out of fades once they have walked away from it.
     if (!this.passing && !this.mazeMirror.gone && Math.hypot(p.x - MAZE_MIRROR.x, p.z - MAZE_MIRROR.z) > 1.4) this.mazeMirror.vanish();
     this.mazeMirror.update(dt, p, CALM());
     if (this.climb) return;
     // The walking grid covers 3.5 rooms each way, so it can wait a frame or two for the rooms: never both in one frame.
     if (!building) this.mazeNav(c);
-    if (this.stage.maze) this.stage.setMaze(this.maze.fogColor(c));
-    const f = this.maze.near(p);
-    if (f && !this.maze.taken.has(f.id) && !this.mazeAsked.has(f.id)) { this.mazeAsked.add(f.id); this.maze.take(f.id); this.askFind(f.id); this.cb.onEvent({ type: 'mazeFind', id: f.id, kind: f.kind }); }
+    if (this.stage.maze) this.stage.setMaze(maze.fogColor(c));
+    const f = maze.near(p);
+    if (f && !maze.taken.has(f.id) && !this.mazeAsked.has(f.id)) { this.mazeAsked.add(f.id); maze.take(f.id); this.askFind(f.id); this.cb.onEvent({ type: 'mazeFind', id: f.id, kind: f.kind }); }
     for (const r of this.remotes.values()) if (r.sim.floor === 'maze') r.sim.holder.visible = !r.away && nearRooms(cellAt(r.sim.pos.x, r.sim.pos.z), c);
   }
   /** The mirrors into Задзеркалля: upstairs and in the cellar, backs to a wall near the stairs; and the one in the maze's first room. */
@@ -609,7 +627,6 @@ export class Engine {
     this.placeMirrors();
     this.mazeMirror = new Mirror(false);
     this.mazeMirror.root.position.set(MAZE_MIRROR.x, MAZE_Y, MAZE_MIRROR.z);
-    this.maze.root.add(this.mazeMirror.root);
   }
   /** Stands each mirror at its wall; again whenever the floors' layout changes (an admin's plan, a player's room upstairs). */
   private placeMirrors(): void {
@@ -626,7 +643,8 @@ export class Engine {
   private mirrorMenu(menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const f = this.currentFloor, m = f === 'upper' || f === 'basement' ? this.mirrors.get(f) : null;
     if (!m || !m.mirror.root.visible || f === 'ground' || f === 'maze') return;
-    menu('Дзеркало', [['go', 'Увійти в Задзеркалля']], () => this.go(m.stand, () => this.stepIn(f)));
+    void this.loadMaze().catch(() => { this.mazeLoading = null; });
+    menu('Дзеркало', [['go', 'Увійти в Задзеркалля']], () => this.go(m.stand, () => void this.stepIn(f)));
   }
   /** A white flash over the scene while the hero goes through the glass; with reduced motion it is a cut. */
   private flash(on: boolean, ms: number): Promise<void> {
@@ -643,12 +661,15 @@ export class Engine {
   /** Into the mirror: the hero walks into the glass, it ripples, a flash, and they step out of the mirror in the maze's first room. */
   private async stepIn(from: 'upper' | 'basement'): Promise<void> {
     const m = this.mirrors.get(from);
-    if (!m || this.passing || !this.maze.seed || this.inMaze) return;
+    if (!m || this.passing || !this.mazeDaySeed || this.inMaze) return;
+    const loading = this.loadMaze();
     this.passing = true; this.cb.onMenu(null); this.player.stop();
     this.player.place(m.stand, m.yaw + Math.PI);
     m.mirror.ripple(); glassStep(true);
     this.player.stroll([{ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }]);
     await this.wait(500); await this.flash(true, 380);
+    // The maze's code is usually here already (it starts loading when the mirror's menu opens); a failed load leaves the hero at the mirror.
+    if (!(await loading.then(() => true, () => false))) { this.mazeLoading = null; void this.flash(false, 300); this.player.place(m.stand, m.yaw); this.passing = false; return; }
     this.mazeFrom = from;
     this.changeFloor('maze', true);
     this.mazeMirror.reset(); this.mazeMirror.ripple();
@@ -1463,7 +1484,7 @@ export class Engine {
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     this.doors.update(dt, this.pick(this.onGround, everyone, (s) => this.currentFloor === 'ground' && s.floor === 'ground'));
-    if (this.inMaze) this.mazeFrame(dt, t);
+    if (this.inMaze) this.mazeFrame(dt, t / 1000); // seconds: the finds bob and the cat trots on it
     else { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
     this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
