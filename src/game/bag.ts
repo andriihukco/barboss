@@ -3,11 +3,15 @@ import type { Needs } from './logic';
 
 /** What a player carries: the three pocket stocks, pet food, and the bag of drinks, snacks and medicine. */
 export interface Carrying { cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number> }
-export type CarriedKind = 'cigarettes' | 'stock' | 'bag' | 'pet';
+/** `smoke`: heater sticks or vape liquid, lit like cigarettes; `gear`: devices and lighters, kept and never used up. */
+export type CarriedKind = 'cigarettes' | 'smoke' | 'gear' | 'stock' | 'bag' | 'pet';
 export interface Carried { id: string; shot: string; name: string; note: string; count: number; kind: CarriedKind; verb: string; gives?: Partial<Needs> }
 
 /** What the pocket stocks do when used. Money and stock are decided on the server; the needs are the game's own. */
 export const STOCK_EFFECT: Record<'snack' | 'coffee', Partial<Needs>> = { snack: { energy: 22, fun: 15 }, coffee: { energy: 45, thirst: 10 } };
+
+/** Devices and lighters: bought once, kept for good. */
+const GEAR = SHOP.filter((s) => s.gear);
 
 /** Everything that can sit in the bag, in shelf order: the vending machine first, then the pharmacy. */
 const DRINKS = new Set(['red-bull', 'zhyvchyk', 'kvas', 'soda']);
@@ -20,6 +24,9 @@ export const KEPT: { id: string; name: string; note: string; verb: string; gives
 export function carried(p: Carrying): Carried[] {
   const list: Carried[] = [
     { id: 'cigarettes', shot: 'cigs-step', name: 'Цигарки', note: 'Шкодять легеням. Курити можна надворі.', count: p.cigarettes, kind: 'cigarettes', verb: 'Закурити' },
+    { id: 'heat-sticks', shot: 'heat-sticks', name: 'Стіки «Жар»', note: 'Для нагрівача. Шкодять легеням. Курити можна надворі.', count: p.bag['heat-sticks'] ?? 0, kind: 'smoke', verb: 'Закурити' },
+    { id: 'vape-liquid', shot: 'vape-liquid', name: 'Рідина «Хмара»', note: 'Для вейпа. Шкодить легеням. Курити можна надворі.', count: p.bag['vape-liquid'] ?? 0, kind: 'smoke', verb: 'Подимити' },
+    ...GEAR.map((g): Carried => ({ id: g.id, shot: g.id, name: g.name, note: g.note, count: p.bag[g.id] ?? 0, kind: 'gear', verb: '' })),
     { id: 'snack', shot: 'snack', name: 'Грінки', note: 'Трохи сил і настрою.', count: p.snack, kind: 'stock', verb: 'З’їсти', gives: STOCK_EFFECT.snack },
     { id: 'coffee', shot: 'coffee', name: 'Кава', note: 'Бадьорить.', count: p.coffee, kind: 'stock', verb: 'Випити', gives: STOCK_EFFECT.coffee },
     { id: 'pet_food', shot: 'pet-food-small', name: 'Корм', note: 'Для тварин: натисніть на кота чи свого друга.', count: p.pet_food, kind: 'pet', verb: '' },

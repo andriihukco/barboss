@@ -25,10 +25,18 @@ export const COCKTAILS: Cocktail[] = [
 ];
 
 /** Goods with a `stock` go into the pocket; the others go into the bag (see game/bag.ts). Both are used from the inventory. */
-export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock?: 'cigarettes' | 'snack' | 'coffee'; gives?: Partial<Needs> }
+/** `gear`: a device or lighter, bought once and kept; `needs`: a refill sold only to whoever owns that device (the server checks both). */
+export interface ShopItem { id: string; name: string; note: string; price: number; qty: number; stock?: 'cigarettes' | 'snack' | 'coffee'; gives?: Partial<Needs>; gear?: true; needs?: string }
 export const SHOP: ShopItem[] = [
   { id: 'cigs-step', name: 'Цигарки «Степові»', note: 'Пачка, 20 шт.', price: 120, qty: 20, stock: 'cigarettes' },
   { id: 'cigs-nich', name: 'Цигарки «Тиха ніч»', note: 'Півпачки, 10 шт.', price: 65, qty: 10, stock: 'cigarettes' },
+  { id: 'heater', name: 'Нагрівач «Жар»', note: 'Гріє тютюнові стіки. Купується один раз', price: 900, qty: 1, gear: true },
+  { id: 'heat-sticks', name: 'Стіки «Жар»', note: 'Пачка, 20 шт. Потрібен нагрівач', price: 150, qty: 20, needs: 'heater' },
+  { id: 'vape', name: 'Вейп «Хмара»', note: 'Купується один раз', price: 600, qty: 1, gear: true },
+  { id: 'vape-liquid', name: 'Рідина «Хмара»', note: 'На 20 разів. Потрібен вейп', price: 120, qty: 20, needs: 'vape' },
+  { id: 'lighter', name: 'Запальничка', note: 'Замість сірників', price: 40, qty: 1, gear: true },
+  { id: 'lighter-clip', name: 'Кліпер-запальничка', note: 'Багаторазова', price: 120, qty: 1, gear: true },
+  { id: 'lighter-petrol', name: 'Бензинова запальничка', note: 'Металева, з кришкою', price: 450, qty: 1, gear: true },
   { id: 'snack', name: 'Грінки з часником', note: '+ настрій та енергія', price: 45, qty: 1, stock: 'snack' },
   { id: 'coffee', name: 'Кава з собою', note: '+ багато енергії', price: 40, qty: 1, stock: 'coffee' },
   { id: 'red-bull', name: 'ЧерБик', note: 'Енергія +50, спрага +10', price: 65, qty: 1, gives: { energy: 50, thirst: 10 } },

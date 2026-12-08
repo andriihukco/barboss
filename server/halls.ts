@@ -288,7 +288,7 @@ export class Halls {
       const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
       // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
       if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
-      m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 24) };
+      m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 48) };
       this.tell(m, { t: 's', id: m.id, ...m.last });
     } else if (p?.t === 'go') {
       this.go(m, p.room, p.token, now);

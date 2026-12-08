@@ -11,10 +11,9 @@ import { bodyDir, bodyPoint, orientHand, solveArm, type Side } from './reach';
  * Everything moves through smoothed targets: a hand never jumps from one hold to the next, it travels.
  */
 
-/** What the right hand holds, as far as the hands care. Glass sizes are in metres after the glass is scaled into the hand. */
-export type Grip =
-  | { kind: 'glass'; r: number; top: number; tilt: number }
-  | { kind: 'cig' } | { kind: 'phone' } | { kind: 'snow' } | null;
+/** What a hand holds, as far as the hands care: the glass goes in the left hand, everything else in the right. Glass sizes are in metres after the glass is scaled into the hand. */
+export type GlassGrip = { kind: 'glass'; r: number; top: number; tilt: number };
+export type Grip = GlassGrip | { kind: 'cig' } | { kind: 'phone' } | { kind: 'snow' } | null;
 
 /** How a held thing sits in the right hand, in the hand bone's own frame (metres): fingers along -x, palm towards -y, thumb towards +z. */
 export const HELD = {
@@ -33,6 +32,8 @@ const smoother = (x: number) => { const t = Math.min(1, Math.max(0, x)); return 
 /** One sip, in seconds: the glass comes up, tips while the drinker drinks, and goes back down. */
 export const SIP = { up: 0.5, hold: 0.62, down: 0.55 } as const;
 export const SIP_SECONDS = SIP.up + SIP.hold + SIP.down;
+/** Seconds the flame is held under the tip before the hand goes back down. */
+export const LIGHT_HOLD = 1.2;
 /** How far the glass has travelled to the lips, 0 to 1, `s` seconds into a sip. */
 export function sipReach(s: number): number {
   if (s <= 0) return 0;
@@ -75,8 +76,10 @@ const fwd = new THREE.Vector3(), left = new THREE.Vector3(), back = new THREE.Ve
 const palm = new THREE.Vector3(), fing = new THREE.Vector3(), thumb = new THREE.Vector3(), g = new THREE.Vector3(), w = new THREE.Vector3(), w2 = new THREE.Vector3();
 const inv = new THREE.Quaternion(), qq = new THREE.Quaternion();
 
-/** Poses in which a glass is simply carried in the right hand; a sip is drawn on top of `drink` and `sip`. */
-const CARRY: ReadonlySet<Pose> = new Set<Pose>(['idle', 'walk', 'run', 'talk', 'drink', 'sip', 'sad', 'shrug']);
+/** Poses in which a glass is simply carried in the left hand; a sip is drawn on top of `drink` and `sip`. Smoking is done with the other hand. */
+const CARRY: ReadonlySet<Pose> = new Set<Pose>(['idle', 'walk', 'run', 'talk', 'drink', 'sip', 'sad', 'shrug', 'cig', 'puff', 'ash', 'flick', 'bin', 'light']);
+/** Poses in which a cigarette (or a heater, or a vape) stays in the right hand. */
+const SMOKES: ReadonlySet<Pose> = new Set<Pose>(['cig', 'smoke', 'puff', 'ash', 'light', 'sip', 'drink']);
 /** Gestures that put a hand to the face; done with the left hand when the right one holds a glass. */
 const FACEWORK: ReadonlySet<Pose> = new Set<Pose>(['think', 'facepalm', 'salute']);
 
@@ -103,30 +106,31 @@ export class Hands {
    * Called after the animator has posed the body. `t` is the pose's running clock, `since` the seconds since it began.
    * Arms that have nothing to hold ease back into the animated pose.
    */
-  update(p: Person, dt: number, pose: Pose, t: number, since: number, seated: boolean, grip: Grip): void {
+  update(p: Person, dt: number, pose: Pose, t: number, since: number, seated: boolean, grip: Grip, held: GlassGrip | null = null): void {
     const R = this.want.Right, L = this.want.Left;
     R.on = false; L.on = false; R.arm = true; L.arm = true;
     p.group.updateMatrixWorld(true);
     bodyDir(p, 0, 0, 1, fwd); bodyDir(p, 1, 0, 0, left); back.copy(fwd).negate();
-    const glass = grip?.kind === 'glass' ? grip : null;
+    const glass = held ?? (grip?.kind === 'glass' ? grip : null), right = grip && grip.kind !== 'glass';
 
-    if (glass && (CARRY.has(pose) || FACEWORK.has(pose))) this.glass(p, R, glass, pose, t, since, seated);
-    else if (glass) this.upright(p, R);
-    if (grip?.kind === 'cig' && (pose === 'cig' || pose === 'smoke' || pose === 'puff' || pose === 'ash')) this.cig(p, R, pose, t, since);
+    if (glass && (CARRY.has(pose) || FACEWORK.has(pose))) this.glass(p, L, 'Left', glass, pose, t, since, seated);
+    else if (glass) this.upright(p, L, 'Left');
+    if (grip?.kind === 'cig' && SMOKES.has(pose)) this.cig(p, R, pose, t, since);
+    if (grip?.kind === 'cig' && pose === 'light') this.light(p, L, since, !!glass);
     if (grip?.kind === 'phone' && pose === 'phone') this.phone(p, R, L, t);
-    if (FACEWORK.has(pose)) this.face(p, glass ? L : R, glass ? 'Left' : 'Right', pose, since, glass ? null : L);
+    if (FACEWORK.has(pose)) this.face(p, right ? L : R, right ? 'Left' : 'Right', pose, since, right || glass ? null : L);
     if (pose === 'sing') this.sing(p, R, L, t);
-    if (pose === 'shrug') this.shrug(p, glass ? null : R, L, since);
+    if (pose === 'shrug') this.shrug(p, right ? null : R, glass ? null : L, since);
     if (pose === 'clap') this.clap(p, R, L, since);
     if (pose === 'wave' && !grip) this.wave(p, R);
     this.apply(p, dt);
   }
 
   /** The glass carried at the chest, lifted to the lips for a sip. */
-  private glass(p: Person, R: Plan, gl: Extract<Grip, { kind: 'glass' }>, pose: Pose, t: number, since: number, seated: boolean): void {
-    const s = pose === 'sip' ? since : pose === 'drink' ? sipClock(t) : -1, reach = sipReach(s), tip = sipTilt(s);
-    // Resting: low in front of the chest, a little to the right of the middle, as a glass is held while talking.
-    bodyPoint(p, 'RightArm', 0.07, seated ? -0.27 : -0.3, 0.27, a);
+  private glass(p: Person, R: Plan, side: Side, gl: GlassGrip, pose: Pose, t: number, since: number, seated: boolean): void {
+    const s = pose === 'sip' ? since : pose === 'drink' ? sipClock(t) : -1, reach = sipReach(s), tip = sipTilt(s), m = side === 'Right' ? 1 : -1;
+    // Resting: low in front of the chest, a little off the middle on its own side, as a glass is held while talking.
+    bodyPoint(p, `${side}Arm`, 0.07 * m, seated ? -0.27 : -0.3, 0.27, a);
     if (pose === 'walk' || pose === 'run') a.y += Math.sin(t * (pose === 'run' ? 9 : 6.5)) * 0.006;
     // At the lips: the glass tipped back towards the face by up to `tilt`, its near rim on the lower lip.
     facePoint(p, 'mouth', b);
@@ -137,18 +141,18 @@ export class Hands {
     b.addScaledVector(g, -gl.top).addScaledVector(c, gl.r * 0.9).addScaledVector(fwd, 0.012);
     a.lerp(b, reach).addScaledVector(fwd, Math.sin(Math.PI * reach) * 0.05);
     // The palm faces the middle of the body and a little forward at rest, square to the face at the lips.
-    palm.copy(left).multiplyScalar(1).addScaledVector(fwd, 0.35 * (1 - reach)).normalize();
+    palm.copy(left).multiplyScalar(m).addScaledVector(fwd, 0.35 * (1 - reach)).normalize();
     thumb.copy(g);
-    fing.crossVectors(palm, thumb).normalize(); // right hand: fingers = palm × thumb
-    this.hold(R, 'glass', a, thumb, fing, gl.r);
+    if (side === 'Right') fing.crossVectors(palm, thumb).normalize(); else fing.crossVectors(thumb, palm).normalize(); // right hand: fingers = palm × thumb
+    this.hold(R, side, 'glass', a, thumb, fing, gl.r);
     // The elbow hangs out and back while carrying, and swings forward and down under the glass as it comes up.
-    R.pole.copy(left).multiplyScalar(-0.7 + 0.35 * reach).addScaledVector(UP, -1).addScaledVector(back, 0.15 - 0.75 * reach).normalize();
+    R.pole.copy(left).multiplyScalar(m * (-0.7 + 0.35 * reach)).addScaledVector(UP, -1).addScaledVector(back, 0.15 - 0.75 * reach).normalize();
     R.on = true;
   }
 
   /** Any other gesture with a glass in the hand: the arm does the gesture, the wrist keeps the glass upright. */
-  private upright(p: Person, R: Plan): void {
-    const fore = p.bones.RightForeArm, hand = p.bones.RightHand;
+  private upright(p: Person, R: Plan, side: Side): void {
+    const fore = p.bones[`${side}ForeArm`], hand = p.bones[`${side}Hand`];
     fore.getWorldPosition(a); hand.getWorldPosition(b);
     fing.copy(b).sub(a); fing.y = 0;
     if (fing.lengthSq() < 1e-6) fing.copy(fwd);
@@ -165,9 +169,9 @@ export class Hands {
   }
 
   /** Fills a plan from where the held thing's grip centre should be. `radius` is how far that centre sits off the palm. */
-  private hold(P: Plan, what: 'glass' | 'cig' | 'phone', centre: THREE.Vector3, th: THREE.Vector3, fingers: THREE.Vector3, radius = 0): void {
+  private hold(P: Plan, side: Side, what: 'glass' | 'cig' | 'phone', centre: THREE.Vector3, th: THREE.Vector3, fingers: THREE.Vector3, radius = 0): void {
     const h = HELD[what];
-    palmOf('Right', th, fingers, w);
+    palmOf(side, th, fingers, w);
     P.wrist.copy(centre).addScaledVector(fingers, -h.along).addScaledVector(w, -(h.palm + radius));
     if ('across' in h) P.wrist.addScaledVector(th, -h.across);
     P.thumb.copy(th); P.fingers.copy(fingers);
@@ -175,7 +179,7 @@ export class Hands {
 
   /** The cigarette: low by the hip between drags, the filter to the lips for one, a tap of the ash. */
   private cig(p: Person, R: Plan, pose: Pose, t: number, since: number): void {
-    const k = pose === 'puff' ? puffAt(since) : pose === 'smoke' ? puffAt(smokeClock(t)) : 0;
+    const k = pose === 'puff' ? puffAt(since) : pose === 'smoke' ? puffAt(smokeClock(t)) : pose === 'light' ? smoother(since / 0.4) : 0;
     // Resting: the hand loose by the right hip, fingers forward and down, the cigarette pointing out to the side.
     bodyPoint(p, 'RightArm', -0.04, -0.46, 0.16, a);
     palm.copy(left).addScaledVector(back, 0.3).normalize();
@@ -187,10 +191,26 @@ export class Hands {
     const palmUp = w.copy(back).addScaledVector(left, 0.25).normalize(), fingUp = w2.copy(UP).multiplyScalar(0.85).addScaledVector(left, 0.5).normalize();
     a.lerp(b, k); palm.lerp(palmUp, k).normalize(); fing.lerp(fingUp, k).normalize();
     thumbOf('Right', palm, fing, thumb);
-    this.hold(R, 'cig', a, thumb, fing);
+    this.hold(R, 'Right', 'cig', a, thumb, fing);
     // The elbow stays low: it comes forward under the hand for a drag instead of flaring out.
     R.pole.copy(left).multiplyScalar(-1 + k * 0.4).addScaledVector(UP, -1).addScaledVector(fwd, k * 0.5).normalize();
     R.on = true;
+  }
+
+  /**
+   * Lighting up: the right hand holds the cigarette at the lips (see `cig`), the left brings the flame up under its tip and cups it.
+   * With a glass in the left hand there is no free hand for a lighter: the glass stays down and the lighting is only seen in first person.
+   */
+  private light(p: Person, L: Plan, since: number, glass: boolean): void {
+    if (glass) return;
+    const k = smoother(since / 0.45) * (1 - smoother((since - LIGHT_HOLD) / 0.35));
+    bodyPoint(p, 'LeftArm', 0.02, -0.4, 0.15, a);
+    facePoint(p, 'mouth', b, 0.02); b.addScaledVector(fwd, 0.09).addScaledVector(UP, -0.05);
+    a.lerp(b, k);
+    fing.copy(UP).multiplyScalar(0.6).addScaledVector(left, -0.5).addScaledVector(fwd, 0.3).normalize(); palm.copy(left).multiplyScalar(-0.6).addScaledVector(back, 0.6).normalize();
+    thumbOf('Left', palm, fing, L.thumb); L.fingers.copy(fing);
+    L.wrist.copy(a).addScaledVector(fing, -0.07);
+    L.pole.copy(left).multiplyScalar(0.6).addScaledVector(UP, -1).addScaledVector(fwd, 0.4 * k).normalize(); L.on = true;
   }
 
   /** The phone in the right hand at chest height, the screen turned to the eyes; the left hand steadies it and its thumb taps. */
@@ -201,7 +221,7 @@ export class Hands {
     const up = thumb.copy(UP).addScaledVector(fwd, 0.4).addScaledVector(n, -UP.dot(n) - 0.4 * fwd.dot(n)).normalize(); // the phone's top, away from the user
     // The phone stands upright in the hand: the thumb side towards its top, the fingers across it (right hand: fingers = palm × thumb).
     fing.crossVectors(n, up).normalize();
-    this.hold(R, 'phone', a, up, fing);
+    this.hold(R, 'Right', 'phone', a, up, fing);
     R.pole.copy(left).multiplyScalar(-0.8).addScaledVector(UP, -1).addScaledVector(back, 0.2).normalize();
     R.on = true;
     // The left hand under the phone's lower left corner, palm up against its back, fingers along it; its thumb taps now and then.
@@ -244,7 +264,7 @@ export class Hands {
   }
 
   /** A shrug: elbows stay by the sides, forearms open out, palms turn up, and the hands lift a little with the shoulders. */
-  private shrug(p: Person, R: Plan | null, L: Plan, since: number): void {
+  private shrug(p: Person, R: Plan | null, L: Plan | null, since: number): void {
     const k = smoother(since / 0.35) * (1 - smoother((since - 1.6) / 0.5));
     for (const [P, side, s] of [[R, 'Right', -1], [L, 'Left', 1]] as const) {
       if (!P) continue;

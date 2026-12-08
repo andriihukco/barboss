@@ -5,7 +5,7 @@ import type { Seat } from '../game/layout';
 import { RIDE, RUN, WALK } from './constants';
 import { Sim } from './Sim';
 import { isSmoking } from './smoke';
-import { heldThing, sameHeld } from './held';
+import { heldThing, sameGlass } from './held';
 import type { Bikes } from './Bikes';
 import type { Puffs } from './puff';
 import type { PlayerState } from './Engine';
@@ -32,7 +32,7 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   if (away) return;
   // What is in the hand: the same phone, glass or cigarette the player sees, so the hands close round it the same way.
   const held = heldThing(s.held, s.pose);
-  if (held !== undefined && !sameHeld(r.sim.holding, held)) r.sim.hold(held);
+  if (held !== undefined) { if (r.sim.holding !== held.right) r.sim.hold(held.right); if (!sameGlass(r.sim.glass, held.glass)) r.sim.holdGlass(held.glass); }
   if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h},${s.held ?? ''}`;
   if (key === r.last) return;

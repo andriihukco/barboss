@@ -366,6 +366,31 @@ test('a butt in the urn earns aura, on the street costs it, once per cigarette a
   A.ws.close();
 });
 
+test('the smoking kit: a device is bought once, its refill only with it, and light_up takes one out of the pocket', async () => {
+  const b = await Browser.open(), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
+  await db.query('update public.profiles set wallet = 3000 where user_id = $1', [uid]);
+  await assert.rejects(b.rpc('buy_item', { item: 'heat-sticks' }), /no_device/, 'sticks need the heater first');
+  await assert.rejects(b.rpc('light_up', { kind: 'stick' }), /no_device/);
+  await assert.rejects(b.rpc('light_up', { kind: 'cig' }), /no_stock/);
+  // The device in the same cart is enough: the cart buys it first.
+  const kit = await b.rpc('buy_cart', { cart: { 'heat-sticks': 1, heater: 1, 'lighter-petrol': 1 } });
+  assert.deepEqual([kit.wallet, kit.bag.heater, kit.bag['heat-sticks'], kit.bag['lighter-petrol']], [3000 - 900 - 150 - 450, 1, 20, 1]);
+  await assert.rejects(b.rpc('buy_item', { item: 'heater' }), /have_it/, 'a device is bought once');
+  await assert.rejects(b.rpc('buy_cart', { cart: { 'lighter-petrol': 1, kvas: 1 } }), /have_it/, 'and the whole cart is refused');
+  assert.equal((await b.rpc('my_profile')).wallet, 1500, 'nothing was charged for the refused cart');
+  const lit = await b.rpc('light_up', { kind: 'stick' });
+  assert.equal(lit.bag['heat-sticks'], 19);
+  assert.ok((await db.query('select cig_lit from public.profiles where user_id = $1', [uid])).rows[0].cig_lit, 'a stick leaves a butt to bring to the urn');
+  await assert.rejects(b.rpc('use_bag', { item: 'heater' }), /no_stock/, 'a device is not used up from the bag');
+  await assert.rejects(b.rpc('use_bag', { item: 'heat-sticks' }), /no_stock/, 'sticks are only lit');
+  await assert.rejects(b.rpc('light_up', { kind: 'vape' }), /no_device/);
+  await b.rpc('buy_item', { item: 'vape' }); await b.rpc('buy_item', { item: 'vape-liquid' });
+  await db.query('update public.profiles set cig_lit = null where user_id = $1', [uid]);
+  assert.equal((await b.rpc('light_up', { kind: 'vape' })).bag['vape-liquid'], 19);
+  assert.equal((await db.query('select cig_lit from public.profiles where user_id = $1', [uid])).rows[0].cig_lit, null, 'a vape leaves no butt');
+  await assert.rejects(b.rpc('light_up', { kind: 'pipe' }), /no_item/);
+});
+
 test('a thrown butt counts as in the urn only where it lands by one, within a throw of the player', async () => {
   const b = await Browser.open(), A = await b.enter('Метальник'), uid = (await db.query(`select user_id from public.sessions where token = sha256(convert_to($1, 'UTF8'))`, [b.cookie.split('=')[1]])).rows[0].user_id;
   const stand = async (x: number, z: number) => { A.ws.send(JSON.stringify({ t: 's', x, z, tx: x, tz: z, yaw: 0, h: 0, pose: 'cig', floor: 'ground' })); await new Promise((r) => setTimeout(r, 60)); };
