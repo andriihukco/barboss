@@ -1,7 +1,7 @@
 {
   "phone": {
-    "firstScreenJs": 525,
-    "longest": 440,
+    "firstScreenJs": 600,
+    "longest": 700,
     "guests": {
       "0": {
         "draws": 61,
@@ -16,8 +16,8 @@
     }
   },
   "desktop": {
-    "firstScreenJs": 525,
-    "longest": 154,
+    "firstScreenJs": 600,
+    "longest": 300,
     "guests": {
       "0": {
         "draws": 101,
