@@ -46,6 +46,7 @@ import { Party, TableCall } from './ui/Party';
 import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { MATCHES, isMatch, isSolo, type MatchGame, type SoloGame } from './game/games';
+import type { PuzzleGame } from './game/puzzles';
 import { match } from './net/match';
 import { party } from './net/party';
 import { Arcade, Dice } from './ui/Games';
@@ -82,6 +83,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 // The maze panel loads with the maze (it is never on the first screen).
 // The piano opens only at the piano.
+const PuzzleScreen = lazy(() => import('./ui/PuzzlePlay'));
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Cameras = lazy(() => import('./ui/Cameras').then((m) => ({ default: m.Cameras })));
 const Telly = lazy(() => import('./ui/Telly').then((m) => ({ default: m.Telly })));
@@ -96,7 +98,7 @@ const Atm = lazy(() => import('./ui/Atm').then((m) => ({ default: m.Atm })));
 const Dishwash = lazy(() => import('./ui/Dishwash').then((m) => ({ default: m.Dishwash })));
 import './ui/passport.css';
 
-type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'smoked' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table'; first?: SoloGame } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = { type: 'puzzle'; game: PuzzleGame } | Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'smoked' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table'; first?: SoloGame } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -244,7 +246,7 @@ export default function App() {
   const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), online = useSyncExternalStore(match.subscribe, match.getPeople), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
-  const full = inGame || open?.type === 'menu' || open?.type === 'table' || open?.type === 'invite' || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || open?.type === 'tv' || (!!open && isSolo(open.type));
+  const full = inGame || open?.type === 'puzzle' || open?.type === 'menu' || open?.type === 'table' || open?.type === 'invite' || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || open?.type === 'tv' || (!!open && isSolo(open.type));
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
@@ -647,7 +649,8 @@ export default function App() {
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Suspense fallback={null}><Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} /></Suspense>}
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} />}
-      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} first={open.first} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
+      {open?.type === 'puzzle' && <Suspense fallback={null}><PuzzleScreen game={open.game} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} /></Suspense>}
+      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} first={open.first} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onPuzzle={(g) => { track.game(g); setOpen({ type: 'puzzle', game: g }); }} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
       {atTable.phase !== 'idle' && <Party state={atTable} look={look} nick={profile?.nick ?? look.name} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onSet={(id, v) => party.choose(id, v)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} />}
       {playing && tableCall && atTable.phase === 'idle' && game.phase !== 'play' && <TableCall call={tableCall} onYes={() => party.accept()} onNo={() => party.decline()} />}
       {game.phase !== 'idle' && <Match state={game} me={profile?.nick ?? ''} look={look} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}

@@ -24,3 +24,4 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-09 | [FEAT] | [SCOPE: SMALL] | Release: v1.6.0 | Cut v1.6.0 for production | CHANGELOG.md, package.json
 2026-12-09 | [FEAT] | [SCOPE: BIG] | Release: unreleased | WC in the old staff spot, staff door moved past the lounge, open security room with cameras, lounge TV with admin-set YouTube links (migration 052) | src/game/layout.ts, src/scene/, src/ui/Cameras.tsx, src/ui/Telly.tsx, src/admin/TvAdmin.tsx, server/app.ts, server/migrations/052_bar_tv.sql
 2026-12-09 | [FEAT] | [SCOPE: SMALL] | Release: v1.5.0 | Cut v1.5.0; shipped without a staging preview at the owner's request | CHANGELOG.md, package.json
+2026-12-09 | [GAME] | [SCOPE: BIG] | Release: unreleased | Eight server-judged puzzles with settings, records and a capped prize | src/game/puzzle/, server/puzzles.ts, src/ui/PuzzlePlay.tsx, 053_puzzles.sql

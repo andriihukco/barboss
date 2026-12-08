@@ -108,3 +108,6 @@
 .shot-hand span[data-tone='yellow'] { background: #ffe9a3; }
 .shot-hand span[data-tone='green'] { background: #cdeccb; }
 .shot-hand span[data-tone='blue'] { background: #cfe1f5; }
+
+/* Puzzle boards on a tile: square, centred. */
+.shot-board .company-grid { width: 100px; height: 100px; margin-inline: auto; gap: 2px; }
