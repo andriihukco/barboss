@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
-import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { ALL_FLOORS, FLOOR_HEIGHT, flightFrom, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type InteriorFloor } from '../game/interior';
@@ -61,6 +61,9 @@ import { RoomManager } from './RoomManager';
 import { PortalManager, type PortalConfig } from './RoomPortal';
 import type { RoomType } from '../game/rooms';
 import { OFFICE_SPOT, OFFICE_VIEW, buildOffice } from './office';
+import { SECURITY_SPOT, SECURITY_VIEW, buildSecurity, frameSecurity } from './security';
+import { CCTV } from '../game/cctv';
+import { CctvFeed } from './cctvfeed';
 import { loadInteriorConfig } from '../net/interior';
 import { DISH_TABLE, FAR, ROAD, SNOW_MAX, THROW_MAX, buttPlace, currentPlanConfig, nearDishTable, onZebra } from '../game/layout';
 import { redFor } from '../game/lights';
@@ -83,7 +86,7 @@ const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
 /** What the hint in front of a flight says. */
 const STAIR_HINT: Record<string, string> = { 'ground>upper': 'Піднятися на другий поверх', 'ground>basement': 'Спуститися в підвал', 'upper>ground': 'Спуститися на перший поверх', 'basement>ground': 'Піднятися на перший поверх' };
 const CALM = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'security' | 'tv' | 'handwash' | 'looks' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -188,7 +191,11 @@ export class Engine {
   private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
   private back!: Backrooms; private dirty = 0;
   private interior!: InteriorWorld; private doors!: DoorSet;
-  private office!: THREE.Group; private staff: { x: number; z: number } | null = null;
+  private office!: THREE.Group; private guard!: THREE.Group; private cctv = new CctvFeed();
+  /** Told which wall screen of the security room was tapped. */
+  onWallScreen: ((camera: number) => void) | null = null;
+  /** In a room nobody else sees (staff or security): where the others still see the player, and the way back out. */
+  private staff: { x: number; z: number; out: { x: number; z: number; yaw: number } } | null = null;
   private slow = 0.016; private tuned = 0;
   /** People in this hall, as told by the server; the room grows with them. */
   population = 1;
@@ -233,6 +240,7 @@ export class Engine {
     this.buildMirrors();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
+    this.guard = buildSecurity(this.pack, this.cctv.screens); this.guard.visible = false; this.scene.add(this.guard);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene); this.puffs = new Puffs(this.scene);
     
     // Drafts: English neon signs that the awnings cover, and doors to rooms made of grey boxes.
@@ -370,6 +378,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
+    this.tapWall(x, y);
     if (this.death || this.staff || this.locked || this.passing || this.ride || this.pianoKeys.active || this.climb) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
@@ -1021,6 +1030,7 @@ export class Engine {
     } else if (id === 'wash') { if (!this.dirty) return this.cb.onEvent({ type: 'clean' }); this.player.act('wash', 9999); this.cb.onEvent({ type: 'dishwash' }); }
     else if (id === 'piano' && spot) { this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: STATIONS.find((s) => s.spot === spot)?.stage ?? 0 }); this.player.act('play', 9999); this.pianoKeys.place(spot, spot.yaw, this.player.pos.y); this.cb.onEvent({ type: 'piano' }); }
     else if (['catch', 'snake', 'pinball', 'pool', 'hockey'].includes(id)) { this.player.act('play', 9999); this.cb.onEvent({ type: id } as GameEvent); }
+    else if (id === 'handwash') { this.player.act('wash', 3); this.cb.onEvent({ type: 'handwash' }); }
     else if (id === 'work') { this.working = true; this.player.yaw = 0; this.cb.onEvent({ type: 'work' }); }
     // Nobody behind the first counter: ordering there rings the bell for Пилип instead.
     else if (id === 'order' && this.counterEmpty() && spot === BAR0) { this.ringBell(); this.cb.onEvent({ type: 'bell' }); }
@@ -1392,12 +1402,40 @@ export class Engine {
   washUp(): void { this.use(STATIONS.find((s) => s.id === 'sink0')!, 'wash'); }
   /** Dirty glasses as the server counts them. */
   setDirty(n: number): void { this.dirty = n; this.back?.show(n); }
-  /** Staff go through the steel door in the dark passage into a room nobody else can see. */
-  enterOffice(): void {
-    this.staff = { x: this.player.pos.x, z: this.player.pos.z }; this.player.stop(); this.player.place(OFFICE_SPOT, OFFICE_SPOT.yaw);
+  /** Staff go through the steel door past the lounge into a room nobody else can see. */
+  enterOffice(): void { this.enterBack(this.office, OFFICE_SPOT, OFFICE_VIEW, STAFF_DOOR); }
+  /** Anybody may go into the security room. */
+  enterSecurity(): void { frameSecurity(this.el0.clientWidth < this.el0.clientHeight); this.enterBack(this.guard, SECURITY_SPOT, SECURITY_VIEW, SECURITY_DOOR); }
+  private enterBack(room: THREE.Group, spot: { x: number; z: number; yaw: number }, view: { pos: THREE.Vector3; at: THREE.Vector3 }, door: { x: number; z: number; yaw: number }): void {
+    this.staff = { x: this.player.pos.x, z: this.player.pos.z, out: { x: door.x, z: door.z, yaw: door.yaw + Math.PI } }; this.player.stop(); this.player.place(spot, spot.yaw);
     // Sit at the desk and keep working: the seat holds the body, the 'play' pose keeps the hands busy at the keyboard.
-    this.player.sit({ x: OFFICE_SPOT.x, z: OFFICE_SPOT.z, yaw: OFFICE_SPOT.yaw, h: 0.46, kind: 'table', stage: 0 }); this.player.act('play', 99999);
-    this.office.visible = true; this.stage.fixed = OFFICE_VIEW; this.cb.onMenu(null);
+    this.player.sit({ x: spot.x, z: spot.z, yaw: spot.yaw, h: 0.46, kind: 'table', stage: 0 }); this.player.act('play', 99999);
+    room.visible = true; this.stage.fixed = view; this.cb.onMenu(null);
+  }
+  /** A preview picture in the security room's list appears or goes. */
+  cameraPreview(i: number, canvas: HTMLCanvasElement | null): void { this.cctv.view(i, canvas); }
+  private drawFeeds(dt: number): void {
+    // Only from the chair: a camera over the whole screen is already live.
+    if (!this.guard.visible || this.stage.fixed !== SECURITY_VIEW) return;
+    this.cctv.update(dt, this.renderer, (target, cam) => {
+      // The room's own screens cannot be drawn while they are being drawn into.
+      this.guard.visible = false; this.stage.skyAt(cam.position);
+      this.renderer.setRenderTarget(target); this.renderer.render(this.scene, cam); this.renderer.setRenderTarget(null);
+      this.guard.visible = true; this.stage.skyAt(this.camera.position);
+    });
+  }
+  private tapWall(x: number, y: number): void {
+    if (!this.guard.visible || this.stage.fixed !== SECURITY_VIEW) return;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
+    const hit = ray.intersectObjects(this.guard.children, false)[0];
+    if (hit?.object.userData.cctv !== undefined) this.onWallScreen?.(hit.object.userData.cctv as number);
+  }
+  /** From the security room: the whole screen is one camera of the bar, or (null) the room again. */
+  watchCamera(i: number | null): void {
+    if (!this.staff || !this.guard.visible) return;
+    const c = i === null ? null : CCTV[i];
+    this.stage.fixed = c ? { pos: new THREE.Vector3(...c.pos), at: new THREE.Vector3(...c.at), full: true, fov: this.el0.clientWidth < this.el0.clientHeight ? 88 : 64 } : SECURITY_VIEW;
   }
   private watchAds(dt: number): void {
     if (this.stage.mode !== 'play' || this.staff || this.death) return;
@@ -1405,7 +1443,7 @@ export class Engine {
   }
   leaveOffice(): void {
     if (!this.staff) return;
-    this.player.stop(); this.player.place(STAFF_DOOR, 0); this.staff = null; this.office.visible = false; this.stage.fixed = null; this.stage.look(this.stage.facing);
+    const out = this.staff.out; this.player.stop(); this.player.place(out, out.yaw); this.staff = null; this.office.visible = this.guard.visible = false; this.stage.fixed = null; this.stage.look(out.yaw + Math.PI);
   }
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
@@ -1569,6 +1607,7 @@ export class Engine {
       this.renderer.setRenderTarget(rt); this.renderer.render(this.scene, cam); this.renderer.setRenderTarget(null);
       scr.visible = true; card.visible = true;
     }
+    this.drawFeeds(dt);
     if (!this.covered) { if (this.ride && this.cabin) this.cabin.render(this.renderer); else this.renderer.render(this.scene, this.camera); }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); const plan = !this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8 ? this.plan() : null; if (plan) this.stage.room.showPlan(plan); }
