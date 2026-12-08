@@ -86,6 +86,8 @@ type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' |
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
+/** How loud the others are while this player changes the look in the wardrobe. */
+const DRESSING_VOICE = 0.3;
 const TOUCH = matchMedia('(pointer: coarse)').matches, TEST = DEBUG && new URLSearchParams(location.search).has('test');
 
 export default function App() {
@@ -303,6 +305,9 @@ export default function App() {
 
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
   // In the wardrobe from the bar the player stays in the hall: the others see them see-through, and they still see and hear everyone.
+  // While the look changes the hall is heard from afar: voices drop to a third, back at once on return.
+  const dressingRef = useRef(false); dressingRef.current = screen === 'edit';
+  useEffect(() => voice.current?.volumes(), [screen]);
   const inHall = playing || (ready && agreed && screen === 'edit' && editFrom === 'play' && !hud?.over);
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
@@ -326,7 +331,7 @@ export default function App() {
     });
     // Coming back from the editor on this same device must not be refused by this device's own socket, still closing.
     take.current = true;
-    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') }; });
+    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') * (dressingRef.current ? DRESSING_VOICE : 1) }; });
     // The sound switch is saved on this device: a player who left it off comes back to silence.
     if (mixer.get().off) { v.setEar(false); setDeaf(true); }
     const unmix = mixer.subscribe(() => v.volumes());
@@ -344,8 +349,6 @@ export default function App() {
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
   useEffect(() => engine.current?.guide(open || rival || inGame ? null : goal), [goal, open, rival, inGame]);
-  // In an interface (music machine, karaoke, a game, a shop...) the others see this player as a digital projection. Not behind the counter: the guests need the bartender.
-  useEffect(() => engine.current?.setPanel(!!(open && open.type !== 'work') || !!rival || !!inGame), [open, rival, inGame]);
   useEffect(() => muffle(hud?.out ?? false), [hud?.out]);
   /** The microphone button. Switching on asks the browser; a refusal opens the gate with what to do, and the player can keep listening. */
   const toggleMic = async () => {
