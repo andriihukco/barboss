@@ -54,6 +54,7 @@ export const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="h
 export function withAnalytics(html: string, url = process.env.UMAMI_URL, id = process.env.UMAMI_ID): string {
   if (!url || !id || !/^https:\/\/[\w.-]+(:\d+)?$/.test(url) || !/^[0-9a-f-]{36}$/.test(id)) return html;
   // Added once the page has settled, so counting visitors never slows the first screen.
-  const loader = `addEventListener('load',function(){setTimeout(function(){var s=document.createElement('script');s.defer=true;s.src='${url}/script.js';s.dataset.websiteId='${id}';s.dataset.doNotTrack='true';document.head.appendChild(s)},2500)})`;
+  // The admin panel is never counted: the same page serves it, so the loader itself looks at the address.
+  const loader = `if(!/^\\/admin(\\/|$)/.test(location.pathname))addEventListener('load',function(){setTimeout(function(){var s=document.createElement('script');s.defer=true;s.src='${url}/script.js';s.dataset.websiteId='${id}';s.dataset.doNotTrack='true';document.head.appendChild(s)},2500)})`;
   return html.replace('</head>', `    <link rel="dns-prefetch" href="${url}" />\n    <script>${loader}</script>\n  </head>`);
 }
