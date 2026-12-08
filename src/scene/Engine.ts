@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { type Ad, type Cocktail } from '../game/content';
-import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { ALL_FLOORS, FADE_Y, FLOOR_HEIGHT, FLOORS, stairFront, stairLegs, floorAtLevel, mirrorAt, setMazeNav, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairYaw, type InteriorFloor } from '../game/interior';
@@ -1556,7 +1556,9 @@ export class Engine {
     this.stepOnBus();
     if (!this.ride) { const p = this.player.pos, car = this.stage.street.traffic; if (car.overlaps(p) && !car.overlaps(this.prevPos)) { p.x = this.prevPos.x; p.z = this.prevPos.z; this.vel = { x: 0, z: 0 }; } else this.prevPos.copy(p); }
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
-    this.doors.update(dt, this.pick(this.onGround, everyone, (s) => this.currentFloor === 'ground' && s.floor === 'ground'));
+    if (this.doors.update(dt, this.pick(this.onGround, everyone, (s) => this.currentFloor === 'ground' && s.floor === 'ground'), this.player, CALM())) clack(0.3, 1400);
+    // `onGround` still holds whoever the doors just saw. The knock is heard only by a player standing by the bar's half-door.
+    if (this.stage.room.gate.update(dt, this.onGround, CALM()) && Math.hypot(this.player.pos.x - BAR_GATE.x, this.player.pos.z - BAR_GATE.z1) < 2.5) knock();
     if (this.inMaze) this.mazeFrame(dt, t / 1000); // seconds: the finds bob and the cat trots on it
     else { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
     this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));

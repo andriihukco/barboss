@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, stairAngle, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_BAY } from '../game/layout';
+import { LOOP, STAIR_BAY, STAIR_HOLE } from '../game/layout';
 import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -397,6 +397,18 @@ export class InteriorWorld {
     for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 2.75, d, x, 4.075, mid);
     for (const z of [c.z0 - 0.05, wallZ]) footB.box('#2b2230', 2.1, 2.75, 0.1, 0, 4.075, z);
     footB.box('#2b2230', 2.1, 0.1, d + 0.1, 0, 5.45, mid);
+    // The hole over the flight down (east of the foot): a brass edge and rail round it, open only at the foot, where the first step down is.
+    // Under it a dark pit holds the flight, so through the hole one sees the steps going down and the cellar's lamp, not the void.
+    const [h0, h1] = [STAIR_HOLE.x0, STAIR_HOLE.x1], hz0 = c.z0, hz1 = c.z1, pit = '#4f4856', rail = '#c79a4e';
+    footB.box(rail, 0.04, 0.03, hz1 - hz0, h1 + 0.02, 0.005, mid); footB.box(rail, 0.04, 0.03, -13.75 - hz0, h0 - 0.02, 0.005, (hz0 - 13.75) / 2);
+    footB.rod(rail, [h1 + 0.03, 0.95, hz0 + 0.05], [h1 + 0.03, 0.95, hz1 - 0.05], 0.03); footB.rod(rail, [h0 - 0.03, 0.95, hz0 + 0.05], [h0 - 0.03, 0.95, -13.78], 0.03);
+    for (const [x, z] of [[h1 + 0.03, hz0 + 0.08], [h1 + 0.03, mid], [h1 + 0.03, hz1 - 0.08], [h0 - 0.03, hz0 + 0.08], [h0 - 0.03, -13.8]]) footB.cyl(rail, 0.025, 0.025, 0.95, x, 0.475, z, 6);
+    const deep = -FLOOR_HEIGHT.basement, py = FLOOR_HEIGHT.basement / 2;
+    footB.box(pit, 2.5, 0.05, hz1 - hz0, -0.25, FLOOR_HEIGHT.basement - 0.03, mid);
+    footB.box(pit, 0.06, deep, hz1 - hz0, h1 + 0.06, py, mid); footB.box(pit, 0.06, deep, hz1 - hz0, -1.5, py, mid);
+    for (const z of [hz0 - 0.02, hz1 + 0.02]) footB.box(pit, 2.5, deep, 0.06, -0.25, py, z);
+    // A cool lamp on the pit's east wall, the cellar's light coming up: the hole reads as a way down, not a gap.
+    for (const y of [-0.7, -2.4]) { footB.box('#2b2622', 0.06, 0.08, 0.34, h1 + 0.02, y + 0.1, mid); footB.box('#a9dcec', 0.05, 0.12, 0.26, h1 + 0.0, y, mid, true); }
     footB.box('#2b2622', 0.34, 0.06, 0.16, -0.75, 2.6, c.z0 + 0.1); footB.box('#ffe7b8', 0.26, 0.14, 0.12, -0.75, 2.5, c.z0 + 0.12, true);
     footB.build(this.foot, false);
     this.foot.add(new THREE.Mesh(plaquesGeometry([
@@ -409,7 +421,7 @@ export class InteriorWorld {
 
   setFloor(floor: InteriorFloor): void {
     this.currentFloor = floor;
-    this.lower.visible = floor === 'basement'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
+    this.lower.visible = floor === 'basement' || floor === 'ground'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
     for (const [id, pad] of this.pads) pad.visible = id === floor;
     for (const [id, group] of this.groups) group.visible = id === floor;
     for (const mesh of this.clickables) mesh.visible = mesh.userData.floorLayer === floor;
@@ -422,6 +434,6 @@ export class InteriorWorld {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     this.padMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
     this.rimMaterial.opacity = 0.4 + this.glow * (0.3 + 0.3 * pulse);
-    if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people);
+    if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people, null, matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 }

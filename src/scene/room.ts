@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { Ad } from '../game/content';
 import { AD_MAX_FRAMES, AD_ROTATE_S } from '../game/auction';
-import { AD_SLOTS, BACKROOMS, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PODIUM, PROPS, RIGHT, SCREEN, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
+import { AD_SLOTS, BACKROOMS, BAR_END, BAY, BOARD, DOOR_X, HALF_D, MAX_STAGE, PODIUM, PROPS, RIGHT, SCREEN, WALL_H, XMAS_TREES, leftEdge, windowsOf } from '../game/layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
 import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
+import { BarGate } from './bargate';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
 import { adPicture, adTexture, neonSign, planks } from './textures';
 
@@ -29,6 +30,7 @@ export class Room {
   private bays: THREE.Group[] = [];
   private wall = new THREE.Group();
   private closed: THREE.Group[] = [];
+  readonly gate: BarGate;
   /** Where the sliding wall stands right now. */
   left = leftEdge(0);
   stage = 0;
@@ -59,6 +61,10 @@ export class Room {
         b.box('#1d1c20', 0.1, sh + 0.14, sw + 0.14, sx + 0.07, sy, sz);
         b.rod('#26262a', [5.35, 0, 1], [5.35, 1.35, 1], 0.015); b.cyl('#26262a', 0.15, 0.17, 0.03, 5.35, 0.015, 1, 14); b.rod('#26262a', [5.35, 1.33, 1], [5.5, 1.43, 1], 0.012); b.cyl('#8a8e94', 0.035, 0.03, 0.08, 5.53, 1.45, 1);
         b.model('carpet', 4.1, 0, 0.9, 0);
+        // The first bar: a solid walnut end on the left (the half-door on the right is `gate`), and the slot between the two counters filled in.
+        const { x, z0, z1 } = BAR_END;
+        b.box(WALNUT, 0.08, 1.02, z1 - z0, x, 0.51, (z0 + z1) / 2); b.box(BRASS, 0.12, 0.045, z1 - z0, x, 1.04, (z0 + z1) / 2);
+        b.box(WALNUT, 0.16, 1.0, 0.06, -0.04, 0.5, -2.62);
       }
       // A few glass globes over the bar and one chandelier over the tables.
       for (let x = x0 + 1.75; x < x1; x += 3.5) b.model('globe-pendant', x, WALL_H - 0.8, -2.9);
@@ -106,8 +112,10 @@ export class Room {
       this.faces.set(s.id, faces);
     }
     this.screen = this.faces.get(SCREEN_SLOT)![0] as typeof this.screen;
+    this.gate = new BarGate(pack); this.root.add(this.gate.root);
     const name = neonSign('name', 2.8);
-    name.position.set(-0.35, 2.5, -HALF_D + 0.12); this.root.add(name);
+    // Over the scullery door, midway between the two shelf units, with its bottom above their tops and every door frame.
+    name.position.set(0.5, 2.8, -HALF_D + 0.12); this.root.add(name);
     // The stage under the karaoke screen: a low oak platform with a darker step edge.
     const { x0, x1, z0, z1, h } = PODIUM, deckTop = new THREE.MeshLambertMaterial({ color: '#7a4c33' }), edge = new THREE.MeshLambertMaterial({ color: '#3a2316' });
     const top = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), deckTop); top.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); top.receiveShadow = true;
