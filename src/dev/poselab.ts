@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { COCKTAILS } from '../game/content';
 import type { Pose } from '../models/Animator';
 import { facePoint } from '../models/gesture';
+import { HAND, buildHand, handIndex, plainWrist, type HandShape } from '../models/hands';
 import { DEFAULT_APPEARANCE, type Appearance } from '../models/look';
 import { Pack } from '../models/pack';
 import { Sim } from '../scene/Sim';
@@ -31,7 +32,7 @@ const sims = BODIES.map((b, i) => { const s = new Sim(pack, { ...DEFAULT_APPEARA
 
 type Hold = 'glass' | 'highball' | 'coupe' | 'cig' | 'phone' | 'snow' | null;
 const held = (h: Hold) => h === 'glass' ? COCKTAILS.find((c) => c.glass === 'rocks')! : h === 'highball' ? COCKTAILS.find((c) => c.glass === 'highball')! : h === 'coupe' ? COCKTAILS.find((c) => c.glass === 'coupe')! : h;
-let frozen = false;
+let frozen = false, solo: THREE.Group | null = null;
 const lab = {
   sims,
   /** Every body takes the pose, holding something, standing or sitting; `at` seconds into the pose freezes it there. */
@@ -53,6 +54,25 @@ const lab = {
   look(px: number, py: number, pz: number, tx: number, ty: number, tz: number) { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); },
   /** Camera: angle round the row (0 = from the front), height, distance, and the height it looks at. */
   view(angle = 0.35, h = 1.35, d = 5.2, at = 1.05, x = 0) { camera.position.set(x + Math.sin(angle) * d, h, Math.cos(angle) * d); camera.lookAt(x, at, 0); },
+  /** Camera close on one body's hand (`i` from the left), from an offset in metres; `along` moves the aim from the wrist towards the fingers. */
+  hand(i = 1, side: 'Right' | 'Left' = 'Right', dx = 0.1, dy = 0.04, dz = 0.28, along = 0.06) {
+    const p = sims[i].person, b = p.bones[`${side}Hand`];
+    p.group.updateMatrixWorld(true);
+    const at = b.localToWorld(new THREE.Vector3((side === 'Right' ? -along : along) / p.fit, 0, 0));
+    camera.position.set(at.x + dx, at.y + dy, at.z + dz); camera.lookAt(at);
+  },
+  /** One hand alone, six times life size in front of the row, turned by `rx` and `ry`: the shape itself, from any side. Null puts the row back. */
+  solo(shape: HandShape | null, rx = 0, ry = 0, wire = false) {
+    solo?.removeFromParent(); for (const s of sims) s.holder.visible = !shape;
+    if (!shape) return;
+    const body = { len: 0.171, wrist: plainWrist(0.072, 0.062), fit: 1.04 }, a = buildHand(body, shape), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(a.slice(0, HAND.verts * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(a.slice(HAND.verts * 3), 3)); g.setIndex(new THREE.BufferAttribute(handIndex(), 1));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#d79a6e', wireframe: wire })); m.position.x = -0.07;
+    solo = new THREE.Group(); solo.add(m); solo.scale.setScalar(6); solo.position.set(0, 1.2, 1.5); solo.rotation.set(rx, ry, 0); scene.add(solo);
+    camera.position.set(0, 1.2, 3.2); camera.lookAt(0, 1.2, 1.5);
+  },
+  /** Makes every body's hands take a shape now, as a check of the shapes themselves (the next update puts back what the pose wants). */
+  shape(right: HandShape, left: HandShape = right) { for (const s of sims) { s.person.hands.set('Right', right, true); s.person.hands.set('Left', left, true); } },
 };
 /** Small marks on the face points the hands aim for, to check them against the drawn face. */
 const marks = (['mouth', 'chin', 'eyes', 'brow'] as const).map((k, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: ['#ff2d55', '#ffd60a', '#0a84ff', '#30d158'][i], depthTest: false })); m.renderOrder = 99; m.visible = false; scene.add(m); return [k, m] as const; });

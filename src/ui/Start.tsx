@@ -22,8 +22,8 @@ export interface Badge { /** The hero has no hobbies, character, age or city yet
  * Someone with a hero sees the badge first; someone new sees the way to make one. Both can come back by e-mail.
  * A saved hero (Telegram or e-mail linked) sees only the ID card, the way in and the way out.
  */
-export function Start({ badge, inviter = null, busy = false, error = '', elsewhere = null, onEnter, onCreate, onNewGuest, onSignIn, onTelegram, telegramBusy = false, onSave, onLogout }: {
-  badge: Badge | null; /** Who sent the friend link that was opened, if any. */ inviter?: Inviter | null; busy?: boolean; error?: string; /** The hero is in the bar on another device (`open`), or another device just took it from this one (`taken`): entering here takes control. */ elsewhere?: 'open' | 'taken' | null; /** Present when the server has a Telegram login bot. */ onTelegram?: () => void; telegramBusy?: boolean; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
+export function Start({ badge, inviter = null, busy = false, error = '', elsewhere = null, onEnter, onCreate, onNewGuest, onSignIn, telegram, onSave, onLogout }: {
+  badge: Badge | null; /** Who sent the friend link that was opened, if any. */ inviter?: Inviter | null; busy?: boolean; error?: string; /** The hero is in the bar on another device (`open`), or another device just took it from this one (`taken`): entering here takes control. */ elsewhere?: 'open' | 'taken' | null; /** Present when the server has a Telegram login bot: the t.me link, whether the page waits for Telegram, and the tap. */ telegram?: { href: string | null; waiting: boolean; onOpen: () => void }; onEnter: () => void; onCreate: () => void; onNewGuest: () => void; onSignIn: () => void; onSave: () => void; onLogout: () => void;
 }) {
   const [sure, setSure] = useState(false);
   const enterLabel = (b: Badge) => (busy ? 'Заходимо…' : elsewhere ? 'Взяти керування тут' : b.incomplete ? `Завершити героя ${b.nick}` : `Увійти як ${b.nick}`);
@@ -68,8 +68,8 @@ export function Start({ badge, inviter = null, busy = false, error = '', elsewhe
             ? <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onEnter}>{enterLabel(badge)}</button>
             : <button className="btn btn-primary !min-h-14 text-lg" disabled={busy} onClick={onCreate}>Створити героя й зайти</button>}
           <p className="mt-1 text-center text-xs font-extrabold uppercase tracking-wider text-cream/60">Вже є герой? Увійти через</p>
-          <div className={`grid gap-2 ${onTelegram ? 'grid-cols-2' : ''}`}>
-            {onTelegram && <TelegramButton label="Увійти через Telegram" busy={busy || telegramBusy} onClick={onTelegram}>Telegram</TelegramButton>}
+          <div className={`grid gap-2 ${telegram ? 'grid-cols-2' : ''}`}>
+            {telegram && <TelegramButton label={telegram.waiting ? 'Чекаємо підтвердження в Telegram' : 'Увійти через Telegram'} href={telegram.href} busy={telegram.waiting} disabled={busy} onOpen={telegram.onOpen}>{telegram.waiting ? 'Чекаємо…' : 'Telegram'}</TelegramButton>}
             <button className="btn btn-ghost !min-h-12 !inline-flex items-center justify-center gap-2 leading-none" disabled={busy} aria-label="Увійти поштою" onClick={onSignIn}><MailIcon />Пошта</button>
           </div>
           {badge && !sure && <button className="btn btn-ghost !min-h-12" disabled={busy} onClick={() => (badge.saved ? onNewGuest() : setSure(true))}>Новий гість</button>}

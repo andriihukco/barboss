@@ -3,14 +3,16 @@ import * as THREE from 'three';
 /** Small things a person holds. Their geometry and materials are made once and shared by every hand, so letting go of one frees nothing and leaks nothing. */
 
 /** A cigarette from the filter (at the origin) to the burning tip along +z; a little thicker than life so it still reads across the hall. */
-const CIG = { r: 0.0055, filter: 0.024, paper: 0.062 };
+export const CIG = { r: 0.0055, filter: 0.024, paper: 0.062 };
 const cig = {
   filter: new THREE.CylinderGeometry(CIG.r, CIG.r, CIG.filter, 8).rotateX(Math.PI / 2).translate(0, 0, CIG.filter / 2),
   paper: new THREE.CylinderGeometry(CIG.r, CIG.r, CIG.paper, 8).rotateX(Math.PI / 2).translate(0, 0, CIG.filter + CIG.paper / 2),
   ember: new THREE.CylinderGeometry(CIG.r * 0.95, CIG.r * 0.8, 0.008, 8).rotateX(Math.PI / 2).translate(0, 0, CIG.filter + CIG.paper + 0.004),
   tan: new THREE.MeshLambertMaterial({ color: '#c98a48' }), white: new THREE.MeshLambertMaterial({ color: '#f4efe4' }), glow: new THREE.MeshBasicMaterial({ color: '#ff6a1f' }),
 };
-const snow = { ball: new THREE.SphereGeometry(0.085, 10, 8), white: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
+/** A snowball: its radius, in the hand bone's units. */
+export const SNOW = { r: 0.085 };
+const snow = { ball: new THREE.SphereGeometry(SNOW.r, 10, 8), white: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
 for (const o of [...Object.values(cig), ...Object.values(snow)]) o.userData.shared = true;
 
 export function cigarette(): THREE.Group {

@@ -10,6 +10,7 @@ import { PetPick, PetWearPicker } from './Companion';
 import { Nick } from './Nick';
 import { Passport } from './Passport';
 import { Shot } from './Shot';
+import { MAIL_LOCK, TG_LOCK } from './Account';
 import { EmailLink, TelegramLink } from './TelegramLink';
 import { useNickCheck } from './useNickCheck';
 
@@ -21,7 +22,7 @@ const AGE_STEP: Step = 7;
 export const firstGap = (p: Details): Step => (passportReady(p) ? LAST : AGE_STEP);
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
 /** What the sign-up needs to link Telegram: the bot to show, the proved account, and what to do when Telegram answers. */
-export interface TelegramProps { bot: { bot: string; id: string } | null; username: string | null; busy?: boolean; error?: string; onAuth: (user: object) => void; onUnlink: () => void }
+export interface TelegramProps { enabled: boolean; linked: boolean; username: string | null; busy?: boolean; error?: string; onLinked: (profile: object) => void; onUnlink: () => void }
 
 /** A wallet cut from a few flat facets, like the rest of the bar. */
 const WalletIcon = () => <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden><path d="M3 7.5 6 4h12l3 3.500V18l-3 3H6l-3-3z" fill="#b3123d" /><path d="M3 7.500 6 4h12l3 3.500z" fill="#d4325c" /><path d="M13.500 11H21v5h-7.500L11.500 13.500z" fill="#f2c14e" /><path d="M16 12.500 17.500 13.500 16 14.500z" fill="#6b4a12" /></svg>;
@@ -34,8 +35,8 @@ const Title = ({ children, hint }: { children: string; hint?: string }) => <div>
  * New players start with a bank (the wallet chip floats outside the card): ready outfits and pets can be bought right here, and a price that is too high says
  * so and opens the list of ways to earn.
  */
-export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, mail, guessCity, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
-  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; onEmail?: () => void; /** Taking the e-mail off: the call, whether it is running, and what went wrong. */ mail?: { busy: boolean; error: string; onUnlink: () => void }; /** Asks where this device is (a city of the list, or ''), to suggest it on the city step. */ guessCity?: () => Promise<string>; busy?: boolean; step?: Step;
+export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, guessCity, busy = false, step: first = 0, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
+  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; /** Told the address once it is saved, or null once it is taken off. */ onEmail?: (email: string | null) => void; /** Asks where this device is (a city of the list, or ''), to suggest it on the city step. */ guessCity?: () => Promise<string>; busy?: boolean; step?: Step;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onBuy?: (item: string) => void; /** Tells the scene how much of the screen height the sheet covers (0 to 1), so the hero is framed above it. */ onSheet?: (share: number) => void; onDone: () => void;
 }) {
   const [step, setStep] = useState<Step>(first), [mode, setMode] = useState<'suits' | 'details'>('suits'), [info, setInfo] = useState(false), [guessed, setGuessed] = useState(''), asked = useRef(false), nick = useNickCheck(look.name, ownNick), panel = useRef<HTMLElement>(null), sheet = useSheet([40, 62, 88], 1);
@@ -169,8 +170,8 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
             <span className="text-right text-xs font-semibold text-wood/60">{details.bio.length}/{MAX_BIO_LENGTH}</span>
           </label>
           <h3 className="-mb-1 text-sm font-extrabold">Збережи героя</h3>
-          {telegram && <TelegramLink bot={telegram.bot} username={telegram.username} share={details.share_socials} busy={telegram.busy} error={telegram.error} lock={ownNick && !email ? 'Це єдиний спосіб повернути героя. Щоб відв’язати Telegram, спершу прив’яжи пошту.' : ''} onAuth={telegram.onAuth} onUnlink={telegram.onUnlink} onShare={(on) => onDetails({ ...details, share_socials: on })} />}
-          {onEmail && <EmailLink email={email} busy={mail?.busy} error={mail?.error} onLink={onEmail} onUnlink={ownNick && !telegram?.username ? undefined : mail?.onUnlink} />}
+          {telegram && <TelegramLink {...telegram} share={details.share_socials} lock={ownNick && telegram.linked && !email ? TG_LOCK : ''} onShare={(on) => onDetails({ ...details, share_socials: on })} />}
+          {onEmail && <EmailLink email={email} onChange={onEmail} lock={ownNick && email && !telegram?.linked ? MAIL_LOCK : ''} />}
         </>}
         {step === LAST && <>
           <Title hint="Бармен перевірить його біля дверей.">Твоє посвідчення</Title>
