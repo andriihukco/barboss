@@ -1,8 +1,9 @@
+import { inBar } from '../../.storybook/gameLink';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { GamePicker, PlayerPicker, TableGame, VsComputer } from './TableGame';
 
 const no = () => undefined;
-const meta = { title: 'Ігри/Гра за столиком', component: TableGame, args: { game: 'ttt', onComputer: no, onGuests: no, onLink: no, onClose: no } } satisfies Meta<typeof TableGame>;
+const meta = { title: 'Ігри/Гра за столиком', component: TableGame, decorators: [inBar], args: { game: 'ttt', onComputer: no, onGuests: no, onLink: no, onClose: no } } satisfies Meta<typeof TableGame>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

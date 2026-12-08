@@ -9,7 +9,7 @@ import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
 import { cannotSmoke, firstSmokable, isLighter, lighterOf, type Lighter, type Smokable } from './game/smoking';
-import { ME, Voice } from './net/voice';
+import { FAR as EARSHOT, ME, Voice } from './net/voice';
 import { asProfile, refusal, store, testMoney, type Profile, type PublicProfile } from './net/store';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
@@ -30,11 +30,11 @@ import { InfoBoard } from './ui/InfoBoard';
 import { Account } from './ui/Account';
 import { SignIn } from './ui/SignIn';
 import { MicGate } from './ui/MicGate';
+import { GameContext, type GameLink } from './ui/gameLink';
 import { Start } from './ui/Start';
 import { useTelegram } from './ui/TelegramLink';
 import { askMic, type MicProblem } from './net/mic';
 import { elsewhereNow, logout, mailState } from './net/account';
-import { Dishwash } from './ui/Dishwash';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
@@ -45,19 +45,16 @@ import { BusSchedule } from './ui/BusSchedule';
 import { Party, TableCall } from './ui/Party';
 import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
-import { MATCHES, isMatch, isSolo, type MatchGame } from './game/games';
+import { MATCHES, isMatch, isSolo, type MatchGame, type SoloGame } from './game/games';
 import { match } from './net/match';
 import { party } from './net/party';
 import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
-import { DrinkMenu, Modal } from './ui/Modals';
+import { Modal } from './ui/Modals';
 import { OrderTicket } from './ui/OrderTicket';
 import type { BarOrder, BarTicket } from './game/barorders';
 import { judgeMix } from './game/logic';
-import { Pharmacy } from './ui/Pharmacy';
-import { Vending } from './ui/Vending';
-import { Zoo } from './ui/Zoo';
 import { feedRefusal } from './game/feeding';
 import { Stick } from './ui/Stick';
 import { TestPanel } from './ui/TestPanel';
@@ -77,7 +74,6 @@ import { loading } from './loading';
 import { track } from './game/stats';
 import { RoomNav, RoomStatus } from './ui/RoomNav';
 import type { RoomType } from './game/rooms';
-import { Atm } from './ui/Atm';
 import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
@@ -89,9 +85,16 @@ import './ui/volume.css';
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Piano = lazy(() => import('./ui/Piano').then((m) => ({ default: m.Piano })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
+// Screens behind a door: each loads when it is first opened, so the first screen stays small.
+const DrinkMenu = lazy(() => import('./ui/DrinkMenu').then((m) => ({ default: m.DrinkMenu })));
+const Pharmacy = lazy(() => import('./ui/Pharmacy').then((m) => ({ default: m.Pharmacy })));
+const Vending = lazy(() => import('./ui/Vending').then((m) => ({ default: m.Vending })));
+const Zoo = lazy(() => import('./ui/Zoo').then((m) => ({ default: m.Zoo })));
+const Atm = lazy(() => import('./ui/Atm').then((m) => ({ default: m.Atm })));
+const Dishwash = lazy(() => import('./ui/Dishwash').then((m) => ({ default: m.Dishwash })));
 import './ui/passport.css';
 
-type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'smoked' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
+type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'smoked' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table'; first?: SoloGame } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
@@ -236,7 +239,7 @@ export default function App() {
   const game = useSyncExternalStore(match.subscribe, match.get), invite = useSyncExternalStore(match.subscribe, match.getCall), online = useSyncExternalStore(match.subscribe, match.getPeople), atTable = useSyncExternalStore(party.subscribe, party.get), tableCall = useSyncExternalStore(party.subscribe, party.getCall), inGame = game.phase !== 'idle' || atTable.phase !== 'idle';
   useEffect(() => { if (inGame) { setOpen(null); setMenu(null); } }, [inGame]);
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
-  const full = inGame || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || (!!open && isSolo(open.type));
+  const full = inGame || open?.type === 'menu' || open?.type === 'table' || open?.type === 'invite' || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || (!!open && isSolo(open.type));
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
@@ -310,7 +313,9 @@ export default function App() {
     else if (e.type === 'bus') setOnBus(e.on ? { from: e.from, to: e.to, depart: e.depart, arrive: e.arrive } : null);
     else if (isMatch(e.type)) setOpen({ type: 'table', game: e.type });
     else if (e.type === 'tablegames') setOpen({ type: 'menu', at: 'table' });
-    else { if (['dice', 'catch', 'snake', 'pinball', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
+    // A games machine opens the launcher first, with its own game ready under the finger.
+    else if (isSolo(e.type)) setOpen({ type: 'menu', first: e.type });
+    else { if (['dice', 'karaoke'].includes(e.type)) track.game(e.type); setOpen(e); }
   };
 
   useEffect(() => {
@@ -407,6 +412,18 @@ export default function App() {
     if (!next && (music || jukebox.playing)) { musicPaused.current = true; toggleMusic(); }
     else if (next && musicPaused.current) { musicPaused.current = false; toggleMusic(); }
     say(next ? 'Звук увімкнено' : 'Звук вимкнено: ви не чуєте інших і музику');
+  };
+  /** What the game screens use: the voice keys and the faces of the players. Match and table ids are the hall's own ids; somebody in another hall is simply not found. */
+  const mixName = (id: string, name: string) => (engine.current?.distances().has(id) ? engine.current.nameOf(id) : name);
+  const gameLink: GameLink = {
+    me: { name: profile?.nick ?? look.name, look }, mic, ear, covered: !!micGate,
+    onMic: () => void toggleMic(), onEar: toggleSound,
+    person: (id, name) => {
+      const d = engine.current?.distances().get(id), p = mix.people[mixName(id, name).toLowerCase()];
+      return { reach: d === undefined ? 'away' : d < EARSHOT ? 'near' : 'far', vol: p?.vol ?? 1, mute: !!p?.mute, look: engine.current?.lookOf(id) };
+    },
+    onVol: (id, name, vol) => mixer.setPerson(mixName(id, name), { vol }),
+    onMute: (id, name, on) => personMute(id, mixName(id, name), on),
   };
   /** Tell the hall whether this player can be heard and can hear: it shows on the name tag. */
   useEffect(() => { hall.current?.av(mic, ear); }, [mic, ear, playing]);
@@ -558,6 +575,7 @@ export default function App() {
   useEffect(() => { const f = (e: Event) => barNews.current((e as CustomEvent<BarEvent>).detail); addEventListener('bb-bar', f); return () => removeEventListener('bb-bar', f); }, []);
 
   return (
+    <GameContext value={gameLink}>
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
       {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || profile.tg_id != null, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError || tgIn.error} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} telegram={tgOn ? { href: tgIn.href, waiting: tgIn.waiting, onOpen: () => { setStartError(''); tgIn.open(); } } : undefined} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
@@ -595,12 +613,12 @@ export default function App() {
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
-      {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} />}
-      {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} />}
-      {profile && open?.type === 'petfood' && <Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} />}
-      {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}
+      {profile && open && (open.type === 'order' || open.type === 'treat') && <Suspense fallback={null}><DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} /></Suspense>}
+      {profile && open?.type === 'shop' && <Suspense fallback={null}><Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} /></Suspense>}
+      {profile && open?.type === 'petfood' && <Suspense fallback={null}><Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} /></Suspense>}
+      {profile && hud && open?.type === 'medicine' && <Suspense fallback={null}><Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} /></Suspense>}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} onPhone={() => { close(); setPhone(true); }} />}
-      {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
+      {profile && open?.type === 'atm' && <Suspense fallback={null}><Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} /></Suspense>}
       {hud && open?.type === 'work' && <Suspense fallback={null}><Shift {...mixing} onClose={close} onShake={() => engine.current?.shake()}
         orders={[...line1.flatMap((o) => { const d = MENU.find((x) => x.id === o.drink); return d ? [{ key: o.id, name: o.name, drink: d }] : []; }), ...hud.orders.map((o) => ({ key: o.simId, name: o.name, drink: o.drink }))]}
         onServe={(o, mix) => {
@@ -614,9 +632,9 @@ export default function App() {
       {playing && !bare && !office && !open && !inGame && ticket && (() => { const d = MENU.find((x) => x.id === ticket.drink); return d && <OrderTicket drink={d.name} price={d.price} place={ticket.place} by={ticket.by} onCancel={() => { hall.current?.unorder(); barSeen.current.waiting = false; setTicket(null); say('Замовлення скасовано'); }} />; })()}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
-      {open?.type === 'dishwash' && <Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} />}
+      {open?.type === 'dishwash' && <Suspense fallback={null}><Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} /></Suspense>}
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} />}
-      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
+      {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} first={open.first} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
       {atTable.phase !== 'idle' && <Party state={atTable} look={look} nick={profile?.nick ?? look.name} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} />}
       {playing && tableCall && atTable.phase === 'idle' && game.phase !== 'play' && <TableCall call={tableCall} onYes={() => party.accept()} onNo={() => party.decline()} />}
       {game.phase !== 'idle' && <Match state={game} me={profile?.nick ?? ''} look={look} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
@@ -653,7 +671,7 @@ export default function App() {
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} />}
       {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} email={email} onEmail={setEmail} telegram={{ ...tgRow, share: details.share_socials, onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && profile?.tg_id == null} />}
-      {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
+      {micGate && <div className="absolute inset-0 z-40"><MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} /></div>}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
       {open?.type === 'piano' && <Suspense fallback={null}><Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} /></Suspense>}
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
@@ -664,5 +682,6 @@ export default function App() {
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
       {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} onRefresh={reload} />}
     </main>
+    </GameContext>
   );
 }

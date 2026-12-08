@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { MACHINES, type Input } from '../game/arcade';
 import { REWARDS } from '../game/content';
 import type { SoloGame } from '../game/games';
@@ -8,19 +8,22 @@ import { useTable } from './canvas';
 import { DiceTable } from './DiceTable';
 import { GameScreen, Leaders } from './GameScreen';
 import { clack, outcome } from './sound';
+import { GameContext } from './gameLink';
+import { Seat, Seats } from './Seat';
 
 const STAKES = [[10, '#2f5f86'], [25, '#3f7d3a'], [50, '#b3123d']] as const;
 export function Dice({ profile, busy, roll, onClose }: { profile: Profile; busy: boolean; roll: (n: number) => Promise<{ mine: number; house: number } | null>; onClose: () => void }) {
   const [res, setRes] = useState<{ mine: number; house: number; stake: number } | null>(null), [rolling, setRolling] = useState(false), [purse, setPurse] = useState(profile.wallet);
+  const link = useContext(GameContext), shown = res && !rolling ? res : null;
   const play = async (n: number) => { setRolling(true); const r = await roll(n); if (r) setRes({ mine: r.mine, house: r.house, stake: n }); else setRolling(false); };
   const rest = () => { setRolling(false); setPurse(profile.wallet); if (res) outcome(res.mine > res.house ? 'won' : res.mine < res.house ? 'lost' : 'draw'); };
   return (
-    <GameScreen title="Кості проти бару" onClose={onClose}>
+    <GameScreen title="Кості проти бару" onClose={onClose} voice={[]} seats={<Seats><Seat role="me" name={profile.nick || link?.me.name || 'Ви'} look={link?.me.look} score={shown?.mine ?? '–'} note={`${rolling ? purse : profile.wallet} ₴`} /><Seat role="bar" name="Бар" score={shown?.house ?? '–'} /></Seats>}>
       <div className="flex min-h-0 w-full flex-1 flex-col">
       <div className="game-table"><DiceTable roll={res} onRest={rest} /></div>
       <div className="my-3 text-center" aria-live="polite">
         <b className="text-lg">{rolling ? 'Кості котяться' : !res ? 'Більша сума забирає ставку' : res.mine > res.house ? `Виграш +${res.stake} ₴` : res.mine < res.house ? `Програш −${res.stake} ₴` : 'Нічия. Ставка ваша'}</b>
-        <div className="font-bold">{res && !rolling ? `Ваші червоні кості ${res.mine}, суперника ${res.house}.` : 'Ваші кості червоні.'} У гаманці {rolling ? purse : profile.wallet} ₴</div>
+        <div className="font-bold">{res && !rolling ? `Ваші червоні кості ${res.mine}, суперника ${res.house}.` : 'Ваші кості червоні.'}</div>
       </div>
       <div className="flex justify-center gap-4 pb-4">{STAKES.map(([n, c]) => <button key={n} aria-label={`Поставити ${n} ₴`} className="poker" style={{ background: c }} disabled={busy || rolling || profile.wallet < n} onClick={() => void play(n)}><span>{n} ₴</span></button>)}</div>
       </div>
@@ -82,7 +85,7 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
   };
   const up = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); fingers.current.delete(e.pointerId); swipe.current = null; if (side && ![...fingers.current.values()].includes(side)) input.current[side] = false; };
   return (
-    <GameScreen title={m.title} top={<div className="text-center text-2xl font-black tabular-nums" aria-label={`Рахунок ${score}`}>{score.toLocaleString('uk-UA')}</div>} onClose={onClose}>
+    <GameScreen title={m.title} top={<div className="text-center text-2xl font-black tabular-nums" aria-label={`Рахунок ${score}`}>{score.toLocaleString('uk-UA')}</div>} voice={[]} onClose={onClose}>
       <div className="game-table" onPointerDown={down} onPointerMove={(e) => { if (on) move(e); }} onPointerUp={up} onPointerCancel={up}><canvas ref={ref} role="img" aria-label={m.title} /></div>
       <aside className="game-side panel"><Leaders game={kind} fresh={fresh} /></aside>
       {!on && <div className="game-over"><div className="panel">

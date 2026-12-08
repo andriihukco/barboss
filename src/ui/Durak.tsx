@@ -17,10 +17,18 @@ export function Card({ c, small, play, picked, onPick }: { c: number; small?: bo
     : <div className="pcard" data-red={red} data-small={small} role="img" aria-label={label}>{face}</div>;
 }
 
+const cardsWord = (n: number) => `${n} ${n === 1 ? 'карта' : n > 0 && n < 5 ? 'карти' : 'карт'}`;
+const roleOf = (v: DurakView, p: number) => (v.gone[p] ? 'Вийшов' : v.out.includes(p) ? 'Без карт' : p === v.defender ? (v.taking ? 'Бере' : 'Відбивається') : v.passed[p] ? 'Бито' : p === v.attacker ? 'Ходить' : '');
+/** One player's card at the table: how many cards, what they do, and the clock of whoever is expected to move. */
+export function durakSeat(v: DurakView, p: number) {
+  const open = v.table.some((t) => t.d === null), turn = !v.over && !v.gone[p] && p === (v.table.length && open && !v.taking ? v.defender : v.attacker);
+  return { gone: v.gone[p], turn, turnWord: p === v.defender ? 'Відбивається' : 'Ходить', seconds: turn && v.left > 0 ? v.left : undefined, note: [v.gone[p] || v.out.includes(p) ? '' : cardsWord(v.counts[p]), turn ? '' : roleOf(v, p)].filter(Boolean).join(' · ') };
+}
+
 const sortHand = (h: number[], trump: number) => [...h].sort((a, b) => (suit(a) === trump ? 100 : suit(a) * 10) + rank(a) - ((suit(b) === trump ? 100 : suit(b) * 10) + rank(b)));
 
 /** Durak at the table: the others round the top, the table in the middle, your hand at the bottom within thumb reach. */
-export function Durak({ v, seat, names, sending, onMove }: { v: DurakView; seat: number; names: string[]; sending?: boolean; onMove: (m: object) => void }) {
+export function Durak({ v, seat, names, sending, onMove, others: list = true }: { v: DurakView; seat: number; names: string[]; sending?: boolean; onMove: (m: object) => void; /** Off when the game screen shows the players itself. */ others?: boolean }) {
   const [target, setTarget] = useState<number | null>(null);
   const me = seat, defending = me === v.defender, out = v.out.includes(me) || v.gone[me], open = v.table.filter((t) => t.d === null).length;
   const ranks = new Set(v.table.flatMap((t) => (t.d === null ? [rank(t.a)] : [rank(t.a), rank(t.d)])));
@@ -29,16 +37,15 @@ export function Durak({ v, seat, names, sending, onMove }: { v: DurakView; seat:
   const playable = (c: number) => !sending && !v.over && !out && (defending ? !v.taking && aim >= 0 && beats(v.table[aim].a, c, v.trump) : !v.table.length ? me === v.attacker : room && ranks.has(rank(c)));
   const play = (c: number) => { if (defending) { onMove({ do: 'defend', at: aim, card: c }); setTarget(null); } else onMove({ do: 'attack', card: c }); };
   const name = (p: number) => names[p] ?? 'Гість';
-  const role = (p: number) => (v.gone[p] ? 'Вийшов' : v.out.includes(p) ? 'Без карт' : p === v.defender ? (v.taking ? 'Бере' : 'Відбивається') : v.passed[p] ? 'Бито' : p === v.attacker ? 'Ходить' : '');
   const canPass = !defending && !out && v.table.length > 0 && !v.passed[me] && (!open || v.taking);
   const say = v.over ? '' : out ? 'Ви вийшли з гри. Дивіться, хто залишиться' : defending ? (v.taking ? 'Ви берете. Інші можуть підкинути' : open ? 'Відбивайтеся або беріть' : 'Усе відбито') : !v.table.length ? (me === v.attacker ? 'Ваш хід: покладіть карту' : `Ходить ${name(v.attacker)}`) : v.taking ? `${name(v.defender)} бере. Підкиньте або досить` : open ? `Відбивається ${name(v.defender)}` : 'Підкиньте карту такої ж вартості або скажіть «Бито»';
   const others = names.map((_, p) => p).filter((p) => p !== me);
   return (
     <div className="durak">
-      <ul className="durak-others" aria-label="Гравці">{others.map((p) => (
+      {list && <ul className="durak-others" aria-label="Гравці">{others.map((p) => (
         <li key={p} data-on={p === v.attacker || p === v.defender} data-gone={v.gone[p]}>
-          <b className="truncate">{name(p)}</b><span>{v.counts[p]} {v.counts[p] === 1 ? 'карта' : v.counts[p] < 5 && v.counts[p] > 0 ? 'карти' : 'карт'}</span><i>{role(p)}</i>
-        </li>))}</ul>
+          <b className="truncate">{name(p)}</b><span>{cardsWord(v.counts[p])}</span><i>{roleOf(v, p)}</i>
+        </li>))}</ul>}
       <div className="durak-mid">
         <div className="durak-deck" aria-label={v.deck ? `У колоді ${v.deck}, козир ${SUITS[v.trump]}` : `Колода скінчилася, козир ${SUITS[v.trump]}`}>
           {v.trumpCard !== null && <Card c={v.trumpCard} small />}

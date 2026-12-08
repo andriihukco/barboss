@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { PARTY } from '../game/party';
 import type { Appearance } from '../models/look';
 import { saveTableCard, tableUrl } from '../net/invite';
 import { drawGameCard } from './inviteArt';
 import type { Call, PartyState, Why } from '../net/party';
-import { Durak, type DurakView } from './Durak';
+import { Durak, durakSeat, type DurakView } from './Durak';
+import { GameContext } from './gameLink';
+import { Seat, Seats, type SeatInfo } from './Seat';
 import { GameScreen } from './GameScreen';
 import { Reel, Telephone, type TelephoneView } from './Telephone';
 import { TEAM, Words, type WordsView } from './Words';
@@ -19,13 +21,17 @@ export interface PartyActions { onOpen: () => void; onSit: (id: string) => void;
 export function Party({ state: s, look, nick = '', ...a }: { state: PartyState; look?: Appearance; nick?: string } & PartyActions) {
   const me = s.me, info = PARTY[s.game], t = s.table, host = t?.host === me, names = t?.seats.map((x) => x.name) ?? [];
   const title = t && t.phase !== 'lobby' ? info.title : `${info.title}: стіл`;
+  const link = useContext(GameContext), others = t?.people.filter((p) => p.id !== me) ?? [];
+  /** Name, face and «Ви» for anybody at this table; the looks are known only for people in this hall. */
+  const face = (id: string, name: string): SeatInfo => (id === me ? { name, role: 'me', look: look ?? link?.me.look } : { name, look: link?.person(id, name).look });
+  const inPlay = t?.phase === 'play' && !!s.view;
   return (
-    <GameScreen title={title} onClose={a.onClose}>
-      <div className="party">
+    <GameScreen title={title} onClose={a.onClose} voice={others} seats={inPlay && <Seats>{t.seats.map((x, i) => <Seat key={x.id} {...face(x.id, x.name)} host={x.id === t.host} {...playing(s.game, s.view!, i)} />)}</Seats>}>
+      <div className="party" data-phase={t?.phase ?? 'pick'}>
         {s.no && <p className="party-no" role="alert">{NO[s.no]}</p>}
         {s.phase === 'pick' && <Pick s={s} {...a} />}
-        {t?.phase === 'lobby' && <Lobby s={s} me={me} host={host} nick={nick} look={look} {...a} />}
-        {t?.phase === 'play' && s.view && (s.game === 'durak' ? <Durak v={s.view as unknown as DurakView} seat={s.seat} names={names} sending={s.sending} onMove={a.onMove} />
+        {t?.phase === 'lobby' && <Lobby s={s} me={me} host={host} nick={nick} look={look} face={face} {...a} />}
+        {t?.phase === 'play' && s.view && (s.game === 'durak' ? <Durak others={false} v={s.view as unknown as DurakView} seat={s.seat} names={names} sending={s.sending} onMove={a.onMove} />
           : s.game === 'words' ? <Words v={s.view as unknown as WordsView} seat={s.seat} names={names} sending={s.sending} onMove={a.onMove} />
             : <Telephone v={s.view as unknown as TelephoneView} seat={s.seat} names={names} sending={s.sending} onMove={a.onMove} />)}
         {t?.phase === 'play' && !s.view && <p className="game-note" role="status">Роздаємо</p>}
@@ -33,6 +39,17 @@ export function Party({ state: s, look, nick = '', ...a }: { state: PartyState; 
       </div>
     </GameScreen>
   );
+}
+
+/** What a card says during the game: whose turn, the clock, the team, who left. */
+function playing(game: PartyState['game'], view: Record<string, unknown>, seat: number): Partial<SeatInfo> {
+  if (game === 'durak') return durakSeat(view as unknown as DurakView, seat);
+  if (game === 'words') {
+    const v = view as unknown as WordsView, turn = seat === v.explainer && v.phase !== 'over' && !v.gone[seat];
+    return { gone: v.gone[seat], team: { id: v.teams[seat], name: TEAM[v.teams[seat]] }, turn, turnWord: 'Пояснює', seconds: turn ? v.left : undefined, note: v.gone[seat] ? 'Вийшов' : !turn && v.teams[seat] === v.team && v.phase !== 'over' ? 'Вгадує' : undefined };
+  }
+  const v = view as unknown as TelephoneView;
+  return v.gone[seat] ? { gone: true, note: 'Вийшов' } : {};
 }
 
 function Pick({ s, onOpen, onSit, onRefresh }: { s: PartyState } & Pick<PartyActions, 'onOpen' | 'onSit' | 'onRefresh'>) {
@@ -49,13 +66,14 @@ function Pick({ s, onOpen, onSit, onRefresh }: { s: PartyState } & Pick<PartyAct
   );
 }
 
-function Lobby({ s, me, host, nick, look, onTeam, onMix, onStart }: { s: PartyState; me: string; host: boolean; nick: string; look?: Appearance } & Pick<PartyActions, 'onTeam' | 'onMix' | 'onStart'>) {
+function Lobby({ s, me, host, nick, look, face, onTeam, onMix, onStart }: { s: PartyState; me: string; host: boolean; nick: string; look?: Appearance; face: (id: string, name: string) => SeatInfo } & Pick<PartyActions, 'onTeam' | 'onMix' | 'onStart'>) {
   const t = s.table!, info = PARTY[t.game], n = t.people.length, need = Math.max(0, info.min - n);
   const counts = [0, 1].map((k) => t.people.filter((p) => p.team === k).length), teamsOk = !info.teams || Math.min(...counts) >= 2;
   const hostName = t.people.find((p) => p.id === t.host)?.name ?? 'Господар';
-  const row = (p: (typeof t.people)[number]) => <li key={p.id} data-me={p.id === me}><b className="truncate">{p.name}</b>{p.id === t.host && <small>господар</small>}{p.id === me && <small>ви</small>}</li>;
+  const row = (p: (typeof t.people)[number]) => <Seat key={p.id} {...face(p.id, p.name)} host={p.id === t.host} />;
   return (
     <div className="party-lobby">
+      <div className="party-who">
       {info.teams ? <div className="party-teams">{[0, 1].map((k) => (
         <section key={k} data-team={k} aria-label={`Команда ${TEAM[k]}`}>
           <h3>{TEAM[k]} <small>{counts[k]}</small></h3>
@@ -63,11 +81,14 @@ function Lobby({ s, me, host, nick, look, onTeam, onMix, onStart }: { s: PartySt
           {t.people.find((p) => p.id === me)?.team !== k && <button className="btn btn-ghost w-full" onClick={() => onTeam(k)}>Перейти сюди</button>}
         </section>))}</div>
         : <ul className="party-people" aria-label="За столом">{t.people.map(row)}</ul>}
+      </div>
+      <div className="party-side">
       <p className="text-sm" role="status">{n} з {info.max}. {need ? `Потрібно ще ${need}` : !teamsOk ? 'У кожній команді має бути двоє' : host ? 'Можна починати' : `Почне ${hostName}`}</p>
       <ShareLink code={t.code} title={info.title} players={`${info.min}–${info.max} гравців`} nick={nick} look={host ? look : undefined} />
       {host && info.teams && n > 2 && <button className="btn btn-ghost w-full" onClick={onMix}>Перемішати команди</button>}
       {host ? <button className="btn btn-primary party-main" disabled={!!need || !teamsOk} onClick={onStart}>{need ? `Чекаємо ще ${need}` : 'Почати'}</button>
-        : <p className="party-main text-center font-bold">Чекаємо, поки {hostName} почне</p>}
+        : <p className="party-main party-wait">Чекаємо, поки {hostName} почне</p>}
+      </div>
     </div>
   );
 }

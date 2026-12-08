@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Launcher } from './Launcher';
 
 const no = () => undefined;
-const meta = { title: 'Ігри/Вибір гри', component: Launcher, parameters: { layout: 'fullscreen' }, args: { onSolo: no, onTable: no, onParty: no, onClose: no }, decorators: [(Story) => <div style={{ position: 'relative', width: '100vw', height: '100dvh' }}><Story /></div>] } satisfies Meta<typeof Launcher>;
+const meta = { title: 'Ігри/Вибір гри', component: Launcher, parameters: { layout: 'fullscreen' }, args: { onSolo: no, onTable: no, onParty: no, onClose: no }, decorators: [(Story) => <div style={{ position: 'fixed', inset: 0 }}><Story /></div>] } satisfies Meta<typeof Launcher>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -15,3 +15,5 @@ export const Error: Story = { args: { note: 'Гру не вдалося запу
 export const Phone: Story = { parameters: { viewport: { defaultViewport: 'mobile1' } } };
 /** At a bar table: only the games played at a table, no machines, billiards or air hockey. */
 export const AtTable: Story = { args: { at: 'table' } };
+/** Opened from the snake machine: its tile is named, ringed and has the focus. */
+export const AtMachine: Story = { args: { first: 'snake' } };
