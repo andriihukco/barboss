@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Animator } from '../models/Animator';
 import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
+import { wearDesigns } from '../models/patterns';
 import type { PetWear } from '../models/pets';
 import { Person } from '../models/Person';
 import { GOODS } from './goods';
@@ -21,7 +22,7 @@ let studio: { r: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.Perspective
 let pack: Pack | null = null;
 /** Products are photographed while the game loads, so menus open with their pictures. */
 export function openStudio(p: Pack): void { pack = p; for (const id of Object.keys(GOODS)) shoot({ goods: id }, () => undefined); }
-const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+const cloth = wearDesigns(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
 
 /** Where the camera looks on a person: height, visible height, turn of the body. */
 const FRAMES = { outfit: [0.9, 1.95, 0.45], head: [1.56, 0.52, 0.4], face: [1.5, 0.62, 0.25] } as const;
