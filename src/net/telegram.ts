@@ -1,21 +1,22 @@
-declare global { interface Window { Telegram?: { Login?: { auth: (o: { bot_id: string; request_access?: boolean | string }, cb: (data: object | false) => void) => void } } } }
+import { ApiError, post } from './api';
 
-let loading: Promise<void> | null = null;
-/** Telegram's own script, loaded once, only when someone presses a Telegram button. */
-function load(): Promise<void> {
-  if (window.Telegram?.Login) return Promise.resolve();
-  return (loading ??= new Promise<void>((ok, fail) => {
-    const s = document.createElement('script');
-    s.async = true; s.src = 'https://telegram.org/js/telegram-widget.js?22';
-    s.onload = () => ok(); s.onerror = () => { loading = null; fail(new Error('offline')); };
-    document.head.appendChild(s);
-  }));
-}
+/** Telegram through the login bot: the page opens t.me/<bot>?start=<code>; the player presses Start in the app; the page asks how it went. */
+export type TgKind = 'link' | 'signin';
+export interface TgTicket { url: string; code: string; poll: string }
+export type TgCheck = { state: 'wait' | 'expired' } | { state: 'error'; error: string } | { state: 'done'; profile?: object; switched?: boolean };
 
-/** Opens Telegram's own confirmation window. Resolves with the signed account data, or null when the player closes it. */
-export async function telegramAuth(botId: string): Promise<object | null> {
-  await load();
-  const login = window.Telegram?.Login;
-  if (!login) throw new Error('offline');
-  return new Promise((ok) => login.auth({ bot_id: botId, request_access: 'write' }, (data) => ok(data || null)));
-}
+export const tgStart = (kind: TgKind) => post<TgTicket>('telegram/start', { kind });
+export const tgCheck = (t: TgTicket) => post<TgCheck>('telegram/check', { code: t.code, poll: t.poll });
+
+export const TG_WORDS: Record<string, string> = {
+  telegram_taken: 'Цей Telegram уже прив’язаний до іншого героя. Спершу відв’яжи його там.',
+  telegram_unknown: 'До цього Telegram ще не прив’язаний жоден герой. Створи героя й підключи Telegram у ньому.',
+  telegram_denied: 'Вхід скасовано в Telegram.',
+  telegram_failed: 'Не вдалося підключити Telegram. Спробуй ще раз.',
+  telegram_off: 'Прив’язка Telegram ще не налаштована.',
+  expired: 'Посилання застаріло. Натисни ще раз.',
+  too_fast: 'Забагато спроб. Зачекай хвилину.',
+  no_auth: 'Спочатку зайди в бар.',
+  offline: 'Немає зв’язку з сервером.',
+};
+export const tgWords = (e: unknown) => TG_WORDS[e instanceof ApiError ? e.code : 'offline'] ?? TG_WORDS.offline;
