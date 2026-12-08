@@ -1,4 +1,3 @@
-import { Install } from './Install';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { overall } from '../game/body';
 import { kyivClock } from '../game/time';
@@ -16,8 +15,8 @@ import { TimeSlider } from './TimeSlider';
 import './phone.css';
 
 export type Pocket = 'cigarettes' | 'snack' | 'coffee';
-type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts' | 'profile';
-type Action = 'wallet' | 'ads' | 'wardrobe' | 'about';
+type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts';
+type Action = 'wallet' | 'ads' | 'profile';
 
 /** Plain line icons for small controls; the pictures people look at are in Icons.tsx. */
 const L = {
@@ -36,8 +35,8 @@ const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Acti
   { id: 'contacts', label: 'Друзі', icon: 'person', go: 'contacts' },
   // Rooms are hidden for now; uncomment to bring «Моя кімната» back (the invite links in App.tsx go with it).
   // { id: 'room', label: 'Моя кімната', icon: 'games', act: 'room' },
-  { id: 'profile', label: 'Профіль', icon: 'card', go: 'profile' },
-  { id: 'wardrobe', label: 'Гардероб', icon: 'shirt', act: 'wardrobe' },
+  // One way to the profile: look, pet, passport, bio and links are cells inside it (the old «Гардероб» opened the same editor).
+  { id: 'profile', label: 'Профіль', icon: 'card', act: 'profile' },
   { id: 'ads', label: 'Реклама', icon: 'megaphone', act: 'ads' },
 ];
 /** The mixer's channels as the phone names them. */
@@ -74,13 +73,13 @@ export interface PhoneProps {
   onClose: () => void; onWish: (n: Need) => void; onUse: (s: Exclude<Pocket, 'cigarettes'>) => void;
   onMusic: () => void; onMic: () => void; onJukebox: () => void; onInvite: () => void;
   /** Friends from the server: requests to answer, friends with whether they are in the bar, requests sent. */
-  friends?: FriendsBox; onAccount?: () => void; /** Opens «Моя кімната». */ onRoom?: () => void; onAction: (a: Action) => void;
+  friends?: FriendsBox; /** Opens «Моя кімната». */ onRoom?: () => void; onAction: (a: Action) => void;
   /** Only for admins and test builds: shifts the light of the bar to another hour. */
   onTime?: (ms: number) => void;
 }
 
 /** The player's phone, drawn low-poly. It opens straight on the home screen with widgets and apps. */
-export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, friends, onAccount, onRoom, onAction, onTime }: PhoneProps) {
+export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, friends, onRoom, onAction, onTime }: PhoneProps) {
   const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date()), [dropping, setDropping] = useState<string | null>(null);
   const mix = useSyncExternalStore(mixer.subscribe, mixer.get);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
@@ -212,16 +211,6 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
           </ul>
         ) : <p className="ph-hint left">Щоб приглушити когось, відкрийте його профіль у барі.</p>}
         {onTime && <><h3 className="ph-h">Час доби (тест)</h3><div className="ph-item"><TimeSlider onShift={onTime} /></div></>}
-      </section>
-    );
-  } else if (screen === 'profile') {
-    page = (
-      <section aria-label="Профіль">
-        <p className="ph-hint left">{profile.vip ? 'VIP' : 'Гість'} · {profile.wallet} ₴</p>
-        <button className="ph-wide" onClick={() => leave(() => onAction('wardrobe'))}><Poly name="shirt" size={30} /><span className="grow">Змінити вигляд героя</span><Line d={L.chev} /></button>
-        <button className="ph-wide" onClick={() => leave(() => onAction('about'))}><Poly name="person" size={30} /><span className="grow">Про себе<small className="block font-semibold opacity-70">Вік, місто, хобі, соцмережі</small></span><Line d={L.chev} /></button>
-        {onAccount && <button className="ph-wide" onClick={() => leave(onAccount)}><Poly name="card" size={30} /><span className="grow">Вхід і показ соцмереж</span><Line d={L.share} /></button>}
-        <Install className="ph-wide"><Poly name="phone" size={30} /><span className="grow">Додати гру на екран</span><Line d={L.share} /></Install>
       </section>
     );
   } else {
