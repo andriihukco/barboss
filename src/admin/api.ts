@@ -3,6 +3,7 @@ import { ApiError, picture, post, rpc as call } from '../net/api';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { PlanConfig } from '../game/plan-types';
 import type { Growth } from '../game/growth';
+import type { TvConfig } from '../game/tv';
 
 export interface User { id: string; name: string; wallet: number; blocked: boolean; created_at: string; seen_at: string; hall: number | null }
 export interface Visit { id: number; name: string; device: string; kind: string; place: string; first: boolean; created_at: string; players_on_ip: number }
@@ -49,6 +50,8 @@ export const api = {
   plan: () => rpc<PlanConfig>('admin_plan_get'), setPlan: (config: PlanConfig) => rpc<PlanConfig>('admin_plan_set', { config }),
   interior: async () => sanitizeInteriorConfig(await rpc<unknown>('admin_interior_get')),
   setInterior: (config: InteriorConfig) => rpc<InteriorConfig>('admin_interior_set', { config }),
+  tv: () => fetch('/api/admin/tv').then((r) => { if (!r.ok) throw new Error('Сервер не відповідає'); return r.json() as Promise<TvConfig>; }),
+  setTv: (tv: TvConfig) => post<TvConfig>('admin/tv', tv).catch(say),
   theme: () => fetch('/api/theme').then((r) => r.json() as Promise<{ christmas: boolean }>),
   setTheme: (christmas: boolean) => rpc<{ christmas: boolean }>('admin_theme_set', { christmas }),
   setCodes: (current: string, password: string, pin: string) => post('admin/codes', { current, password, pin }).catch(say),
