@@ -146,3 +146,14 @@ test('calling players by name: the list of who is online, several invited at onc
   assert.equal(((await a.is('who')).people as Any[]).find((p) => p.id === c.me).busy, true);
   for (const x of [a, b, c]) x.ws.close();
 });
+
+test('a board game over the socket: mate pays the winner and puts them on the board', async () => {
+  const a = await player('Chess001'), b = await player('Chess002');
+  a.say({ do: 'seek', game: 'chess' }); await a.is('wait');
+  b.say({ do: 'seek', game: 'chess' });
+  const sa = await a.is('start'); await b.is('start');
+  const white = sa.turn === 0 ? a : b, black = white === a ? b : a;
+  for (const [who, from, to] of [[white, 53, 45], [black, 12, 28], [white, 54, 38], [black, 3, 39]] as const) { who.say({ do: 'move', from, to }); await a.is('move'); }
+  assert.equal((await black.is('end')).prize, 60);
+  assert.equal((await black.rpc('leaderboard', { game: 'chess' }))[0].best, 1);
+});
