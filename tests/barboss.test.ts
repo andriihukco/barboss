@@ -280,7 +280,9 @@ test('visits: device, first-time address, one record per half hour, admin sees t
   const list = await admin.rpc('admin_visits'), mine = list[0];
   assert.ok(mine); assert.equal(typeof mine.first, 'boolean'); assert.match(mine.device, /·/);
   assert.equal(typeof mine.players_on_ip, 'number');
-  e.ws.close(); const again = await a.enter('Visit_1'); await new Promise((r) => setTimeout(r, 300));
+  // The server turns away a second socket while the first is still open ("elsewhere"), so wait until it has gone.
+  e.ws.close(); await new Promise((r) => e.ws.once('close', r)); await new Promise((r) => setTimeout(r, 100));
+  const again = await a.enter('Visit_1'); await new Promise((r) => setTimeout(r, 300));
   assert.equal((await admin.rpc('admin_visits')).length, list.length); // same half hour: no second record
   again.ws.close();
   const b = await Browser.open(); await b.rpc('set_nick', { nick: 'Visit_2' }); (await b.enter('Visit_2')).ws.close(); await new Promise((r) => setTimeout(r, 300));
