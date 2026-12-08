@@ -218,11 +218,15 @@ export class Sim {
     if (this.glow) { const on = this.holding === 'phone' ? 1.4 : 0; this.glow.intensity += (on - this.glow.intensity) * Math.min(1, dt * 8); this.glow.position.set(0, this.person.height - 0.12, 0.38); }
     if (this.stair) {
       // On the spiral by hand: towards the height asked for at the stairs' pace, the feet always on a step.
-      const s = this.stair, gap = Math.min(STAIR_TOP, Math.max(STAIR_BOTTOM, s.to)) - s.y, go = Math.abs(gap) > 0.004;
-      if (go) { const dir = gap > 0 ? 1 : -1; s.y += dir * Math.min(Math.abs(gap), STAIR_PACE * STAIR_RISE * dt); this.yaw = stairYaw(s.y, dir); }
-      const at = stairSpot(s.y), k = 1 - Math.exp(-dt * 14);
+      // Speeds up over a few steps and slows into the last one, instead of starting and stopping dead.
+      const s = this.stair, gap = Math.min(STAIR_TOP, Math.max(STAIR_BOTTOM, s.to)) - s.y, left = Math.abs(gap) / STAIR_RISE;
+      const want = left > 0.004 ? Math.min(STAIR_PACE, 0.35 + left * 2.5) : 0;
+      this.pace += Math.max(-9 * dt, Math.min(4 * dt, want - this.pace));
+      if (left > 0.004 && this.pace > 0) { const dir = gap > 0 ? 1 : -1; s.y += dir * Math.min(Math.abs(gap), this.pace * STAIR_RISE * dt); this.yaw = stairYaw(s.y, dir); }
+      else if (left <= 0.004) this.pace = 0;
+      const at = stairSpot(s.y), k = 1 - Math.exp(-dt * 10);
       this.pos.x += (at.x - this.pos.x) * k; this.pos.z += (at.z - this.pos.z) * k; this.pos.y = s.y;
-      this.pace = go ? STAIR_PACE : 0; this.animator.pose = go ? 'walk' : 'idle';
+      this.animator.pose = this.pace > 0.05 ? 'walk' : 'idle';
     } else if (this.stairs) {
       // On the stairs: a steady pace along the steps, the height following the way.
       const way = this.stairs.way;

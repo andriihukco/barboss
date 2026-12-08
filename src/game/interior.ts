@@ -8,7 +8,7 @@ export type InteriorFloor = 'ground' | 'upper' | 'basement';
 export const FLOORS: InteriorFloor[] = ['ground', 'upper', 'basement'];
 export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3.8, basement: -3.8 };
 /** Where the player stands when they arrive by the stairs, on every floor. */
-export const STAIR_LANDING: Point = { x: 0, z: -13.2 };
+export const STAIR_LANDING: Point = { x: -0.4, z: -12.9 };
 /** Where the player stands on arriving by the stairs: in the corridor on the ground floor, in the stairwell's front on the floors above and below. */
 export const landingFor = (floor: InteriorFloor): Point => (room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
 /** The area in front of the stairs: near it the player is offered "up" and "down". On the ground floor the stairs stand in the service corridor behind the rooms. */
@@ -23,7 +23,7 @@ export const STAIR_RADIUS = 0.465;
 export const stairAngle = (y: number): number => Math.PI / 2 + (y / FLOOR_HEIGHT.upper) * Math.PI * 2;
 export interface StairPoint { x: number; y: number; z: number }
 /** Where the stairs are entered on a floor: just south of their foot, in the corridor downstairs and in the gap of the rail upstairs. */
-const stairFront = (floor: InteriorFloor, y: number): StairPoint => ({ x: STAIR_CENTER.x, y, z: floor === 'ground' ? -12.95 : -12.4 });
+const stairFront = (floor: InteriorFloor, y: number): StairPoint => (floor === 'ground' ? { x: STAIR_CENTER.x - 0.3, y, z: -12.9 } : { x: STAIR_CENTER.x, y, z: -12.4 });
 /** The lowest and highest heights the stairs reach. */
 export const STAIR_BOTTOM = FLOOR_HEIGHT.basement, STAIR_TOP = FLOOR_HEIGHT.upper;
 /** The spot on the spiral at height `y`. */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, stairAngle, type InteriorFloor } from '../game/interior';
-import { LOOP } from '../game/layout';
+import { LOOP, STAIR_HOLE } from '../game/layout';
 import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -21,8 +21,8 @@ const PALETTE = {
 } as const;
 /** Signs that every floor has, besides the room names. */
 const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '1 ПОВЕРХ', '2 ПОВЕРХ'];
-/** The opening in the upper floor round the stairs, and the hatch beside the stairs on the ground floor. */
-const HOLE_HALF = 0.95, HOLE_FRONT = -12.7, HATCH_X = 1.55;
+/** The opening in the upper floor round the stairs. */
+const HOLE_HALF = 0.95, HOLE_FRONT = -12.7;
 /** Half the gap in the front rail upstairs. */
 const GAP = 0.45;
 
@@ -177,7 +177,7 @@ export class InteriorWorld {
   /** The flight under the ground floor (seen from the cellar) and the flight above it (seen from the ground floor and from upstairs). */
   private lower = new THREE.Group();
   private upper = new THREE.Group();
-  /** What stands at the foot of the stairs on the ground floor only: the shaft above the corridor, the hatch down, the signs. */
+  /** What stands at the foot of the stairs on the ground floor only: the shaft above the corridor, the hole down with its rail and pit, the signs. */
   private foot = new THREE.Group();
   private pads = new Map<InteriorFloor, THREE.Object3D>();
   private picks = new Map<InteriorFloor, THREE.Mesh>();
@@ -319,7 +319,7 @@ export class InteriorWorld {
     this.root.add(group); this.groups.set(floor, group);
   }
 
-  /** The spiral stairs, one flight below the ground floor and one above, with their rail; on the ground floor also the shaft, the hatch down and the signs.
+  /** The spiral stairs, one flight below the ground floor and one above, with their rail; on the ground floor also the shaft, the hole down and the signs.
    *  Low-poly on purpose: flat colours, chunky treads with a brass nosing, a six-sided column, one lamp and one big sign a floor. */
   private buildStaircase(): void {
     for (const g of [this.lower, this.upper, this.foot]) this.clear(g);
@@ -359,16 +359,25 @@ export class InteriorWorld {
     // A big floor sign on the north wall at every level, read on the way past.
     this.lower.add(new THREE.Mesh(plaquesGeometry([{ text: 'ПІДВАЛ', x: 0.45, y: -3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
     this.upper.add(new THREE.Mesh(plaquesGeometry([{ text: '2 ПОВЕРХ', x: 0.45, y: 3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
-    // On the ground floor the stairs rise through a hole in the corridor's ceiling into a dark shaft; beside them a hatch leads down.
+    // On the ground floor the stairs rise through a hole in the corridor's ceiling into a dark shaft; east of the foot the floor is open over the flight down.
     const c = LOOP.corridor, d = c.z1 - c.z0, mid = (c.z0 + c.z1) / 2, wallZ = c.z1 + 0.05;
     // The shaft is tall enough for the lens to look down on the hero from inside it (Stage keeps the lens under 5.2 m here).
     // Nothing else is drawn above the ground floor's ceiling, so its height costs nothing.
     for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 2.75, d, x, 4.075, mid);
     for (const z of [c.z0 - 0.05, wallZ]) footB.box('#2b2230', 2.1, 2.75, 0.1, 0, 4.075, z);
     footB.box('#2b2230', 2.1, 0.1, d + 0.1, 0, 5.45, mid);
-    footB.box('#3b2a1c', 0.95, 0.03, 1.1, HATCH_X, 0.015, mid); footB.box('#5a4130', 0.8, 0.034, 0.95, HATCH_X, 0.017, mid);
-    for (const z of [-0.3, 0, 0.3]) footB.box('#3b2a1c', 0.8, 0.036, 0.02, HATCH_X, 0.018, mid + z);
-    footB.cyl('#d8b25a', 0.06, 0.06, 0.03, HATCH_X, 0.04, mid, 10);
+    // The hole over the flight down (east of the foot): a brass edge and rail round it, open only at the foot, where the first step down is.
+    // Under it a dark pit holds the flight, so through the hole one sees the steps going down and the cellar's lamp, not the void.
+    const [h0, h1] = [STAIR_HOLE.x0, STAIR_HOLE.x1], hz0 = c.z0, hz1 = c.z1, pit = '#4f4856', rail = '#c79a4e';
+    footB.box(rail, 0.04, 0.03, hz1 - hz0, h1 + 0.02, 0.005, mid); footB.box(rail, 0.04, 0.03, -13.75 - hz0, h0 - 0.02, 0.005, (hz0 - 13.75) / 2);
+    footB.rod(rail, [h1 + 0.03, 0.95, hz0 + 0.05], [h1 + 0.03, 0.95, hz1 - 0.05], 0.03); footB.rod(rail, [h0 - 0.03, 0.95, hz0 + 0.05], [h0 - 0.03, 0.95, -13.78], 0.03);
+    for (const [x, z] of [[h1 + 0.03, hz0 + 0.08], [h1 + 0.03, mid], [h1 + 0.03, hz1 - 0.08], [h0 - 0.03, hz0 + 0.08], [h0 - 0.03, -13.8]]) footB.cyl(rail, 0.025, 0.025, 0.95, x, 0.475, z, 6);
+    const deep = -FLOOR_HEIGHT.basement, py = FLOOR_HEIGHT.basement / 2;
+    footB.box(pit, 2.5, 0.05, hz1 - hz0, -0.25, FLOOR_HEIGHT.basement - 0.03, mid);
+    footB.box(pit, 0.06, deep, hz1 - hz0, h1 + 0.06, py, mid); footB.box(pit, 0.06, deep, hz1 - hz0, -1.5, py, mid);
+    for (const z of [hz0 - 0.02, hz1 + 0.02]) footB.box(pit, 2.5, deep, 0.06, -0.25, py, z);
+    // A cool lamp on the pit's east wall, the cellar's light coming up: the hole reads as a way down, not a gap.
+    for (const y of [-0.7, -2.4]) { footB.box('#2b2622', 0.06, 0.08, 0.34, h1 + 0.02, y + 0.1, mid); footB.box('#a9dcec', 0.05, 0.12, 0.26, h1 + 0.0, y, mid, true); }
     footB.box('#2b2622', 0.34, 0.06, 0.16, -0.75, 2.6, c.z0 + 0.1); footB.box('#ffe7b8', 0.26, 0.14, 0.12, -0.75, 2.5, c.z0 + 0.12, true);
     footB.build(this.foot, false);
     const front = c.z1 - 0.03;
@@ -376,13 +385,13 @@ export class InteriorWorld {
       { text: 'СХОДИ', x: 0, y: 2.3, z: front, w: 1.25, h: 0.375, facing: -1 },
       { text: '1 ПОВЕРХ', x: 0.45, y: 2.25, z: c.z0 + 0.03, w: 0.9, h: 0.27, facing: 1 },
       { text: 'ВГОРУ', x: -1.55, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
-      { text: 'ВНИЗ', x: HATCH_X, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
+      { text: 'ВНИЗ', x: 1.55, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
     ], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
   }
 
   setFloor(floor: InteriorFloor): void {
     this.currentFloor = floor;
-    this.lower.visible = floor === 'basement'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
+    this.lower.visible = floor === 'basement' || floor === 'ground'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
     for (const [id, pad] of this.pads) pad.visible = id === floor;
     for (const [id, group] of this.groups) group.visible = id === floor;
     for (const mesh of this.clickables) mesh.visible = mesh.userData.floorLayer === floor;

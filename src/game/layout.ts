@@ -273,6 +273,10 @@ const navs = new Map<string, NavGrid>();
 export const STAIRS_AT: Point = { x: 0, z: -13.55 };
 export const STAIR_BLOCKS: Rect[] = [[-0.85, -0.12, -14.4, -13.25], [-0.12, 0.2, -14.4, -13.8], [-0.18, 0.18, -13.73, -13.37]]
   .map(([x0, x1, z0, z1]) => ({ x: STAIRS_AT.x + (x0 + x1) / 2, z: STAIRS_AT.z + 13.55 + (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }));
+/** The hole in the ground floor's corridor over the flight down: its first two metres lie in the east half of the circle (the flight up in
+ *  the west half), so the floor there is open, railed, the whole depth of the corridor. Nobody walks into it but by the stairs. */
+export const STAIR_HOLE = { x0: STAIRS_AT.x, x1: STAIRS_AT.x + 0.95 };
+const HOLE_BLOCK: Rect = { x: STAIRS_AT.x + 0.5, z: -13.6, w: 0.9, d: 2.2 };
 export function createNav(stage = 0): NavGrid {
   const key = `${stage}${THEME.christmas}`; let nav = navs.get(key);
   if (!nav) navs.set(key, nav = buildNav(stage));
@@ -280,7 +284,7 @@ export function createNav(stage = 0): NavGrid {
 }
 function buildNav(stage: number): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS,
+  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS, HOLE_BLOCK,
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
     ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),
