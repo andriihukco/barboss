@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, stairAngle, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_HOLE } from '../game/layout';
+import { LOOP, STAIR_BAY, STAIR_HOLE } from '../game/layout';
 import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -230,8 +230,15 @@ export class InteriorWorld {
   /** The lit area in front of the stairs: a disc and a rim on the floor that glow stronger as the player steps into it. */
   private buildPad(floor: InteriorFloor): void {
     const at = landingFor(floor), pad = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.75, 40).rotateX(-Math.PI / 2), this.padMaterial);
-    const rim = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.8, 40).rotateX(-Math.PI / 2), this.rimMaterial);
+    // On the ground floor the whole bay in front of the stairs glows, so both ways on (up on the left, down on the right) are lit.
+    const bay = floor === 'ground' && !roomGridNow(), w = (STAIR_BAY.x1 - STAIR_BAY.x0) / 2 - 0.12, d0 = LOOP.wallZ + 0.02 - at.z, d1 = STAIR_BAY.z1 - 0.12 - at.z;
+    const rect = (inset: number) => { const r = 0.35 - inset, x0 = -w + inset, x1 = w - inset, z0 = d0 + inset, z1 = d1 - inset, sh = new THREE.Shape();
+      sh.moveTo(x0 + r, z0); sh.lineTo(x1 - r, z0); sh.quadraticCurveTo(x1, z0, x1, z0 + r); sh.lineTo(x1, z1 - r); sh.quadraticCurveTo(x1, z1, x1 - r, z1);
+      sh.lineTo(x0 + r, z1); sh.quadraticCurveTo(x0, z1, x0, z1 - r); sh.lineTo(x0, z0 + r); sh.quadraticCurveTo(x0, z0, x0 + r, z0); return sh; };
+    const ring = () => { const sh = rect(0), inner = rect(0.08); sh.holes.push(new THREE.Path(inner.getPoints(6).reverse())); return sh; };
+    // A shape is drawn in x and y; laid flat, its y must become +z, so it is turned the other way round the x axis.
+    const disc = new THREE.Mesh(bay ? new THREE.ShapeGeometry(rect(0), 6).rotateX(Math.PI / 2) : new THREE.CircleGeometry(0.75, 40).rotateX(-Math.PI / 2), this.padMaterial);
+    const rim = new THREE.Mesh(bay ? new THREE.ShapeGeometry(ring(), 6).rotateX(Math.PI / 2) : new THREE.RingGeometry(0.72, 0.8, 40).rotateX(-Math.PI / 2), this.rimMaterial);
     disc.renderOrder = rim.renderOrder = 3; rim.position.y = 0.002;
     pad.add(disc, rim); pad.position.set(at.x, FLOOR_HEIGHT[floor] + 0.02, at.z);
     this.pads.set(floor, pad); this.root.add(pad);
@@ -380,12 +387,11 @@ export class InteriorWorld {
     for (const y of [-0.7, -2.4]) { footB.box('#2b2622', 0.06, 0.08, 0.34, h1 + 0.02, y + 0.1, mid); footB.box('#a9dcec', 0.05, 0.12, 0.26, h1 + 0.0, y, mid, true); }
     footB.box('#2b2622', 0.34, 0.06, 0.16, -0.75, 2.6, c.z0 + 0.1); footB.box('#ffe7b8', 0.26, 0.14, 0.12, -0.75, 2.5, c.z0 + 0.12, true);
     footB.build(this.foot, false);
-    const front = c.z1 - 0.03;
     this.foot.add(new THREE.Mesh(plaquesGeometry([
-      { text: 'СХОДИ', x: 0, y: 2.3, z: front, w: 1.25, h: 0.375, facing: -1 },
+      { text: 'СХОДИ', x: 0, y: 2.3, z: STAIR_BAY.z1 - 0.03, w: 1.25, h: 0.375, facing: -1 },
       { text: '1 ПОВЕРХ', x: 0.45, y: 2.25, z: c.z0 + 0.03, w: 0.9, h: 0.27, facing: 1 },
-      { text: 'ВГОРУ', x: -1.55, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
-      { text: 'ВНИЗ', x: 1.55, y: 1.75, z: front, w: 0.8, h: 0.24, facing: -1 },
+      { text: 'ВГОРУ', x: -0.85, y: 1.75, z: STAIR_BAY.z1 - 0.03, w: 0.8, h: 0.24, facing: -1 },
+      { text: 'ВНИЗ', x: 0.85, y: 1.75, z: STAIR_BAY.z1 - 0.03, w: 0.8, h: 0.24, facing: -1 },
     ], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
   }
 

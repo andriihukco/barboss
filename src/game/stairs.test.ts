@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOOR_HEIGHT, floorAtLevel, floorSeenAt, landingFor, navForFloor, nextLevel, stairAngle, stairEntry, stairLift, stairSpot, stairWay, stairWayFrom, stairYaw, stepUnder, type InteriorFloor } from './interior';
+import { FLOOR_HEIGHT, floorAtLevel, floorSeenAt, landingFor, navForFloor, nearStairs, nextLevel, stairAngle, stairEntry, stairLift, stairSpot, stairWay, stairWayFrom, stairYaw, stepUnder, type InteriorFloor } from './interior';
 import { STAIR_CENTER } from './floor-layout';
 
 const pairs: [InteriorFloor, InteriorFloor][] = [['ground', 'upper'], ['ground', 'basement'], ['upper', 'ground'], ['basement', 'upper'], ['upper', 'basement']];
@@ -64,6 +64,15 @@ test('the ground floor is open over the flight down: nobody walks into the hole,
   for (const z of [-12.8, -13.6, -14.4]) assert.ok(!ground.isFree(STAIR_CENTER.x + 0.5, z), `hole at z ${z}`);
   assert.equal(stairEntry(land, 'ground', 0, -1), 1, 'north from the landing goes up');
   assert.equal(stairEntry(land, 'ground', 0.7, -0.7), -1, 'north-east, into the hole, goes down');
+  assert.equal(stairEntry(land, 'ground', -0.3, -0.96), 1, 'a little west of north (the camera turned) still goes up');
+  assert.equal(stairEntry(land, 'ground', -1, -0.2), null, 'west, along the corridor');
   const way = stairWay('ground', 'basement');
   assert.ok(way.slice(1, 8).every((p) => p.x >= STAIR_CENTER.x - 1e-9), 'the first steps down are inside the hole, east of the foot');
+});
+
+test('the corridor wall steps back into a bay at the foot of the stairs, and only there', () => {
+  const ground = navForFloor('ground');
+  for (const [x, z] of [[-1, -11.5], [0, -11.5], [1, -11.5], [-1, -12.4], [1.1, -12.3]]) assert.ok(ground.isFree(x, z), `bay at ${x},${z}`);
+  for (const [x, z] of [[2.5, -12], [3, -11.5], [0, -10.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
+  assert.ok(nearStairs({ x: 0.8, z: -11.4 }, 'ground'), 'the whole bay is at the stairs');
 });

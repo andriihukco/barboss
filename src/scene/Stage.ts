@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY } from '../game/layout';
 import { floorPlan, floorSeenAt, roomGridNow } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
@@ -164,6 +164,8 @@ export class Stage {
     // Behind the back wall: the room's own walls, and its doorway back into the hall.
     const at = (z: number, x: number) => t.x + d.x * ((z - t.z) / d.z) > x, gap = (b: { door: [number, number]; h: number }) => at(-WALL, b.door[0] + 0.15) && !at(-WALL, b.door[1] - 0.15) && t.y + d.y * ((-WALL - t.z) / d.z) < b.h - 0.15;
     // The rear corridor and the lounge: a plain box around the camera.
+    // The stair bay off the corridor: the corridor and the bay together, the bay's back wall closing the south.
+    if (t.z >= LOOP.corridor.z1 && t.z < STAIR_BAY.z1 && t.x > STAIR_BAY.x0 && t.x < STAIR_BAY.x1) return Math.max(0.25, Math.min(max, hit(t.x, d.x, STAIR_BAY.x0 + 0.2, STAIR_BAY.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, LOOP.corridor.z0 + 0.2, STAIR_BAY.z1 - 0.2)));
     const zone = t.z < LOOP.corridor.z1 ? LOOP.corridor : t.x > LOOP.lounge.x0 && t.z < LOOP.lounge.z1 ? LOOP.lounge : null;
     if (zone) return Math.max(0.25, Math.min(max, hit(t.x, d.x, zone.x0 + 0.2, zone.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, zone.z0 + 0.2, zone.z1 - 0.2)));
     const back = BACKROOMS.find((b) => (t.z < -WALL ? t.x > b.x0 && t.x < b.x1 : t.z < -HALF_D + 0.4 && t.x > b.door[0] && t.x < b.door[1]));

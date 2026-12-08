@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_HOLE, XMAS_TREES, type Backroom } from '../game/layout';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_BAY, STAIR_HOLE, XMAS_TREES, type Backroom } from '../game/layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
@@ -136,7 +136,17 @@ export class Backrooms {
     const [d0, d1] = LOOP.loungeBack;
     // (the games room builds its own back wall, with its doorway)
     const gx1 = BACKROOMS[0].x1;
-    wallPiece(gx1, d0); wallPiece(d1, c.x1);
+    wallPiece(gx1, STAIR_BAY.x0); wallPiece(STAIR_BAY.x1, d0); wallPiece(d1, c.x1);
+    // The stair bay: the wall steps back round the foot of the stairs. Same floor, paper and dado as the corridor, a rug where people
+    // stand to choose up or down, a warm strip over it; the signs and the glowing pad are the stairs' own.
+    { const { x0, x1, z1 } = STAIR_BAY, z0 = wallZ, bw = x1 - x0, bd = z1 - z0, bx = (x0 + x1) / 2, bz = (z0 + z1) / 2;
+      b.box('#82777f', bw, 0.04, bd + 0.05, bx, -0.02, bz - 0.025); b.box('#5e5964', bw + 0.2, 0.08, bd, bx, H + 0.04, bz);
+      for (const x of [x0 - 0.05, x1 + 0.05]) { b.box('#8f8399', 0.1, H, bd, x, H / 2, bz); b.box('#675d72', 0.02, 1.1, bd, x + (x < bx ? 0.06 : -0.06), 0.55, bz); }
+      b.box('#8f8399', bw + 0.2, H, 0.1, bx, H / 2, z1 + 0.05); b.box('#675d72', bw, 1.1, 0.02, bx, 0.55, z1 - 0.01);
+      for (const x of [x0 + 0.06, x1 - 0.06]) b.box(BRASS, 0.03, 0.04, bd, x, 1.12, bz);
+      b.box(BRASS, bw, 0.04, 0.03, bx, 1.12, z1 - 0.03);
+      b.box('#4a3550', bw - 0.6, 0.012, bd - 0.35, bx, 0.006, bz + 0.12);
+      b.box('#ffd9a0', 1.6, 0.04, 0.14, bx, H - 0.03, bz, true); }
     for (const [a, e] of [[d0, d1]]) { b.box('#8f8399', e - a, H - 2.2, 0.1, (a + e) / 2, (H + 2.2) / 2, wallZ - 0.05); for (const x of [a, e]) b.box('#8b6a48', 0.07, 2.2, 0.14, x, 1.1, wallZ - 0.05); }
     // Crates and a cable drum along the south wall, so the corridor is not an empty tube.
     for (const [x, w] of [[-10.2, 0.7], [-3.5, 0.9], [2.6, 0.6], [7.8, 0.8]] as const) { b.box('#6b4a30', w, 0.5, 0.5, x, 0.25, c.z0 + 0.35); b.box('#7a5638', w - 0.1, 0.4, 0.44, x + 0.03, 0.7, c.z0 + 0.36); }

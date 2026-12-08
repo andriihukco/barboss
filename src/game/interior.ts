@@ -8,14 +8,14 @@ export type InteriorFloor = 'ground' | 'upper' | 'basement';
 export const FLOORS: InteriorFloor[] = ['ground', 'upper', 'basement'];
 export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3.8, basement: -3.8 };
 /** Where the player stands when they arrive by the stairs, on every floor. */
-export const STAIR_LANDING: Point = { x: -0.4, z: -12.9 };
+export const STAIR_LANDING: Point = { x: 0, z: -12.1 };
 /** Where the player stands on arriving by the stairs: in the corridor on the ground floor, in the stairwell's front on the floors above and below. */
 export const landingFor = (floor: InteriorFloor): Point => (room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
 /** The area in front of the stairs: near it the player is offered "up" and "down". On the ground floor the stairs stand in the service corridor behind the rooms. */
 export function nearStairs(p: Point, floor: InteriorFloor): boolean {
   // In a room of a player the way out is a pad just inside the south wall.
   if (room && floor === 'upper') { const at = roomExit(room); return Math.abs(p.x - at.x) <= 1.4 && p.z >= at.z - 0.9 && p.z <= at.z + 0.9; }
-  return Math.abs(p.x) <= 1.4 && (floor === 'ground' ? p.z <= -12.65 && p.z >= -14.7 : p.z <= -10.9 && p.z >= -14.4);
+  return Math.abs(p.x) <= 1.4 && (floor === 'ground' ? p.z <= -11.0 && p.z >= -14.7 : p.z <= -10.9 && p.z >= -14.4);
 }
 /** The spiral stairs: one full turn a floor, round a column, on this radius. Every floor's top step is due south, towards the landing. */
 export const STAIR_RADIUS = 0.465;
@@ -23,7 +23,7 @@ export const STAIR_RADIUS = 0.465;
 export const stairAngle = (y: number): number => Math.PI / 2 + (y / FLOOR_HEIGHT.upper) * Math.PI * 2;
 export interface StairPoint { x: number; y: number; z: number }
 /** Where the stairs are entered on a floor: just south of their foot, in the corridor downstairs and in the gap of the rail upstairs. */
-const stairFront = (floor: InteriorFloor, y: number): StairPoint => (floor === 'ground' ? { x: STAIR_CENTER.x - 0.3, y, z: -12.9 } : { x: STAIR_CENTER.x, y, z: -12.4 });
+const stairFront = (floor: InteriorFloor, y: number): StairPoint => (floor === 'ground' ? { x: STAIR_CENTER.x, y, z: -12.45 } : { x: STAIR_CENTER.x, y, z: -12.4 });
 /** The lowest and highest heights the stairs reach. */
 export const STAIR_BOTTOM = FLOOR_HEIGHT.basement, STAIR_TOP = FLOOR_HEIGHT.upper;
 /** The spot on the spiral at height `y`. */
@@ -63,10 +63,9 @@ export function stairWay(from: InteriorFloor, to: InteriorFloor): StairPoint[] {
 export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): 1 | -1 | null {
   if (room && floor === 'upper') return null;
   const foot = stairSpot(FLOOR_HEIGHT[floor]), gx = foot.x - p.x, gz = foot.z - p.z, d = Math.hypot(gx, gz), n = Math.hypot(dx, dz);
-  // Only from the front: the foot faces south on every floor, so walking along the corridor past it does not step on.
-  if (!n || d > 0.75 || dz > -0.3 * n) return null;
-  // Pushing at the foot (or, standing on it, not away from it).
-  if (d > 0.08 && (gx * dx + gz * dz) / (d * n) < 0.35) return null;
+  // Only from the front and mostly northwards: the foot faces south on every floor, so walking along the corridor past it does not
+  // step on, while any push into the stairs near the foot does (it need not aim at the foot itself, which is hard with the camera turned).
+  if (!n || d > 1 || dz > -0.5 * n || gz > 0.05) return null;
   if (floor === 'upper') return -1;
   if (floor === 'basement') return 1;
   return dx > 0.35 * n ? -1 : 1;
