@@ -2,6 +2,11 @@
 
 Versions follow SemVer. Entries come from `docs/releases/NEXT_RELEASE.md` via `/cut-release`.
 
+## v1.4.2 - 2026-12-09
+
+### [3D]
+- Павуки біля сходів тепер легші для відеокарти; вигляд не змінився.
+
 ## v1.4.1 - 2026-12-09
 
 ### [HOTFIX]
