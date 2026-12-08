@@ -11,16 +11,16 @@ import type { Card, Halls } from './halls';
 import { LIB_BASE, asHit } from './library';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, admin: !!is_admin, vip: !!vip }; };
-/** Everything the browser may not claim by itself: the server has seen the act (a match, a duel, an order served, a song sung, a tune played) and pays it. */
-export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'durak_win', 'words_win', 'duel_win', 'serve_perfect', 'serve_ok', 'tend_perfect', 'tend_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
+/** The only reward a browser may claim by itself. Everything else the server pays when it has seen the act, so a new
+ *  game's prize is refused here without anybody having to remember to list it. */
+export const BROWSER_PAID = new Set<unknown>(['dishes']);
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 
 /** Checks and completes what a browser asked for, before the database does it. */
 export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
   if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
-  // These are paid by the server itself, when it has seen the game end.
-  if (fn === 'claim_reward' && SERVER_PAID.has(String(args.kind))) throw refuse('no_reward');
+  if (fn === 'claim_reward' && !BROWSER_PAID.has(args.kind)) throw refuse('no_reward');
   if (fn === 'buy_cart') {
     // No more kinds of thing in one cart than the shop has.
     const cart = args.cart, kinds = Number((await db.query('select count(*)::int n from public.catalog')).rows[0]?.n ?? 0);
