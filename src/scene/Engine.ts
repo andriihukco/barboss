@@ -19,7 +19,7 @@ import { InteriorWorld } from './InteriorWorld';
 import type { MazeWorld } from './mazeworld';
 import { sign } from './sign';
 import type { Mirror } from './mirror';
-import { CELL as MAZE_CELL, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
+import { CELL as MAZE_CELL, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
 import { Room } from './room';
@@ -40,7 +40,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, cellarBed, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -523,8 +523,9 @@ export class Engine {
   private mazeDaySeed = 0;
   private mazeGoneIds = new Set<string>();
   private loadMaze(): Promise<MazeWorld> {
-    this.mazeLoading ??= Promise.all([import('./mazeworld'), this.mirrorsReady]).then(([{ MazeWorld }]) => {
+    this.mazeLoading ??= Promise.all([import('./mazeworld'), this.mirrorsReady]).then(([{ MazeWorld, skyClouds }]) => {
       const maze = new MazeWorld(this.pack);
+      this.stage.clouds = skyClouds(MAZE_Y + MAZE_H); this.stage.clouds.visible = this.stage.heaven; this.scene.add(this.stage.clouds);
       maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
       maze.setSeed(this.mazeDaySeed); for (const id of this.mazeGoneIds) maze.take(id);
       maze.root.add(this.mazeMirror.root); this.scene.add(maze.root);
@@ -1539,7 +1540,7 @@ export class Engine {
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    const dread = this.currentFloor === 'basement'; this.updateLighter(dt, dread && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; cellarBed(dread); }
+    const dread = this.currentFloor === 'basement'; this.updateLighter(dt, dread && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && this.steps.dir > 0 && this.player.stair.y < 0 && this.player.stair.y > FADE_Y) this.walkStairs(this.steps.to >= FLOOR_HEIGHT.upper - 1e-3 ? 'upper' : 'ground'); else if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));

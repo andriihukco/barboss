@@ -79,6 +79,8 @@ export function setHallVolume(v: number): void { hallVol = Math.min(1, Math.max(
 /** Through the wall the music is only a hum. */
 export function muffle(on: boolean): void { cut = on ? 420 : 18000; if (ctx && out) out.frequency.setTargetAtTime(cut, ctx.currentTime, 0.35); }
 /** The one audio context of the page, so one switch and one bus cover every sound. Throws when the browser has no Web Audio. */
+/** The context if the first tap has made it, without making one: for sounds that must stay silent until then. */
+export const audioIfReady = (): AudioContext | null => ctx;
 export function audioContext(): AudioContext {
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -208,7 +210,7 @@ export function clack(force: number, pitch = 900): void { ctx ??= new AudioConte
  * They have their own filter: outside they are clear, inside they come through the wall.
  */
 let air: { hum: GainNode; wind: GainNode; wall: BiquadFilterNode; master: GainNode } | null = null;
-const noiseBuffer = (c: AudioContext, sec: number): AudioBuffer => { const b = c.createBuffer(1, Math.ceil(c.sampleRate * sec), c.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = (last + (Math.random() * 2 - 1) * 0.08) / 1.04; d[i] = last * 3.2; } return b; };
+export const noiseBuffer = (c: AudioContext, sec: number): AudioBuffer => { const b = c.createBuffer(1, Math.ceil(c.sampleRate * sec), c.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = (last + (Math.random() * 2 - 1) * 0.08) / 1.04; d[i] = last * 3.2; } return b; };
 function street(): NonNullable<typeof air> {
   if (air) return air;
   ctx ??= new AudioContext(); void ctx.resume();
@@ -270,45 +272,6 @@ export function sleighBells(pan = 0): void {
 addEventListener('pointerdown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });
 addEventListener('keydown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });
 
-/**
- * The cellar: a low, slowly breathing drone while the player is down there, and now and then a creak or a whisper.
- * Visual twins: the dark (scene/Stage mood) for the drone, and a shade crossing the far side of the room (scene/shades) for each creak or whisper.
- */
-let cellar: { gain: GainNode } | null = null;
-export function cellarBed(on: boolean): void {
-  on &&= !deaf;
-  if (!on && !cellar) return;
-  // Silent until the first tap has made the context.
-  if (!ctx) return;
-  const c = ctx;
-  if (!cellar) {
-    const gain = c.createGain(), low = c.createBiquadFilter(), lfo = c.createOscillator(), depth = c.createGain();
-    gain.gain.value = 0; low.type = 'lowpass'; low.frequency.value = 180; low.connect(gain).connect(channel('fx'));
-    for (const f of [46, 49.3, 69]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const g = c.createGain(); g.gain.value = f > 60 ? 0.25 : 0.5; o.connect(g).connect(low); o.start(); }
-    const s = c.createBufferSource(), bp = c.createBiquadFilter(); s.buffer = noiseBuffer(c, 3); s.loop = true; bp.type = 'bandpass'; bp.frequency.value = 120; s.connect(bp).connect(low); s.start();
-    lfo.frequency.value = 0.09; depth.gain.value = 70; lfo.connect(depth).connect(low.frequency); lfo.start();
-    cellar = { gain };
-  }
-  cellar.gain.gain.setTargetAtTime(on ? 0.09 : 0, c.currentTime, on ? 1.5 : 0.4);
-}
-/** An old board creaking somewhere, or a whisper behind the player. `pan` is -1 left to 1 right. */
-export function cellarScare(kind: 'creak' | 'whisper', pan = 0): void {
-  if (!ctx || deaf || !cellar) return;
-  const c = ctx, t = c.currentTime, p = c.createStereoPanner(), g = c.createGain(), f = c.createBiquadFilter(), s = c.createBufferSource();
-  p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(channel('fx'));
-  if (kind === 'creak') {
-    // A slow saw scraped through a narrow band: wood under weight.
-    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(140, t + 0.5); o.frequency.linearRampToValueAtTime(80, t + 1.1);
-    f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1100, t + 1.1);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.15); g.gain.linearRampToValueAtTime(0.03, t + 0.7); g.gain.linearRampToValueAtTime(0, t + 1.2);
-    o.connect(f).connect(g).connect(p); o.start(t); o.stop(t + 1.25);
-  } else {
-    // Breath through a moving formant: a word you almost hear.
-    s.buffer = noiseBuffer(c, 1.6); f.type = 'bandpass'; f.Q.value = 4; f.frequency.setValueAtTime(1800, t); f.frequency.linearRampToValueAtTime(2600, t + 0.4); f.frequency.linearRampToValueAtTime(1400, t + 1.4);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.3); g.gain.linearRampToValueAtTime(0.02, t + 0.9); g.gain.linearRampToValueAtTime(0, t + 1.5);
-    s.connect(f).connect(g).connect(p); s.start(t); s.stop(t + 1.6);
-  }
-}
 /**
  * The player's own cough after a drag held too long: three rough bursts of noise, each a bark that drops in pitch. Its visual twins are
  * the cough pose, the smoke coughed out and the «Кашель» note by the cigarette.

@@ -114,9 +114,9 @@ export class Stage {
   private heavenOn = false;
   /** The maze through the cellar's mirror: heaven, bright and pale blue, with clouds over the open rooms (see `clouds`). */
   get heaven(): boolean { return this.heavenOn; }
-  set heaven(on: boolean) { if (on !== this.heavenOn) { this.heavenOn = on; this.clouds.visible = on; this.light(); } }
-  /** Clouds and a pale sky over the heavenly maze; they move with the lens, so they are always overhead. */
-  readonly clouds = skyClouds(MAZE_Y + MAZE_H);
+  set heaven(on: boolean) { if (on !== this.heavenOn) { this.heavenOn = on; if (this.clouds) this.clouds.visible = on; this.light(); } }
+  /** Clouds and a pale sky over the heavenly maze (made with the maze, see mazeworld `skyClouds`); they move with the lens, always overhead. */
+  clouds: THREE.Group | null = null;
   setMood(floor: InteriorFloor): void { if (floor !== this.moodOf) { this.moodOf = floor; this.showWorld(); this.light(); } }
   /** The bar, the street and the day's sky belong to the ground floor only. Upstairs (open to its own sky) and in the cellar they are not
    *  drawn: the bar's tall outer walls and roof would otherwise stand inside those floors, seen and walked through. */
@@ -150,7 +150,7 @@ export class Stage {
     }));
     scene.fog = this.fog;
     scene.add(this.room.root, this.street.root, this.hemi, this.sun, this.sun.target, this.outLamp, this.sky, ...this.lamps);
-    this.stars = starDome(); scene.add(this.stars, this.clouds); this.clouds.visible = false;
+    this.stars = starDome(); scene.add(this.stars);
     this.light();
   }
 
@@ -261,7 +261,7 @@ export class Stage {
     // The maze's own short, warm fog; back in the bar the day's colour returns with the next light().
     if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else { const [near, far] = this.fogReach(); if (this.fog.far !== far) { this.fog.near = near; this.fog.far = far; this.light(); } }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
-    this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); this.clouds.position.x = this.camera.position.x; this.clouds.position.z = this.camera.position.z; this.stars.rotation.y += dt * 0.01;
+    this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); if (this.clouds) { this.clouds.position.x = this.camera.position.x; this.clouds.position.z = this.camera.position.z; } this.stars.rotation.y += dt * 0.01;
     const fov = this.eyes ? this.wide : 54;
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * (snap || damp(10, dt)); this.camera.updateProjectionMatrix(); }
     let ox = 0, oy = 0;
@@ -314,15 +314,3 @@ export class Stage {
   }
 }
 
-/** A pale sky lid and soft low-poly clouds, `y` the height of the rooms' tops below them: heaven's ceiling. */
-function skyClouds(y: number): THREE.Group {
-  const g = new THREE.Group(), lid = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b9ddff', fog: false }));
-  lid.position.y = y + 14; g.add(lid);
-  const puff = new THREE.IcosahedronGeometry(1, 0), white = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), soft = new THREE.MeshBasicMaterial({ color: '#eef4fc', fog: false });
-  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 22; i++) {
-    const a = rnd() * Math.PI * 2, r = 2 + rnd() * 22, x = Math.cos(a) * r, z = Math.sin(a) * r, cy = y + 2.5 + rnd() * 5;
-    for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(puff, k % 2 ? soft : white), sz = 0.8 + rnd(); m.scale.set(sz * 1.6, sz * 0.7, sz * 1.2); m.position.set(x + (k - 1.5), cy + rnd() * 0.3, z + (rnd() - 0.5)); g.add(m); }
-  }
-  return g;
-}

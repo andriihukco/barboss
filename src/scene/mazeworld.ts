@@ -251,3 +251,16 @@ export class MazeWorld {
     c.mesh.position.y = MAZE_Y + Math.abs(Math.sin(t * 12)) * 0.03;
   }
 }
+
+/** A pale sky lid and soft low-poly clouds, `y` the height of the rooms' tops below them: heaven's ceiling. */
+export function skyClouds(y: number): THREE.Group {
+  const g = new THREE.Group(), lid = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b9ddff', fog: false }));
+  lid.position.y = y + 14; g.add(lid);
+  const puff = new THREE.IcosahedronGeometry(1, 0), white = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), soft = new THREE.MeshBasicMaterial({ color: '#eef4fc', fog: false });
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 22; i++) {
+    const a = rnd() * Math.PI * 2, r = 2 + rnd() * 22, x = Math.cos(a) * r, z = Math.sin(a) * r, cy = y + 2.5 + rnd() * 5;
+    for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(puff, k % 2 ? soft : white), sz = 0.8 + rnd(); m.scale.set(sz * 1.6, sz * 0.7, sz * 1.2); m.position.set(x + (k - 1.5), cy + rnd() * 0.3, z + (rnd() - 0.5)); g.add(m); }
+  }
+  return g;
+}
