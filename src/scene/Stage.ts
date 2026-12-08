@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY } from '../game/layout';
-import { floorPlan, floorSeenAt, roomGridNow } from '../game/interior';
+import { floorPlan, floorSeenAt, roomGridNow, type InteriorFloor } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
 import { MAZE_H, MAZE_Y, cellAt, lensWalls } from '../game/maze';
@@ -108,6 +108,13 @@ export class Stage {
     this.stars.visible = !!fog;
   }
   private shift = 0;
+  /** The sky's light indoors, by floor: the cellar is near dark and cold, the upper floor bright and soft (see `mood`). */
+  private hemi = new THREE.HemisphereLight('#fffaf2', '#c4b59e', 2.5);
+  /** The floor whose light is shown: the cellar dark (everybody in it a dark figure), upstairs light like a summer sky. */
+  private moodOf: InteriorFloor = 'ground';
+  setMood(floor: InteriorFloor): void { if (floor !== this.moodOf) { this.moodOf = floor; this.light(); } }
+  /** The fog's reach by floor: close and black in the cellar, a soft haze upstairs. */
+  private fogReach(): [number, number] { return this.moodOf === 'basement' ? [2.5, 13] : this.moodOf === 'upper' ? [12, 40] : [24, 62]; }
   /** Seen through the player's own eyes. */
   first = false;
   /** In first person: the player walks by themselves, so the eyes follow the way. */
@@ -134,7 +141,7 @@ export class Stage {
         }`,
     }));
     scene.fog = this.fog;
-    scene.add(this.room.root, this.street.root, new THREE.HemisphereLight('#fffaf2', '#c4b59e', 2.5), this.sun, this.sun.target, this.outLamp, this.sky, ...this.lamps);
+    scene.add(this.room.root, this.street.root, this.hemi, this.sun, this.sun.target, this.outLamp, this.sky, ...this.lamps);
     this.stars = starDome(); scene.add(this.stars);
     this.light();
   }
@@ -158,6 +165,14 @@ export class Stage {
     solidMaterial.color.copy(c('#f7ecdd', '#fffaf2', day)); personMaterial.color.copy(solidMaterial.color);
     glowMaterial.color.setScalar(lerp(1, 0.62, day)); this.outLamp.intensity = (1 - day) * 42;
     for (const l of this.lamps) l.intensity = lerp(5, 3, day);
+    // The floor's own mood on top of the day's light.
+    if (this.moodOf === 'basement') {
+      this.hemi.color.set('#56627a'); this.hemi.groundColor.set('#0a070c'); this.hemi.intensity = 0.6; this.sun.intensity *= 0.08;
+      solidMaterial.color.multiplyScalar(0.55); personMaterial.color.setScalar(0.13); this.fog.color.set('#040306');
+    } else if (this.moodOf === 'upper') {
+      this.hemi.color.set('#fffdf7'); this.hemi.groundColor.set('#efe6ff'); this.hemi.intensity = 3.5;
+      solidMaterial.color.lerp(new THREE.Color('#ffffff'), 0.6); personMaterial.color.copy(solidMaterial.color); this.fog.color.set('#f6f1ff');
+    } else { this.hemi.color.set('#fffaf2'); this.hemi.groundColor.set('#c4b59e'); this.hemi.intensity = 2.5; }
     if (this.shadowAt.distanceTo(this.sun.position) > 0.25) { this.shadowAt.copy(this.sun.position); this.shadowDirty = true; }
   }
 
@@ -233,7 +248,7 @@ export class Stage {
     this.time += dt; this.idle += dt;
     if ((this.lightIn -= dt) < 0) { this.lightIn = 20; this.light(); }
     // The maze's own short, warm fog; back in the bar the day's colour returns with the next light().
-    if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else if (this.fog.far !== 62) { this.fog.near = 24; this.fog.far = 62; this.light(); }
+    if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else { const [near, far] = this.fogReach(); if (this.fog.far !== far) { this.fog.near = near; this.fog.far = far; this.light(); } }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
     this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); this.stars.rotation.y += dt * 0.01;
     const fov = this.eyes ? this.wide : 54;

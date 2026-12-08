@@ -64,17 +64,18 @@ export function stairWayFrom(y0: number, to: InteriorFloor): StairPoint[] {
 export function stairWay(from: InteriorFloor, to: InteriorFloor): StairPoint[] {
   return [stairFront(from, FLOOR_HEIGHT[from]), ...stairWayFrom(FLOOR_HEIGHT[from], to)];
 }
-/** Whether a hero at `p` on `floor`, pushing towards (dx, dz), is walking onto the stairs; and which way: up (1) or down (-1).
- *  On the ground floor the flight up starts west of the foot and the flight down east of it; pushing straight in goes up. */
-export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): 1 | -1 | null {
+/** Whether a hero at `p` on `floor`, pushing towards (dx, dz), is walking onto the stairs; and which way: up (1), down (-1), or 0 for a choice.
+ *  On the ground floor both flights meet at the foot, so walking in asks which way (the «Сходи» menu) instead of guessing from the push:
+ *  from anywhere in the bay in front of the stairs, left or right of the foot. Upstairs the only way is down, in the cellar up. */
+export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): 1 | -1 | 0 | null {
   if ((room && floor === 'upper') || floor === 'maze') return null;
   const foot = stairSpot(FLOOR_HEIGHT[floor]), gx = foot.x - p.x, gz = foot.z - p.z, d = Math.hypot(gx, gz), n = Math.hypot(dx, dz);
   // Only from the front and mostly northwards: the foot faces south on every floor, so walking along the corridor past it does not
   // step on, while any push into the stairs near the foot does (it need not aim at the foot itself, which is hard with the camera turned).
-  if (!n || d > 1 || dz > -0.5 * n || gz > 0.05) return null;
+  if (!n || d > (floor === 'ground' ? 1.6 : 1) || dz > -0.5 * n || gz > 0.05) return null;
   if (floor === 'upper') return -1;
   if (floor === 'basement') return 1;
-  return dx > 0.35 * n ? -1 : 1;
+  return 0;
 }
 /** How high the step over (x, z) stands above the floor its flight starts from, if any. Every floor's flight starts due south and turns once. */
 export function stepUnder(x: number, z: number): number {

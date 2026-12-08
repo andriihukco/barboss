@@ -16,9 +16,16 @@ const HEIGHT = 2.85, WALL = 0.12, TILE = 2.4, POST = 0.16;
 /** The top of a door frame: the leaf is 2.3 m and the lintel 8 cm. */
 const DOOR_TOP = 2.38;
 const PALETTE = {
-  upper: { wall: '#527b74', trim: '#c79a4e', ceiling: '#d8cbb1', light: '#ffe2a8', floor: ['#927654', '#a88a64', '#786148'] },
-  basement: { wall: '#4d5964', trim: '#b08c54', ceiling: '#333a43', light: '#c4e0cf', floor: ['#62686b', '#777977', '#51565d'] },
+  upper: { wall: '#527b74', trim: '#e3cf9a', ceiling: '#d8cbb1', light: '#fff6e0', floor: ['#efe7da', '#f8f2e8', '#e3dacb'] },
+  basement: { wall: '#4d5964', trim: '#5e5040', ceiling: '#333a43', light: '#c4e0cf', floor: ['#2c2f31', '#353737', '#24272b'] },
 } as const;
+/** Each floor's mood over the colours an admin chose: upstairs pale and soft (a summer heaven), the cellar nearly black. */
+function moodStyle(floor: 'upper' | 'basement', style: FloorStyle): FloorStyle {
+  const tone = (hex: string, to: string, k: number) => '#' + new THREE.Color(hex).lerp(new THREE.Color(to), k).getHexString();
+  return floor === 'upper'
+    ? { ...style, wall: tone(style.wall, '#f6f0e6', 0.75), trim: tone(style.trim, '#f3e3b8', 0.5), ceiling: tone(style.ceiling, '#ffffff', 0.85) }
+    : { ...style, wall: tone(style.wall, '#0d0c10', 0.6), trim: tone(style.trim, '#1a1512', 0.5), ceiling: tone(style.ceiling, '#050407', 0.7) };
+}
 /** Signs that every floor has, besides the room names. */
 const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '1 ПОВЕРХ', '2 ПОВЕРХ'];
 /** The opening in the upper floor round the stairs. */
@@ -244,7 +251,8 @@ export class InteriorWorld {
     this.pads.set(floor, pad); this.root.add(pad);
   }
 
-  private buildFloor(floor: 'upper' | 'basement', pack: Pack, style: FloorStyle, atlas: Atlas): void {
+  private buildFloor(floor: 'upper' | 'basement', pack: Pack, chosen: FloorStyle, atlas: Atlas): void {
+    const style = moodStyle(floor, chosen);
     const plan = floorPlan(floor), palette = PALETTE[floor], group = new THREE.Group(), b = new Builder(pack);
     group.name = `interior-${floor}`;
     group.position.y = FLOOR_HEIGHT[floor];
@@ -315,9 +323,10 @@ export class InteriorWorld {
     else signs.push({ text: 'СХОДИ', x: 0, y: 2.55, z: door, w: 1.25, h: 0.375, facing: -1 }, floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
     group.add(new THREE.Mesh(plaquesGeometry(signs, atlas), this.plaqueMaterial));
 
-    // Every room has a warm ceiling lamp, so no cell is dark; each named room also hangs a pendant (a chandelier in the grand ones).
-    for (const room of plan.rooms) { b.box(palette.light, 0.7, 0.04, 0.7, room.x, HEIGHT - 0.04, room.z, true); b.box(palette.trim, 0.8, 0.03, 0.8, room.x, HEIGHT - 0.075, room.z); }
-    for (const { col, row, text } of plan.names) {
+    // Every room upstairs has a warm ceiling lamp, so no cell is dark; each named room also hangs a pendant (a chandelier in the grand ones).
+    // The cellar has none: it is lit only by what little comes down the stairs (see Stage's mood).
+    if (floor === 'upper') for (const room of plan.rooms) { b.box(palette.light, 0.7, 0.04, 0.7, room.x, HEIGHT - 0.04, room.z, true); b.box(palette.trim, 0.8, 0.03, 0.8, room.x, HEIGHT - 0.075, room.z); }
+    if (floor === 'upper') for (const { col, row, text } of plan.names) {
       const at = cellOf(col, row), light = /Салон|Бібліотека/.test(text) ? 'library-chandelier' : 'globe-pendant';
       b.model(light, at.x, HEIGHT - (light === 'library-chandelier' ? 1.05 : 0.8), at.z);
       b.box(palette.light, 0.12, 0.08, 0.12, at.x, 1.98, at.z, true);
@@ -347,6 +356,15 @@ export class InteriorWorld {
       }
     }
     lowerB.cyl(column, 0.15, 0.2, 3.8, cx, -1.9, cz, 6); upperB.cyl(column, 0.15, 0.2, 3.8, cx, 1.9, cz, 6);
+    // Upstairs the column goes on to the ceiling: ending at the floor it stood in the hole as a stump.
+    upperB.cyl(column, 0.15, 0.15, HEIGHT - 0.05, cx, 3.8 + (HEIGHT - 0.05) / 2, cz, 6);
+    // A flat landing at every floor's level, flush with the floor, from the foot step out to the floor's edge: the flights meet on it,
+    // so a floor is a clear stop on the way and never a step in the air over the hole.
+    for (const [b, y] of [[lowerB, -3.8], [lowerB, 0], [upperB, 3.8]] as const) {
+      const z0 = cz + 0.2, z1 = cz + 0.95;
+      b.box(tread[0], 0.92, 0.06, z1 - z0, cx, y - 0.03, (z0 + z1) / 2);
+      b.box(nosing, 0.92, 0.035, 0.05, cx, y + 0.005, z0 + 0.025);
+    }
     // A collar where the column meets each floor.
     for (const [b, y] of [[lowerB, -3.8], [lowerB, -0.02], [upperB, 0.02], [upperB, 3.8]] as const) b.cyl(nosing, 0.26, 0.26, 0.08, cx, y + (y > 0 ? -0.04 : 0.04), cz, 6);
     // A pipe up the cellar stairwell's north-east corner, with brackets: down there the shaft is a service way, not a hall.
@@ -354,8 +372,8 @@ export class InteriorWorld {
     const { x0, x1, z0, z1 } = STAIRWELL, px = x1 - 0.2, pz = z0 + 0.2;
     lowerB.cyl('#6f7d82', 0.045, 0.045, 3.8, px, -1.9, pz, 6);
     for (const y of [0.9, 2.5]) lowerB.box('#3b4246', 0.14, 0.05, 0.14, px, -3.8 + y, pz);
-    // One lamp a floor on the north wall: cool in the cellar, warm upstairs.
-    for (const [b, y, glow] of [[lowerB, -3.8, '#a9dcec'], [upperB, 3.8, '#ffd9a0']] as const) {
+    // One lamp a floor on the north wall: warm upstairs; in the cellar its bulb is dead.
+    for (const [b, y, glow] of [[lowerB, -3.8, '#2a3236'], [upperB, 3.8, '#ffd9a0']] as const) {
       b.box('#2b2622', 0.34, 0.06, 0.16, -0.75, y + 2.3, z0 + 0.12); b.box(glow, 0.26, 0.14, 0.12, -0.75, y + 2.2, z0 + 0.14, true);
     }
     // The shaft between the cellar's ceiling and the ground floor: walking the stairs, the lens passes through it and would see the sky.

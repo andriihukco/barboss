@@ -33,8 +33,8 @@ test('walking into the foot steps onto the stairs, from the front only, and the 
   const at = (floor: InteriorFloor) => ({ x: 0, z: STAIR_CENTER.z + 0.85 + (floor === 'ground' ? 0 : 0.1) });
   assert.equal(stairEntry(at('upper'), 'upper', 0, -1), -1);
   assert.equal(stairEntry(at('basement'), 'basement', 0, -1), 1);
-  assert.equal(stairEntry(at('ground'), 'ground', 0, -1), 1, 'straight in goes up');
-  assert.equal(stairEntry(at('ground'), 'ground', 0.7, -0.7), -1, 'in towards the hole goes down');
+  assert.equal(stairEntry(at('ground'), 'ground', 0, -1), 0, 'straight in asks which way');
+  assert.equal(stairEntry(at('ground'), 'ground', 0.7, -0.7), 0, 'in towards the hole asks too: nobody falls to the cellar by accident');
   assert.equal(stairEntry({ x: -0.7, z: STAIR_CENTER.z + 0.5 }, 'ground', 1, 0), null, 'walking along the corridor past the foot');
   assert.equal(stairEntry(at('ground'), 'ground', 0, 1), null, 'walking away');
   assert.equal(stairEntry({ x: 0, z: -11 }, 'upper', 0, -1), null, 'too far');
@@ -62,9 +62,10 @@ test('the ground floor is open over the flight down: nobody walks into the hole,
   const ground = navForFloor('ground'), land = landingFor('ground');
   assert.ok(ground.isFree(land.x, land.z), 'the landing');
   for (const z of [-12.8, -13.6, -14.4]) assert.ok(!ground.isFree(STAIR_CENTER.x + 0.5, z), `hole at z ${z}`);
-  assert.equal(stairEntry(land, 'ground', 0, -1), 1, 'north from the landing goes up');
-  assert.equal(stairEntry(land, 'ground', 0.7, -0.7), -1, 'north-east, into the hole, goes down');
-  assert.equal(stairEntry(land, 'ground', -0.3, -0.96), 1, 'a little west of north (the camera turned) still goes up');
+  assert.equal(stairEntry(land, 'ground', 0, -1), 0, 'north from the landing asks up or down');
+  assert.equal(stairEntry(land, 'ground', 0.7, -0.7), 0, 'north-east, into the hole, asks too');
+  assert.equal(stairEntry(land, 'ground', -0.3, -0.96), 0, 'a little west of north (the camera turned) still steps on');
+  for (const x of [-1, 1]) assert.equal(stairEntry({ x, z: -12.2 }, 'ground', 0, -1), 0, `from the ${x < 0 ? 'left' : 'right'} of the bay`);
   assert.equal(stairEntry(land, 'ground', -1, -0.2), null, 'west, along the corridor');
   const way = stairWay('ground', 'basement');
   assert.ok(way.slice(1, 8).every((p) => p.x >= STAIR_CENTER.x - 1e-9), 'the first steps down are inside the hole, east of the foot');
@@ -75,4 +76,15 @@ test('the corridor wall steps back into a bay at the foot of the stairs, and onl
   for (const [x, z] of [[-1, -11.5], [0, -11.5], [1, -11.5], [-1, -12.4], [1.1, -12.3]]) assert.ok(ground.isFree(x, z), `bay at ${x},${z}`);
   for (const [x, z] of [[2.5, -12], [3, -11.5], [0, -10.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
   assert.ok(nearStairs({ x: 0.8, z: -11.4 }, 'ground'), 'the whole bay is at the stairs');
+});
+
+test('every floor is a stop on the stairs: its step-off point is walkable and leads into the floor', () => {
+  for (const floor of ['ground', 'upper', 'basement'] as const) {
+    const nav = navForFloor(floor), off = stairWayFrom(FLOOR_HEIGHT[floor] + (floor === 'upper' ? -1 : 1), floor).at(-1)!;
+    assert.equal(off.y, FLOOR_HEIGHT[floor], `${floor} level`);
+    assert.ok(nav.isFree(off.x, off.z), `${floor}: steps off onto free floor`);
+    const far = floor === 'ground' ? { x: 5, z: -13.4 } : { x: 0, z: -2 };
+    assert.ok(nav.path(off, far).length > 0, `${floor}: from the stairs into the floor`);
+    assert.equal(floorSeenAt(FLOOR_HEIGHT[floor] + 1.2), floor, `${floor}: seen from the landing`);
+  }
 });
