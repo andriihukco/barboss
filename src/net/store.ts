@@ -33,7 +33,11 @@ async function rpc<T extends object = object>(fn: string, args: object = {}): Pr
   return { ...p, ...normalizeProfileDetails(p), ...normalizePassport(p), welcomed: (p as { welcomed?: boolean }).welcomed !== false, adult: (p as { adult?: boolean }).adult === true || normalizePassport(p).age !== null, appearance: p.appearance && sanitizeAppearance(p.appearance) };
 }
 async function rpcPost(path: string, input: object): Promise<Profile> {
-  const p = await post<Profile>(path, input).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); });
+  return asProfile(await post<Profile>(path, input).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }));
+}
+/** A profile as the server sent it, cleaned the same way as every other answer. */
+export function asProfile(raw: object): Profile {
+  const p = raw as Profile;
   return { ...p, ...normalizeProfileDetails(p), ...normalizePassport(p), welcomed: p.welcomed !== false, adult: p.adult === true || normalizePassport(p).age !== null, appearance: p.appearance && sanitizeAppearance(p.appearance) };
 }
 /** True while the cash machine may give play money. */
@@ -62,11 +66,8 @@ export const store = {
   buyWear: (item: string) => rpc('buy_wear', { item }),
   saveProfileDetails: (details: ProfileDetails) => rpc('save_profile_details', details),
   savePassport: (p: Passport) => rpc('save_passport', p),
-  /** The bot to show the Login Widget for, or null when linking is not set up on this server. */
-  telegramBot: (): Promise<{ bot: string; id: string } | null> => post<{ bot: string | null; id: string | null }>('telegram/config', {}).then((r) => (r.bot && r.id ? { bot: r.bot, id: r.id } : null), () => null),
-  /** Signs in with a Telegram account that is already linked to a hero. */
-  telegramSignIn: (auth: object) => post<{ ok: true }>('telegram/signin', auth).catch((e: ApiError) => { throw new Error(MESSAGES[e.code] ?? 'Немає зв’язку з сервером'); }),
-  linkTelegram: (auth: object) => rpcPost('telegram/link', auth),
+  /** Whether this server has a login bot (otherwise Telegram buttons are hidden). */
+  telegramOn: (): Promise<boolean> => post<{ bot: string | null }>('telegram/config', {}).then((r) => !!r.bot, () => false),
   unlinkTelegram: () => rpcPost('telegram/unlink', {}),
   /** The only thing the door asks: the player says they are 18 or older. */
   confirmAdult: () => rpc('confirm_adult'),

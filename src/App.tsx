@@ -9,7 +9,7 @@ import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
 import { ME, Voice } from './net/voice';
-import { store, testMoney, type Profile, type PublicProfile } from './net/store';
+import { asProfile, store, testMoney, type Profile, type PublicProfile } from './net/store';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, isSafeSocialUrl, passportReady, type Passport, type ProfileDetails } from './models/profile';
 import { Engine, type GameEvent, type Goal, type Hud as HudState, type Menu } from './scene/Engine';
 import { Editor } from './ui/Editor';
@@ -32,7 +32,7 @@ import { MicGate } from './ui/MicGate';
 import { Start } from './ui/Start';
 import { useTelegram } from './ui/TelegramLink';
 import { askMic, type MicProblem } from './net/mic';
-import { elsewhereNow, logout, mailState, mailUnlink } from './net/account';
+import { elsewhereNow, logout, mailState } from './net/account';
 import { Dishwash } from './ui/Dishwash';
 import { Invite } from './ui/Invite';
 import { Wallet } from './ui/Wallet';
@@ -77,7 +77,7 @@ import { Atm } from './ui/Atm';
 import { Hint } from './ui/Hint';
 import { Poly } from './ui/Icons';
 import { PlayerCard } from './ui/PlayerCard';
-import { auraLine } from './game/ranks';
+import { auraLine, type PlayerStats } from './game/ranks';
 import './ui/lowpoly.css';
 import './ui/volume.css';
 import './ui/passport.css';
@@ -86,6 +86,8 @@ type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' |
 
 catchInvite(); catchTable();
 const readView = () => { try { return localStorage.getItem('bb-view') === '1'; } catch { return false; } };
+/** How loud the others are while this player changes the look in the wardrobe. */
+const DRESSING_VOICE = 0.3;
 const TOUCH = matchMedia('(pointer: coarse)').matches, TEST = DEBUG && new URLSearchParams(location.search).has('test');
 
 export default function App() {
@@ -112,7 +114,7 @@ export default function App() {
   const chatOpenRef = useRef(false), nickRef = useRef<string | null>(null);
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
   const [mic, setMic] = useState(false), [ear, setEar] = useState(() => !mixer.get().off), musicPaused = useRef(false), [inviting, setInviting] = useState(false), [inviter, setInviter] = useState<Inviter | null>(null), [saving, setSaving] = useState(false), [walletOpen, setWalletOpen] = useState(false);
-  const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [editAbout, setEditAbout] = useState(false), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
+  const [editFrom, setEditFrom] = useState<'quick' | 'play'>('quick'), [myStats, setMyStats] = useState<PlayerStats | null | undefined>(undefined), [bare, setBare] = useState(false), [office, setOffice] = useState(false), [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { void adminApi.signedIn().then(setIsAdmin); void syncClock(); }, []);
   // A friend link was opened on this device: show who sent it on the first screen.
   useEffect(() => { const code = waitingInvite(); if (code) void inviterOf(code).then(setInviter); }, []);
@@ -134,14 +136,14 @@ export default function App() {
   const mix = useSyncExternalStore(mixer.subscribe, mixer.get);
   const cardRequest = useRef(0);
   const [busy, setBusy] = useState(false);
-  // Linking Telegram: the bot to show the widget for (null: not set up on this server), and the state of the last attempt.
-  const [tgBot, setTgBot] = useState<{ bot: string; id: string } | null>(null), [tgBusy, setTgBusy] = useState(false), [tgError, setTgError] = useState('');
-  useEffect(() => { void store.telegramBot().then(setTgBot); }, []);
-  const tgJob = async (job: () => Promise<Profile>) => { setTgBusy(true); setTgError(''); try { const p = await job(); setProfile((old) => old && { ...old, tg_username: p.tg_username ?? null, tg_id: p.tg_id ?? null }); setDetails((d) => ({ ...d, socials: p.socials, share_socials: d.share_socials })); } catch (e) { setTgError((e as Error).message); } finally { setTgBusy(false); } };
-  // Signing in with a Telegram account that is already linked: the server swaps this device's session for that hero's.
-  const tgIn = useTelegram(tgBot?.id ?? null, (u) => { setStartError(''); void store.telegramSignIn(u).then(() => location.reload(), (e: Error) => setStartError(e.message)); }, setStartError);
-  const [mailBusy, setMailBusy] = useState(false), [mailError, setMailError] = useState('');
-  const unlinkMail = async () => { setMailBusy(true); setMailError(''); try { await mailUnlink(); setEmail(null); } catch (e) { setMailError((e as { code?: string }).code === 'last_link' ? 'Спершу прив’яжи Telegram: героя має бути чим повернути.' : 'Не вдалося відв’язати пошту. Спробуй ще раз.'); } finally { setMailBusy(false); } };
+  // Telegram: whether this server has a login bot, and the state of the last unlink.
+  const [tgOn, setTgOn] = useState(false), [tgBusy, setTgBusy] = useState(false), [tgError, setTgError] = useState('');
+  useEffect(() => { void store.telegramOn().then(setTgOn); }, []);
+  const tgSaved = (p: Profile) => { setProfile((old) => old && { ...old, tg_username: p.tg_username ?? null, tg_id: p.tg_id ?? null }); setDetails((d) => ({ ...d, socials: p.socials, share_socials: d.share_socials })); };
+  const unlinkTelegram = async () => { setTgBusy(true); setTgError(''); try { tgSaved(await store.unlinkTelegram()); } catch (e) { setTgError((e as Error).message); } finally { setTgBusy(false); } };
+  const tgRow = { enabled: tgOn, linked: profile?.tg_id != null, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onLinked: (p: object) => { setTgError(''); tgSaved(asProfile(p)); say('Telegram підключено'); }, onUnlink: () => void unlinkTelegram() };
+  // Signing in with a Telegram account that is already linked: the bot asks "this is me", then the server swaps this device's session for that hero's.
+  const tgIn = useTelegram('signin', tgOn && screen === 'title', () => location.reload());
   // On the sign-up the links are read again whenever the page comes back into view: Telegram's window, another tab or the account window may have changed them.
   useEffect(() => {
     if (screen !== 'quick') return;
@@ -154,8 +156,6 @@ export default function App() {
     addEventListener('focus', sync); document.addEventListener('visibilitychange', sync);
     return () => { removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); };
   }, [screen, refreshMail]);
-  const linkTelegram = (u: object) => tgJob(() => store.linkTelegram(u));
-  const unlinkTelegram = () => tgJob(() => store.unlinkTelegram());
   const [music, setMusicOn] = useState(false);
   const [hint, setHint] = useState(''), [first, setFirst] = useState(() => readView());
   useEffect(() => { if (ready) engine.current?.view(first); try { localStorage.setItem('bb-view', first ? '1' : '3'); } catch { /* private mode */ } }, [first, ready]);
@@ -303,6 +303,9 @@ export default function App() {
 
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
   // In the wardrobe from the bar the player stays in the hall: the others see them see-through, and they still see and hear everyone.
+  // While the look changes the hall is heard from afar: voices drop to a third, back at once on return.
+  const dressingRef = useRef(false); dressingRef.current = screen === 'edit';
+  useEffect(() => voice.current?.volumes(), [screen]);
   const inHall = playing || (ready && agreed && screen === 'edit' && editFrom === 'play' && !hud?.over);
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
@@ -326,7 +329,7 @@ export default function App() {
     });
     // Coming back from the editor on this same device must not be refused by this device's own socket, still closing.
     take.current = true;
-    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') }; });
+    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') * (dressingRef.current ? DRESSING_VOICE : 1) }; });
     // The sound switch is saved on this device: a player who left it off comes back to silence.
     if (mixer.get().off) { v.setEar(false); setDeaf(true); }
     const unmix = mixer.subscribe(() => v.volumes());
@@ -344,8 +347,6 @@ export default function App() {
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
   useEffect(() => engine.current?.guide(open || rival || inGame ? null : goal), [goal, open, rival, inGame]);
-  // In an interface (music machine, karaoke, a game, a shop...) the others see this player as a digital projection. Not behind the counter: the guests need the bartender.
-  useEffect(() => engine.current?.setPanel(!!(open && open.type !== 'work') || !!rival || !!inGame), [open, rival, inGame]);
   useEffect(() => muffle(hud?.out ?? false), [hud?.out]);
   /** The microphone button. Switching on asks the browser; a refusal opens the gate with what to do, and the player can keep listening. */
   const toggleMic = async () => {
@@ -480,16 +481,16 @@ export default function App() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
-      {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || !!profile.tg_username, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} onTelegram={tgBot ? () => void tgIn.ask() : undefined} telegramBusy={tgIn.asking} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
-      {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={() => setSaving(true)} mail={{ busy: mailBusy, error: mailError, onUnlink: () => void unlinkMail() }} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram() }} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
+      {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || profile.tg_id != null, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError || tgIn.error} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} telegram={tgOn ? { href: tgIn.href, waiting: tgIn.waiting, onOpen: () => { setStartError(''); tgIn.open(); } } : undefined} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
+      {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={setEmail} telegram={tgRow} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
-      {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} startProfile={editFrom === 'play' && editAbout} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
+      {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} stats={myStats} onAccount={() => setSaving(true)} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
       {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
       {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onAdmin={isAdmin ? () => { setOpen(null); setOffice(true); engine.current?.enterOffice(); } : undefined} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)} friends={friends}
-          first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={(about) => { setEditFrom('play'); setEditAbout(!!about); go('edit'); }} onInvite={() => setInviting(true)} onAccount={() => setSaving(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
+          first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={() => { setEditFrom('play'); go('edit'); setMyStats(null); const nick = profile?.nick; if (nick) void store.playerCard({ nick }).then((c) => setMyStats(c.stats), () => setMyStats(undefined)); else setMyStats(undefined); }} onInvite={() => setInviting(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}
       {playing && !bare && !office && chatOpen && <Chat lines={chatLines} me={profile?.nick ?? ''} names={[...new Set(chatLines.filter((l) => l.kind !== 'sys').map((l) => l.from))]} onSend={(t) => hall.current?.chat(t)} onClose={() => setChatOpen(false)} />}
@@ -564,8 +565,8 @@ export default function App() {
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
       {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} />}
-      {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} telegram={{ bot: tgBot, username: profile?.tg_username ?? null, share: details.share_socials, busy: tgBusy, error: tgError, onAuth: (u) => void linkTelegram(u), onUnlink: () => void unlinkTelegram(), onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
-      {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && !profile?.tg_username} />}
+      {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} email={email} onEmail={setEmail} telegram={{ ...tgRow, share: details.share_socials, onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
+      {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && profile?.tg_id == null} />}
       {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
       {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}

@@ -10,9 +10,9 @@ import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
-import { seeThrough } from './seethrough';
-import { glassMesh, glassSize, gripAt, gripMesh } from './glass';
-import { PHONE, cigarette, phoneMesh, snowball } from './props';
+import { GLASS_SCALE, glassMesh, glassSize, gripAt } from './glass';
+import { PHONE, SNOW, cigarette, phoneMesh, snowball } from './props';
+import type { HandShape } from '../models/hands';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
@@ -27,8 +27,6 @@ const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
 let waves: THREE.SpriteMaterial[] | null = null;
 let blobMat: THREE.MeshBasicMaterial | null = null;
 const limb = new THREE.Vector3(), lean = new THREE.Euler();
-/** A glass in the hand is a little larger than life, as the hands are: it reads across the hall and fits the fist. */
-const GLASS_SCALE = 1.2;
 /** How far each glass tips at the lips: a tall one further, a coupe hardly. */
 const TILT = { rocks: 1.0, highball: 1.2, coupe: 0.8 } as const;
 /** Faster than this, people run. */
@@ -118,16 +116,8 @@ export class Sim {
     if (old) { this.animator.pose = old.pose; this.animator.seated = old.seated; }
     if (this.holding) this.hold(this.holding);
     this.holder.add(this.person.group);
-    if (this.ghosted) { this.ghosted = false; this.seeThrough(true); }
     const wear = { hat: a.petHat, scarf: a.petScarf, coat: a.petCoat }, dressed = `${a.pet}|${wear.hat}|${wear.scarf}|${wear.coat}`;
     if (this.petDress !== dressed) { this.petDress = dressed; this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id, wear) : null; }
-  }
-  private ghosted = false;
-  /** Drawn see-through with the barrier's ripples (a player in the wardrobe), or solid again. */
-  seeThrough(on: boolean): void {
-    if (on === this.ghosted) return;
-    this.ghosted = on; this.person.mesh.material = on ? seeThrough : personMaterial;
-    this.person.group.traverse((o) => { if (o !== this.person.mesh && o instanceof THREE.Mesh) o.visible = !on; });
   }
   place(p: Point, yaw = this.yaw): void { this.pos.set(p.x, FLOOR_HEIGHT[this.floor], p.z); this.yaw = yaw; this.holder.rotation.y = yaw; }
   setFloor(floor: InteriorFloor): void { this.floor = floor; this.pos.y = FLOOR_HEIGHT[floor]; }
@@ -197,15 +187,16 @@ export class Sim {
     const f = 1 / this.person.fit;
     if (what === 'cig') {
       // Through the fingers from the palm side, the filter out in front of the palm.
-      this.prop = cigarette(); this.prop.position.set(-HELD.cig.along * f, -HELD.cig.palm * f, 0); this.prop.rotation.set(-Math.PI / 2, 0, 0); this.gripInfo = { kind: 'cig' };
-    } else if (what === 'snow') { this.prop = snowball(); this.prop.position.set(-0.07 * f, -0.085 * f, 0); this.gripInfo = { kind: 'snow' }; }
+      this.prop = cigarette(); this.prop.position.set(-HELD.cig.along * f, -HELD.cig.palm * f, HELD.cig.across * f); this.prop.rotation.set(-Math.PI / 2, 0, 0); this.gripInfo = { kind: 'cig' };
+    } else if (what === 'snow') { this.prop = snowball(); this.prop.position.set(-HELD.snow.along * f, -(HELD.snow.palm * f + SNOW.r), 0); this.gripInfo = { kind: 'snow' }; }
     else if (what === 'phone') {
-      // Lying in the palm, its top past the fingertips, the screen away from the palm.
-      this.prop = phoneMesh(); this.prop.position.set(-HELD.phone.along * f, -(HELD.phone.palm + PHONE.thick / 2) * f, 0); this.prop.rotation.set(0, 0, Math.PI); this.gripInfo = { kind: 'phone' };
+      // Upright in the palm, its top towards the thumb, the screen away from the palm; the fingers curl round its far edge.
+      this.prop = phoneMesh(); this.prop.position.set(-HELD.phone.along * f, -(HELD.phone.palm + PHONE.thick / 2) * f, 0);
+      this.prop.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0))); this.gripInfo = { kind: 'phone' };
     } else {
-      // Upright along the thumb, the palm against its side, the fingers round it.
+      // Upright along the thumb, the palm against its side, the fingers round it (the hand shapes itself to the glass: hands.ts).
       const { at, wall } = gripAt(what), { h, y } = glassSize(what), k = GLASS_SCALE;
-      this.prop = glassMesh(what); this.prop.add(gripMesh(what, this.appearance.skin || '#eab38c', 0));
+      this.prop = glassMesh(what);
       this.prop.scale.setScalar(k * f);
       this.prop.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
       this.prop.position.set(-HELD.glass.along * f, -(HELD.glass.palm + wall * k) * f, -at * k * f);
@@ -297,6 +288,8 @@ export class Sim {
       const step = this.skipped;
       this.animator.update(step, this.bike ? vehicle().seat : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
       this.hands.update(this.person, step, this.animator.pose, this.animator.time, this.animator.began, this.animator.seated, this.bike ? null : this.gripInfo);
+      const [r, l] = this.shapes();
+      this.person.hands.set('Right', r); this.person.hands.set('Left', l); this.person.hands.update(step);
       if (this.petAt && this.animator.pose === 'stroke') {
         const w = Math.sin(this.animator.time * 5) * 0.13;
         this.reach(limb.set(this.petAt.x + Math.cos(this.yaw) * w, this.petAt.y, this.petAt.z - Math.sin(this.yaw) * w), 0.25);
@@ -306,13 +299,35 @@ export class Sim {
     this.grip += ((this.gripLeft > 0 ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 12)); this.gripLeft -= dt;
     if (this.grip > 0.02) reach(this.person, this.side, this.hand, this.grip);
     if (this.keyboard?.active && this.seat) for (const s of ['Left', 'Right'] as const) reach(this.person, s, this.keyboard.hand[s], 1);
-    if (!this.ghosted) this.person.mesh.material = this.floor === 'ground' && this.pos.z > 5.1 ? personOutside : personMaterial;
+    this.person.mesh.material = this.floor === 'ground' && this.pos.z > 5.1 ? personOutside : personMaterial;
     if (this.pet && this.holder.parent) {
       if (!this.pet.group.parent) { this.holder.parent.add(this.pet.group); this.pet.place(this.pos, this.yaw); }
       this.pet.group.visible = this.holder.visible; this.pet.update(dt, this.pos, this.yaw, Math.max(1.4, this.pace));
     }
     if (this.tag) this.tag.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + 0.3;
     this.emote(dt);
+  }
+  /** What each hand's fingers do now: round what it holds, or the shape of the gesture. */
+  private shapes(): [HandShape, HandShape] {
+    const pose = this.animator.pose, h = this.holding, glass = !!h && typeof h === 'object';
+    let r: HandShape = h === 'cig' ? 'cig' : h === 'phone' ? 'phone' : h === 'snow' ? 'ball' : glass ? h.glass : 'relaxed', l: HandShape = 'relaxed';
+    const free = !h;
+    const both = (s: HandShape) => { if (free) r = s; l = s; };
+    if (this.bike) both('fist');
+    else if (this.keyboard?.active && this.seat) both('cup');
+    else if (pose === 'wave') { if (free) r = 'open'; }
+    else if (pose === 'shrug') both('open');
+    else if (pose === 'clap') both('flat');
+    else if (pose === 'cheer' || pose === 'mix') both('fist');
+    else if (pose === 'scoop') both('cup');
+    else if (pose === 'phone' && h === 'phone') l = 'cup';
+    else if (pose === 'sing') { if (free) r = 'fist'; l = 'open'; }
+    else if (pose === 'talk' && free) r = 'point';
+    else if (pose === 'throw' && free) r = 'open';
+    else if (pose === 'think' || pose === 'facepalm' || pose === 'salute') { const s: HandShape = pose === 'think' ? 'fist' : 'flat'; if (glass) l = s; else r = s; }
+    // A hand stretched out to something: open over a pet, closed round a handle.
+    if (this.grip > 0.3) { const s: HandShape = pose === 'stroke' ? 'open' : 'fist'; if (this.side === 'Left') l = s; else if (free) r = s; }
+    return [r, l];
   }
   /** A gesture from the wheel pops a small picture up above the head (and the name tag) for as long as it lasts. */
   private emote(dt: number): void {

@@ -22,7 +22,7 @@ import { Room } from './room';
 import { Street } from './street';
 import { vehicle } from './snowmobile';
 import { Puffs } from './puff';
-import { tickSeeThrough } from './seethrough';
+import { heldOf } from './held';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
 import { Drink, type DrinkState, type GlassPlace } from './drink';
@@ -78,7 +78,8 @@ export type GameEvent = { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | '
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
 /** What other players need to show somebody: where they are, where they go and what they do there. */
-export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; floor: InteriorFloor; /** Height on the spiral stairs, while on them. */ st?: number; a?: Appearance }
+/** `held`: what is in the hand, so the others see the same grip (see heldOf). */
+export interface PlayerState { id: string; x: number; z: number; tx: number; tz: number; yaw: number; pose: Pose; h: number; floor: InteriorFloor; held?: string; /** Height on the spiral stairs, while on them. */ st?: number; a?: Appearance }
 interface Callbacks { onMenu: (m: Menu | null) => void; onEvent: (e: GameEvent) => void; onHud: (h: Hud) => void; /** What can be used right here; empty when nothing. */ onHint: (text: string) => void }
 
 
@@ -953,9 +954,6 @@ export class Engine {
   setSheet(share: number): void { this.stage.sheet = Math.min(0.9, Math.max(0, share)); }
   /** Floating pointer towards the next thing to learn. */
   guide(goal: Goal | null): void { this.goal = goal; }
-  /** A player busy in an interface (the music machine, karaoke, a game screen...): the others see them as a digital projection. */
-  private panel = false;
-  setPanel(on: boolean): void { this.panel = on; }
   /** `stay` keeps the hero where they stand (the wardrobe opened from the bar), instead of the spot by the entrance. */
   setMode(mode: Mode, stay = false): void {
     if (!this.stage) return;
@@ -1155,7 +1153,7 @@ export class Engine {
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
     const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
-    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : this.stage.mode === 'edit' || this.panel ? ('screen' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor, ...(this.climb || this.steps ? { st: r(p.pos.y) } : {}) };
+    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor, held: heldOf(p.holding), ...(this.climb || this.steps ? { st: r(p.pos.y) } : {}) };
   }
   /** Others announce where they are going; their figure walks there by itself. */
   private get remoteEnv() { return { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes, puffs: this.puffs }; }
@@ -1263,7 +1261,10 @@ export class Engine {
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
-    this.puffs.update(dt); tickSeeThrough(dt);
+    this.puffs.update(dt);
+    // Changing the look: the hall goes quiet around the hero, nobody else is drawn (and their pets are not either).
+    const dressing = this.stage.mode === 'edit';
+    for (const r of this.remotes.values()) { r.sim.holder.visible = !r.away && !dressing; if (r.sim.pet) r.sim.pet.group.visible = !dressing; }
     const everyone = this.all; everyone.length = 0; everyone.push(this.player); for (const g of this.crowd.sims.values()) everyone.push(g); for (const m of this.remotes.values()) everyone.push(m.sim);
     this.stage.room.tickAds(dt);
     if (this.currentFloor === 'ground') this.stage.room.moveFurniture(dt, this.player.pos, !this.outside && !this.player.seat && (this.player.moving || this.walkingKeys), (x, z) => SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.crowd.occupied(s)));
