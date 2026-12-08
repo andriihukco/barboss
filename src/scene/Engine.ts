@@ -18,7 +18,7 @@ import { Backrooms } from './backrooms';
 import { InteriorWorld } from './InteriorWorld';
 import type { MazeWorld } from './mazeworld';
 import { sign } from './sign';
-import { Mirror } from './mirror';
+import type { Mirror } from './mirror';
 import { CELL as MAZE_CELL, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
@@ -503,7 +503,7 @@ export class Engine {
   private mazeDaySeed = 0;
   private mazeGoneIds = new Set<string>();
   private loadMaze(): Promise<MazeWorld> {
-    this.mazeLoading ??= import('./mazeworld').then(({ MazeWorld }) => {
+    this.mazeLoading ??= Promise.all([import('./mazeworld'), this.mirrorsReady]).then(([{ MazeWorld }]) => {
       const maze = new MazeWorld(this.pack);
       maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
       maze.setSeed(this.mazeDaySeed); for (const id of this.mazeGoneIds) maze.take(id);
@@ -614,7 +614,12 @@ export class Engine {
     for (const r of this.remotes.values()) if (r.sim.floor === 'maze') r.sim.holder.visible = !r.away && nearRooms(cellAt(r.sim.pos.x, r.sim.pos.z), c);
   }
   /** The mirrors into Задзеркалля: upstairs and in the cellar, backs to a wall near the stairs; and the one in the maze's first room. */
+  /** The mirrors load after the first screen (none is on the ground floor); the maze waits for them. */
+  private mirrorsReady: Promise<void> = Promise.resolve();
   private buildMirrors(): void {
+    this.mirrorsReady = import('./mirror').then(({ Mirror }) => this.makeMirrors(Mirror));
+  }
+  private makeMirrors(Mirror: typeof import('./mirror').Mirror): void {
     for (const floor of ['upper', 'basement'] as const) {
       const mirror = new Mirror();
       const label = sign('ЗАДЗЕРКАЛЛЯ', 1.2, 0.26); label.position.set(0, 2.5, 0.03); mirror.root.add(label);

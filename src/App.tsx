@@ -68,7 +68,6 @@ import { Jukebox, hallSound } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
 
 const GO_ERRORS: Record<string, string> = { no_room: 'Такої кімнати немає', no_access: 'Потрібне посилання з ключем', full: 'У кімнаті немає місць', closed: 'Власник змінив доступ: ви знову в барі', too_fast: 'Занадто швидко. Спробуйте за секунду' };
-import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
 import { Dying, LastChance, Summary } from './ui/Over';
 import { loading } from './loading';
@@ -83,6 +82,8 @@ import { auraLine, type PlayerStats } from './game/ranks';
 import './ui/lowpoly.css';
 import './ui/volume.css';
 // The maze panel loads with the maze (it is never on the first screen).
+// The piano opens only at the piano.
+const Piano = lazy(() => import('./ui/Piano').then((m) => ({ default: m.Piano })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 import './ui/passport.css';
 
@@ -599,7 +600,7 @@ export default function App() {
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && profile?.tg_id == null} />}
       {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
-      {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
+      {open?.type === 'piano' && <Suspense fallback={null}><Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} /></Suspense>}
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} musicVol={mix.music} onMusicVol={(v) => mixer.set({ music: v })} admin={isAdmin ? hallSound : undefined} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
