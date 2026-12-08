@@ -7,7 +7,7 @@ import { createApp, type App } from '../server/app';
 import { createBot } from '../server/bot';
 import { HALL_TARGET } from '../server/halls';
 import { openDb, type Db } from '../server/db';
-import { COCKTAILS, MEDICINE, PET_FOOD, REWARDS, SECRETS, SHOP } from '../src/game/content';
+import { MEDICINE, PET_FOOD, REWARDS, SECRETS, SHOP, MENU } from '../src/game/content';
 import { FIND, findsIn, mazeSeed, type Find } from '../src/game/maze';
 import { sanitizeInteriorConfig } from '../src/game/interior-style';
 import { STATIONS } from '../src/game/layout';
@@ -192,7 +192,7 @@ test('the bar earns, pays its staff and runs out of clean glasses', async () => 
 
 test('the server and the game agree on prices', async () => {
   const table = async (sql: string) => Object.fromEntries((await db.query(sql)).rows.map((r) => [r.id, r.n]));
-  assert.deepEqual(await table('select id, price n from catalog'), Object.fromEntries([...COCKTAILS, ...SHOP, ...MEDICINE, ...PET_FOOD].map((x) => [x.id, x.price])));
+  assert.deepEqual(await table('select id, price n from catalog'), Object.fromEntries([...MENU, ...SHOP, ...MEDICINE, ...PET_FOOD].map((x) => [x.id, x.price])));
   assert.deepEqual(await table('select kind id, amount n from rewards'), REWARDS);
 });
 

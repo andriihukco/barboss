@@ -19,8 +19,18 @@ import { HELD } from './gesture';
  * - a grip round a held thing is solved, not tuned: every phalanx ends on the surface of the glass, so the fingers touch it on every body.
  */
 
-export type HandShape = 'relaxed' | 'fist' | 'point' | 'open' | 'flat' | 'cup' | 'rocks' | 'highball' | 'coupe' | 'phone' | 'cig' | 'ball';
-export const HAND_SHAPES: readonly HandShape[] = ['relaxed', 'fist', 'point', 'open', 'flat', 'cup', 'rocks', 'highball', 'coupe', 'phone', 'cig', 'ball'];
+export type HandShape = 'relaxed' | 'fist' | 'point' | 'open' | 'flat' | 'cup' | 'phone' | 'cig' | 'ball'
+  // All vessel shapes fall through to the grip-wrap default case in spec().
+  // Note: 'cup' vessel is mapped to 'cappuccino' by vesselShape() to avoid collision with the 'cup' hand pose.
+  | 'rocks' | 'coupe' | 'highball' | 'copper' | 'demitasse' | 'cappuccino' | 'latte'
+  | 'tea' | 'juice' | 'jar' | 'pint' | 'mug' | 'tulip' | 'redwine' | 'whitewine'
+  | 'flute' | 'shot' | 'tumbler' | 'balloon' | 'copita' | 'caballito' | 'snifter';
+export const HAND_SHAPES: readonly HandShape[] = [
+  'relaxed', 'fist', 'point', 'open', 'flat', 'cup', 'phone', 'cig', 'ball',
+  'rocks', 'coupe', 'highball', 'copper', 'demitasse', 'cappuccino', 'latte',
+  'tea', 'juice', 'jar', 'pint', 'mug', 'tulip', 'redwine', 'whitewine',
+  'flute', 'shot', 'tumbler', 'balloon', 'copita', 'caballito', 'snifter',
+];
 
 /** Corners around the palm and around a digit. */
 const PALM_SIDES = 8, DIGIT_SIDES = 6, PALM_RINGS = 4, DIGIT_RINGS = 4;

@@ -80,6 +80,12 @@ test('serving and karaoke are paid after the server saw the act (unit, with the 
   const id2 = got.filter((g) => g.t === 'o').at(-1).id as string;
   halls.receive(m, JSON.stringify({ t: 'os', id: id2, base: 'x', mixer: 'y', garnish: 'z' }), t0 + 10_000);
   assert.equal(got.filter((g) => g.t === 'sp').at(-1).pay, 0);
+  // A drink that is not a cocktail: the right tap alone pays the simple rate, the other fields stay empty.
+  halls.receive(m, JSON.stringify({ t: 'o', sim: 'npc3', drink: 'beer-dark' }), t0 + 11_000);
+  const id3 = got.filter((g) => g.t === 'o').at(-1).id as string;
+  halls.receive(m, JSON.stringify({ t: 'os', id: id3, base: 'Темне пиво', mixer: null, garnish: null }), t0 + 11_000 + ORDER_MIN_AGE + 1);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(paid.at(-1), 'm:serve_ok');
   // Karaoke: nothing without a song heard in the hall, nothing when the browser does not say it went well, and one pay for a turn.
   let clock = t0 + 20_000;
   const turn = (heardFor: number, ok: boolean, song = true) => {

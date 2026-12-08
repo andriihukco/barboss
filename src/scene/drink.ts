@@ -1,4 +1,4 @@
-import type { Cocktail } from '../game/content';
+import type { Beverage } from '../game/content';
 import { SIP_SECONDS, type Pose } from '../models/Animator';
 import type { Sim } from './Sim';
 
@@ -16,7 +16,7 @@ export class Drink {
   /** Where it ended up, once it is down; null while it is still in the hand. */
   placed: GlassPlace | null = null;
   /** `after` runs when a sip is over: a cigarette in the other hand goes back to where it was. */
-  constructor(private who: Sim, readonly c: Cocktail, private table: () => boolean, private after: () => void = () => undefined) { this.who.holdGlass(c); }
+  constructor(private who: Sim, readonly c: Beverage, private table: () => boolean, private after: () => void = () => undefined) { this.who.holdGlass(c); }
   get left(): number { return this.sips / SIPS; }
   get state(): DrinkState { return { name: this.c.name, left: this.left, busy: this.busy, table: this.table() }; }
   private rest = (): void => { this.busy = false; this.who.holdGlass(this.c); this.after(); };

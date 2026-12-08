@@ -36,6 +36,7 @@ Ukrainian online bar: React 19 HUD over a Three.js scene, one Node server (HTTP 
 | Features, shaders, networking, API | `gameplay-engineer` | claude-sonnet-4-6 |
 | HUD, menus, design tokens, stories | `ui-designer` | claude-sonnet-4-6 |
 | Rig, IK, sockets, expressions, clothes | `technical-artist` | claude-sonnet-4-6 |
+| Look of glassware, cups, bar props and rooms: written spec (no code) | `interior-designer` | claude-sonnet-4-6 |
 | Brief, states, feedback table, Ukrainian copy, feature review (no code) | `game-designer` | claude-sonnet-4-6 |
 | Sound effects, mix, mute and volume, haptics (`src/ui/sound.ts`) | `audio-director` | claude-sonnet-4-6 |
 | Tests, types, lint, PR text, small fixes, release notes | `qa-engineer` | claude-haiku-4-5 |

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { COCKTAILS } from '../src/game/content';
 import { EXTRA_IDS, extra } from '../src/models/extras';
-import { glassMesh, gripMesh } from '../src/scene/glass';
+import { glassMesh, gripMesh, setLevel } from '../src/scene/glass';
 import { cigarette, snowball } from '../src/scene/props';
 
 /** The geometries and materials reachable from some objects: what a GPU would have to hold for them. */
@@ -40,10 +40,10 @@ test('things held in a hand are built once: a hundred hands hold the same few ge
   assert.deepEqual(resources(...first, ...second).geometries, few.geometries, 'a hundred more hands, no more geometries');
   assert.deepEqual(resources(...first, ...second).materials, few.materials, 'a hundred more hands, no more materials');
   // A glass in a hand is its own object: lowering one drink does not lower another.
-  const a = glassMesh(COCKTAILS[0]), b = glassMesh(COCKTAILS[0]);
-  a.getObjectByName('liquid')!.scale.y = 0.2;
-  assert.equal(b.getObjectByName('liquid')!.scale.y, 1);
-  assert.equal(a.getObjectByName('liquid')!.userData.full.h, b.getObjectByName('liquid')!.userData.full.h);
+  const a = glassMesh(COCKTAILS[0]), b = glassMesh(COCKTAILS[0]), liquid = (g: THREE.Object3D) => (g.getObjectByName('liquid') as THREE.Mesh).geometry, full = liquid(b);
+  setLevel(a, 0.2);
+  assert.notEqual(liquid(a), full);
+  assert.equal(liquid(b), full);
   assert.ok((a.children[0] as THREE.Mesh).geometry.userData.shared, 'marked so that whoever lets go of a glass leaves it alone');
 });
 
