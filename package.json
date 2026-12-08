@@ -39,6 +39,7 @@
     "esbuild": "^0.28.2",
     "oxlint": "^1.96.0",
     "playwright": "^1.65.2",
+    "railway": "3.20.3",
     "storybook": "^11.0.2",
     "storybook-addon-pseudo-states": "^11.0.2",
     "tailwindcss": "^4.1.17",
