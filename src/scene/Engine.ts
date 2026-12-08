@@ -4,7 +4,7 @@ import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { ALL_FLOORS, FLOOR_HEIGHT, FLOORS, floorAtLevel, mirrorAt, setMazeNav, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairWay, stairWayFrom, stairYaw, type InteriorFloor } from '../game/interior';
+import { ALL_FLOORS, FADE_Y, FLOOR_HEIGHT, FLOORS, stairFront, stairLegs, floorAtLevel, mirrorAt, setMazeNav, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairYaw, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, STAIR_CENTER, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -19,7 +19,7 @@ import { InteriorWorld } from './InteriorWorld';
 import type { MazeWorld } from './mazeworld';
 import { sign } from './sign';
 import type { Mirror } from './mirror';
-import { CELL as MAZE_CELL, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
+import { CELL as MAZE_CELL, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
 import { Room } from './room';
@@ -40,7 +40,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, cellarBed, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -49,7 +49,7 @@ import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
 import { bindInput, KEYS } from './input';
-import { BusCabin } from './busride';
+import type { BusCabin } from './busride';
 import { arrivalOf, boardingOpen, busAt } from '../game/bus';
 import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
 import { Sim } from './Sim';
@@ -72,7 +72,7 @@ import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
 import { Ghost } from './ghost';
-import { Shades } from './shades';
+import type { Shades } from './shades';
 import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
@@ -102,8 +102,13 @@ export class Engine {
   private scene = new THREE.Scene();
   private ghost = new Ghost();
   /** The cellar's shades and its drone: see scene/shades and ui/sound `cellarBed`. */
-  private shades = new Shades();
+  private shades: Shades | null = null;
+  private shadesLoading = false;
   private cellarIn = 0;
+  /** A lighter in the hero's hand in the cellar: a small flame and a warm, flickering light round them. It is always in the scene at
+   *  zero strength, so lighting it never makes the GPU rebuild its shaders. It goes out on leaving the cellar. */
+  private lighter = { on: false, light: new THREE.PointLight('#ffb25e', 0, 7, 1.6), flame: new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 6), new THREE.MeshBasicMaterial({ color: '#ffd27a', fog: false })), t: 0 };
+  private toggleLighter(): void { this.lighter.on = !this.lighter.on; clack(0.4, this.lighter.on ? 2600 : 1400); this.hinted = '\u0000'; }
   private nav = createNav();
   private currentFloor: InteriorFloor = 'ground';
   private pack!: Pack;
@@ -219,7 +224,7 @@ export class Engine {
     await breathe();
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
     await breathe();
-    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root, this.shades.root); this.stage.setMood(this.currentFloor); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
+    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root, this.lighter.light, this.lighter.flame); this.lighter.flame.visible = false; this.stage.setMood(this.currentFloor); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
     this.buildMirrors();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
@@ -429,7 +434,18 @@ export class Engine {
     this.climb = to; this.stage.stairs = true;
     // From a floor the hero first walks onto the foot; from the middle of the stairs straight on round the column.
     this.stepHeard = this.player.pos.y;
-    this.player.climb(y === undefined ? stairWay(this.currentFloor, to) : stairWayFrom(y, to), () => this.changeFloor(to, true, false));
+    const from = this.currentFloor, legs = stairLegs(y ?? FLOOR_HEIGHT[from], to, y === undefined ? [stairFront(from, FLOOR_HEIGHT[from])] : []);
+    const arrive = () => this.changeFloor(to, true, false);
+    if (!legs.jump) return this.player.climb(legs.first, arrive);
+    const jump = legs.jump, then = legs.then;
+    // Under the ground floor nothing is seen: a short dark fade, and the hero goes on from the other side.
+    this.player.climb(legs.first, () => void (async () => {
+      await this.flash(true, 260, true);
+      if (this.climb !== to) return void this.flash(false, 200, true);
+      this.player.pos.set(jump.x, jump.y, jump.z); this.seeFromStairs(); this.stage.snap = true;
+      this.player.climb(then, arrive);
+      await this.wait(80); void this.flash(false, 360, true);
+    })());
   }
   /** Walking the stairs by hand (keys or the stick): the way the hero is going, whether they are pushing now, and the floor level they are heading for. */
   private steps: { dir: 1 | -1; held: boolean; to: number } | null = null;
@@ -507,8 +523,9 @@ export class Engine {
   private mazeDaySeed = 0;
   private mazeGoneIds = new Set<string>();
   private loadMaze(): Promise<MazeWorld> {
-    this.mazeLoading ??= Promise.all([import('./mazeworld'), this.mirrorsReady]).then(([{ MazeWorld }]) => {
+    this.mazeLoading ??= Promise.all([import('./mazeworld'), this.mirrorsReady]).then(([{ MazeWorld, skyClouds }]) => {
       const maze = new MazeWorld(this.pack);
+      this.stage.clouds = skyClouds(MAZE_Y + MAZE_H); this.stage.clouds.visible = this.stage.heaven; this.scene.add(this.stage.clouds);
       maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
       maze.setSeed(this.mazeDaySeed); for (const id of this.mazeGoneIds) maze.take(id);
       maze.root.add(this.mazeMirror.root); this.scene.add(maze.root);
@@ -524,6 +541,8 @@ export class Engine {
   private mazeMirror!: Mirror;
   /** The floor whose mirror the hero came through: «Повернутися» brings them out of it. */
   private mazeFrom: 'upper' | 'basement' | null = null;
+  /** Which mirror the hero goes through: upstairs to heaven (the glass flashes sky blue), in the cellar to hell (it flashes red). */
+  private glassTheme: 'heaven' | 'hell' | null = null;
   /** Going through a mirror: the hero is walked, nothing else moves them. */
   private passing = false;
   private veil: HTMLDivElement | null = null;
@@ -551,10 +570,10 @@ export class Engine {
     if (!from || !m) { this.changeFloor('ground', true); this.cb.onEvent({ type: 'maze', on: false }); return; }
     this.passing = true; this.player.stop(); glassStep(false);
     await this.flash(true, 320);
-    this.changeFloor(from, true); this.mazeFrom = null;
+    this.setTheme(null); this.changeFloor(from, true); this.mazeFrom = null;
     this.player.place({ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }, m.yaw); this.stage.look(m.yaw);
     m.mirror.ripple(); this.cb.onEvent({ type: 'maze', on: false });
-    await this.wait(60); void this.flash(false, 480);
+    await this.wait(60); void this.flash(false, 480); this.glassTheme = null;
     this.player.stroll([m.stand], () => { this.passing = false; });
   }
   /** Next to a friend in the maze (the server checked the friendship and sent where they stand). */
@@ -647,7 +666,7 @@ export class Engine {
   }
   private nearMirror(): boolean {
     const f = this.currentFloor, m = f === 'upper' || f === 'basement' ? this.mirrors.get(f) : null;
-    return !!m && m.mirror.root.visible && Math.hypot(this.player.pos.x - m.stand.x, this.player.pos.z - m.stand.z) < 1.4;
+    return !!m && m.mirror.root.visible && Math.hypot(this.player.pos.x - m.stand.x, this.player.pos.z - m.stand.z) < 1.8;
   }
   private mirrorMenu(menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     const f = this.currentFloor, m = f === 'upper' || f === 'basement' ? this.mirrors.get(f) : null;
@@ -656,13 +675,14 @@ export class Engine {
     menu('Дзеркало', [['go', 'Увійти в Задзеркалля']], () => this.go(m.stand, () => void this.stepIn(f)));
   }
   /** A white flash over the scene while the hero goes through the glass; with reduced motion it is a cut. */
-  private flash(on: boolean, ms: number): Promise<void> {
+  private flash(on: boolean, ms: number, dark = false): Promise<void> {
     const calm = CALM();
     if (!this.veil) {
       this.veil = document.createElement('div');
-      Object.assign(this.veil.style, { position: 'absolute', inset: '0', background: 'radial-gradient(circle, #ffffff 0%, #e8f6ff 60%, #cfe6f5 100%)', opacity: '0', pointerEvents: 'none', zIndex: '5' });
+      Object.assign(this.veil.style, { position: 'absolute', inset: '0', opacity: '0', pointerEvents: 'none', zIndex: '5' });
       this.el0.append(this.veil);
     }
+    if (on) this.veil.style.background = dark ? '#000' : this.glassTheme === 'hell' ? 'radial-gradient(circle, #ff5a2a 0%, #6a0d08 60%, #140202 100%)' : this.glassTheme === 'heaven' ? 'radial-gradient(circle, #ffffff 0%, #d8eeff 55%, #9fcdf5 100%)' : 'radial-gradient(circle, #ffffff 0%, #e8f6ff 60%, #cfe6f5 100%)';
     this.veil.style.transition = calm ? 'none' : `opacity ${ms}ms ease-in-out`;
     this.veil.style.opacity = on ? '1' : '0';
     return new Promise((r) => setTimeout(r, calm ? 0 : ms));
@@ -674,19 +694,22 @@ export class Engine {
     const loading = this.loadMaze();
     this.passing = true; this.cb.onMenu(null); this.player.stop();
     this.player.place(m.stand, m.yaw + Math.PI);
+    this.glassTheme = from === 'basement' ? 'hell' : 'heaven';
     m.mirror.ripple(); glassStep(true);
     this.player.stroll([{ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }]);
     await this.wait(500); await this.flash(true, 380);
     // The maze's code is usually here already (it starts loading when the mirror's menu opens); a failed load leaves the hero at the mirror.
     if (!(await loading.then(() => true, () => false))) { this.mazeLoading = null; void this.flash(false, 300); this.player.place(m.stand, m.yaw); this.passing = false; return; }
     this.mazeFrom = from;
-    this.changeFloor('maze', true);
+    this.setTheme(from === 'basement' ? 'hell' : 'heaven'); this.changeFloor('maze', true);
     this.mazeMirror.reset(); this.mazeMirror.ripple();
     this.player.place({ x: MAZE_MIRROR.x, z: MAZE_MIRROR.z + 0.1 }, 0); this.stage.look(0);
     this.cb.onEvent({ type: 'maze', on: true });
     await this.wait(60); void this.flash(false, 520);
     this.player.stroll([{ x: MAZE_START.x, z: MAZE_START.z }], () => { this.passing = false; });
   }
+  /** The maze as heaven or hell (or neither, on leaving): the rooms are built again in its colours, and the light, the sky and the shades follow. */
+  private setTheme(t: 'heaven' | 'hell' | null): void { if (this.maze && t) this.maze.theme = t; this.stage.heaven = t === 'heaven'; this.stage.hell = t === 'hell'; }
   private wait(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
   /** A machine in a maze room: the same game as in the bar. */
   private mazeMachine(p: MazeProp, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
@@ -723,7 +746,8 @@ export class Engine {
     this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.cb.onMenu(null); this.marker.visible = false;
     const { depart } = busAt(serverNow());
     traffic.board(stop); this.ride = { from: stop, depart, arrive: arrivalOf(depart) }; this.player.holder.visible = false; this.stage.shot = 'bus'; this.stage.snap = true;
-    (this.cabin ??= new BusCabin(this.pack)).open();
+    // The cabin's code loads on the first ride; until then (a moment) the street is shown from the bus shot.
+    if (this.cabin) this.cabin.open(); else void import('./busride').then(({ BusCabin: C }) => { if (this.disposed) return; this.cabin ??= new C(this.pack); if (this.ride) this.cabin.open(); });
     this.cb.onEvent({ type: 'bus', on: true, from: STOPS[stop].name, to: STOPS[1 - stop].name, depart: this.ride.depart, arrive: this.ride.arrive });
   }
   /** Step off while the doors are still open: back onto the same stop. Once the bus has left, it goes to the end of the ride. */
@@ -828,6 +852,7 @@ export class Engine {
     if (this.steps) return this.stepsMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (this.nearMirror()) return this.mirrorMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
+    if (!f && this.currentFloor === 'basement') return this.toggleLighter();
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if ('pet' in f) this.strokeCat();
@@ -836,6 +861,17 @@ export class Engine {
     else if (f.station.actions.length === 1) this.use(f.station, f.station.actions[0][0]);
     else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
   }
+  /** The lighter's flame at the hero's right hand, its light a little above it, flickering; out when `here` is false. */
+  private updateLighter(dt: number, here: boolean): void {
+    const l = this.lighter;
+    if (!here && l.on) { l.on = false; this.hinted = '\u0000'; }
+    l.t += dt; l.flame.visible = l.on;
+    if (!l.on) { l.light.intensity = 0; return; }
+    const p = this.player.pos, a = this.player.yaw, fx = p.x + Math.sin(a) * 0.3 - Math.cos(a) * 0.22, fz = p.z + Math.cos(a) * 0.3 + Math.sin(a) * 0.22;
+    l.flame.position.set(fx, p.y + 1.18, fz); l.light.position.set(fx, p.y + 1.4, fz);
+    // Reduced motion: a steady flame.
+    l.light.intensity = CALM() ? 5 : 5 + Math.sin(l.t * 23) * 0.6 + Math.sin(l.t * 7.3) * 0.9; l.flame.scale.y = CALM() ? 1 : 1 + Math.sin(l.t * 19) * 0.15;
+  }
   /** Fills `into` with what passes `keep`, reusing the array. */
   private pick<T>(into: T[], from: readonly T[], keep: (x: T) => boolean): T[] { into.length = 0; for (const x of from) if (keep(x)) into.push(x); return into; }
   private hint(dt: number, play: boolean, everyone: Sim[]): void {
@@ -843,9 +879,10 @@ export class Engine {
     this.hints.update(dt, free && !this.riding && !this.pianoKeys.active ? { pos: this.player.pos, yaw: this.stage.eyes ? this.stage.heading : this.player.yaw, stage: this.stage.room.stage, dark: this.stage.dark, people: this.pick(this.seen, everyone, (s) => s !== this.player && s.floor === this.currentFloor && s.holder.visible), movers: this.stage.room.movers, pet: this.currentFloor === 'ground' && this.cat.out ? this.cat.pet : null, bikes: this.pick(this.loose, this.bikes.list, (b) => this.currentFloor === 'ground' && !b.by), width: c.width, height: c.height, scale: this.renderer.getPixelRatio() } : null);
     // At the foot of the stairs, on any floor: the stairs are the thing to use, with the choice of up or down.
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && !this.steps && nearStairs(this.player.pos, this.currentFloor);
-    const f = this.hints.focus, text = stairs ? 'Сходи' : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.steps && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
+    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !this.steps && !f, text = stairs ? 'Сходи' : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : 'Запалити запальничку') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
-    const p = stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(STAIR_CENTER.x, FLOOR_HEIGHT[this.currentFloor] + 1.5, STAIR_CENTER.z)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
+    const p = dark ? this.spot.set(this.player.pos.x, this.player.pos.y + 2.1, this.player.pos.z) : mirror ? this.spot.set(mirror.at.x, FLOOR_HEIGHT[this.currentFloor] + 1.6, mirror.at.z) : stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(STAIR_CENTER.x, FLOOR_HEIGHT[this.currentFloor] + 1.5, STAIR_CENTER.z)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
     p.project(this.camera);
     const w = this.el0.clientWidth, h = this.el0.clientHeight, behind = p.z > 1, keep = THREE.MathUtils.clamp;
@@ -1504,8 +1541,8 @@ export class Engine {
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    this.shades.update(dt, this.currentFloor === 'basement' && !this.climb && !this.steps, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; cellarBed(this.currentFloor === 'basement'); }
-    this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
+    const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.currentFloor === 'basement' && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
+    this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && this.steps.dir > 0 && this.player.stair.y < 0 && this.player.stair.y > FADE_Y) this.walkStairs(this.steps.to >= FLOOR_HEIGHT.upper - 1e-3 ? 'upper' : 'ground'); else if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
     this.puffs.update(dt);

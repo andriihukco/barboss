@@ -249,12 +249,8 @@ export const LOUNGE_PROPS: Prop[] = [];
 export const STAIRS_AT: Point = { x: 0, z: -13.55 };
 export const STAIR_BLOCKS: Rect[] = [[-0.85, -0.12, -14.4, -13.25], [-0.12, 0.2, -14.4, -13.8], [-0.18, 0.18, -13.73, -13.37]]
   .map(([x0, x1, z0, z1]) => ({ x: STAIRS_AT.x + (x0 + x1) / 2, z: STAIRS_AT.z + 13.55 + (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }));
-/** The hole in the ground floor's corridor over the flight down: its first two metres lie in the east half of the circle (the flight up in
- *  the west half), so the floor there is open, railed, the whole depth of the corridor. Nobody walks into it but by the stairs. */
-export const STAIR_HOLE = { x0: STAIRS_AT.x, x1: STAIRS_AT.x + 0.95 };
-const HOLE_BLOCK: Rect = { x: STAIRS_AT.x + 0.5, z: (-14.7 - 12.75) / 2, w: 0.9, d: 1.95 };
 /** The stairs fill the corridor's width, so its south wall steps back round them: a bay in front of the foot (under the stairwell of the
- *  floors above), with the flight up on the left and the hole down on the right, both open towards whoever walks in. */
+ *  floors above), with the flight up in front. The ground floor is closed over the flight down: the cellar is reached by the stairs (see Engine). */
 export const STAIR_BAY = { x0: STAIRS_AT.x - 1.5, x1: STAIRS_AT.x + 1.5, z1: -11.0 };
 function walls(x0: number): Rect[] {
   const W = 0.12, hz = (a: number, b: number, z: number, d = W): Rect => ({ x: (a + b) / 2, z, w: b - a, d }), vz = (z0: number, z1: number, x: number): Rect => ({ x, z: (z0 + z1) / 2, w: W, d: z1 - z0 });
@@ -287,7 +283,7 @@ export function createNav(stage = 0): NavGrid {
 }
 function buildNav(stage: number): NavGrid {
   const l = leftEdge(stage), x0 = Math.min(l, -13), wall = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: 5.1, w: b - a, d: 0.2 });
-  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS, HOLE_BLOCK,
+  return new NavGrid(x0, 13, BACK_Z, PARK_END_Z, [...walls(x0), ...STAIR_BLOCKS,
     // The cafés and houses along the far side, up to where the park begins.
     { x: (x0 - 3.8) / 2, z: 21 + FAR, w: -3.8 - x0, d: 6.8 },
     ...fixedSolid.filter((r) => r.stage <= stage), ...propSolid.filter((r) => r.stage <= stage), ...(THEME.christmas ? XMAS_TREES.filter((t) => t.stage <= stage).map((t) => ({ x: t.x, z: t.z, w: 0.7, d: 0.7 })) : []), wall(x0, DOOR_X - 0.62), wall(DOOR_X + 0.62, 13),

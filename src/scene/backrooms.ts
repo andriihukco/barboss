@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_BAY, STAIR_HOLE, XMAS_TREES, type Backroom } from '../game/layout';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_BAY, XMAS_TREES, type Backroom } from '../game/layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
@@ -124,8 +124,8 @@ export class Backrooms {
   private rear(pack: Pack): void {
     const { corridor: c, lounge: l, wallZ } = LOOP, H = 2.7, b = new Builder(pack, solidMaterial), L = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, cd = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2;
     // Floor and ceiling of the corridor, dark cloth walls, a warm strip of light every few metres.
-    // The floor is open over the flight down to the cellar (the stairs' own pit and rail are built with them).
-    for (const [a, e] of [[c.x0, STAIR_HOLE.x0], [STAIR_HOLE.x1, c.x1]]) b.box('#82777f', e - a, 0.04, cd, (a + e) / 2, -0.02, cz);
+    // The floor is whole: the flight down to the cellar is not seen from here (the stairs fade between the two, see Engine).
+    b.box('#82777f', L, 0.04, cd, cx, -0.02, cz);
     // The ceiling has an opening where the spiral stairs rise to the upper floor.
     const hole = 1; b.box('#5e5964', -hole - c.x0, 0.08, cd, (c.x0 - hole) / 2, H + 0.04, cz); b.box('#5e5964', c.x1 - hole, 0.08, cd, (c.x1 + hole) / 2, H + 0.04, cz);
     b.box('#9488a0', L, H, 0.1, cx, H / 2, c.z0 - 0.05); b.box('#675d72', L, 1.1, 0.02, cx, 0.55, c.z0 + 0.01);
