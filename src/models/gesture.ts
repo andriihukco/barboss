@@ -20,10 +20,12 @@ export type Grip =
 export const HELD = {
   /** Centre of a glass's grip: this far along the fingers, and out from the palm by the palm's thickness plus the glass's radius. */
   glass: { along: 0.07, palm: 0.028 },
-  /** Filter end of a cigarette, through the fingers from the palm side. */
-  cig: { along: 0.085, palm: 0.03 },
-  /** Centre of a phone lying in the palm, screen away from it. */
-  phone: { along: 0.085, palm: 0.022 },
+  /** Filter end of a cigarette, through the web between the index and middle fingers (`across` towards the thumb) from the palm side. */
+  cig: { along: 0.098, palm: 0.03, across: 0.019 },
+  /** Centre of a phone held upright in the palm, its top towards the thumb, the screen away from the palm; the fingers curl round its far edge. */
+  phone: { along: 0.078, palm: 0.021 },
+  /** Centre of a snowball: the ball rests on the palm. */
+  snow: { along: 0.075, palm: 0.02 },
 } as const;
 
 const smoother = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10); };
@@ -116,6 +118,7 @@ export class Hands {
     if (pose === 'sing') this.sing(p, R, L, t);
     if (pose === 'shrug') this.shrug(p, glass ? null : R, L, since);
     if (pose === 'clap') this.clap(p, R, L, since);
+    if (pose === 'wave' && !grip) this.wave(p, R);
     this.apply(p, dt);
   }
 
@@ -153,11 +156,20 @@ export class Hands {
     R.wrist.copy(b); R.thumb.copy(UP); R.fingers.copy(fing); R.pole.copy(UP).negate(); R.on = true; R.arm = false;
   }
 
+  /** A wave: the arm does the clip's wave, the wrist turns the open palm to the people in front, fingers up. */
+  private wave(p: Person, R: Plan): void {
+    p.bones.RightHand.getWorldPosition(R.wrist);
+    R.fingers.copy(UP).addScaledVector(left, -0.15).normalize();
+    thumbOf('Right', palm.copy(fwd), R.fingers, R.thumb);
+    R.pole.copy(UP).negate(); R.on = true; R.arm = false;
+  }
+
   /** Fills a plan from where the held thing's grip centre should be. `radius` is how far that centre sits off the palm. */
   private hold(P: Plan, what: 'glass' | 'cig' | 'phone', centre: THREE.Vector3, th: THREE.Vector3, fingers: THREE.Vector3, radius = 0): void {
     const h = HELD[what];
     palmOf('Right', th, fingers, w);
     P.wrist.copy(centre).addScaledVector(fingers, -h.along).addScaledVector(w, -(h.palm + radius));
+    if ('across' in h) P.wrist.addScaledVector(th, -h.across);
     P.thumb.copy(th); P.fingers.copy(fingers);
   }
 
@@ -186,13 +198,14 @@ export class Hands {
     bodyPoint(p, 'Spine2', -0.035, 0.1 + Math.sin(t * 0.7) * 0.004, 0.3, a);
     facePoint(p, 'eyes', b);
     const n = palm.copy(b).sub(a).normalize(); // screen normal, towards the eyes; the palm is behind the screen and faces the same way
-    const up = fing.copy(UP).addScaledVector(fwd, 0.4).addScaledVector(n, -UP.dot(n) - 0.4 * fwd.dot(n)).normalize(); // the phone's top, away from the user
-    thumbOf('Right', n, up, thumb);
-    this.hold(R, 'phone', a, thumb, up);
+    const up = thumb.copy(UP).addScaledVector(fwd, 0.4).addScaledVector(n, -UP.dot(n) - 0.4 * fwd.dot(n)).normalize(); // the phone's top, away from the user
+    // The phone stands upright in the hand: the thumb side towards its top, the fingers across it (right hand: fingers = palm × thumb).
+    fing.crossVectors(n, up).normalize();
+    this.hold(R, 'phone', a, up, fing);
     R.pole.copy(left).multiplyScalar(-0.8).addScaledVector(UP, -1).addScaledVector(back, 0.2).normalize();
     R.on = true;
     // The left hand under the phone's lower left corner, palm up against its back, fingers along it; its thumb taps now and then.
-    const edge = c.copy(thumb).multiplyScalar(thumb.dot(left) > 0 ? 1 : -1), tap = Math.pow(Math.max(0, Math.sin(t * 7.3) * Math.sin(t * 2.1)), 3) * 0.01;
+    const edge = c.copy(fing).multiplyScalar(fing.dot(left) > 0 ? 1 : -1), tap = Math.pow(Math.max(0, Math.sin(t * 7.3) * Math.sin(t * 2.1)), 3) * 0.01;
     const lp = w.copy(n).multiplyScalar(0.9).addScaledVector(edge, -0.35).normalize(), lf = w2.copy(up).addScaledVector(edge, -0.25).normalize();
     L.wrist.copy(a).addScaledVector(edge, 0.03).addScaledVector(up, -0.095).addScaledVector(n, -0.03 + tap);
     thumbOf('Left', lp, lf, L.thumb); L.fingers.copy(lf);
