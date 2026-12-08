@@ -11,6 +11,7 @@ import { Four, TicTacToe } from './Boards';
 import { Card } from './Durak';
 import { hockeyStill } from './Hockey';
 import { poolStill } from './Pool';
+import './company.css';
 
 export type PreviewGame = SoloGame | MatchGame | PartyGame;
 
@@ -58,6 +59,12 @@ const X = ['X', null, 'O', null, 'X', 'O', null, null, 'X'] as const;
 const FOUR = [3, 3, 2, 4, 4, 2, 5, 3].reduce((b, col, i) => drop(b, col, i % 2 ? 2 : 1) ?? b, emptyFour());
 const no = () => undefined;
 
+/* The company games, drawn with their own pieces. Fixed words only: the real decks stay on the server. */
+const Grid = ({ cols, cells }: { cols: number; cells: [string, string?, boolean?][] }) => <ul className="company-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{cells.map(([text, tone, open], i) => <li key={i} data-tone={tone} data-open={open}><div>{text}</div></li>)}</ul>;
+const Big = ({ label, big }: { label: string; big: string }) => <div className="shot-paper"><small>{label}</small><b>{big}</b></div>;
+const Rows = ({ ask, rows, on }: { ask: string; rows: string[]; on: number }) => <div className="shot-rows"><b>{ask}</b>{rows.map((r, i) => <span key={r} data-on={i === on}>{r}</span>)}</div>;
+const Hand = ({ cards }: { cards: [string, string, string][] }) => <div className="shot-felt shot-hand">{cards.map(([text, sign, tone], i) => <span key={i} data-tone={tone}><b>{text}</b>{sign}</span>)}</div>;
+
 function Picture({ game }: { game: PreviewGame }) {
   if (isBoard(game)) return <BoardPlay game={game} state={position(game)} side={0} mine={false} still />;
   if (isSolo(game)) return <Machine game={game} />;
@@ -68,6 +75,15 @@ function Picture({ game }: { game: PreviewGame }) {
     case 'hockey': return <Frame {...hockeyStill.size} paint={hockeyStill} />;
     case 'dice': return <div className="shot-felt"><Die n={5} red /><Die n={6} red /><Die n={2} /><Die n={3} /></div>;
     case 'durak': return <div className="shot-felt shot-cards"><Card c={8} small /><Card c={17} small /><Card c={26} small /><Card c={35} small /></div>;
+    case 'codes': return <div className="shot-mini"><Grid cols={3} cells={[['МАЯК', 'a'], ['КІТ'], ['МІСТ', 'b', true], ['ЛІС'], ['КЛЮЧ', 'trap'], ['ПАРК', 'a', true], ['РІКА', 'b'], ['СІЛЬ'], ['ДИМ']]} /></div>;
+    case 'quiz': return <Rows ask="Найвища вершина України?" rows={['Петрос', 'Говерла', 'Роман-Кош']} on={1} />;
+    case 'cities': return <Big label="Київ, Варшава" big="А" />;
+    case 'spy': return <Big label="Ваша роль" big="ШПИГУН" />;
+    case 'hang': return <Big label="Спроб: 5" big="М _ Я _" />;
+    case 'who': return <div className="shot-mini"><Grid cols={2} cells={[['Колобок'], ['Мавка'], ['Пінгвін'], ['?', 'a']]} /></div>;
+    case 'jest': return <Rows ask="Найгірша назва для бару" rows={['«Понеділок»', '«Тверезий лис»', '«Каса»']} on={1} />;
+    case 'bluff': return <Hand cards={[['К', '♠', 'black'], ['К', '♥', 'red'], ['9', '♣', 'black'], ['Т', '♦', 'red']]} />;
+    case 'shed': return <Hand cards={[['7', '●', 'fred'], ['+2', '▲', 'yellow'], ['Назад', '■', 'green'], ['3', '◆', 'blue']]} />;
     case 'words': return <div className="shot-paper"><small>Поясніть слово</small><b>МАЯК</b></div>;
     case 'phone': return <div className="shot-paper"><svg viewBox="0 0 90 56" fill="none" stroke="#2a1712" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 46h66M24 46V26l16-13 16 13v20M36 46V34h9v12" /><circle cx="72" cy="14" r="6" /></svg></div>;
   }

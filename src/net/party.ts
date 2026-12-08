@@ -3,7 +3,7 @@ import type { Entry } from '../game/phone';
 
 export interface Person { id: string; name: string; team: number; seat: number }
 export interface TableInfo {
-  id: string; game: PartyGame; phase: 'lobby' | 'play' | 'end'; host: string; code: string; people: Person[]; seats: { id: string; name: string }[];
+  id: string; game: PartyGame; phase: 'lobby' | 'play' | 'end'; host: string; code: string; /** What the host chose. */ opts: Record<string, string>; people: Person[]; seats: { id: string; name: string }[];
   result: { winners: string[]; prize: Record<string, number> } | null;
 }
 export interface Listed { id: string; game: PartyGame; host: string; n: number; max: number }
@@ -47,6 +47,7 @@ class PartyClient {
   decline(): void { this.call = null; this.subs.forEach((f) => f()); }
   team(team: number): void { this.say({ do: 'team', team }); }
   mix(): void { this.say({ do: 'mix' }); }
+  choose(id: string, value: string): void { this.say({ do: 'set', id, value }); }
   start(): void { this.set({ no: null }); this.say({ do: 'start' }); }
   again(): void { this.say({ do: 'again' }); }
   move(m: object): void { this.set({ sending: true }); this.say({ do: 'act', move: m }); }
