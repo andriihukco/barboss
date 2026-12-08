@@ -9,7 +9,7 @@ const Preview = lazy(() => import('./Preview'));
 type Key = SoloGame | MatchGame | PartyGame;
 /** At a bar table only the games that are played at a table: no machines, no billiards or air hockey, which have tables of their own. */
 const AT_TABLE: MatchGame[] = [...BOARD_GAMES, 'ttt', 'four', 'dice'];
-const PARTY_COLORS: Record<PartyGame, [string, string]> = { durak: ['#b3123d', '#7d0b2a'], words: ['#2f5f86', '#1f4262'], phone: ['#a0673a', '#6e4424'] };
+const PARTY_COLORS: Record<PartyGame, [string, string]> = { durak: ['#b3123d', '#7d0b2a'], words: ['#2f5f86', '#1f4262'], phone: ['#a0673a', '#6e4424'], codes: ['#7a2f52', '#521e37'], quiz: ['#2f4f9a', '#1f356a'], cities: ['#2f7a63', '#1f5243'], spy: ['#44444f', '#2a2a33'], hang: ['#8a5a2b', '#5e3c1c'], who: ['#6b3fa0', '#48296d'], jest: ['#b3541e', '#7a3812'], bluff: ['#8f1d2f', '#601320'], shed: ['#1f6f8b', '#134a5e'] };
 const SOLO_COLORS: Record<SoloGame, [string, string]> = { pinball: ['#e0a52f', '#b97c14'], catch: ['#e0425f', '#a81f3c'], snake: ['#58a85a', '#367a3a'] };
 const MATCH_COLORS: Record<MatchGame, [string, string]> = { chess: ['#7a5638', '#553a24'], checkers: ['#9a4f3a', '#6c3426'], reversi: ['#2f7d58', '#1f563c'], gomoku: ['#a87b3c', '#7a5726'], sea: ['#2f6f96', '#1f4a68'], kalah: ['#8a5a32', '#613d20'], hex: ['#7a4a86', '#55325e'], ttt: ['#5c8fc4', '#3b6794'], four: ['#e0a52f', '#b97c14'], pool: ['#3f9a6c', '#276c48'], hockey: ['#8a6fc0', '#604a98'], dice: ['#6b5a4a', '#4a3d31'] };
 
@@ -85,9 +85,9 @@ export function Launcher({ onSolo, onTable, onParty, onClose, starting = null, n
           {here.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note={`Приз ${REWARDS[MATCHES[g].reward]} ₴${isBoard(g) ? ' · є налаштування' : ''}`} tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}
         </Shelf>;
       })}
-      {onParty && <Shelf title="Компанією" count="2–10 гравців" note="Зберіть стіл із залу або покличте друзів посиланням">
-        {party.map((g) => { const p = PARTY[g]; return <Tile key={g} id={g} title={p.title} note={`${p.min}–${p.max} гравців · ${p.reward ? `приз ${REWARDS[p.reward]} ₴` : 'без призу'}`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />; })}
-      </Shelf>}
+      {onParty && ([['Команда на команду', '4–10 гравців', true], ['Компанією, кожен за себе', '2–10 гравців', false]] as const).map(([title, count, teams]) => <Shelf key={title} title={title} count={count} note={teams ? 'Зберіть стіл із залу або покличте друзів посиланням' : 'Правила й час обирає той, хто створив стіл'}>
+        {party.filter((g) => PARTY[g].teams === teams).map((g) => { const p = PARTY[g]; return <Tile key={g} id={g} title={p.title} note={`${p.min}–${p.max} гравців · ${p.reward ? `приз ${REWARDS[p.reward]} ₴` : 'без призу'}`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />; })}
+      </Shelf>)}
     </LaunchFrame>
   );
 }
