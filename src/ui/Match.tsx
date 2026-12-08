@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { sum, type DiceState } from '../game/dice';
 import { MATCHES, type MatchGame } from '../game/games';
 import { left, mine as groupOfMine, rack, shoot, type PoolState, type Shot } from '../game/pool';
@@ -10,10 +10,13 @@ import { Four, TicTacToe } from './Boards';
 import { GameEnd, GameScreen, Leaders } from './GameScreen';
 import { Hockey } from './Hockey';
 import { Pool } from './Pool';
+import { GameContext } from './gameLink';
+import { Seat, Seats } from './Seat';
 import { DiceTable, type Roll } from './DiceTable';
 
 const WHY = { won: '', draw: '', left: 'Суперник вийшов із гри', time: 'Час на хід вийшов' } as const;
-const word = (s: PoolState, side: Side) => { const g = groupOfMine(s, side); return g ? `${g === 'solid' ? 'цілі' : 'смугасті'}: ${left(s, g) || '8'}` : ''; };
+/** The balls this side plays, and how many are left; empty until the groups are decided. */
+export const ballGroup = (s: PoolState, side: Side) => { const g = groupOfMine(s, side); return g ? `${g === 'solid' ? 'цілі' : 'смугасті'}: ${left(s, g) || '8'}` : ''; };
 
 export interface MatchProps { state: MatchState; me: string; /** The player's hero: drawn on the card messengers show for a game link. */ look?: Appearance; puck: () => number[] | null; onMove: (m: object) => void; onSeek: (g: MatchGame) => void; onAgain: () => void; onClose: () => void }
 /** A game against a real person: waiting, playing and the result. Billiards and hockey can be practised while nobody is there yet. */
@@ -25,18 +28,22 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
   const [drill, setDrill] = useState<{ state: PoolState; film: { n: number; shot: Shot; before: PoolState } | null }>(() => ({ state: rack(), film: null }));
   const train = (shot: Shot) => setDrill((d) => { const r = shoot(d.state, shot); return r ? { state: r.state, film: { n: (d.film?.n ?? 0) + 1, shot, before: d.state } } : d; });
   const clock = Math.max(0, Math.ceil((s.until - now) / 1000)), foe = (1 - s.side) as Side, done = s.phase === 'end' && !film, won = s.end?.winner === s.side;
-  const tail = (side: Side) => (s.game === 'hockey' ? score[side] : s.game === 'dice' ? <>{s.dice?.score[side] ?? 0}{play && s.turn === side && !film && clock <= 60 ? <small> {clock} с</small> : ''}</> : <>{s.pool ? <small>{word(s.pool, side)}</small> : null}{play && s.turn === side && !film && clock <= 60 ? ` ${clock}` : ''}</>);
-  const top = s.phase === 'wait' ? undefined : <div className="versus"><span data-on={s.game !== 'hockey' && play && my}><b>{me || 'Ви'}</b><i>{tail(s.side)}</i></span><span data-on={s.game !== 'hockey' && play && !my}><b>{s.rival?.name ?? 'Гість'}</b><i>{tail(foe)}</i></span></div>;
+  const link = useContext(GameContext), rivalName = s.rival?.name ?? 'Гість';
+  const seat = (side: Side) => { const own = side === s.side, turn = s.game !== 'hockey' && play && s.turn === side; return (
+    <Seat role={own ? 'me' : 'rival'} name={own ? me || link?.me.name || 'Ви' : rivalName} look={own ? look ?? link?.me.look : s.rival ? link?.person(s.rival.id, rivalName).look : undefined}
+      score={s.game === 'hockey' ? score[side] : s.game === 'dice' ? s.dice?.score[side] ?? 0 : undefined} note={s.pool ? ballGroup(s.pool, side) : undefined}
+      turn={turn} seconds={turn && !film && clock <= 60 ? clock : undefined} />); };
   const idle = s.phase === 'wait', train2 = idle && (s.game === 'pool' || s.game === 'hockey');
   const note = idle ? null : s.game === 'hockey' || s.game === 'dice' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
   return (
-    <GameScreen title={info.title} top={top} onClose={onClose}>
+    <GameScreen title={info.title} onClose={onClose} voice={s.rival && s.phase !== 'wait' ? [s.rival] : []} seats={s.phase !== 'wait' && <Seats>{seat(s.side)}{seat(foe)}</Seats>}>
       {s.game === 'pool' ? (idle ? <Pool key="drill" state={drill.state.winner === null ? drill.state : rack()} mine film={drill.film} onShot={train} onRest={() => setDrill((d) => (d.state.winner === null ? d : { state: rack(), film: d.film }))} />
         : s.pool && <Pool key="match" state={s.pool} mine={my} film={s.shot} onShot={onMove} onRest={() => setFilm(false)} />)
         : <div className="game-table">{s.game === 'hockey' ? <Hockey key={idle ? 'drill' : 'match'} side={s.side} server={idle ? undefined : puck} onHand={(x, y) => onMove({ x, y })} />
           : s.game === 'dice' ? <DiceDuel dice={s.dice} side={s.side} my={my} idle={idle} rival={s.rival?.name ?? 'Суперник'} onThrow={() => onMove({ roll: true })} onFilm={setFilm} />
           : s.game === 'ttt' ? <TicTacToe cells={s.cells} mine={my} onMove={(at) => onMove({ at })} /> : <Four discs={s.discs} mine={my} onMove={(at) => onMove({ at })} />}</div>}
-      {note && <p className="game-note" role="status">{note}</p>}
+      {/* On the two boards the seat cards already show the turn; the line stays for screen readers. */}
+      {note && <p className={s.game === 'pool' ? 'game-note' : 'sr-only'} role="status">{note}</p>}
       {train2 && !s.refused && <p className="game-note" role="status">{s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}. {s.game === 'pool' ? 'Тренування: потягніть кий і відпустіть' : 'Поки що тренуйтеся'}</p>}
       {idle && (!train2 || s.refused) && <div className="game-over"><div className="panel">
         <h3 className="text-xl font-black" role="status">{s.refused ? (s.invited.includes(', ') ? 'Ніхто не погодився' : `${s.invited || 'Суперник'} зараз не грає`) : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>

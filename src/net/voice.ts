@@ -3,7 +3,8 @@ import { post } from './api';
 export interface VoiceMessage { from: string; kind: 'offer' | 'answer' | 'bye'; dir: 'in' | 'out'; sdp: string }
 type Send = (m: Omit<VoiceMessage, 'from'> & { to: string }) => void;
 /** Metres: how far a voice carries, and how many people one browser talks to. */
-const FAR = 9, MOST = 8;
+export const FAR = 9;
+const MOST = 8;
 /** Loudness that counts as speech, and how long the sign stays between words, in milliseconds. */
 const LOUD = 0.015, HOLD = 600;
 /** The player's own voice is reported under this name. */

@@ -1,3 +1,4 @@
+import { inBar } from '../../.storybook/gameLink';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { rack } from '../game/pool';
 import { EMPTY } from '../net/match';
@@ -9,7 +10,7 @@ const top = answer(() => Promise.resolve(Response.json([{ nick: 'Оксана', 
 
 const rival = { id: '1', name: 'Тарас' }, no = () => undefined;
 const play = { ...EMPTY, phase: 'play' as const, rival, until: Date.now() + 25000 };
-const meta = { title: 'Ігри/Матч', component: Match, beforeEach: top, args: { state: { ...play, game: 'pool', pool: rack() }, me: 'Оксана', puck: () => null, onMove: no, onSeek: no, onAgain: no, onClose: no } } satisfies Meta<typeof Match>;
+const meta = { title: 'Ігри/Матч', component: Match, decorators: [inBar], beforeEach: top, args: { state: { ...play, game: 'pool', pool: rack() }, me: 'Оксана', puck: () => null, onMove: no, onSeek: no, onAgain: no, onClose: no } } satisfies Meta<typeof Match>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

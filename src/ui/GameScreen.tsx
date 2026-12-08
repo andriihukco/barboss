@@ -1,20 +1,29 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import type { MatchGame, SoloGame } from '../game/games';
 import { rpc } from '../net/api';
 import { outcome } from './sound';
+import { GameContext, type VoicePerson } from './gameLink';
+import { GameVoice } from './GameVoice';
 import './games.css';
 
-/** The whole screen for one game: a way back, the score, and the table. */
-export function GameScreen({ title, top, right, onClose, children }: { title: string; top?: ReactNode; right?: ReactNode; onClose: () => void; children: ReactNode }) {
-  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [onClose]);
+/**
+ * The whole screen for one game: the way out always top left, the title or score, the players, and the table.
+ * `voice` makes it a game screen with the voice keys (the real people in it, or none); the bank, the sink and the room leave it out.
+ */
+export function GameScreen({ title, top, right, voice, seats, onClose, children }: { title: string; top?: ReactNode; right?: ReactNode; voice?: VoicePerson[]; seats?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const covered = useContext(GameContext)?.covered;
+  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && !covered && onClose(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [onClose, covered]);
   return (
     <section className="game" role="dialog" aria-label={title}>
       <header className="game-top">
         <button className="hud-key" aria-label="Вийти" onClick={onClose}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
-        {top ?? <h2 className="truncate text-center text-xl font-black">{title}</h2>}
-        <div className="flex min-w-[46px] justify-end">{right}</div>
+        {top ?? <h2 className="game-title">{title}</h2>}
+        <div className="game-tools">{right}{voice && <GameVoice people={voice} />}</div>
       </header>
-      <div className="game-body">{children}</div>
+      <div className="game-main">
+        {seats}
+        <div className="game-body">{children}</div>
+      </div>
     </section>
   );
 }

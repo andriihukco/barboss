@@ -1,8 +1,9 @@
+import { inBar } from '../../.storybook/gameLink';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Duel } from './Duel';
 
 const no = () => undefined, guest = { id: 'npc1', name: 'Богдан', real: false }, person = { id: 'p1', name: 'Тарас', real: true };
-const meta = { title: 'Ігри/Дуель', component: Duel, decorators: [(S) => <div style={{ position: 'relative', height: 640 }}><S /></div>], args: { rival: guest, inbox: [], send: no, onWin: no, onClose: no } } satisfies Meta<typeof Duel>;
+const meta = { title: 'Ігри/Дуель', component: Duel, decorators: [inBar, (S) => <div style={{ position: 'fixed', inset: 0 }}><S /></div>], args: { rival: guest, inbox: [], send: no, onWin: no, onClose: no } } satisfies Meta<typeof Duel>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

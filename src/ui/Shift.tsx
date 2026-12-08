@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { BASES, GARNISHES, MENU, MIXERS, isCocktail, type Beverage } from '../game/content';
 import type { Mix } from '../game/logic';
-import { Modal, about, sectionOf } from './Modals';
+import { about, sectionOf } from './menuSections';
+import { Modal } from './Modals';
 import { clack } from './sound';
 
 /** One order on the shift: a player in the line, or a computer guest. */

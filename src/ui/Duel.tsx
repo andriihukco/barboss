@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { rps } from '../game/boards';
 import type { DuelGame, DuelMessage } from '../net/hall';
 import { match } from '../net/match';
-import { Modal } from './Modals';
+import { GameContext } from './gameLink';
+import { GameScreen } from './GameScreen';
+import { Seat, Seats } from './Seat';
 import { clack, ding, knock } from './sound';
 
 /** `game`: the rival already said yes to it. `pick`: this player chose it, so it is asked for (or started, against a computer guest) at once. */
@@ -59,26 +61,39 @@ export function Duel({ rival, send, inbox, onWin, onClose }: { rival: Rival; sen
     setScore(next); setNote(`У вас ${show(game, mine)}, у суперника ${show(game, them)}. ${r > 0 ? 'Ваш раунд' : r < 0 ? 'Раунд суперника' : 'Нічия'}`);
     setMine(null); setRound(round + 1);
   }, [mine, them]); // eslint-disable-line
+  const link = useContext(GameContext), live = !!game && ready && !over;
   return (
-    <Modal screen title={game ? `${DUELS.find((d) => d[0] === game)![1]}: ${rival.name}` : `Дуель: ${rival.name}`} onClose={onClose}>
-      {!game ? <div className="grid gap-2">{DUELS.map(([id, t, d]) => <button key={id} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setGame(id); if (rival.real) send({ kind: 'ask', game: id }); else match.duel({ start: true, game: id }); }}><span>{t}<br /><span className="text-sm font-semibold">{d}</span></span></button>)}</div>
-        : !ready ? <p className="py-6 text-center font-bold">{note || `Чекаємо на відповідь від ${rival.name}`}</p>
-        : <>
-          <div className="mb-3 text-center text-3xl font-black">{score[0]} · {score[1]}</div>
-          {note && <p className="mb-3 rounded-xl bg-cream-2 p-3 text-center font-bold">{note}</p>}
-          {over ? <p className="py-2 text-center text-lg font-black">{score[0] > score[1] ? `Перемога.${rival.real || prize === null ? '' : prize > 0 ? ` +${prize} ₴` : ' Без нагороди: пауза або денний ліміт'}` : 'Програш'}</p>
-            : mine !== null ? <p className="py-4 text-center font-bold">Суперник думає…</p>
-            : game === 'rps' ? <div className="grid grid-cols-3 gap-2">{SIGNS.map((s, i) => <button key={s} className="btn btn-primary !px-2" onClick={() => answer(i)}>{s}</button>)}</div>
+    <GameScreen title={game ? DUELS.find((d) => d[0] === game)![1] : 'Дуель'} onClose={onClose} voice={rival.real ? [{ id: rival.id, name: rival.name }] : []}
+      seats={<Seats>
+        <Seat role="me" name={link?.me.name || 'Ви'} look={link?.me.look} score={score[0]} turn={live && mine === null} />
+        <Seat role={rival.real ? 'rival' : 'computer'} name={rival.name} look={rival.real ? link?.person(rival.id, rival.name).look : undefined} score={score[1]} note={live && them !== undefined ? 'Відповідь є' : undefined} turn={live && mine !== null} turnWord="Обирає" />
+      </Seats>}>
+      <div className="duel">
+        <div className="duel-stage" aria-live="polite">
+          {!game ? <p className="duel-big">Оберіть дуель</p>
+            : !ready ? <p className="duel-big">{note || `Чекаємо на відповідь від ${rival.name}`}</p>
+            : <>
+              {note && <p className="duel-note">{note}</p>}
+              {over ? <p className="duel-big">{score[0] > score[1] ? `Перемога.${rival.real || prize === null ? '' : prize > 0 ? ` +${prize} ₴` : ' Без нагороди: пауза або денний ліміт'}` : 'Програш'}</p>
+                : <p className="duel-big">{mine !== null ? 'Суперник думає…' : `Раунд ${round + 1}`}</p>}
+            </>}
+        </div>
+        <div className="duel-acts">
+          {!game ? DUELS.map(([id, t, d]) => <button key={id} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { setGame(id); if (rival.real) send({ kind: 'ask', game: id }); else match.duel({ start: true, game: id }); }}><span>{t}<br /><span className="text-sm font-semibold">{d}</span></span></button>)
+            : !ready || mine !== null ? null
+            : over ? <button className="btn btn-primary w-full" onClick={onClose}>Вийти з дуелі</button>
+            : game === 'rps' ? <div className="grid grid-cols-3 gap-2">{SIGNS.map((s, i) => <button key={s} className="btn btn-primary !min-h-20 !px-2" onClick={() => answer(i)}>{s}</button>)}</div>
             : game === 'arm' ? <Arm key={round} onDone={answer} onTap={rival.real ? undefined : () => match.duel({ tap: true })} /> : <Quick key={round} onDone={answer} onGo={rival.real ? undefined : () => match.duel({ go: true })} cue={cue} />}
-        </>}
-    </Modal>
+        </div>
+      </div>
+    </GameScreen>
   );
 }
 function Arm({ onDone, onTap }: { onDone: (n: number) => void; onTap?: () => void }) {
   const [n, setN] = useState(0), count = useRef(0), done = useRef(onDone); done.current = onDone;
   const go = n > 0;
   useEffect(() => { if (!go) return; const t = setTimeout(() => done.current(Math.min(60, count.current)), 5000); return () => clearTimeout(t); }, [go]);
-  return <><div className="mb-3 h-4 overflow-hidden rounded-full bg-cream-2"><div className="h-full bg-cherry" style={{ width: `${Math.min(100, n * 2.2)}%` }} /></div><button className="btn btn-primary w-full !min-h-20 text-xl" onPointerDown={() => { count.current++; setN(count.current); onTap?.(); clack(0.3, 700 + Math.min(count.current, 40) * 8); }}>{go ? 'Тисніть' : 'Почати'}</button></>;
+  return <><div className="mb-3 h-4 overflow-hidden rounded-full bg-cream-2" aria-hidden><div className="h-full bg-cherry" style={{ width: `${Math.min(100, n * 2.2)}%` }} /></div><button className="btn btn-primary w-full !min-h-20 text-xl" onPointerDown={() => { count.current++; setN(count.current); onTap?.(); clack(0.3, 700 + Math.min(count.current, 40) * 8); }}>{go ? 'Тисніть' : 'Почати'}</button></>;
 }
 /** Against a computer guest the cherry shows when the server says so (`cue`), and the server times the press. */
 function Quick({ onDone, onGo, cue }: { onDone: (ms: number) => void; onGo?: () => void; cue?: boolean }) {
