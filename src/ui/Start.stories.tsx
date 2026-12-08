@@ -18,7 +18,9 @@ export const GuestHero: Story = { args: { badge: { ...hero, saved: false } } };
 export const ShortWindow: Story = { args: { badge: { ...hero, saved: true } }, globals: { viewport: { value: 'mobile1' } } };
 export const SignedIn: Story = { args: { badge: { ...hero, ...card, saved: true } } };
 export const SignedInLoading: Story = { args: { badge: { ...hero, ...card, saved: true }, busy: true } };
-export const WithTelegram: Story = { args: { badge: null, onTelegram: () => undefined } };
+export const WithTelegram: Story = { args: { badge: null, telegram: { href: 'https://t.me/barboss_id_bot?start=demo', waiting: false, onOpen: () => undefined } } };
+/** After the tap: the page waits for the player to confirm in the Telegram app. */
+export const WaitingTelegram: Story = { args: { badge: null, telegram: { href: 'https://t.me/barboss_id_bot?start=demo', waiting: true, onOpen: () => undefined } } };
 /** The hero is already in the bar on another device: the button takes control here. */
 export const SignedInElsewhere: Story = { args: { badge: { ...hero, ...card, saved: true }, elsewhere: 'open' } };
 /** Another device took control: this one is back at the ID card. */

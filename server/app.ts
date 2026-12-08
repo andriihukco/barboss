@@ -16,7 +16,7 @@ import type { MatchGame } from '../src/game/games';
 import type { PartyGame } from '../src/game/party';
 import { Parties } from './party';
 import { card, iceServers, prepare } from './social';
-import { verifyTelegram } from './telegram-login';
+import { createTgLink, type TgLink, type TgLinkOptions } from './telegram-link';
 import { nickProblem } from '../src/game/names';
 import { AURA } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
@@ -73,13 +73,15 @@ export interface Options { adminPassword?: string; /** The code on the staff-roo
   salt?: string;
   /** Looks up the country and city of visitors (their address goes to a lookup service). */
   geo?: boolean;
-  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, keys?: Keys) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean; /** The bot the Login Widget belongs to. Without both, linking Telegram is switched off. */ telegram?: { token: string; bot: string } }
+  /** Called with a message for the owner when something worth knowing happens. */ notify?: (text: string, keys?: Keys) => void; /** Sends the sign-in code by e-mail. Without it, codes are only written to the server log (development). */ sendMail?: (to: string, code: string) => Promise<void>; /** Lets the cash machine give play money. */ testMoney?: boolean; /** The login bot (a different bot from the owner's): it hands out the t.me links and reads the Start presses. Without it, Telegram is switched off. */ telegram?: TgLinkOptions }
 export interface App {
   halls: Halls;
   /** @returns false when the address is not part of the game server. */
   http: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
   upgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
   close: () => void;
+  /** The login bot, when Telegram is set up (tests feed it updates directly). */
+  telegram: TgLink | null;
   /** What a game link stands for, for its link card; null once it has stopped working. */
   tableLink: (code: string) => TableLink | null;
   /** The picture the host's browser drew for a game link, while the link works. */
@@ -88,6 +90,7 @@ export interface App {
 
 export function createApp(db: Db, { adminPassword, adminPin, limits = true, testMoney = false, notify = () => undefined, sendMail, salt = 'barboss', geo = false, telegram }: Options = {}): App {
   const say = (a: Alert) => notify(a.text, a.keys);
+  const tg = telegram ? createTgLink(db, telegram) : null;
   const player = testMoney ? { ...PLAYER, top_up: ['amount'] } : PLAYER;
   // Games for two and tables for a company keep each other's players apart.
   const matches: Matches = new Matches(async (uid, game, rival) => { const n = await db.call<number>({ uid }, 'match_won', { game, rival }); if (n > 0) await act(uid, 'game_won', game); return n; }, (m) => parties.has(m), async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'duel_win' }); if (n > 0) await act(uid, 'game_won', 'duel_win'); return n; });
@@ -531,41 +534,40 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       res.setHeader('set-cookie', `bb=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
       return { ok: true };
     }
-    // Linking Telegram: the page shows Telegram's own Login Widget; the server trusts only a payload whose signature checks out.
-    if (path === '/api/telegram/config') return { bot: telegram?.bot ?? null, id: telegram ? telegram.token.split(':')[0] : null };
-    // Signing in with a Telegram account that was linked to a hero earlier. A signature that checks out is the only proof taken.
-    if (path === '/api/telegram/signin') {
-      limit(req, 'tgin', 20, 3600);
-      if (!telegram) throw new Refuse(503, 'telegram_off');
-      const proved = verifyTelegram(JSON.parse((await body(req, 2048)).toString() || '{}'), telegram.token);
-      if (!proved) throw new Refuse(400, 'telegram_bad');
-      const owner = (await db.query('select user_id from public.profiles where tg_id = $1 and not blocked', [proved.id])).rows[0]?.user_id as string | undefined;
-      if (!owner) throw new Refuse(404, 'telegram_unknown');
+    // Telegram: the page opens t.me/<bot>?start=<code>, the player presses Start in the app, and the login bot finishes the job (server/telegram-link.ts).
+    if (path === '/api/telegram/config') return { bot: telegram?.bot ?? null };
+    if (path === '/api/telegram/start') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      if (!tg) throw new Refuse(503, 'telegram_off');
+      limit(req, 'tgstart', 30, 600);
+      const kind = (JSON.parse((await body(req, 200)).toString() || '{}') as { kind?: unknown }).kind === 'signin' ? 'signin' : 'link';
+      const me = await who(req);
+      if (kind === 'link' && !me?.uid) throw new Refuse(401, 'no_auth');
+      const { url, code, poll } = tg.issue(kind, kind === 'link' ? me!.uid! : null);
+      return { url, code, poll };
+    }
+    if (path === '/api/telegram/check') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      if (!tg) throw new Refuse(503, 'telegram_off');
+      limit(req, 'tgcheck', 600, 600);
+      const given = JSON.parse((await body(req, 500)).toString() || '{}') as { code?: unknown; poll?: unknown };
+      const r = tg.check(String(given.code ?? ''), String(given.poll ?? ''));
+      if (r.state !== 'done') return r.state === 'error' ? { state: 'error', error: r.error } : { state: r.state === 'confirm' ? 'wait' : r.state };
+      const me = await who(req);
+      if (r.kind === 'link') { if (me?.uid !== r.uid) throw new Refuse(401, 'no_auth'); return { state: 'done', profile: await db.call(me, 'my_profile', {}) }; }
+      // A sign-in: this device becomes that hero.
       const token = cookie(req, 'bb');
       if (token) await db.query('delete from public.sessions where token = $1', [hash(token)]);
-      await start(req, res, owner);
-      return { ok: true };
+      await start(req, res, r.uid);
+      return { state: 'done', switched: true };
     }
-    if (path === '/api/telegram/link' || path === '/api/telegram/unlink') {
+    if (path === '/api/telegram/unlink') {
       if (req.method !== 'POST') throw new Refuse(404, 'not_found');
       const me = await who(req);
       if (!me?.uid) throw new Refuse(401, 'no_auth');
       limit(req, 'tg', 10, 60);
-      const input = JSON.parse((await body(req, 2048)).toString() || '{}');
-      if (path.endsWith('/unlink')) {
-        if (await lastLink(me.uid, 'telegram')) throw new Refuse(409, 'last_link');
-        await db.query(`update public.profiles set tg_id = null, tg_username = null, socials = (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') where user_id = $1`, [me.uid]);
-      } else {
-        if (!telegram) throw new Refuse(503, 'telegram_off');
-        const who2 = verifyTelegram(input, telegram.token);
-        if (!who2) throw new Refuse(400, 'telegram_bad');
-        const url = who2.username ? `https://t.me/${who2.username}` : null;
-        try {
-          await db.query(`update public.profiles set tg_id = $2, tg_username = $3,
-            socials = case when $4::text is null then socials else (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') || jsonb_build_array(jsonb_build_object('platform', 'telegram', 'url', $4::text)) end
-            where user_id = $1 and (jsonb_array_length(socials) < 4 or exists (select 1 from jsonb_array_elements(socials) s where s ->> 'platform' = 'telegram'))`, [me.uid, who2.id, who2.username || null, url]);
-        } catch (e) { if ((e as { code?: string }).code === '23505') throw new Refuse(409, 'telegram_taken'); throw e; }
-      }
+      if (await lastLink(me.uid, 'telegram')) throw new Refuse(409, 'last_link');
+      await db.query(`update public.profiles set tg_id = null, tg_username = null, socials = (select coalesce(jsonb_agg(s), '[]'::jsonb) from jsonb_array_elements(socials) s where s ->> 'platform' <> 'telegram') where user_id = $1`, [me.uid]);
       return await db.call(me, 'my_profile', {});
     }
     if (path === '/api/voice') { if (!(await who(req))) throw new Refuse(401, 'no_auth'); return await iceServers(); }
@@ -781,6 +783,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   grow.unref();
 
   return {
+    telegram: tg,
     halls,
     async http(req, res) {
       const path = (req.url ?? '/').split('?')[0];
@@ -811,6 +814,6 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     },
     tableLink(code) { const l = linkOf(code); if (!l) return null; const { uid: _, ...shown } = l; return shown; },
     tableCard(code) { const c = tableCards.get(code); return c && c.until > Date.now() && linkOf(code) ? c.png : null; },
-    close() { clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); parties.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { tg?.close(); clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); parties.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }
