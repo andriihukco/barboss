@@ -247,6 +247,35 @@ export function buildHand(h: HandBody, shape: HandShape): Float32Array {
   return out;
 }
 
+/** Floats per nail in `handDetail`: its centre, the finger's direction, the back of the finger, its half width and its length. */
+export const NAIL = 11;
+/**
+ * What tells a palm from the back of a hand, for a hand seen close up (the player's own, in first person), in the hand's own frame:
+ * a nail on the back of every fingertip, and how much each corner faces the palm side (0 the back, 1 the palm), to shade the palm lighter.
+ */
+export function handDetail(h: HandBody, shape: HandShape): { nails: Float32Array; tone: Float32Array } {
+  const m = measure(h), s = spec(shape, h, m), built = buildHand(h, shape), N = built.subarray(HAND.verts * 3);
+  const nails = new Float32Array(5 * NAIL), tone = new Float32Array(HAND.verts), n = v(), back = v();
+  // The palm faces +b.
+  for (let i = 0; i < PALM_VERTS; i++) tone[i] = Math.min(1, Math.max(0, N[i * 3 + 1] * 1.4 + 0.3));
+  digits(m, s).forEach((d, i) => {
+    const dirs: THREE.Vector3[] = [], dir = d.dir.clone(), pts = [d.base.clone()];
+    for (let j = 0; j < 3; j++) { dir.applyAxisAngle(d.axis, d.bend[j]); dirs.push(dir.clone()); pts.push(pts[j].clone().addScaledVector(dir, d.lens[j])); }
+    const start = PALM_VERTS + i * DIGIT_VERTS;
+    // A digit curls towards its palm side, so its back is the direction × the bending axis.
+    for (let r = 0; r < DIGIT_RINGS; r++) {
+      back.crossVectors(dirs[Math.min(r, 2)], d.axis).normalize();
+      for (let k = 0; k < DIGIT_SIDES; k++) { const at = start + r * DIGIT_SIDES + k; n.fromArray(N, at * 3); tone[at] = Math.min(1, Math.max(0, -n.dot(back) * 1.3 + 0.35)); }
+    }
+    tone[start + DIGIT_SIDES * DIGIT_RINGS] = tone[start + DIGIT_SIDES * DIGIT_RINGS + 1] = 0.5;
+    back.crossVectors(dirs[2], d.axis).normalize();
+    const r = d.radii[3], len = Math.min(d.lens[2] * 0.62, r * 2.4);
+    const c = pts[3].clone().addScaledVector(dirs[2], -0.5 * len - 0.25 * r).addScaledVector(back, r * 0.78);
+    c.toArray(nails, i * NAIL); dirs[2].toArray(nails, i * NAIL + 3); back.toArray(nails, i * NAIL + 6); nails[i * NAIL + 9] = r * 0.72; nails[i * NAIL + 10] = len;
+  });
+  return { nails, tone };
+}
+
 /** Shapes are built once per body and shape, and shared by everyone with that body. */
 const made = new Map<string, Float32Array>();
 function shaped(key: string, h: HandBody, shape: HandShape): Float32Array {

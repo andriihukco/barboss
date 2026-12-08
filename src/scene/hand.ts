@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import type { Pose } from '../models/Animator';
 import { HELD } from '../models/gesture';
 import type { Appearance } from '../models/look';
-import { CIG, lighterMesh, smokable } from './props';
+import { CIG, PACK, cigPack, lighterMesh, smokable } from './props';
 import { lightSeconds, type Lighter, type Smokable } from '../game/smoking';
-import type { CigState } from './cigarette';
+import type { CigState, Stage } from './cigarette';
 import { ViewHand, ease, place, type Place } from './viewhand';
 
 /**
@@ -14,8 +14,8 @@ import { ViewHand, ease, place, type Place } from './viewhand';
  * Positions are in the camera's own frame: x to the right, y up, z towards the viewer (forward is -z).
  */
 
-/** Low on the right, fingers up, the tip pointing forward and out. */
-const REST = place(0.1, -0.1, -0.33, [0.15, 0.85, -0.5], [0.85, 0.1, -0.35]);
+/** Low on the right, seen from the back: the thumb on the left, fingers up and a little in, the tip pointing out to the right. */
+const REST = place(0.1, -0.12, -0.36, [-0.25, 0.9, -0.35], [-0.75, -0.2, -0.6]);
 /** The filter at the lips, the tip ahead and a little up, the fingers across the mouth just under the view. */
 const MOUTH = place(0, -0.095, -0.09, [-1, 0.15, 0.1], [0, -0.45, 1]);
 /** Lighting: the same, the tip raised into view so the flame can be seen catching it. */
@@ -26,9 +26,15 @@ const THROW = place(0.16, -0.04, -0.6, [0, 0.3, -1], [-1, 0, 0]);
 const DOWN = place(0.08, -0.55, -0.4, [0, -0.3, -1], [-1, 0, 0]);
 /** The left hand with the lighter: out of sight below, and with the flame under the tip (set per lighter). */
 const BELOW = place(-0.12, -0.42, -0.3, [0.3, 0, -1], [1, 0, 0.3]);
+/** The left hand with the lighter ready, low on the left in sight, before it is struck. */
+const READY = place(-0.1, -0.13, -0.34, [0.3, 0, -1], [1, 0, 0.3]);
+/** The open pack in the right hand, its front and the filters towards the eyes, its top up. */
+const PACKED = place(0.06, -0.11, -0.3, [-1, 0.1, 0], [0.1, 0.6, 0.8]);
 
 /** The places above, for the hand lab (src/dev/handlab.ts) to tune. */
-export const VIEW = { REST, MOUTH, LIGHT, THROW, DOWN, BELOW };
+export const VIEW = { REST, MOUTH, LIGHT, THROW, DOWN, BELOW, READY, PACKED };
+const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const L0 = { grip: new THREE.Vector3(), fingers: new THREE.Vector3(), palm: new THREE.Vector3() } satisfies Place;
 const qa = new THREE.Quaternion(), HOT = new THREE.Color('#ffb347'), DULL = new THREE.Color('#b4320c'), UNLIT = new THREE.Color('#e9e4da');
 const tmp = { grip: new THREE.Vector3(), fingers: new THREE.Vector3(), palm: new THREE.Vector3() } satisfies Place;
 function blend(a: Place, b: Place, k: number): Place {
@@ -50,6 +56,10 @@ export class SmokerHand {
   private flame: THREE.Object3D | null = null;
   private lid: THREE.Object3D | null = null;
   private grip = new THREE.Vector3(-HELD.cig.along, -HELD.cig.palm, HELD.cig.across);
+  /** The pack, in the right hand while a cigarette is taken out of it; where in the hand its middle is. */
+  private pack: THREE.Group | null = null;
+  private packAt = new THREE.Vector3(-HELD.phone.along, -(HELD.phone.palm + PACK.d / 2), 0);
+  private stage: Stage = 'lit';
   private lighterAt = new THREE.Vector3(HELD.glass.along * 0.9, -0.032, 0.005);
   private pose: Pose = 'cig';
   private t = 0;
@@ -68,8 +78,8 @@ export class SmokerHand {
       this.stick.add(filter, this.paper, this.ash, tip);
     } else {
       const s = smokable(kind);
-      // The heater's light is its own: it pulses while the stick heats up.
-      if (kind === 'stick') s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial) { this.led = m.material.clone(); this.led.userData.shared = false; m.material = this.led; } });
+      // The device's light is its own: the heater's pulses while the stick heats up, the vape's glows on a drag.
+      s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial) { this.led = m.material.clone(); this.led.userData.shared = false; m.material = this.led; } });
       this.stick.add(s);
     }
     // In the hand as on the body (Sim.hold): through the fingers from the palm side, the tip out of the back of the hand.
@@ -87,6 +97,11 @@ export class SmokerHand {
       if (fire === 'matches') this.left.shape('cup');
       this.left.bone.add(this.lighter);
       this.group.add(this.left.bone);
+      // The pack: upright in the palm like a phone, across the hand, its top towards the thumb and its front out of the palm.
+      this.pack = cigPack();
+      this.pack.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)));
+      this.pack.position.copy(this.packAt).add(new THREE.Vector3(0, 0, -PACK.h / 2));
+      this.right.bone.add(this.pack);
     }
     this.group.visible = false;
     this.group.traverse((o) => { o.renderOrder = 20; o.frustumCulled = false; });
@@ -107,13 +122,13 @@ export class SmokerHand {
    * Returns how lit the tip is, 0 to 1.
    */
   private lightUp(t: number, total: number, tipAt: THREE.Vector3): number {
-    const L = this.left!, flameAt = new THREE.Vector3(tipAt.x - 0.011, tipAt.y - 0.016, tipAt.z - 0.002);
+    const L = this.left!, start = this.stage === 'lighting' ? READY : BELOW, flameAt = new THREE.Vector3(tipAt.x - 0.011, tipAt.y - 0.016, tipAt.z - 0.002);
     // Where the lighter sits so its flame is under the tip: its flame is this far above its own origin.
     const up = this.fire === 'matches' ? 0.046 : this.fire === 'lighter-petrol' ? 0.046 : 0.07;
     const AT = place(flameAt.x, flameAt.y - up, flameAt.z, [0.3, 0, -1], [1, 0, 0.3]);
     const strike = this.fire === 'matches' ? 0.85 : this.fire === 'lighter-petrol' ? 0.8 : 0.6, out = total - (this.fire === 'matches' ? 0.75 : 0.45);
     const k = ease(t / 0.5) * (1 - ease((t - out - 0.1) / 0.4));
-    let at = blend(BELOW, AT, k);
+    let at = blend(t < out ? start : BELOW, AT, k);
     // A match is struck: a quick sweep sideways along the box just before the flame.
     if (this.fire === 'matches' && t > strike - 0.3 && t < strike) { const s = (t - (strike - 0.3)) / 0.3; at = { ...at, grip: at.grip.clone().add(new THREE.Vector3(-0.05 + s * 0.05, -0.01 * Math.sin(s * Math.PI), 0)) }; }
     // A lighter's wheel: the thumb rolls it down, the hand jerks a little.
@@ -137,10 +152,15 @@ export class SmokerHand {
   update(dt: number, camera: THREE.Camera, on: boolean, pose: Pose, cig: CigState | null, walking: boolean): void {
     this.group.visible = on;
     if (!on) return;
+    const stage = cig?.stage ?? 'lit';
     if (pose !== this.pose) { this.pose = pose; this.t = 0; }
     this.t += dt; this.bob += dt * (walking ? 9 : 1.6);
+    // A drag held: the hand stays at the lips, drawing, until the button is let go.
+    if (pose === 'puff' && cig?.drawing && this.t > 0.75) this.t -= dt;
+    this.stage = stage;
     const t = this.t, glow = pose === 'puff' && t > 0.4 && t < 1.05 ? 1 : 0;
-    let from = REST, to = REST, k = 0, gone = false;
+    const home = stage === 'pack' ? PACKED : REST;
+    let from = home, to = home, k = 0, gone = false;
     if (pose === 'light') { to = this.kind === 'stick' ? REST : this.kind === 'vape' ? MOUTH : LIGHT; k = ease(t / 0.4); }
     else if (pose === 'puff') { if (t < 0.45) { to = MOUTH; k = ease(t / 0.45); } else if (t < 1.0) { from = to = MOUTH; } else { from = MOUTH; k = ease((t - 1.0) / 0.45); } }
     else if (pose === 'flick') { to = THROW; k = ease(t / 0.3); gone = t > 0.32; if (t > 0.35) { from = THROW; to = DOWN; k = ease((t - 0.35) / 0.4); } }
@@ -149,16 +169,21 @@ export class SmokerHand {
     // Walking: a step's bob.
     const step = walking ? 0.012 : 0.004;
     at.grip.x += Math.sin(this.bob) * step * 0.6; at.grip.y += Math.abs(Math.cos(this.bob)) * step;
-    this.right.put(at, this.grip);
+    // Coughing: the hand jerks with every bark (still, for reduced motion).
+    if (pose === 'cough' && !reduced && t < 1.4) { const j = Math.abs(Math.sin(t * 13)); at.grip.y -= j * 0.012; at.grip.z += j * 0.008; }
+    this.right.shape(stage === 'pack' ? 'phone' : 'cig');
+    this.right.put(at, stage === 'pack' ? this.packAt : this.grip);
+    if (this.pack) this.pack.visible = stage === 'pack';
     // A tap of the ash: the wrist dips twice, quickly.
     if (pose === 'ash' && t < 0.5) { qa.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.abs(Math.sin(t * 25)) * 0.35); this.right.bone.quaternion.multiply(qa); }
-    this.stick.visible = !gone;
+    this.stick.visible = !gone && stage !== 'pack';
     this.right.update(dt); this.left?.update(dt);
     // Lighting: the flame comes to the tip; the tip catches.
     let lit = cig?.lit ?? 1;
     if (this.left) {
       const lighting = pose === 'light';
-      this.left.bone.visible = lighting;
+      this.left.bone.visible = lighting || stage === 'fire';
+      if (stage === 'fire' && !lighting) { L0.grip.copy(READY.grip); L0.fingers.copy(READY.fingers); L0.palm.copy(READY.palm); L0.grip.y += Math.sin(this.bob) * 0.002; this.left.put(L0, this.lighterAt); if (this.flame) this.flame.visible = false; if (this.lid) this.lid.rotation.z = 0; lit = 0; }
       if (lighting) {
         this.right.bone.updateMatrix();
         const tipAt = new THREE.Vector3(0, 0, CIG.filter + CIG.paper).applyMatrix4(new THREE.Matrix4().compose(this.stick.position, this.stick.quaternion, this.stick.scale)).applyMatrix4(this.right.bone.matrix);
@@ -171,8 +196,8 @@ export class SmokerHand {
       this.ember.color.lerp(want, 1 - Math.exp(-dt * (glow ? 10 : 4)));
       if (lit < 1) this.ember.color.copy(UNLIT).lerp(HOT, lit);
     }
-    // The heater's light pulses while it warms up, then stays on.
-    if (this.led) this.led.color.setHSL(0.55, 0.9, lit < 1 ? 0.35 + 0.3 * Math.abs(Math.sin(t * 5)) : 0.72);
+    // The heater's light pulses while it warms up, then stays on; the vape's lights up on a drag.
+    if (this.led) this.led.color.setHSL(0.55, 0.9, lit < 1 ? 0.35 + 0.3 * Math.abs(Math.sin(t * 5)) : this.kind === 'vape' ? (glow || cig?.drawing ? 0.8 : 0.3) : 0.72);
     this.layout(cig?.left ?? 1, cig?.ash ?? 0);
     this.group.position.copy(camera.position); this.group.quaternion.copy(camera.quaternion);
   }

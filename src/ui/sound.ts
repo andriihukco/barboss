@@ -265,3 +265,19 @@ export function sleighBells(pan = 0): void {
 /** The browser keeps every sound silent until the person taps or presses a key once; then the street may start. */
 addEventListener('pointerdown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });
 addEventListener('keydown', () => { if (ctx?.state === 'suspended') void ctx.resume(); }, { passive: true });
+
+/**
+ * The player's own cough after a drag held too long: three rough bursts of noise, each a bark that drops in pitch. Its visual twins are
+ * the cough pose, the smoke coughed out and the «Кашель» note by the cigarette.
+ */
+export function cough(): void {
+  if (!ctx || deaf) return;
+  const c = ctx, fx = channel('fx'), buf = noiseBuffer(c, 0.4);
+  [0, 0.34, 0.62].forEach((d, i) => {
+    const at = c.currentTime + d, s = c.createBufferSource(), band = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = buf; band.type = 'bandpass'; band.Q.value = 1.6;
+    band.frequency.setValueAtTime(900 - i * 120, at); band.frequency.exponentialRampToValueAtTime(380, at + 0.22);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5 - i * 0.1, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.26);
+    s.connect(band).connect(g).connect(fx); s.start(at); s.stop(at + 0.3);
+  });
+}
