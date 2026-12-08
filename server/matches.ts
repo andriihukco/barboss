@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { RULES, type Base } from '../src/game/board';
 import { drop, emptyFour, fourWinner, rps, type Disc } from '../src/game/boards';
 import { newDice, throwDice, type DiceState } from '../src/game/dice';
-import { MATCHES, isMatch, type MatchGame } from '../src/game/games';
+import { MATCHES, isBoard, isMatch, settingsOf, type MatchGame } from '../src/game/games';
 import { faceOff, pack, play, type HockeyState } from '../src/game/hockey';
 import { winner, type Cell } from '../src/game/logic';
 import { rack, shoot, type PoolState, type Shot } from '../src/game/pool';
@@ -11,6 +12,7 @@ type Side = 0 | 1;
 interface Match {
   game: MatchGame; who: [Member, Member]; turn: Side; /** When the time for this move is over. */ until: number; moves: number; began: number;
   cells: Cell[]; discs: Disc[]; pool: PoolState; hockey: HockeyState; dice: DiceState; want: [[number, number] | null, [number, number] | null]; heard: [number, number];
+  /** A turn-based board game: its position, the host's settings and the seconds for one move. */ board: Base | null; opts: Record<string, string>; clock: number;
 }
 type Message = Record<string, unknown>;
 /** A duel against a computer guest, judged here: three rounds of rock-paper-scissors, one of arm wrestling, or the first to two quick draws. */
@@ -28,15 +30,15 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : N
 /** Games between two real people. The browser only says what it wants to do; the board, the clock and the result live here. */
 export class Matches {
   private online = new Map<string, Member>();
-  private waiting = new Map<MatchGame, Member>();
+  private waiting = new Map<MatchGame, { m: Member; opts: Record<string, string> }>();
   /** Whom a player has invited by name: one or several people, the first to say yes plays. */
-  private asked = new Map<Member, { to: Set<string>; game: MatchGame }>();
+  private asked = new Map<Member, { to: Set<string>; game: MatchGame; opts: Record<string, string> }>();
   private busy = new Map<Member, Match>();
   private budget = new Map<Member, { n: number; at: number }>();
   private called = new Map<string, number>();
   private duels = new Map<Member, Duel>();
   /** Invitation links: a code stands for one player waiting at a table. */
-  private links = new Map<string, { host: Member; game: MatchGame; until: number }>();
+  private links = new Map<string, { host: Member; game: MatchGame; until: number; opts: Record<string, string> }>();
   private timer: NodeJS.Timeout | null = null;
   private last = 0; private frame = 0;
 
@@ -76,35 +78,38 @@ export class Matches {
     if (p.do === 'who') return this.tell(m, { is: 'who', people: this.who(m) });
     const game = p.game;
     if (!isMatch(game) || this.busy.has(m) || this.away(m)) return;
+    // Whoever waits at the table has chosen the settings; the one who comes plays by them.
+    const opts = settingsOf(game, p.opts);
     if (p.do === 'link') {
       // A link for a friend outside the hall: one code per player, good for ten minutes, until the player leaves or starts another game.
       this.cancel(m); this.tell(m, { is: 'wait' });
       for (const [k, l] of this.links) if (l.until < now) this.links.delete(k);
       let code = '';
       do code = randomBytes(8).toString('base64url').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8); while (code.length < 6 || this.links.has(code));
-      this.links.set(code, { host: m, game, until: now + LINK_TTL });
+      this.links.set(code, { host: m, game, until: now + LINK_TTL, opts });
       return this.tell(m, { is: 'link', code });
     }
     if (p.do === 'seek') {
-      const o = this.waiting.get(game);
-      if (o && o.uid !== m.uid) return this.start(game, o, m);
-      this.cancel(m); this.waiting.set(game, m); this.tell(m, { is: 'wait' });
+      const w = this.waiting.get(game);
+      if (w && w.m.uid !== m.uid) return this.start(game, w.m, m, w.opts);
+      this.cancel(m); this.waiting.set(game, { m, opts }); this.tell(m, { is: 'wait' });
       // The whole bar hears about it, every hall, but not again and again.
       if (now - (this.called.get(m.id) ?? 0) < 20_000) return;
       this.called.set(m.id, now);
-      for (const x of this.online.values()) if (x !== m && x.uid !== m.uid && !this.busy.has(x) && !this.away(x)) this.tell(x, { is: 'ask', open: true, from: m.id, name: this.name(m), game });
+      for (const x of this.online.values()) if (x !== m && x.uid !== m.uid && !this.busy.has(x) && !this.away(x)) this.tell(x, { is: 'ask', open: true, from: m.id, name: this.name(m), game, opts });
     } else if (p.do === 'ask') {
       // One name or a list of up to ten; whoever is free hears the call.
       const ids = [...new Set((Array.isArray(p.to) ? p.to : [p.to]).map(String))].slice(0, MAX_ASK);
       const them = ids.map((id) => this.online.get(id)).filter((o): o is Member => !!o && o.uid !== m.uid && !this.busy.has(o));
       if (!them.length) return this.tell(m, { is: 'no' });
       const back = them.length === 1 ? this.asked.get(them[0]) : undefined;
-      if (back?.to.has(m.id) && back.game === game) return this.start(game, them[0], m);
-      this.cancel(m); this.asked.set(m, { to: new Set(them.map((o) => o.id)), game }); this.tell(m, { is: 'wait' });
-      for (const o of them) this.tell(o, { is: 'ask', from: m.id, name: this.name(m), game });
+      if (back?.to.has(m.id) && back.game === game) return this.start(game, them[0], m, back.opts);
+      this.cancel(m); this.asked.set(m, { to: new Set(them.map((o) => o.id)), game, opts }); this.tell(m, { is: 'wait' });
+      for (const o of them) this.tell(o, { is: 'ask', from: m.id, name: this.name(m), game, opts });
     } else if (p.do === 'yes') {
       const o = this.online.get(String(p.to)), a = o && this.asked.get(o);
-      if (o && o !== m && o.uid !== m.uid && !this.busy.has(o) && ((a?.to.has(m.id) && a.game === game) || this.waiting.get(game) === o)) this.start(game, o, m); else this.tell(m, { is: 'no' });
+      const w = this.waiting.get(game), chosen = a?.to.has(m.id) && a.game === game ? a.opts : w && w.m === o ? w.opts : null;
+      if (o && o !== m && o.uid !== m.uid && !this.busy.has(o) && chosen) this.start(game, o, m, chosen); else this.tell(m, { is: 'no' });
     }
   }
   /** Who could be invited by name: everyone online in the whole bar, people of this hall first, the busy ones marked. */
@@ -116,13 +121,13 @@ export class Matches {
     }
     return out.sort((a, b) => Number(b.here) - Number(a.here) || Number(a.busy) - Number(b.busy) || a.name.localeCompare(b.name, 'uk')).slice(0, 60);
   }
-  private cancel(m: Member): void { for (const [g, w] of this.waiting) if (w === m) this.waiting.delete(g); this.asked.delete(m); for (const [k, l] of this.links) if (l.host === m) this.links.delete(k); }
+  private cancel(m: Member): void { for (const [g, w] of this.waiting) if (w.m === m) this.waiting.delete(g); this.asked.delete(m); for (const [k, l] of this.links) if (l.host === m) this.links.delete(k); }
   /** Somebody opened a friend's link: if the host still waits at the table, the game begins. */
   private joinLink(m: Member, code: string, now: number): void {
     const l = this.links.get(code);
     if (!l || l.until < now || this.online.get(l.host.id) !== l.host || this.busy.has(l.host) || this.busy.has(m) || l.host === m || l.host.uid === m.uid) return this.tell(m, { is: 'no' });
     this.links.delete(code);
-    this.start(l.game, l.host, m);
+    this.start(l.game, l.host, m, l.opts);
   }
   private quit(m: Member): void {
     this.cancel(m);
@@ -130,16 +135,19 @@ export class Matches {
     if (x) this.end(x, x.who[0] === m ? 1 : 0, 'left');
   }
 
-  private start(game: MatchGame, a: Member, b: Member): void {
+  private start(game: MatchGame, a: Member, b: Member, opts: Record<string, string>): void {
     this.cancel(a); this.cancel(b);
     const turn: Side = Math.random() < 0.5 ? 0 : 1, now = Date.now();
-    const x: Match = { game, who: [a, b], turn, until: now + (MATCHES[game].clock || 1e9) * 1000, moves: 0, began: now, cells: Array(9).fill(null), discs: emptyFour(), pool: rack(turn), hockey: faceOff(), dice: newDice(turn), want: [null, null], heard: [now, now] };
+    const clock = Number(opts.clock) || MATCHES[game].clock, board = isBoard(game) ? RULES[game].start(opts, Math.random, turn) : null;
+    const x: Match = { game, who: [a, b], turn, board, opts, clock, until: now + (clock || 1e9) * 1000, moves: 0, began: now, cells: Array(9).fill(null), discs: emptyFour(), pool: rack(turn), hockey: faceOff(), dice: newDice(turn), want: [null, null], heard: [now, now] };
     this.busy.set(a, x); this.busy.set(b, x);
-    for (const s of [0, 1] as const) this.tell(x.who[s], { is: 'start', game, side: s, rival: { id: x.who[1 - s].id, name: this.name(x.who[1 - s]) }, ...this.view(x) });
+    for (const s of [0, 1] as const) this.tell(x.who[s], { is: 'start', game, side: s, rival: { id: x.who[1 - s].id, name: this.name(x.who[1 - s]) }, ...this.view(x, s) });
     if (!this.timer) { this.last = performance.now(); this.timer = setInterval(() => this.tick(), TICK); this.timer.unref(); }
   }
-  private view(x: Match): Message {
+  /** What one side may see: in a sea battle never the other fleet. */
+  private view(x: Match, side: Side): Message {
     const clock = { turn: x.turn, left: Math.round((x.until - Date.now()) / 1000) };
+    if (x.board && isBoard(x.game)) return { ...clock, opts: x.opts, board: RULES[x.game].view?.(x.board, side) ?? x.board };
     return x.game === 'ttt' ? { ...clock, cells: x.cells } : x.game === 'four' ? { ...clock, discs: x.discs } : x.game === 'pool' ? { ...clock, pool: x.pool } : x.game === 'dice' ? { ...clock, dice: x.dice } : { puck: pack(x.hockey) };
   }
 
@@ -151,6 +159,12 @@ export class Matches {
       const px = num(p.x), py = num(p.y);
       if (Number.isNaN(px + py)) return;
       x.want[side] = [px, py]; x.heard[side] = now;
+      return;
+    }
+    // A board game checks the turn itself: before a sea battle both sides act at once.
+    if (x.board && isBoard(x.game)) {
+      const was = x.board, next = RULES[x.game].play(was, side, p, Math.random);
+      if (next) this.moved(x, next, side, now, !was.setup);
       return;
     }
     if (side !== x.turn) return;
@@ -181,9 +195,19 @@ export class Matches {
     }
     x.moves++;
     // Nobody loses time while the balls are rolling.
-    x.until = now + (MATCHES[x.game].clock + seconds) * 1000;
-    this.both(x, { is: 'move', ...this.view(x), shot, by: side });
+    x.until = now + (x.clock + seconds) * 1000;
+    for (const s of [0, 1] as const) this.tell(x.who[s], { is: 'move', ...this.view(x, s), shot, by: side });
     if (won !== null) this.end(x, won === 'draw' ? null : won, won === 'draw' ? 'draw' : 'won');
+  }
+
+  /** A board changed: both hear their own view of it, and a finished one ends the match. */
+  private moved(x: Match, next: Base, by: Side, now: number, counts: boolean): void {
+    // The clock starts again with every move, and once when the preparing is over; not while the fleets are being shuffled.
+    if (!next.setup) x.until = now + x.clock * 1000;
+    x.board = next; x.turn = next.turn;
+    if (counts) x.moves++;
+    for (const s of [0, 1] as const) this.tell(x.who[s], { is: 'move', ...this.view(x, s), by });
+    if (next.winner !== null) this.end(x, next.winner === 'draw' ? null : next.winner, next.winner === 'draw' ? 'draw' : 'won');
   }
 
   private end(x: Match, winner: Side | null, why: 'won' | 'draw' | 'left' | 'time'): void {
@@ -248,7 +272,12 @@ export class Matches {
     const t = performance.now(), dt = Math.min(0.1, (t - this.last) / 1000), now = Date.now();
     this.last = t; this.frame++;
     for (const x of new Set(this.busy.values())) {
-      if (x.game !== 'hockey') { if (now > x.until) this.end(x, (1 - x.turn) as Side, 'time'); continue; }
+      if (x.game !== 'hockey') {
+        if (now <= x.until) continue;
+        const late = x.board?.setup && isBoard(x.game) ? RULES[x.game].timeout?.(x.board) : undefined;
+        if (late) this.moved(x, late, x.turn, now, false); else this.end(x, (1 - x.turn) as Side, 'time');
+        continue;
+      }
       const s = x.hockey;
       play(s, x.want, dt);
       if (this.frame % 2 === 0 || s.winner !== null) this.both(x, { is: 'puck', puck: pack(s) });

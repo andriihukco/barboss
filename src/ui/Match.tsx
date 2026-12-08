@@ -1,6 +1,6 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { sum, type DiceState } from '../game/dice';
-import { MATCHES, type MatchGame } from '../game/games';
+import { isBoard, MATCHES, settingsText, type MatchGame } from '../game/games';
 import { left, mine as groupOfMine, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import type { Call, MatchState, Side } from '../net/match';
 import type { Appearance } from '../models/look';
@@ -13,6 +13,9 @@ import { Pool } from './Pool';
 import { GameContext } from './gameLink';
 import { Seat, Seats } from './Seat';
 import { DiceTable, type Roll } from './DiceTable';
+
+/** The boards and their rules are downloaded when a board game is first played. */
+const BoardPlay = lazy(() => import('./BoardPlay'));
 
 const WHY = { won: '', draw: '', left: 'Суперник вийшов із гри', time: 'Час на хід вийшов' } as const;
 /** The balls this side plays, and how many are left; empty until the groups are decided. */
@@ -29,16 +32,18 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
   const train = (shot: Shot) => setDrill((d) => { const r = shoot(d.state, shot); return r ? { state: r.state, film: { n: (d.film?.n ?? 0) + 1, shot, before: d.state } } : d; });
   const clock = Math.max(0, Math.ceil((s.until - now) / 1000)), foe = (1 - s.side) as Side, done = s.phase === 'end' && !film, won = s.end?.winner === s.side;
   const link = useContext(GameContext), rivalName = s.rival?.name ?? 'Гість';
-  const seat = (side: Side) => { const own = side === s.side, turn = s.game !== 'hockey' && play && s.turn === side; return (
+  // Before a sea battle both prepare at once: nobody has the turn yet.
+  const seat = (side: Side) => { const own = side === s.side, turn = s.game !== 'hockey' && play && !s.board?.setup && s.turn === side; return (
     <Seat role={own ? 'me' : 'rival'} name={own ? me || link?.me.name || 'Ви' : rivalName} look={own ? look ?? link?.me.look : s.rival ? link?.person(s.rival.id, rivalName).look : undefined}
       score={s.game === 'hockey' ? score[side] : s.game === 'dice' ? s.dice?.score[side] ?? 0 : undefined} note={s.pool ? ballGroup(s.pool, side) : undefined}
       turn={turn} seconds={turn && !film && clock <= 60 ? clock : undefined} />); };
   const idle = s.phase === 'wait', train2 = idle && (s.game === 'pool' || s.game === 'hockey');
-  const note = idle ? null : s.game === 'hockey' || s.game === 'dice' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
+  const note = idle || isBoard(s.game) ? null : s.game === 'hockey' || s.game === 'dice' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
   return (
     <GameScreen title={info.title} onClose={onClose} voice={s.rival && s.phase !== 'wait' ? [s.rival] : []} seats={s.phase !== 'wait' && <Seats>{seat(s.side)}{seat(foe)}</Seats>}>
       {s.game === 'pool' ? (idle ? <Pool key="drill" state={drill.state.winner === null ? drill.state : rack()} mine film={drill.film} onShot={train} onRest={() => setDrill((d) => (d.state.winner === null ? d : { state: rack(), film: d.film }))} />
         : s.pool && <Pool key="match" state={s.pool} mine={my} film={s.shot} onShot={onMove} onRest={() => setFilm(false)} />)
+        : isBoard(s.game) ? <div className="game-table">{s.board && <Suspense fallback={<p className="bp-wait" role="status">Розкладаємо дошку…</p>}><BoardPlay game={s.game} state={s.board} side={s.side} mine={play && (!!s.board.setup || my)} onMove={onMove} /></Suspense>}</div>
         : <div className="game-table">{s.game === 'hockey' ? <Hockey key={idle ? 'drill' : 'match'} side={s.side} server={idle ? undefined : puck} onHand={(x, y) => onMove({ x, y })} />
           : s.game === 'dice' ? <DiceDuel dice={s.dice} side={s.side} my={my} idle={idle} rival={s.rival?.name ?? 'Суперник'} onThrow={() => onMove({ roll: true })} onFilm={setFilm} />
           : s.game === 'ttt' ? <TicTacToe cells={s.cells} mine={my} onMove={(at) => onMove({ at })} /> : <Four discs={s.discs} mine={my} onMove={(at) => onMove({ at })} />}</div>}
@@ -47,7 +52,7 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
       {train2 && !s.refused && <p className="game-note" role="status">{s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}. {s.game === 'pool' ? 'Тренування: потягніть кий і відпустіть' : 'Поки що тренуйтеся'}</p>}
       {idle && (!train2 || s.refused) && <div className="game-over"><div className="panel">
         <h3 className="text-xl font-black" role="status">{s.refused ? (s.invited.includes(', ') ? 'Ніхто не погодився' : `${s.invited || 'Суперник'} зараз не грає`) : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
-        <p className="my-3">{s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. Перемога приносить гривні. ${info.help}.`}</p>
+        <p className="my-3">{s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. Перемога приносить гривні. ${info.help}.${settingsText(s.game, s.opts) ? ` Налаштування: ${settingsText(s.game, s.opts)}.` : ''}`}</p>
         {s.refused ? <button className="btn btn-primary mb-4 w-full" onClick={() => onSeek(s.game)}>Шукати суперника</button> : null}
         {!s.refused && s.link && <TableLink code={s.link} title={info.title} nick={me} look={look} />}
         <Leaders game={s.game} wins />
@@ -89,7 +94,7 @@ export function CallCard({ call, onYes, onNo }: { call: Call; onYes: () => void;
   useEffect(() => { const t = setTimeout(onNo, 20000); return () => clearTimeout(t); }, [call]); // eslint-disable-line
   return (
     <div role="alertdialog" aria-label="Запрошення до гри" className="panel absolute left-1/2 top-20 z-40 w-[min(360px,94vw)] -translate-x-1/2 p-4 text-center">
-      <p className="mb-3 font-bold">{call.name} {call.open ? 'шукає суперника' : 'кличе зіграти'}: {MATCHES[call.game].title.toLowerCase()}</p>
+      <p className="mb-3 font-bold">{call.name} {call.open ? 'шукає суперника' : 'кличе зіграти'}: {MATCHES[call.game].title.toLowerCase()}{settingsText(call.game, call.opts) && ` (${settingsText(call.game, call.opts)})`}</p>
       <div className="grid grid-cols-2 gap-2"><button className="btn btn-primary" onClick={onYes}>Грати</button><button className="btn btn-ghost" onClick={onNo}>Не зараз</button></div>
     </div>
   );
