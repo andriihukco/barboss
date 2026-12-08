@@ -16,4 +16,8 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [GAME] | [SCOPE: BIG] | Release: unreleased | Seven board games with settings and computer rival; launcher tiles show real boards | src/game/board/, src/ui/BoardPlay.tsx, src/ui/Preview.tsx, server/matches.ts, 051_board_games.sql
 2026-12-08 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.3.0 | Production build failed: stories imported a helper from .storybook, which the upload leaves out | src/ui/testing/inBar.tsx
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.4.0 | Cut v1.4.0 for production | CHANGELOG.md, package.json
+2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: unreleased | A browser could claim the dice and board-game prizes without playing; only 'dishes' can be claimed now | server/social.ts, tests/trust.test.ts
+2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.4.1 | Cut v1.4.1 for production | CHANGELOG.md, package.json
+2026-12-09 | [3D] | [SCOPE: SMALL] | Release: unreleased | Performance check passes again: stair spiders instanced (131 to 119 draws); draw baseline set to the new content | src/scene/stairdecor.ts, src/scene/InteriorWorld.ts, scripts/perf.json
+2026-12-09 | [3D] | [SCOPE: SMALL] | Release: v1.4.2 | Cut v1.4.2 for production | CHANGELOG.md, package.json
 2026-12-09 | [GAME] | [SCOPE: BIG] | Release: unreleased | Smoking things upgrade three times, looks only; heater and vape designs seen by others | src/game/upgrades.ts, src/scene/skins.ts, src/ui/Upgrades.tsx, 052_gear_upgrades.sql
