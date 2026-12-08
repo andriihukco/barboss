@@ -56,7 +56,7 @@ export function AchievementGrid({ list }: { list: Achievement[] }) {
 }
 
 /** Over everything else, whatever the frame around the caller: a card, a book page. */
-const OnTop = ({ children }: { children: ReactNode }) => createPortal(<div className="fixed inset-0 z-50">{children}</div>, document.body);
+export const OnTop = ({ children }: { children: ReactNode }) => createPortal(<div className="fixed inset-0 z-50">{children}</div>, document.body);
 
 /** How the level is made, with this player's own numbers. */
 export function LevelInfo({ stats, onClose }: { stats: PlayerStats; onClose: () => void }) {
