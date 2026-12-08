@@ -52,7 +52,6 @@ import { Arcade, Dice } from './ui/Games';
 import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
 import { DrinkMenu, Modal } from './ui/Modals';
-import { Shift } from './ui/Shift';
 import { OrderTicket } from './ui/OrderTicket';
 import type { BarOrder, BarTicket } from './game/barorders';
 import { judgeMix } from './game/logic';
@@ -87,6 +86,7 @@ import './ui/lowpoly.css';
 import './ui/volume.css';
 // The maze panel loads with the maze (it is never on the first screen).
 // The piano opens only at the piano.
+const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Piano = lazy(() => import('./ui/Piano').then((m) => ({ default: m.Piano })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 import './ui/passport.css';
@@ -601,7 +601,7 @@ export default function App() {
       {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} onPhone={() => { close(); setPhone(true); }} />}
       {profile && open?.type === 'atm' && <Atm wallet={profile.wallet} nick={profile.nick ?? ''} test={testMoney} onClose={close} onPay={(n) => run(() => store.topUp(n)).then((p) => { if (p) { ding(); track.top(n); engine.current?.press(); } return !!p; })} />}
-      {hud && open?.type === 'work' && <Shift {...mixing} onClose={close} onShake={() => engine.current?.shake()}
+      {hud && open?.type === 'work' && <Suspense fallback={null}><Shift {...mixing} onClose={close} onShake={() => engine.current?.shake()}
         orders={[...line1.flatMap((o) => { const d = MENU.find((x) => x.id === o.drink); return d ? [{ key: o.id, name: o.name, drink: d }] : []; }), ...hud.orders.map((o) => ({ key: o.simId, name: o.name, drink: o.drink }))]}
         onServe={(o, mix) => {
           if (line1.some((x) => x.id === o.key)) { setMixing((m) => ({ ...m, busy: true, note: '' })); hall.current?.mixed(o.key, mix); return; }
@@ -610,7 +610,7 @@ export default function App() {
           // The server judges the mix against the order it handed out, and pays.
           engine.current?.serve(npc); hall.current?.serve(npc.id, mix);
           if (!judgeMix(npc.drink, mix)) say('Гість не заплатив: замовляли інше');
-        }} />}
+        }} /></Suspense>}
       {playing && !bare && !office && !open && !inGame && ticket && (() => { const d = MENU.find((x) => x.id === ticket.drink); return d && <OrderTicket drink={d.name} price={d.price} place={ticket.place} by={ticket.by} onCancel={() => { hall.current?.unorder(); barSeen.current.waiting = false; setTicket(null); say('Замовлення скасовано'); }} />; })()}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
