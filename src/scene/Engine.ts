@@ -418,6 +418,8 @@ export class Engine {
   }
   /** Walking the stairs by hand (keys or the stick): the way the hero is going, whether they are pushing now, and the floor level they are heading for. */
   private steps: { dir: 1 | -1; held: boolean; to: number } | null = null;
+  /** Just stepped off the stairs with the key or stick still held: they do not take the hero again until it is let go. */
+  private stairRest = false;
   /** The height of the last footstep heard on the stairs. */
   private stepHeard = 0;
   private enterStairs(dir: 1 | -1): void {
@@ -441,7 +443,7 @@ export class Engine {
   /** At a floor's level the hero steps off the stairs onto it. */
   private leaveStairs(): void {
     const st = this.steps!, floor = floorAtLevel(st.to);
-    this.steps = null; this.player.onSteps(null);
+    this.steps = null; this.player.onSteps(null); this.stairRest = true;
     if (!floor) { this.stage.stairs = false; return; }
     knock(); this.climb = floor;
     this.player.climb(stairExit(floor), () => this.changeFloor(floor, true, false));
@@ -758,6 +760,7 @@ export class Engine {
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
+    if (!on) this.stairRest = false;
     if (this.steps) return this.stepStairs(on, x, z);
     if (this.riding) {
       const a = this.stage.heading, n = Math.hypot(x, z) || 1, f = z / n, r = x / n, p = this.player;
@@ -776,7 +779,7 @@ export class Engine {
       const speed = this.keys.has('Shift') || push < 0.75 ? WALK * Math.max(0.5, push) : this.walked > 0.45 ? RUN : WALK;
       const dx = Math.sin(a) * f - Math.cos(a) * r, dz = Math.cos(a) * f + Math.sin(a) * r, p = this.player.pos;
       // Walking into the foot of the stairs steps onto them.
-      const onto = this.inRoom || this.player.seat ? null : stairEntry(p, this.currentFloor, dx, dz);
+      const onto = this.inRoom || this.player.seat || this.stairRest ? null : stairEntry(p, this.currentFloor, dx, dz);
       if (onto) return this.enterStairs(onto);
       this.glide(dt, dx * speed, dz * speed);
       const end = this.outside ? this.nav.edge(p.x + dx * 0.15, p.z + dz * 0.15) : null;
