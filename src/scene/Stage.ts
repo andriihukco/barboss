@@ -104,17 +104,29 @@ export class Stage {
   /** Into Задзеркалля (with its fog colour) or back: the bar, the street and the sky are not drawn down there. */
   setMaze(fog: string | null): void {
     if (fog) { if (this.maze) this.maze.fog.set(fog); else { this.maze = { fog: new THREE.Color(fog) }; this.fog.color.set(fog); } } else this.maze = null;
-    this.room.root.visible = this.street.root.visible = this.sky.visible = !fog;
-    this.stars.visible = !!fog;
+    this.stars.visible = !!fog && !this.heavenOn; this.showWorld();
   }
   private shift = 0;
   /** The sky's light indoors, by floor: the cellar is near dark and cold, the upper floor bright and soft (see `mood`). */
   private hemi = new THREE.HemisphereLight('#fffaf2', '#c4b59e', 2.5);
   /** The floor whose light is shown: the cellar dark (everybody in it a dark figure), upstairs light like a summer sky. */
   private moodOf: InteriorFloor = 'ground';
-  setMood(floor: InteriorFloor): void { if (floor !== this.moodOf) { this.moodOf = floor; this.light(); } }
+  private heavenOn = false;
+  private hellOn = false;
+  /** The maze through the cellar's mirror: a red, dim hell light, everybody a dark figure. */
+  get hell(): boolean { return this.hellOn; }
+  set hell(on: boolean) { if (on !== this.hellOn) { this.hellOn = on; this.light(); } }
+  /** The maze through the cellar's mirror: heaven, bright and pale blue, with clouds over the open rooms (see `clouds`). */
+  get heaven(): boolean { return this.heavenOn; }
+  set heaven(on: boolean) { if (on !== this.heavenOn) { this.heavenOn = on; if (this.clouds) this.clouds.visible = on; this.light(); } }
+  /** Clouds and a pale sky over the heavenly maze (made with the maze, see mazeworld `skyClouds`); they move with the lens, always overhead. */
+  clouds: THREE.Group | null = null;
+  setMood(floor: InteriorFloor): void { if (floor !== this.moodOf) { this.moodOf = floor; this.showWorld(); this.light(); } }
+  /** The bar, the street and the day's sky belong to the ground floor only. Upstairs (open to its own sky) and in the cellar they are not
+   *  drawn: the bar's tall outer walls and roof would otherwise stand inside those floors, seen and walked through. */
+  private showWorld(): void { this.room.root.visible = this.street.root.visible = this.sky.visible = !this.maze && this.moodOf === 'ground'; }
   /** The fog's reach by floor: close and black in the cellar, a soft haze upstairs. */
-  private fogReach(): [number, number] { return this.moodOf === 'basement' ? [2.5, 13] : this.moodOf === 'upper' ? [12, 40] : [24, 62]; }
+  private fogReach(): [number, number] { return this.moodOf === 'basement' ? [5, 20] : this.moodOf === 'upper' ? [12, 40] : [24, 62]; }
   /** Seen through the player's own eyes. */
   first = false;
   /** In first person: the player walks by themselves, so the eyes follow the way. */
@@ -166,9 +178,15 @@ export class Stage {
     glowMaterial.color.setScalar(lerp(1, 0.62, day)); this.outLamp.intensity = (1 - day) * 42;
     for (const l of this.lamps) l.intensity = lerp(5, 3, day);
     // The floor's own mood on top of the day's light.
-    if (this.moodOf === 'basement') {
-      this.hemi.color.set('#56627a'); this.hemi.groundColor.set('#0a070c'); this.hemi.intensity = 0.6; this.sun.intensity *= 0.08;
-      solidMaterial.color.multiplyScalar(0.55); personMaterial.color.setScalar(0.13); this.fog.color.set('#040306');
+    if (this.moodOf === 'maze' && this.heavenOn) {
+      this.hemi.color.set('#ffffff'); this.hemi.groundColor.set('#cfe6ff'); this.hemi.intensity = 3.4;
+      solidMaterial.color.set('#ffffff'); personMaterial.color.set('#ffffff');
+    } else if (this.moodOf === 'maze' && this.hellOn) {
+      this.hemi.color.set('#ff6a48'); this.hemi.groundColor.set('#1a0303'); this.hemi.intensity = 1.7;
+      solidMaterial.color.set('#e08a78'); personMaterial.color.setScalar(0.22);
+    } else if (this.moodOf === 'basement') {
+      this.hemi.color.set('#7a8090'); this.hemi.groundColor.set('#1a1410'); this.hemi.intensity = 1.15; this.sun.intensity *= 0.08;
+      solidMaterial.color.multiplyScalar(0.72); personMaterial.color.setScalar(0.3); this.fog.color.set('#0b090c');
     } else if (this.moodOf === 'upper') {
       this.hemi.color.set('#fffdf7'); this.hemi.groundColor.set('#efe6ff'); this.hemi.intensity = 3.5;
       solidMaterial.color.lerp(new THREE.Color('#ffffff'), 0.6); personMaterial.color.copy(solidMaterial.color); this.fog.color.set('#f6f1ff');
@@ -250,7 +268,7 @@ export class Stage {
     // The maze's own short, warm fog; back in the bar the day's colour returns with the next light().
     if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else { const [near, far] = this.fogReach(); if (this.fog.far !== far) { this.fog.near = near; this.fog.far = far; this.light(); } }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
-    this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); this.stars.rotation.y += dt * 0.01;
+    this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); if (this.clouds) { this.clouds.position.x = this.camera.position.x; this.clouds.position.z = this.camera.position.z; } this.stars.rotation.y += dt * 0.01;
     const fov = this.eyes ? this.wide : 54;
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * (snap || damp(10, dt)); this.camera.updateProjectionMatrix(); }
     let ox = 0, oy = 0;
@@ -302,3 +320,4 @@ export class Stage {
     if (Math.abs(this.off.x) + Math.abs(this.off.y) > 0.5) this.camera.setViewOffset(w, h, this.off.x, this.off.y, w, h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
   }
 }
+

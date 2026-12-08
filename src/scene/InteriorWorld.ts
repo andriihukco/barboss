@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, stairAngle, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_BAY, STAIR_HOLE } from '../game/layout';
+import { LOOP, STAIR_BAY } from '../game/layout';
 import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -24,7 +24,7 @@ function moodStyle(floor: 'upper' | 'basement', style: FloorStyle): FloorStyle {
   const tone = (hex: string, to: string, k: number) => '#' + new THREE.Color(hex).lerp(new THREE.Color(to), k).getHexString();
   return floor === 'upper'
     ? { ...style, wall: tone(style.wall, '#f6f0e6', 0.75), trim: tone(style.trim, '#f3e3b8', 0.5), ceiling: tone(style.ceiling, '#ffffff', 0.85) }
-    : { ...style, wall: tone(style.wall, '#0d0c10', 0.6), trim: tone(style.trim, '#1a1512', 0.5), ceiling: tone(style.ceiling, '#050407', 0.7) };
+    : { ...style, wall: tone(style.wall, '#0d0c10', 0.4), trim: tone(style.trim, '#1a1512', 0.35), ceiling: tone(style.ceiling, '#050407', 0.55) };
 }
 /** Signs that every floor has, besides the room names. */
 const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '1 ПОВЕРХ', '2 ПОВЕРХ'];
@@ -262,7 +262,9 @@ export class InteriorWorld {
     floorSlab(group, floorMap, floor === 'upper', room);
     const shell = new THREE.Mesh(new THREE.PlaneGeometry(room ? room.cols * CELL + 0.3 : 21.3, room ? room.rows * CELL + 0.3 : 19.5).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: style.ceiling }));
     if (room) shell.position.set(room.x0 + (room.cols * CELL) / 2, HEIGHT, room.z0 + (room.rows * CELL) / 2); else shell.position.set(0, HEIGHT, -4.75);
-    group.add(shell);
+    // Upstairs is heaven: no ceiling, an always-bright sky and soft clouds over the walls. A player's room keeps its ceiling.
+    // (Built after the first screen: it is not needed until somebody goes upstairs.)
+    if (floor === 'upper' && !room) void import('./heaven').then(({ heavenSky }) => group.add(heavenSky(HEIGHT))); else group.add(shell);
     const wallMaterial = new THREE.MeshLambertMaterial({ color: style.wall, map: wallpaper });
     // The wall over every doorway, from the top of the door frame to the ceiling: without it the room next door shows through a slot.
     const headers = plan.doors.map((door) => door.axis === 'x' ? wallBlock(DOOR, HEIGHT - DOOR_TOP, WALL, door.center, door.at, DOOR_TOP) : wallBlock(WALL, HEIGHT - DOOR_TOP, DOOR, door.at, door.center, DOOR_TOP));
@@ -323,10 +325,14 @@ export class InteriorWorld {
     else signs.push({ text: 'СХОДИ', x: 0, y: 2.55, z: door, w: 1.25, h: 0.375, facing: -1 }, floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
     group.add(new THREE.Mesh(plaquesGeometry(signs, atlas), this.plaqueMaterial));
 
-    // Every room upstairs has a warm ceiling lamp, so no cell is dark; each named room also hangs a pendant (a chandelier in the grand ones).
-    // The cellar has none: it is lit only by what little comes down the stairs (see Stage's mood).
-    if (floor === 'upper') for (const room of plan.rooms) { b.box(palette.light, 0.7, 0.04, 0.7, room.x, HEIGHT - 0.04, room.z, true); b.box(palette.trim, 0.8, 0.03, 0.8, room.x, HEIGHT - 0.075, room.z); }
-    if (floor === 'upper') for (const { col, row, text } of plan.names) {
+    // Upstairs the light comes from the open sky; a room of a player keeps its ceiling lamp and pendants (a chandelier in the grand ones).
+    // The cellar has only a weak amber bulb hanging in each named room, and the stairwell's: enough to find the way, not to feel safe.
+    if (floor === 'upper' && roomGridNow()) for (const room of plan.rooms) { b.box(palette.light, 0.7, 0.04, 0.7, room.x, HEIGHT - 0.04, room.z, true); b.box(palette.trim, 0.8, 0.03, 0.8, room.x, HEIGHT - 0.075, room.z); }
+    if (floor === 'basement') for (const { col, row } of plan.names) {
+      const at = cellOf(col, row);
+      b.rod('#1a1512', [at.x, HEIGHT, at.z], [at.x, HEIGHT - 0.6, at.z], 0.01); b.box('#a87a3c', 0.09, 0.12, 0.09, at.x, HEIGHT - 0.66, at.z, true);
+    }
+    if (floor === 'upper' && roomGridNow()) for (const { col, row, text } of plan.names) {
       const at = cellOf(col, row), light = /Салон|Бібліотека/.test(text) ? 'library-chandelier' : 'globe-pendant';
       b.model(light, at.x, HEIGHT - (light === 'library-chandelier' ? 1.05 : 0.8), at.z);
       b.box(palette.light, 0.12, 0.08, 0.12, at.x, 1.98, at.z, true);
@@ -360,7 +366,7 @@ export class InteriorWorld {
     upperB.cyl(column, 0.15, 0.15, HEIGHT - 0.05, cx, 3.8 + (HEIGHT - 0.05) / 2, cz, 6);
     // A flat landing at every floor's level, flush with the floor, from the foot step out to the floor's edge: the flights meet on it,
     // so a floor is a clear stop on the way and never a step in the air over the hole.
-    for (const [b, y] of [[lowerB, -3.8], [lowerB, 0], [upperB, 3.8]] as const) {
+    for (const [b, y] of [[lowerB, -3.8], [footB, 0], [upperB, 3.8]] as const) {
       const z0 = cz + 0.2, z1 = cz + 0.95;
       b.box(tread[0], 0.92, 0.06, z1 - z0, cx, y - 0.03, (z0 + z1) / 2);
       b.box(nosing, 0.92, 0.035, 0.05, cx, y + 0.005, z0 + 0.025);
@@ -372,8 +378,8 @@ export class InteriorWorld {
     const { x0, x1, z0, z1 } = STAIRWELL, px = x1 - 0.2, pz = z0 + 0.2;
     lowerB.cyl('#6f7d82', 0.045, 0.045, 3.8, px, -1.9, pz, 6);
     for (const y of [0.9, 2.5]) lowerB.box('#3b4246', 0.14, 0.05, 0.14, px, -3.8 + y, pz);
-    // One lamp a floor on the north wall: warm upstairs; in the cellar its bulb is dead.
-    for (const [b, y, glow] of [[lowerB, -3.8, '#2a3236'], [upperB, 3.8, '#ffd9a0']] as const) {
+    // One lamp a floor on the north wall: warm upstairs, a dim amber bulb in the cellar.
+    for (const [b, y, glow] of [[lowerB, -3.8, '#8a6a3a'], [upperB, 3.8, '#ffd9a0']] as const) {
       b.box('#2b2622', 0.34, 0.06, 0.16, -0.75, y + 2.3, z0 + 0.12); b.box(glow, 0.26, 0.14, 0.12, -0.75, y + 2.2, z0 + 0.14, true);
     }
     // The shaft between the cellar's ceiling and the ground floor: walking the stairs, the lens passes through it and would see the sky.
@@ -391,18 +397,6 @@ export class InteriorWorld {
     for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 2.75, d, x, 4.075, mid);
     for (const z of [c.z0 - 0.05, wallZ]) footB.box('#2b2230', 2.1, 2.75, 0.1, 0, 4.075, z);
     footB.box('#2b2230', 2.1, 0.1, d + 0.1, 0, 5.45, mid);
-    // The hole over the flight down (east of the foot): a brass edge and rail round it, open only at the foot, where the first step down is.
-    // Under it a dark pit holds the flight, so through the hole one sees the steps going down and the cellar's lamp, not the void.
-    const [h0, h1] = [STAIR_HOLE.x0, STAIR_HOLE.x1], hz0 = c.z0, hz1 = c.z1, pit = '#4f4856', rail = '#c79a4e';
-    footB.box(rail, 0.04, 0.03, hz1 - hz0, h1 + 0.02, 0.005, mid); footB.box(rail, 0.04, 0.03, -13.75 - hz0, h0 - 0.02, 0.005, (hz0 - 13.75) / 2);
-    footB.rod(rail, [h1 + 0.03, 0.95, hz0 + 0.05], [h1 + 0.03, 0.95, hz1 - 0.05], 0.03); footB.rod(rail, [h0 - 0.03, 0.95, hz0 + 0.05], [h0 - 0.03, 0.95, -13.78], 0.03);
-    for (const [x, z] of [[h1 + 0.03, hz0 + 0.08], [h1 + 0.03, mid], [h1 + 0.03, hz1 - 0.08], [h0 - 0.03, hz0 + 0.08], [h0 - 0.03, -13.8]]) footB.cyl(rail, 0.025, 0.025, 0.95, x, 0.475, z, 6);
-    const deep = -FLOOR_HEIGHT.basement, py = FLOOR_HEIGHT.basement / 2;
-    footB.box(pit, 2.5, 0.05, hz1 - hz0, -0.25, FLOOR_HEIGHT.basement - 0.03, mid);
-    footB.box(pit, 0.06, deep, hz1 - hz0, h1 + 0.06, py, mid); footB.box(pit, 0.06, deep, hz1 - hz0, -1.5, py, mid);
-    for (const z of [hz0 - 0.02, hz1 + 0.02]) footB.box(pit, 2.5, deep, 0.06, -0.25, py, z);
-    // A cool lamp on the pit's east wall, the cellar's light coming up: the hole reads as a way down, not a gap.
-    for (const y of [-0.7, -2.4]) { footB.box('#2b2622', 0.06, 0.08, 0.34, h1 + 0.02, y + 0.1, mid); footB.box('#a9dcec', 0.05, 0.12, 0.26, h1 + 0.0, y, mid, true); }
     footB.box('#2b2622', 0.34, 0.06, 0.16, -0.75, 2.6, c.z0 + 0.1); footB.box('#ffe7b8', 0.26, 0.14, 0.12, -0.75, 2.5, c.z0 + 0.12, true);
     footB.build(this.foot, false);
     this.foot.add(new THREE.Mesh(plaquesGeometry([
@@ -415,7 +409,7 @@ export class InteriorWorld {
 
   setFloor(floor: InteriorFloor): void {
     this.currentFloor = floor;
-    this.lower.visible = floor === 'basement' || floor === 'ground'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
+    this.lower.visible = floor === 'basement'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
     for (const [id, pad] of this.pads) pad.visible = id === floor;
     for (const [id, group] of this.groups) group.visible = id === floor;
     for (const mesh of this.clickables) mesh.visible = mesh.userData.floorLayer === floor;
