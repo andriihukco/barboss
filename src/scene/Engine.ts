@@ -28,6 +28,7 @@ import { Puffs } from './puff';
 import { heldOf } from './held';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
+import type { Lighter, Smokable } from '../game/smoking';
 import { Drink, type DrinkState, type GlassPlace } from './drink';
 import { DrinkerHand } from './drinkHand';
 import { AimArc } from './aim';
@@ -78,7 +79,7 @@ export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snak
 const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
 /** The player asked for less motion: transitions become cuts. */
 const CALM = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -1019,21 +1020,20 @@ export class Engine {
   drink(c: Cocktail): void {
     this.getOff();
     this.did('drink');
-    // A cigarette needs the same hand: lit when the glass arrives, it falls on the street.
-    if (this.cig && !this.cig.state.busy) this.cig.toss('street');
+    // The glass goes in the left hand: a cigarette in the right one stays lit.
     this.dropGlass();
-    this.glass = new Drink(this.player, c, () => this.currentFloor === 'ground' && nearDishTable(this.player.pos));
+    this.glass = new Drink(this.player, c, () => this.currentFloor === 'ground' && nearDishTable(this.player.pos), () => this.cig?.rest());
     this.drinkHand?.dispose(); this.drinkHand = new DrinkerHand(this.player.appearance, c); this.scene.add(this.drinkHand.group);
     this.eyesOn(); this.pushHud();
   }
   /** One sip: the needs a whole glass used to give, a fifth at a time. */
   sip(): void {
-    if (!this.glass?.sip()) return;
+    if (this.cig?.state.busy || !this.glass?.sip()) return;
     this.needs = addNeeds(this.needs, { thirst: 9, fun: 2.4 }); this.hurt({ liver: -2.8 }); this.pushHud();
   }
   putGlass(): void { this.glass?.put(); }
   /** The glass leaves the hand without anybody being told (a reset). */
-  private dropGlass(): void { if (this.glass) { this.glass = null; if (this.player.holding && this.player.holding !== 'cig' && this.player.holding !== 'snow') this.player.hold(null); } }
+  private dropGlass(): void { if (this.glass) { this.glass = null; this.player.holdGlass(null); } }
   /** A glass that was put down stands there for two minutes: on the dish table, or at the player's feet. */
   private leaveGlass(g: Drink): void {
     const m = glassMesh(g.c), p = this.player.pos; setLevel(m, g.left);
@@ -1045,14 +1045,20 @@ export class Engine {
   private eyesOn(): void { if (!this.stage.first) { this.heldEyes = true; this.stage.setFirst(true); } }
   // ---- smoking and health ----
   private hurt(d: Partial<Body>): void { this.body = change(this.body, d); saveBody(this.body); }
-  smokeCigarette(): void {
-    this.getOff(); this.cig = new Cigarette(this.player); track.cig();
-    // A cigarette is smoked through the player's own eyes: the hand brings it to the lips.
+  /** Lights a cigarette, a heated stick or the vape: the server has already taken one out of the pocket. */
+  smokeCigarette(kind: Smokable = 'cig', lighter: Lighter = 'matches'): void {
+    if (this.cig) return;
+    this.getOff(); this.cig = new Cigarette(this.player, kind, lighter); track.cig();
+    // It is smoked through the player's own eyes: the hand brings it to the lips.
     this.eyesOn();
-    this.hand?.dispose(); this.hand = new SmokerHand(this.player.appearance); this.scene.add(this.hand.group);
+    this.hand?.dispose(); this.hand = new SmokerHand(this.player.appearance, kind, lighter); this.scene.add(this.hand.group);
   }
-  puff(): void { if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
+  /** Something is already lit: a second one waits. */
+  get smoking(): boolean { return !!this.cig; }
+  puff(): void { if (this.glass?.state.busy) return; if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
   tapAsh(): void { this.cig?.tap(); }
+  /** The vape goes back into the pocket. */
+  putAway(): void { if (this.cig && !this.cig.state.busy) this.cig.putAway(); }
   /** «Кинути бичок»: the next drag on the scene aims the throw; pressed again, it is put off. */
   aimButt(on: boolean): void {
     const c = this.cig;
@@ -1336,7 +1342,7 @@ export class Engine {
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
     const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
-    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor, held: heldOf(p.holding), ...(this.climb || this.steps ? { st: r(p.pos.y) } : {}) };
+    return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor, held: heldOf(p.holding, p.glass), ...(this.climb || this.steps ? { st: r(p.pos.y) } : {}) };
   }
   /** Others announce where they are going; their figure walks there by itself. */
   private get remoteEnv() { return { scene: this.scene, pack: this.pack, stage: this.stage.room.stage, bikes: this.bikes, puffs: this.puffs }; }
@@ -1402,6 +1408,7 @@ export class Engine {
       if (c.gone) {
         this.cig = null; this.aimArc.hide();
         if (c.butt) this.cb.onEvent({ type: 'butt', place: c.butt, at: c.landed });
+        if (c.ended) this.cb.onEvent({ type: 'smoked', kind: c.kind });
       }
     }
     if (this.glass) {
@@ -1411,14 +1418,14 @@ export class Engine {
     }
     if (this.drinkHand) {
       const on = !!this.glass && this.stage.eyes && !this.ride;
-      this.drinkHand.update(dt, this.camera, on, this.player.animator.pose, this.player.animator.began, this.glass?.left ?? 0, this.player.moving || this.walkingKeys);
+      this.drinkHand.update(dt, this.camera, on, this.player.animator.pose, this.player.animator.began, this.glass?.left ?? 0, this.player.moving || this.walkingKeys, !!this.cig && this.cig.state.lit < 1 && this.cig.kind === 'cig');
       if (!this.glass) { this.drinkHand.dispose(); this.drinkHand = null; }
     }
     if (this.heldEyes && !this.cig && !this.glass) { this.heldEyes = false; this.stage.setFirst(false); }
     if (this.leftGlasses.length && this.leftGlasses[0].until < performance.now()) this.leftGlasses.shift()!.mesh.removeFromParent();
     if (this.hand) {
       const pose = this.player.animator.pose, on = !!this.cig && this.stage.eyes && !this.ride;
-      this.hand.update(dt, this.camera, on, pose === 'walk' || pose === 'run' || pose === 'idle' ? 'cig' : pose, this.cig?.state.left ?? 0, this.cig?.state.ash ?? 0, this.player.moving || this.walkingKeys);
+      this.hand.update(dt, this.camera, on, pose === 'walk' || pose === 'run' || pose === 'idle' || pose === 'sip' ? 'cig' : pose, this.cig?.state ?? null, this.player.moving || this.walkingKeys);
       if (!this.cig && !on) { this.hand.dispose(); this.hand = null; }
     }
     this.snow.update(dt); this.back.update(dt); if (this.armed && !this.outside) { this.armed = false; this.player.hold(null); }

@@ -23,9 +23,11 @@ export class Smoke {
   }
   private act(s: Sim, from: string, to: string): void {
     const x = Math.sin(s.yaw), z = Math.cos(s.yaw), r = () => Math.random() - 0.5;
-    if (from === 'puff' && to === 'cig') {
+    // Breathed out after a drag, and after the first one that lights it. A vape's cloud is bigger and thicker.
+    if ((from === 'puff' || from === 'light') && to === 'cig' && !(from === 'light' && s.holding === 'vape')) {
       s.person.bones.Head.getWorldPosition(at); at.x += x * 0.17; at.z += z * 0.17; at.y += 0.05;
-      for (let i = 0; i < 12; i++) { const k = 0.35 + i * 0.07; this.cloud(at, new THREE.Vector3(x * k + r() * 0.14, 0.05 + r() * 0.1, z * k + r() * 0.14), 2.2 + Math.random(), 0.06, 0.24); }
+      const n = s.holding === 'vape' ? 22 : 12;
+      for (let i = 0; i < n; i++) { const k = 0.35 + i * 0.07; this.cloud(at, new THREE.Vector3(x * k + r() * 0.14, 0.05 + r() * 0.1, z * k + r() * 0.14), 2.2 + Math.random(), 0.06, 0.24); }
     }
     s.person.bones.RightHand.getWorldPosition(at);
     if (to === 'ash') for (let i = 0; i < 7; i++) this.thing(ashGeo, ashMat, at, new THREE.Vector3(x * 0.2 + r() * 0.25, 0.1, z * 0.2 + r() * 0.25), 2.5);

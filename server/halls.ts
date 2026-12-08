@@ -318,7 +318,7 @@ export class Halls {
       // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
       if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
       const deep = to === 'maze', wx = deep ? FAR_OUT : 60, wz = deep ? FAR_OUT : 30;
-      m.last = { x: cm(num(p.x, wx)), z: cm(num(p.z, wz)), tx: cm(num(p.tx, wx)), tz: cm(num(p.tz, wz)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: to, pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 24), ...(typeof p.st === 'number' ? { st: cm(num(p.st, 3.8)) } : {}) };
+      m.last = { x: cm(num(p.x, wx)), z: cm(num(p.z, wz)), tx: cm(num(p.tx, wx)), tz: cm(num(p.tz, wz)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: to, pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 48), ...(typeof p.st === 'number' ? { st: cm(num(p.st, 3.8)) } : {}) };
       if (deep) this.walked(m, was === 'maze', now); else { if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest); m.maze = undefined; this.tell(m, { t: 's', id: m.id, ...m.last }); }
     } else if (p?.t === 'go') {
       this.go(m, p.room, p.token, now);

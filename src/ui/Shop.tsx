@@ -12,12 +12,12 @@ export const cartTotal = (goods: ShopGood[], cart: Cart) => goods.reduce((t, g) 
 export const cartCount = (cart: Cart) => Object.values(cart).reduce((t, n) => t + n, 0);
 
 /** Minus, the number and plus: the fast way to add up. Each button is 44 px. */
-export function Stepper({ n, name, disabled, onChange }: { n: number; name: string; disabled?: boolean; onChange: (n: number) => void }) {
+export function Stepper({ n, name, disabled, onChange, max = MAX_EACH }: { n: number; name: string; disabled?: boolean; onChange: (n: number) => void; max?: number }) {
   return (
     <div className="qty" role="group" aria-label={name}>
       <button type="button" aria-label={`Менше ${name}`} disabled={disabled || n <= 0} onClick={() => onChange(n - 1)}>−</button>
       <output aria-live="polite" data-on={n > 0}>{n}</output>
-      <button type="button" aria-label={`Більше ${name}`} disabled={disabled || n >= MAX_EACH} onClick={() => onChange(n + 1)}>+</button>
+      <button type="button" aria-label={`Більше ${name}`} disabled={disabled || n >= max} onClick={() => onChange(n + 1)}>+</button>
     </div>
   );
 }
@@ -48,7 +48,8 @@ export function useCart(goods: ShopGood[], profile: Profile, busy: boolean, onPa
   return { cart, set, pay, clear: () => setCart({}), bought };
 }
 
-export interface Cabinet { title: string; theme: 'vend' | 'pharma'; brand: string; status: string; tag: string; foot: string; empty: string; have: (id: string) => number }
+/** `limit`: how many of a thing may go in the cart (a device is bought once); `lock`: why it cannot be bought yet, given the cart. */
+export interface Cabinet { title: string; theme: 'vend' | 'pharma'; brand: string; status: string; tag: string; foot: string; empty: string; have: (id: string) => number; limit?: (id: string) => number; lock?: (id: string, cart: Cart) => string | null }
 
 /** The full-screen shop, one frame for the vending machine and the pharmacy: a cabinet of slots with a price tag and plus and minus each, the cart beside it, and a tray where the purchase drops. */
 export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab: Cabinet; goods: ShopGood[]; profile: Profile; busy: boolean; onBuy: (cart: Cart) => Promise<boolean>; onClose: () => void }) {
@@ -60,17 +61,17 @@ export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab
         <div className="vend-body">
           <div>
             <div className={`vend-shelf grid grid-cols-2 gap-x-3 gap-y-2 p-3 ${goods.length % 4 === 0 ? 'xl:grid-cols-4' : 'md:grid-cols-3 xl:grid-cols-4'}`}>
-              {goods.map((g, i) => (
+              {goods.map((g, i) => { const max = cab.limit?.(g.id) ?? MAX_EACH, lock = cab.lock?.(g.id, cart) ?? null; return (
                 <div key={g.id} className="vend-slot" data-on={!!cart[g.id]}>
-                  <button className="group w-full" aria-label={`Додати ${g.name}, ${g.price} ₴`} disabled={busy || (cart[g.id] ?? 0) >= MAX_EACH} onClick={() => set(g.id, (cart[g.id] ?? 0) + 1)}>
+                  <button className="group w-full" aria-label={`Додати ${g.name}, ${g.price} ₴`} disabled={busy || !!lock || (cart[g.id] ?? 0) >= max} onClick={() => set(g.id, (cart[g.id] ?? 0) + 1)}>
                     <Shot of={{ goods: g.id }} className="h-24 w-full transition-transform group-hover:scale-105 group-active:translate-y-1 md:h-28" />
                   </button>
                   <span className="vend-tag"><span>{cab.tag}{i + 1}</span><span>{g.price} ₴</span></span>
                   <b className="mt-1 text-[13px] leading-tight">{g.name}</b><span className="text-xs opacity-80">{g.note}</span>
-                  <span className="text-xs font-bold">{cab.have(g.id) > 0 ? `В інвентарі ${cab.have(g.id)}` : '\u00a0'}</span>
-                  <Stepper n={cart[g.id] ?? 0} name={g.name} disabled={busy} onChange={(n) => set(g.id, n)} />
+                  <span className="text-xs font-bold">{lock ?? (cab.have(g.id) > 0 ? `В інвентарі ${cab.have(g.id)}` : '\u00a0')}</span>
+                  <Stepper n={cart[g.id] ?? 0} name={g.name} disabled={busy || !!lock} max={max} onChange={(n) => set(g.id, n)} />
                 </div>
-              ))}
+              ); })}
             </div>
             <div className="vend-tray" aria-live="polite">{bought ? <span key={bought.n} className="drop flex gap-1">{bought.ids.slice(0, 4).map((id) => <Shot key={id} of={{ goods: id }} className="size-16" />)}</span> : <span className="text-xs font-bold opacity-70">{cab.empty}</span>}</div>
           </div>

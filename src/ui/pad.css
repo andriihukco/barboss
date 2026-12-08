@@ -1,6 +1,8 @@
 /* Thumb buttons for the held cigarette or glass, and the status chip in the top-left corner. */
 .pad { --main: 84px; --side: 60px; position: absolute; z-index: 12; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px);
   display: grid; grid-template-columns: auto auto; grid-template-areas: '. b' 'a m'; align-items: end; justify-items: center; gap: 2px 8px; pointer-events: none; }
+/* The left hand's pad (the glass) mirrors it on the left, above the joystick and the corner buttons. */
+.pad[data-side='left'] { right: auto; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px); grid-template-areas: 'b .' 'm a'; }
 .pad-btn { pointer-events: auto; display: grid; justify-items: center; gap: 4px; padding: 0; background: none; border: 0; color: #fff; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
 .pad-main { grid-area: m; } .pad-a { grid-area: a; margin-bottom: 10px; } .pad-b { grid-area: b; }
 .pad-btn > span { font-size: 12px; font-weight: 800; line-height: 1; letter-spacing: .01em; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.6); white-space: nowrap; }
@@ -17,7 +19,7 @@
 .pad-off { position: absolute; left: 18%; right: 18%; top: 50%; height: 4px; background: #fff; transform: rotate(-40deg); box-shadow: 0 0 0 2px #4a0718; }
 .pad-disc kbd { position: absolute; right: -4px; top: -4px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 5px; background: #26262a; color: #fff; font: 700 11px/20px var(--font-sans, system-ui); text-align: center; border: 1px solid rgba(255,255,255,.25); }
 @media (pointer: coarse) { .pad-disc kbd { display: none; } }
-@media (max-height: 500px) { .pad { --main: 68px; --side: 50px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px); } .pad-btn > span { font-size: 11px; } }
+@media (max-height: 500px) { .pad { --main: 68px; --side: 50px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px); } .pad[data-side='left'] { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 130px); } .pad-btn > span { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .pad-disc { transition: none; } .pad-btn:active:enabled .pad-disc { transform: none; } .pad[aria-busy='true'] .pad-main .pad-disc { animation: none; } }
 
 .pad-status { position: absolute; z-index: 11; left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 62px); display: grid; gap: 6px; min-width: 150px; max-width: min(200px, calc(100vw - 24px)); padding: 8px 10px; border-radius: 12px; font-size: 13px; font-weight: 700; line-height: 1.2; pointer-events: none;
@@ -25,3 +27,5 @@
 .pad-status .cig { width: 150px; height: 10px; margin: 0; } .pad-status .cig > * { height: 8px; }
 .pad-status progress { width: 100%; height: 8px; }
 .pad-status [data-tone='good'] { color: #8be38a; } .pad-status [data-tone='bad'] { color: #ff8a8a; }
+/* A glass and a cigarette at once: the second chip goes under the first. */
+.pad-status ~ .pad-status { top: calc(max(12px, env(safe-area-inset-top)) + 136px); }
