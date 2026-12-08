@@ -233,7 +233,7 @@ test('piano notes reach the hall only from somebody standing at a piano', async 
   A.ws.close(); B.ws.close();
 });
 
-test('Закулісся: a find is paid only at its place and once; a rare one pays everybody in its room and is gone for the hall', async () => {
+test('Задзеркалля: a find is paid only at its place and once; a rare one pays everybody in its room and is gone for the hall', async () => {
   const seed = mazeSeed(), near: Find[] = [];
   for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) near.push(...findsIn(seed, { i, j }));
   const mine = near.find((f) => !FIND[f.kind].shared)!, rare = near.find((f) => f.kind === 'star')!;
@@ -264,7 +264,11 @@ test('Закулісся: a find is paid only at its place and once; a rare one 
   // A secret cocktail wants its ingredient and enough stars.
   await assert.rejects(b.rpc('brew_secret', { item: 'secret-zoriana-nich' }), /no_find|інгредієнт/i);
   await assert.rejects(a.rpc('brew_secret', { item: SECRETS.find((x) => x.need === mine.kind)!.id }), /no_stars|зірок/i);
-  A.ws.close(); B.ws.close();
+  // Back after a reload: today's own finds are told at once, so they do not glow again.
+  A.ws.close(); await new Promise((r) => setTimeout(r, 100));
+  const again = await a.enter('Шукач');
+  assert.ok((await again.wait((m) => m.t === 'mine')).ids.includes(mine.id));
+  again.ws.close(); B.ws.close();
 });
 
 test('invite links: a stable code, the first invite counts, nobody invites themselves', async () => {

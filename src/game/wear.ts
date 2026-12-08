@@ -2,7 +2,7 @@ import { BEARDS, CLOTHES, DEFAULT_APPEARANCE, HAIR, HAIR_COLORS, OUTFITS, random
 import { PETS } from '../models/pets';
 
 /** Everything that is not listed here belongs to everybody. `aura` is the rating needed to buy it. */
-/** `stars`: bought with stars from Закулісся instead of money (then `price` is 0). */
+/** `stars`: bought with stars from Задзеркалля instead of money (then `price` is 0). */
 export const WEAR: Record<string, { price: number; aura?: number; stars?: number }> = {
   'outfit:van-cruiser-f': { price: 180 }, 'outfit:shop-clerk-f': { price: 180 }, 'outfit:commuter-f': { price: 260 }, 'outfit:session-player-f': { price: 320 }, 'outfit:power-suit-f': { price: 450 },
   'outfit:saloon-hostess': { price: 600 }, 'outfit:metalhead-f': { price: 350 }, 'outfit:apres-guest-f': { price: 300 }, 'outfit:roller-skater-f': { price: 220 }, 'outfit:barista': { price: 160 },
@@ -31,7 +31,7 @@ price('hat:trucker', 100); price('glasses:student-m', 100);
 PETS.forEach(([id]) => { if (id) price(`pet:${id}`, id.startsWith('dog') ? 250 : 220); });
 HAIR_COLORS.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 60));
 CLOTHES.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 50));
-/** Colours from Закулісся: golden, mint and twilight, for stars only. */
+/** Colours from Задзеркалля: golden, mint and twilight, for stars only. */
 export const STAR_COLOURS: Record<string, number> = { '#ffcf3f': 4, '#5ff2c8': 6, '#7b5cff': 8 };
 for (const [c, stars] of Object.entries(STAR_COLOURS)) WEAR[`colour:${c}`] = { price: 0, stars };
 const starWord = (n: number) => { const t = n % 100, u = n % 10; return t > 10 && t < 20 ? 'зірок' : u === 1 ? 'зірка' : u >= 2 && u <= 4 ? 'зірки' : 'зірок'; };

@@ -32,7 +32,7 @@ export const clothe = (look: unknown, c: Card) => {
 };
 /** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
 export interface Order { drink: string; at: number }
-/** What the server keeps of somebody in Закулісся: the room they are in, the rooms they have been to today and their deepest. */
+/** What the server keeps of somebody in Задзеркалля: the room they are in, the rooms they have been to today and their deepest. */
 export interface MazeTrail { cell: Cell; seen: Set<string>; deepest: number; flips: Set<string>; seed: number }
 export interface Member { /** In the maze: see MazeTrail. */ maze?: MazeTrail; /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
@@ -83,6 +83,8 @@ export class Halls {
   /** Keeps a new deepest room; whether two players are friends (only friends may join each other in the maze). The app sets both. */
   mazeDepth: (uid: string, depth: number) => void = () => undefined;
   areFriends: (a: string, b: string) => Promise<boolean> = () => Promise.resolve(false);
+  /** The finds a player has already picked up today, so they do not come back after a reload. */
+  mazeMine: (uid: string, day: number) => Promise<string[]> = () => Promise.resolve([]);
   /** Today's maze, and the rare finds already taken in each hall (they are one for the hall). */
   private seed = mazeSeed();
   private taken = new Map<number, Set<string>>();
@@ -217,6 +219,7 @@ export class Halls {
     if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
     m.send(JSON.stringify({ t: 'hall', hall: best, maze: { seed: this.seed, gone: [...(this.taken.get(best) ?? [])] }, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
+    void this.mazeMine(m.uid, mazeDay()).then((ids) => { if (ids.length) m.send(JSON.stringify({ t: 'mine', ids })); }, () => undefined);
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     m.send(JSON.stringify({ t: 'ch', lines: this.log }));

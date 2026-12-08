@@ -11,7 +11,7 @@ const roomsText = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'кі�
 const toastText = (t: MazeToast) => t.state === 'wait' ? `${t.name}…` : t.state === 'ok' ? (t.got ? `+${starsText(t.got)}: ${t.name}` : `Знайдено: ${t.name}`) : t.state === 'limit' ? `Не зараховано: ліміт на сьогодні вичерпано` : `Не зараховано: ${t.name}. Підійдіть ближче`;
 
 /**
- * Over the scene while the player is in Закулісся. The way out («Повернутися») is always in the same place at the bottom;
+ * Over the scene while the player is in Задзеркалля. The way out («Повернутися») is always in the same place at the bottom;
  * above it, the last find and the friends who are in the maze too.
  */
 export function MazeHud({ depth, best, finds, stars, toast, friends, going, error, onBack, onGo }: {
@@ -21,7 +21,7 @@ export function MazeHud({ depth, best, finds, stars, toast, friends, going, erro
   const full = finds >= DAY_FINDS && stars >= DAY_STARS;
   return (
     <>
-      <section className="maze-top" aria-label="Закулісся">
+      <section className="maze-top" aria-label="Задзеркалля">
         <div><b>Кімната {depth}</b> · рекорд {Math.max(best, depth)}</div>
         <div>Знахідки {Math.min(finds, DAY_FINDS)}/{DAY_FINDS} · зірки {Math.min(stars, DAY_STARS)}/{DAY_STARS}</div>
         {full && <div className="is-full">На сьогодні все знайдено: нове з’явиться о 06:00</div>}
@@ -30,7 +30,7 @@ export function MazeHud({ depth, best, finds, stars, toast, friends, going, erro
         {toast && <div className="maze-toast" role="status" aria-live="polite"><span className="dot" style={{ color: toast.color, background: toast.color }} aria-hidden="true" />{toastText(toast)}</div>}
         {error && <div className="maze-error" role="alert">{error}</div>}
         {friends.length > 0 && (
-          <ul className="maze-friends" aria-label="Друзі в Закуліссі">
+          <ul className="maze-friends" aria-label="Друзі в Задзеркаллі">
             {friends.map((f) => (
               <li key={f.id} className="maze-friend">
                 <span className="arrow" style={{ transform: `rotate(${f.turn}rad)` }} aria-hidden="true">↑</span>

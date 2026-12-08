@@ -52,7 +52,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra, startT
     return (
       <Group title={title}>
         {!['skin', 'hairColor'].includes(key) && <button className="chip" aria-pressed={!look[key]} onClick={() => onChange({ ...look, [key]: '' })}>Як є</button>}
-        {sorted.map((c) => { const own = has(owned, `colour:${c}`), blocked = lockPaid && !own; return <button key={c} disabled={blocked} aria-label={`${title}: ${c}${own ? '' : `, ${priceText(`colour:${c}`)}`}`} aria-pressed={look[key] === c} className="swatch" style={{ background: c, ...(own ? {} : { outline: `2px dashed ${STAR_COLOURS[c] ? '#c99a2c' : '#b3123d'}`, outlineOffset: 1, opacity: blocked ? 0.55 : 1 }) }} title={own ? undefined : `${priceText(`colour:${c}`)}${STAR_COLOURS[c] ? ' із Закулісся' : ''}`} onClick={() => onChange({ ...look, [key]: c })} />; })}
+        {sorted.map((c) => { const own = has(owned, `colour:${c}`), blocked = lockPaid && !own; return <button key={c} disabled={blocked} aria-label={`${title}: ${c}${own ? '' : `, ${priceText(`colour:${c}`)}`}`} aria-pressed={look[key] === c} className="swatch" style={{ background: c, ...(own ? {} : { outline: `2px dashed ${STAR_COLOURS[c] ? '#c99a2c' : '#b3123d'}`, outlineOffset: 1, opacity: blocked ? 0.55 : 1 }) }} title={own ? undefined : `${priceText(`colour:${c}`)}${STAR_COLOURS[c] ? ' із Задзеркалля' : ''}`} onClick={() => onChange({ ...look, [key]: c })} />; })}
       </Group>
     );
   };

@@ -474,7 +474,7 @@ export default function App() {
     for (let i = 0; i < n; i++) if (!(await run(() => store.buy(c.id)))) { if (i) engine.current?.round(c); return; }
     track.buy(c.id); ding(); setOpen(null); engine.current?.round(c); say(`Раунд для компанії: ${n} × ${c.name}`);
   };
-  /** A secret cocktail goes into the bag: stars and one find from Закулісся, judged by the server. */
+  /** A secret cocktail goes into the bag: stars and one find from Задзеркалля, judged by the server. */
   const brewSecret = async (sc: Secret) => {
     if (!(await run(() => store.brew(sc.id)))) return;
     ding(); say(`${sc.name} у сумці`);

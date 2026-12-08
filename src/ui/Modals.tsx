@@ -68,7 +68,7 @@ export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, on
               <Shot of={{ goods: s.id }} className="size-18 shrink-0" />
               <div className="min-w-0 flex-1"><b>{s.name}</b><div className="text-[13px] text-wood/75">{FIND[s.need].name} · {s.note}</div>
                 {(profile.bag?.[s.id] ?? 0) > 0 && <div className="text-[13px] font-bold">В інвентарі {profile.bag?.[s.id]}</div>}
-                {!has && <div className="text-[13px] font-bold">Потрібна {FIND[s.need].name.toLowerCase()} із Закулісся</div>}
+                {!has && <div className="text-[13px] font-bold">Потрібна {FIND[s.need].name.toLowerCase()} із Задзеркалля</div>}
                 {has && short && <div className="text-[13px] font-bold">Не вистачає: {starsText(s.stars - stars)}</div>}</div>
               <button className="btn btn-primary shrink-0" disabled={busy || !has || short} onClick={() => onBrew(s)}>{starsText(s.stars)}</button>
             </div>

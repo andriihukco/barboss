@@ -3,7 +3,7 @@ import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH,
 import { floorPlan, floorSeenAt, roomGridNow } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
-import { CELL as MAZE_CELL, MAZE_H, MAZE_Y, cellAt } from '../game/maze';
+import { MAZE_H, MAZE_Y, cellAt, lensWalls } from '../game/maze';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
@@ -24,6 +24,24 @@ const DOOR_TOP = 2.38;
  * stops short of the wall even when it comes at a slant: a lens closer than its near plane sees through the wallpaper, and the wall blinks.
  * When `t` is inside the grown block (the hero in a doorway, at a jamb) the bare block is used, and the lens stops `pad` short of it.
  */
+/** A dome of stars round the lens, out of the fog: deep blue to violet, a few thousand stars, some bright with a glow. */
+function starDome(): THREE.Mesh {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
+  const g = c.getContext('2d')!, sky = g.createLinearGradient(0, 0, 0, 1024);
+  sky.addColorStop(0, '#0b0820'); sky.addColorStop(0.5, '#1b1150'); sky.addColorStop(1, '#2a0f3f');
+  g.fillStyle = sky; g.fillRect(0, 0, 2048, 1024);
+  // A faint band of the Milky Way, then the stars.
+  for (let i = 0; i < 260; i++) { const x = Math.random() * 2048, y = 512 + Math.sin(x / 330) * 160 + (Math.random() - 0.5) * 140; g.fillStyle = `rgba(${150 + Math.random() * 80},${130 + Math.random() * 60},255,0.05)`; g.beginPath(); g.arc(x, y, 20 + Math.random() * 40, 0, Math.PI * 2); g.fill(); }
+  for (let i = 0; i < 2600; i++) {
+    const r = Math.random() < 0.04 ? 1.8 + Math.random() * 1.6 : 0.4 + Math.random() * 1.1, x = Math.random() * 2048, y = Math.random() * 1024;
+    if (r > 2) { g.fillStyle = 'rgba(255,240,200,0.12)'; g.beginPath(); g.arc(x, y, r * 4, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = `rgba(255,${235 + Math.random() * 20},${200 + Math.random() * 55},${0.5 + Math.random() * 0.5})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(80, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.renderOrder = -1; m.visible = false; m.frustumCulled = false;
+  return m;
+}
 function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: number; w: number; d: number }, floor: number, bottom = 0, top = 2.85, pad = 0): number {
   const grown = pad && Math.abs(t.x - wall.x) < wall.w / 2 + pad && Math.abs(t.z - wall.z) < wall.d / 2 + pad ? 0 : pad;
   let near = 0, far = Infinity;
@@ -76,12 +94,18 @@ export class Stage {
   fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
   /** The hero is walking the stairs: the lens stays in the stairwell and turns to follow them round the column. */
   stairs = false;
-  /** In Закулісся: the fog closes in and takes the colour of the room; the lens keeps inside the hero's room. */
+  /** In Задзеркалля: the fog closes in and takes the colour of the room; the lens stops at the rooms' real walls. */
   maze: { fog: THREE.Color } | null = null;
-  /** Into Закулісся (with its fog colour) or back: the bar, the street and the sky are not drawn down there. */
+  /** Behind the maze: space. Wherever the built rooms end, a doorway opens onto stars instead of black. */
+  private stars!: THREE.Mesh;
+  /** Today's maze, for the walls that stop the lens; they are worked out once per room. */
+  mazeSeed = 0;
+  private lens = { key: '', walls: [] as ReturnType<typeof lensWalls> };
+  /** Into Задзеркалля (with its fog colour) or back: the bar, the street and the sky are not drawn down there. */
   setMaze(fog: string | null): void {
     if (fog) { if (this.maze) this.maze.fog.set(fog); else { this.maze = { fog: new THREE.Color(fog) }; this.fog.color.set(fog); } } else this.maze = null;
     this.room.root.visible = this.street.root.visible = this.sky.visible = !fog;
+    this.stars.visible = !!fog;
   }
   private shift = 0;
   /** Seen through the player's own eyes. */
@@ -111,6 +135,7 @@ export class Stage {
     }));
     scene.fog = this.fog;
     scene.add(this.room.root, this.street.root, new THREE.HemisphereLight('#fffaf2', '#c4b59e', 2.5), this.sun, this.sun.target, this.outLamp, this.sky, ...this.lamps);
+    this.stars = starDome(); scene.add(this.stars);
     this.light();
   }
 
@@ -153,8 +178,12 @@ export class Stage {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
     // On the stairs: on the ground floor in the corridor round the column (long east to west, shallow), elsewhere in the stairwell (deep to the south).
     if (this.maze) {
-      const c = cellAt(t.x, t.z), cx = c.i * MAZE_CELL, cz = c.j * MAZE_CELL, m = MAZE_CELL / 2 - 0.3;
-      return Math.max(0.3, Math.min(max, hit(t.x, d.x, cx - m, cx + m), hit(t.y, d.y, MAZE_Y + 0.25, MAZE_Y + MAZE_H - 0.15), hit(t.z, d.z, cz - m, cz + m)));
+      // The real walls of this room and the next ones, so the lens follows the hero through a doorway instead of jumping into their head.
+      const c = cellAt(t.x, t.z), k = `${this.mazeSeed},${c.i},${c.j}`;
+      if (k !== this.lens.key) this.lens = { key: k, walls: lensWalls(this.mazeSeed, c) };
+      let r = Math.min(max, hit(t.y, d.y, MAZE_Y + 0.25, MAZE_Y + MAZE_H - 0.15));
+      for (const w of this.lens.walls) r = Math.min(r, wallHit(t, d, w, MAZE_Y, w.y0, w.y1, CLEAR));
+      return Math.max(0.3, r);
     }
     if (this.stairs) {
       // On the ground floor: under the corridor's ceiling while the hero's head is below it; once it is up in the shaft, inside the shaft
@@ -206,7 +235,7 @@ export class Stage {
     // The maze's own short, warm fog; back in the bar the day's colour returns with the next light().
     if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else if (this.fog.far !== 62) { this.fog.near = 24; this.fog.far = 62; this.light(); }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
-    this.sky.position.copy(this.camera.position);
+    this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); this.stars.rotation.y += dt * 0.01;
     const fov = this.eyes ? this.wide : 54;
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * (snap || damp(10, dt)); this.camera.updateProjectionMatrix(); }
     let ox = 0, oy = 0;

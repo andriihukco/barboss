@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CELL, DOOR, FIND, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
+import { findModel, glow } from './findmodels';
+import { CELL, DOOR, DOOR_TOP, FIND, MAZE_MIRROR, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
 import type { Pack } from '../models/pack';
 import { Builder } from './build';
 
 /** Rooms built in every direction from the hero's: the same reach as the people heard (NEAR_ROOMS), the fog hides the edge. */
 const BUILT = 3;
 /** The doorway's top; above it a lintel of wall. */
-const DOOR_TOP = 2.15;
 /** The colours of the walls, their low band, the carpet, the ceiling and its lamps: warm near the entrance, stranger deeper in. */
 interface Palette { wall: string; low: string; carpet: string; ceil: string; lamp: string; fog: string }
 const PALETTES: [number, Palette][] = [
@@ -30,22 +30,10 @@ export function sign(text: string, w: number, h: number): THREE.Mesh {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
 }
 
-/** One shape for each kind of find: small, lit from inside, turning on the spot. */
-function findShape(kind: FindKind): THREE.BufferGeometry {
-  if (kind === 'star') {
-    const s = new THREE.Shape();
-    for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.08 : 0.2, a = (k / 10) * Math.PI * 2 - Math.PI / 2; if (k) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-    return new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025);
-  }
-  if (kind === 'chest') return new THREE.BoxGeometry(0.8, 0.5, 0.5);
-  if (kind === 'stash') return new THREE.BoxGeometry(0.3, 0.22, 0.3);
-  return kind === 'gold-honey' ? new THREE.DodecahedronGeometry(0.15) : new THREE.OctahedronGeometry(0.14);
-}
-
 interface BuiltRoom { group: THREE.Group; pickers: THREE.Mesh[] }
 interface Shown { find: Find; mesh: THREE.Mesh; halo: THREE.Mesh; t0: number }
 
-/** Закулісся in the browser: the rooms near the hero, their finds and the lost cats. Rooms further than BUILT are let go. */
+/** Задзеркалля in the browser: the rooms near the hero, their finds and the lost cats. Rooms further than BUILT are let go. */
 export class MazeWorld {
   readonly root = new THREE.Group();
   /** A plane under the hero for taps on the floor; it moves along. */
@@ -53,7 +41,6 @@ export class MazeWorld {
   private rooms = new Map<string, BuiltRoom>();
   private shown = new Map<string, Shown>();
   private shapes = new Map<FindKind, THREE.BufferGeometry>();
-  private glow = new Map<string, THREE.MeshBasicMaterial>();
   private center: Cell | null = null;
   /** Taken by this player (common finds) or by the hall (rare ones): not drawn. */
   readonly taken = new Set<string>();
@@ -76,29 +63,44 @@ export class MazeWorld {
   /** A new day's maze (or the first): every room is built again from the seed. */
   setSeed(seed: number): void {
     if (seed === this.seed) return;
-    this.seed = seed; this.center = null; this.taken.clear(); this.cat = null;
+    this.seed = seed; this.center = null; this.queue = []; this.taken.clear(); this.cat = null;
     for (const k of [...this.rooms.keys()]) this.drop(k);
   }
-  show(on: boolean): void { this.root.visible = on; if (!on) { for (const k of [...this.rooms.keys()]) this.drop(k); this.center = null; this.cat = null; } }
+  show(on: boolean): void { this.root.visible = on; if (!on) { for (const k of [...this.rooms.keys()]) this.drop(k); this.center = null; this.queue = []; this.cat = null; } }
 
-  /** Builds and lets go of rooms as the hero walks, and turns the finds. */
-  update(dt: number, at: THREE.Vector3, t: number): void {
-    if (!this.root.visible) return;
+  /** After a jump (to a friend): the next frame builds the whole window round the new place at once. */
+  recentre(): void { this.center = null; this.queue = []; }
+  /** Rooms still to build round the hero, nearest first: one a frame, so a doorway never costs a whole row of rooms at once. */
+  private queue: Cell[] = [];
+  /** Builds and lets go of rooms as the hero walks, and turns the finds. True while rooms are still being built (the caller then waits with its own heavy work). */
+  update(dt: number, at: THREE.Vector3, t: number): boolean {
+    if (!this.root.visible) return false;
     const c = cellAt(at.x, at.z);
     if (!this.center || !sameCell(c, this.center)) {
       const was = this.center; this.center = c;
       const want = new Set(around(c, BUILT).map(key));
       for (const k of [...this.rooms.keys()]) if (!want.has(k)) this.drop(k);
-      for (const r of around(c, BUILT)) if (!this.rooms.has(key(r))) this.build(r);
+      this.queue = around(c, BUILT).filter((r) => !this.rooms.has(key(r)));
+      // Coming in: the whole window at once, behind the step into the mirror.
+      if (!was) { for (const r of this.queue) this.build(r); this.queue = []; }
       if (was) this.onRoom(c, roomKind(this.seed, c));
     }
+    let busy = false;
+    while (this.queue.length) { const r = this.queue.shift()!; if (this.rooms.has(key(r))) continue; this.build(r); busy = true; break; }
     this.floorPick.position.set(cellCenter(c).x, MAZE_Y + 0.02, cellCenter(c).z);
     for (const s of this.shown.values()) {
-      const big = s.find.kind === 'chest' || s.find.kind === 'stash';
-      s.mesh.position.y = MAZE_Y + (big ? 0.3 : 0.62 + Math.sin(t * 2.2 + s.t0) * 0.07);
-      if (!big) s.mesh.rotation.y += dt * 1.6;
+      const big = s.find.kind === 'chest' || s.find.kind === 'stash', bob = Math.sin(t * 2 + s.t0);
+      s.mesh.position.y = MAZE_Y + (big ? (s.find.kind === 'chest' ? 0.27 : 0.18) : 0.68 + bob * 0.06);
+      if (!big) { s.mesh.rotation.y += dt * 1.2; s.mesh.rotation.z = Math.sin(t * 1.3 + s.t0) * 0.15; }
+      s.halo.scale.setScalar((s.find.kind === 'chest' ? 1.9 : 1) * (0.9 + bob * 0.08));
+    }
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const p = this.sparks[i]; p.life -= dt; p.v.y -= 4 * dt; p.mesh.position.addScaledVector(p.v, dt); p.mesh.rotation.y += dt * 8;
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.life / 0.75);
+      if (p.life <= 0) { this.root.remove(p.mesh); (p.mesh.material as THREE.Material).dispose(); this.sparks.splice(i, 1); }
     }
     this.walkCat(dt, at, t);
+    return busy;
   }
   /** The nearest find the hero stands on, if any. */
   near(at: THREE.Vector3): Find | null {
@@ -107,7 +109,12 @@ export class MazeWorld {
     return best;
   }
   /** Picked (or taken by someone else in the hall): gone from sight. `back` returns it when the server said no. */
-  take(id: string): void { this.taken.add(id); const s = this.shown.get(id); if (s) { s.mesh.visible = false; s.halo.visible = false; } }
+  take(id: string): void {
+    this.taken.add(id); const s = this.shown.get(id);
+    if (!s) return;
+    if (s.mesh.visible) this.burst(s.mesh.getWorldPosition(new THREE.Vector3()), FIND[s.find.kind].color);
+    s.mesh.visible = false; s.halo.visible = false;
+  }
   back(id: string): void { this.taken.delete(id); const s = this.shown.get(id); if (s) { s.mesh.visible = true; s.halo.visible = true; } }
   fogColor(c: Cell): string { return roomKind(this.seed, c) === 'golden' ? GOLD.fog : paletteAt(c).fog; }
 
@@ -115,7 +122,7 @@ export class MazeWorld {
     const r = this.rooms.get(k);
     if (!r) return;
     this.root.remove(r.group);
-    const shared = new Set<THREE.BufferGeometry>(this.shapes.values());
+    const shared = new Set<THREE.BufferGeometry>([...this.shapes.values(), this.haloShape]);
     r.group.traverse((o) => { if (o instanceof THREE.Mesh && !shared.has(o.geometry)) o.geometry.dispose(); });
     this.rooms.delete(k);
     for (const [id, s] of this.shown) if (`${s.find.cell.i},${s.find.cell.j}` === k) this.shown.delete(id);
@@ -145,14 +152,8 @@ export class MazeWorld {
     };
     side(x, z - h, 'x', o.n); side(x - h, z, 'z', o.w);
     for (const p of propsOf(this.seed, c)) this.prop(b, p, flip, pickers);
-    if (kind === 'entry') {
-      // A ladder up to the hatch the hero came down through, and the sign: the way out is the button.
-      for (const k of [-0.22, 0.22]) b.box('#7a5a32', 0.05, MAZE_H, 0.05, x + k, y + MAZE_H / 2, z - h + 0.35);
-      for (let s = 0.3; s < MAZE_H; s += 0.32) b.box('#9b7444', 0.44, 0.04, 0.04, x, y + s, z - h + 0.35);
-      b.box('#ffe7a0', 0.8, 0.02, 0.8, x, y + MAZE_H - 0.005, z - h + 0.45, true);
-    }
     b.build(group, false);
-    if (kind === 'entry') { const s = sign('ЗАКУЛІССЯ', 1.6, 0.36); s.position.set(x + 1.6, y + 2.05, z - h + WALL_T / 2 + 0.01); group.add(s); }
+    if (kind === 'entry') { const s = sign('ЗАДЗЕРКАЛЛЯ', 1.3, 0.24); s.position.set(x + MAZE_MIRROR.x, y + 2.5, z - h + WALL_T / 2 + 0.01); group.add(s); }
     if (kind === 'cat' && (!this.cat || this.cat.home !== key(c))) { const cat = this.catMesh(); cat.position.set(x, y, z + 0.4); group.add(cat); this.cats.set(key(c), cat); }
     for (const f of findsIn(this.seed, c)) this.addFind(f, group);
     const stash = catStash(this.seed, c);
@@ -176,17 +177,35 @@ export class MazeWorld {
     pickers.push(pick);
   }
 
-  private material(color: string, see = 1): THREE.MeshBasicMaterial {
-    const k = `${color}/${see}`;
-    let m = this.glow.get(k);
-    if (!m) { m = new THREE.MeshBasicMaterial({ color, transparent: see < 1, opacity: see, depthWrite: see === 1 }); this.glow.set(k, m); }
+  /** Every find in its own colours, a little lit from inside so it shows in a dim room. */
+  private findMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0.08 });
+  private haloShape = new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
+  private halos = new Map<string, THREE.MeshBasicMaterial>();
+  private haloMat(color: string): THREE.MeshBasicMaterial {
+    let m = this.halos.get(color);
+    if (!m) { m = new THREE.MeshBasicMaterial({ color, map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }); this.halos.set(color, m); }
     return m;
+  }
+  /** Sparks flying off a find as it is picked up. */
+  private sparks: { mesh: THREE.Mesh; v: THREE.Vector3; life: number }[] = [];
+  private sparkShape = new THREE.OctahedronGeometry(0.035);
+  private burst(at: THREE.Vector3, color: string): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2, up = 1.2 + Math.random() * 1.4, out = 0.8 + Math.random() * 0.9;
+      const mesh = new THREE.Mesh(this.sparkShape, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+      mesh.position.copy(at); this.root.add(mesh);
+      this.sparks.push({ mesh, v: new THREE.Vector3(Math.cos(a) * out, up, Math.sin(a) * out), life: 0.75 });
+    }
   }
   private addFind(f: Find, group: THREE.Group): void {
     if (this.shown.has(f.id)) return;
     let g = this.shapes.get(f.kind);
-    if (!g) { g = findShape(f.kind); this.shapes.set(f.kind, g); }
-    const mesh = new THREE.Mesh(g, this.material(FIND[f.kind].color)), halo = new THREE.Mesh(new THREE.CircleGeometry(f.kind === 'chest' ? 0.75 : 0.38, 20).rotateX(-Math.PI / 2), this.material(FIND[f.kind].color, 0.35));
+    if (!g) { g = findModel(f.kind); this.shapes.set(f.kind, g); }
+    const mesh = new THREE.Mesh(g, this.findMat), halo = new THREE.Mesh(this.haloShape, this.haloMat(FIND[f.kind].color));
+    halo.scale.setScalar(f.kind === 'chest' ? 1.9 : 1);
+    // Big enough to tell a cherry from a lime across a room.
+    if (f.kind !== 'chest') mesh.scale.setScalar(1.5);
     mesh.position.set(f.x, MAZE_Y + 0.6, f.z); halo.position.set(f.x, MAZE_Y + 0.015, f.z);
     if (this.taken.has(f.id)) { mesh.visible = false; halo.visible = false; }
     group.add(mesh, halo);

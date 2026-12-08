@@ -116,6 +116,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   halls.onAct = (uid, kind) => void (AURA[kind] ? aura(uid, kind) : act(uid, kind, ''));
   halls.mazePay = (uid, day, id, kind, stars) => db.call({ uid }, 'maze_pick', { day, find: id, kind, stars });
   halls.mazeDepth = (uid, depth) => void db.call({ uid }, 'maze_depth', { depth }).catch((e: Error) => console.error('maze_depth', e.message));
+  halls.mazeMine = async (uid, day) => (await db.query('select find from public.maze_finds where user_id = $1 and day = $2 limit 200', [uid, day])).rows.map((r) => String((r as { find: string }).find));
   halls.areFriends = async (a, b) => (await db.query('select 1 from public.friends where accepted_at is not null and ((asker = $1 and target = $2) or (asker = $2 and target = $1))', [a, b])).rows.length > 0;
   matches.ended = (uids, real, leaver) => { if (real) for (const uid of uids) void act(uid, 'match_played', ''); if (leaver) void aura(leaver, 'match_left'); };
   parties.left = (uid) => void aura(uid, 'table_left');

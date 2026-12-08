@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CELL, DAY_STARS, FIND, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findById, findsIn, mazeBlocked, mazeDay, mazeSeed, propsOf, roomKind, MAZE_START, type Cell } from './maze';
+import { CELL, DAY_STARS, FIND, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findById, findsIn, lensWalls, mazeBlocked, mazeDay, mazeSeed, propsOf, roomKind, DOOR, DOOR_TOP, MAZE_MIRROR, MAZE_START, type Cell } from './maze';
+import { mirrorAt, navForFloor, nearStairs } from './interior';
 
 const SEED = 123456;
 const key = (c: Cell) => `${c.i},${c.j}`;
@@ -107,4 +108,26 @@ test('a cat leads through open doors to a stash two or three rooms on', () => {
     assert.deepEqual(findById(SEED, s.id), s);
   }
   assert.ok(cats > 3);
+});
+
+test('the mirror in the first room hangs on solid wall beside the doorway, and the hero walks out of it to the start', () => {
+  assert.ok(Math.abs(MAZE_MIRROR.x) - 0.6 > DOOR / 2, 'the glass (with its frame) clears the doorway');
+  assert.ok(Math.abs(MAZE_MIRROR.x) + 0.6 < CELL / 2, 'and the corner');
+  assert.equal(MAZE_START.x, MAZE_MIRROR.x);
+  assert.ok(!mazeBlocked(SEED, MAZE_START.x, MAZE_START.z));
+});
+test('the camera stops at walls and at the strip over each doorway, not at the room it is in', () => {
+  const walls = lensWalls(SEED, { i: 0, j: 0 });
+  assert.ok(walls.some((w) => w.y0 === DOOR_TOP), 'the strips over the doorways');
+  assert.ok(walls.every((w) => w.y0 === 0 || w.y0 === DOOR_TOP));
+  // The first room's doorways are all open: nothing stops the lens at the height of a head in the middle of its north doorway.
+  assert.ok(!walls.some((w) => w.y0 === 0 && Math.abs(w.x) < w.w / 2 && Math.abs(w.z + CELL / 2) < w.d / 2 + 0.01));
+});
+test('the mirrors upstairs and in the cellar stand against a wall, off the way to the stairs, with room to stand in front', () => {
+  for (const floor of ['upper', 'basement'] as const) {
+    const m = mirrorAt(floor), nav = navForFloor(floor), stand = { x: m.x + Math.sin(m.yaw) * 1.1, z: m.z + Math.cos(m.yaw) * 1.1 };
+    assert.ok(nav.isFree(m.x, m.z) && nav.isFree(stand.x, stand.z), floor);
+    assert.ok(!nav.isFree(m.x - Math.sin(m.yaw) * 0.35, m.z - Math.cos(m.yaw) * 0.35), `${floor}: a wall behind`);
+    assert.ok(!nearStairs(m, floor), floor);
+  }
 });

@@ -122,7 +122,7 @@ export function Editor({ look, profile, details, passport, onPassport, onDetails
           </Group>
         </> : body[page]}
       </div>
-      {item && cost?.stars ? <button className="btn btn-primary" disabled={busy || (profile.stars ?? 0) < cost.stars} onClick={() => onBuy(item)}>{(profile.stars ?? 0) < cost.stars ? `Не вистачає: ${starsText(cost.stars - (profile.stars ?? 0))} із Закулісся` : `Купити за ${starsText(cost.stars)}`}</button>
+      {item && cost?.stars ? <button className="btn btn-primary" disabled={busy || (profile.stars ?? 0) < cost.stars} onClick={() => onBuy(item)}>{(profile.stars ?? 0) < cost.stars ? `Не вистачає: ${starsText(cost.stars - (profile.stars ?? 0))} із Задзеркалля` : `Купити за ${starsText(cost.stars)}`}</button>
        : item && cost ? <button className="btn btn-primary" disabled={busy || profile.wallet < cost.price || profile.aura < (cost.aura ?? 0)} onClick={() => onBuy(item)}>{profile.aura < (cost.aura ?? 0) ? `Потрібна аура ${cost.aura}` : profile.wallet < cost.price ? `Не вистачає ${cost.price - profile.wallet} ₴` : `Купити за ${cost.price} ₴`}</button>
         : <button className="btn btn-primary" disabled={busy || nickBad || petBad} onClick={onDone}>{busy ? 'Зберігаю…' : doneLabel}</button>}
       {prizes && stats && <OnTop><AchievementsPage stats={{ ...stats, aura: profile.aura }} onClose={() => setPrizes(false)} /></OnTop>}

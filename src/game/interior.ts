@@ -5,7 +5,7 @@ import { STAIR_CENTER, buildPlan, roomExit, type FloorId, type FloorLayout, type
 import { DEFAULT_LAYOUTS } from './floor-designs';
 import { MAZE_START, MAZE_Y } from './maze';
 
-/** `maze` is Закулісся: not on the stairs, reached by a hatch upstairs or in the cellar (see game/maze). */
+/** `maze` is Задзеркалля: not on the stairs, reached through a mirror upstairs or in the cellar (see game/maze). */
 export type InteriorFloor = 'ground' | 'upper' | 'basement' | 'maze';
 /** The floors the stairs join. */
 export const FLOORS: InteriorFloor[] = ['ground', 'upper', 'basement'];
@@ -103,7 +103,7 @@ let plans: Record<FloorId, FloorPlan> = { upper: buildPlan('upper', layouts.uppe
 export function setFloorLayouts(next: Record<FloorId, FloorLayout>, grid: GridSize | null = null): void {
   layouts = next; room = grid;
   plans = { upper: grid ? buildPlan('upper', next.upper, grid, false) : buildPlan('upper', next.upper), basement: buildPlan('basement', next.basement) };
-  treeCache.clear(); hatchCache.clear();
+  treeCache.clear(); mirrorCache.clear();
 }
 export const floorLayout = (floor: FloorId): FloorLayout => layouts[floor];
 export function floorPlan(floor: Exclude<InteriorFloor, 'ground' | 'maze'>): FloorPlan { return plans[floor]; }
@@ -129,15 +129,25 @@ export const christmasTreesOn = (floor: FloorPlan['floor']): Point[] => (THEME.c
 let mazeNav = new NavGrid(-1, 1, -1, 1, []);
 export const setMazeNav = (n: NavGrid): void => { mazeNav = n; };
 export function navForFloor(floor: InteriorFloor, stage = 0): NavGrid { return floor === 'maze' ? mazeNav : floor === 'ground' ? createNav(stage) : THEME.christmas && !(room && floor === 'upper') ? trees(floor).nav : plans[floor].nav; }
-/** The hatch into Закулісся upstairs and in the cellar: the first spot near the stairs with a free square round it. */
-const hatchCache = new Map<string, Point>();
-export function hatchAt(floor: 'upper' | 'basement'): Point {
-  const k = `${floor}/${room ? 'room' : 'bar'}`, hit = hatchCache.get(k);
+/** The mirror into Задзеркалля upstairs and in the cellar: its back to a wall, a few steps from the stairs, out of the way to them,
+ *  with room in front to stand. `yaw` is the way its glass faces. */
+const mirrorCache = new Map<string, Point & { yaw: number }>();
+export function mirrorAt(floor: 'upper' | 'basement'): Point & { yaw: number } {
+  const k = `${floor}/${room ? 'room' : 'bar'}`, hit = mirrorCache.get(k);
   if (hit) return hit;
-  const nav = navForFloor(floor), free = (x: number, z: number) => [-0.75, 0, 0.75].every((a) => [-0.75, 0, 0.75].every((b) => nav.isFree(x + a, z + b)));
-  const tries: Point[] = [{ x: 2.3, z: -11.2 }, { x: -2.3, z: -11.2 }, { x: 2.3, z: -10.2 }, { x: -2.3, z: -10.2 }, { x: 0, z: -9.4 }, { x: 2.6, z: -9 }, { x: -2.6, z: -9 }];
-  for (let r = 1; r < 12; r++) for (let a = 0; a < 16; a++) tries.push({ x: Math.cos((a / 16) * Math.PI * 2) * r, z: -9 + Math.sin((a / 16) * Math.PI * 2) * r });
-  const at = tries.find((p) => free(p.x, p.z) && !nearStairs(p, floor)) ?? landingFor(floor);
-  hatchCache.set(k, at);
+  const nav = navForFloor(floor), land = landingFor(floor), sides: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  let found: (Point & { yaw: number }) | null = null;
+  for (let r = 3; r <= 10 && !found; r += 0.5) for (let a = 0; a < 48 && !found; a++) {
+    const x = Math.round((land.x + Math.cos((a / 48) * Math.PI * 2) * r) * 4) / 4, z = Math.round((land.z + Math.sin((a / 48) * Math.PI * 2) * r) * 4) / 4;
+    if (!nav.isFree(x, z) || nearStairs({ x, z }, floor)) continue;
+    for (const [dx, dz] of sides) {
+      // A wall right behind, the glass's width free on both sides, and a free spot to stand in front that the stairs lead to.
+      const behind = !nav.isFree(x - dx * 0.35, z - dz * 0.35), wide = nav.isFree(x + dz * 0.6, z - dx * 0.6) && nav.isFree(x - dz * 0.6, z + dx * 0.6);
+      const stand = { x: x + dx * 1.1, z: z + dz * 1.1 };
+      if (behind && wide && nav.isFree(stand.x, stand.z) && nav.isFree(x + dx * 0.6, z + dz * 0.6) && nav.path(land, stand).length > 0) { found = { x, z, yaw: Math.atan2(dx, dz) }; break; }
+    }
+  }
+  const at = found ?? { ...land, yaw: 0 };
+  mirrorCache.set(k, at);
   return at;
 }

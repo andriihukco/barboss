@@ -4,7 +4,7 @@ import { type Ad, type Cocktail } from '../game/content';
 import { BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { ALL_FLOORS, FLOOR_HEIGHT, FLOORS, floorAtLevel, hatchAt, setMazeNav, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairWay, stairWayFrom, stairYaw, type InteriorFloor } from '../game/interior';
+import { ALL_FLOORS, FLOOR_HEIGHT, FLOORS, floorAtLevel, mirrorAt, setMazeNav, floorSeenAt, landingFor, nearStairs, navForFloor, nextLevel, stairEntry, stairExit, stairWay, stairWayFrom, stairYaw, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, STAIR_CENTER, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -17,7 +17,8 @@ import type { Pet } from './Pet';
 import { Backrooms } from './backrooms';
 import { InteriorWorld } from './InteriorWorld';
 import { MazeWorld, sign } from './mazeworld';
-import { CELL as MAZE_CELL, MAZE_START, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
+import { Mirror } from './mirror';
+import { CELL as MAZE_CELL, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
 import { Room } from './room';
@@ -37,7 +38,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, deathScore, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -75,6 +76,8 @@ export interface Menu { x: number; y: number; title: string; actions: [string, s
 export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snake' | 'pinball' | 'karaoke';
 /** Where a guest orders at the first counter, Пилип's. */
 const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
+/** The player asked for less motion: transitions become cuts. */
+const CALM = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
@@ -212,7 +215,7 @@ export class Engine {
     await breathe();
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
     this.maze = new MazeWorld(this.pack); this.scene.add(this.maze.root); this.maze.onRoom = (c, kind) => this.cb.onEvent({ type: 'mazeRoom', i: c.i, j: c.j, kind });
-    this.buildHatches();
+    this.buildMirrors();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.smoke = new Smoke(this.scene); this.barrier = new Barrier(this.scene); this.puffs = new Puffs(this.scene);
@@ -294,17 +297,17 @@ export class Engine {
     this.stage.street.root.visible = this.stage.room.root.visible = !room;
     if (room) {
       this.inRoom = true;
-      this.interior.apply({ version: 2, floors: { ...base.floors, upper: room.style }, layouts: { ...base.layouts, upper: room.layout } }, ROOM_GRID);
+      this.interior.apply({ version: 2, floors: { ...base.floors, upper: room.style }, layouts: { ...base.layouts, upper: room.layout } }, ROOM_GRID); this.placeMirrors();
       this.changeFloor('upper', true);
     } else {
-      this.inRoom = false; this.interior.apply(base); this.changeFloor('ground', true);
+      this.inRoom = false; this.interior.apply(base); this.changeFloor('ground', true); this.placeMirrors();
     }
   }
   applyInteriorConfig(value: unknown): void {
     if (!this.interior) throw new Error('Interior is not ready');
     // The admin changed the bar's floors: a player in a room of their own sees them when they come back.
     if (this.inRoom) { this.mainInterior = sanitizeInteriorConfig(value); return; }
-    this.interior.apply(this.mainInterior = sanitizeInteriorConfig(value));
+    this.interior.apply(this.mainInterior = sanitizeInteriorConfig(value)); this.placeMirrors();
     // The floors may have been redrawn under the player: walk on the new grid, and start from the stairs if the spot is now a wall or a table.
     if (this.currentFloor !== 'ground') {
       this.nav = navForFloor(this.currentFloor, this.stage.room.stage);
@@ -351,7 +354,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.death || this.staff || this.locked || this.ride || this.pianoKeys.active || this.climb) return;
+    if (this.death || this.staff || this.locked || this.passing || this.ride || this.pianoKeys.active || this.climb) return;
     if (this.steps) return this.stepsMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.el0.clientWidth) * 2 - 1, 1 - (y / this.el0.clientHeight) * 2), this.camera);
@@ -376,7 +379,7 @@ export class Engine {
     if (d.wall) return;
     if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) this.useStairs(menu);
-    else if (d.hatch) this.hatchMenu(menu);
+    else if (d.mirror) this.mirrorMenu(menu);
     else if (d.mazeProp) this.mazeMachine(d.mazeProp as MazeProp, menu);
     else if (d.door) this.go(out ? { x: d.entry, z: 3.2 } : { x: d.entry, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
@@ -481,23 +484,29 @@ export class Engine {
   /** `place` false keeps the hero where they stand (they walked there by the stairs). */
   private changeFloor(floor: InteriorFloor, force = false, place = true): void {
     if ((floor === this.currentFloor && !force && !this.climb && !this.steps) || !ALL_FLOORS.includes(floor)) return;
-    if (floor === 'maze') this.mazeNav(cellAt(MAZE_START.x, MAZE_START.z));
+    if (floor === 'maze') this.mazeNav(cellAt(MAZE_START.x, MAZE_START.z), true);
     if (this.climb || this.steps) { this.climb = null; this.steps = null; this.stage.stairs = false; this.player.unclimb(); }
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
     this.interior.setFloor(floor); this.mazeView(floor === 'maze');
-    for (const [f, g] of this.hatches) g.visible = f === floor;
+    for (const [f, m] of this.mirrors) m.mirror.root.visible = f === floor && !(f === 'upper' && this.inRoom);
     if (place) { this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw); } else { this.player.floor = floor; this.player.pos.y = FLOOR_HEIGHT[floor]; }
     this.marker.visible = false; this.stage.snap = place; this.stage.shadowDirty = true;
     if (floor === 'maze') this.player.yaw = MAZE_START.yaw;
   }
-  // ---- Закулісся ----
+  // ---- Задзеркалля ----
   private maze!: MazeWorld;
   /** The room the maze's walking grid was last built round. */
   private mazeAt = '';
   /** Finds sent to the server and not answered yet, and those it refused for the day's limit (they glow on, but are not sent again). */
   private mazeAsked = new Set<string>();
-  private hatches = new Map<InteriorFloor, THREE.Group>();
+  private mirrors = new Map<'upper' | 'basement', { mirror: Mirror; at: { x: number; z: number }; yaw: number; stand: { x: number; z: number } }>();
+  private mazeMirror!: Mirror;
+  /** The floor whose mirror the hero came through: «Повернутися» brings them out of it. */
+  private mazeFrom: 'upper' | 'basement' | null = null;
+  /** Going through a mirror: the hero is walked, nothing else moves them. */
+  private passing = false;
+  private veil: HTMLDivElement | null = null;
   /** Sends a pickup to the server; the hall sets it. */
   askFind: (id: string) => void = () => undefined;
   get inMaze(): boolean { return this.currentFloor === 'maze'; }
@@ -507,23 +516,30 @@ export class Engine {
     this.maze.setSeed(seed); this.mazeAsked.clear(); this.mazeAt = '';
     if (this.inMaze) this.leaveMaze();
   }
-  /** Down the hatch. */
+  /** Straight in, without a mirror (tests and the admin): the hero stands in the first room. */
   enterMaze(): void {
     if (!this.maze.seed || this.inMaze) return;
-    this.cb.onMenu(null); this.changeFloor('maze', true);
+    this.cb.onMenu(null); this.changeFloor('maze', true); this.mazeMirror.reset();
     this.spawnAt(MAZE_START, MAZE_START.yaw); this.stage.look(0);
     this.cb.onEvent({ type: 'maze', on: true });
   }
-  /** «Повернутися»: back to the stairs on the ground floor, from anywhere in the maze. */
-  leaveMaze(): void {
-    if (!this.inMaze) return;
-    this.changeFloor('ground', true);
-    this.cb.onEvent({ type: 'maze', on: false });
+  /** «Повернутися»: out of the mirror the hero came in by (a flash, they step out of the glass), or at the stairs if there is none. */
+  async leaveMaze(): Promise<void> {
+    if (!this.inMaze || this.passing) return;
+    const from = this.mazeFrom, m = from ? this.mirrors.get(from) : null;
+    if (!from || !m) { this.changeFloor('ground', true); this.cb.onEvent({ type: 'maze', on: false }); return; }
+    this.passing = true; this.player.stop(); glassStep(false);
+    await this.flash(true, 320);
+    this.changeFloor(from, true); this.mazeFrom = null;
+    this.player.place({ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }, m.yaw); this.stage.look(m.yaw);
+    m.mirror.ripple(); this.cb.onEvent({ type: 'maze', on: false });
+    await this.wait(60); void this.flash(false, 480);
+    this.player.stroll([m.stand], () => { this.passing = false; });
   }
   /** Next to a friend in the maze (the server checked the friendship and sent where they stand). */
   mazeJump(x: number, z: number): void {
     if (!this.inMaze) return;
-    this.player.stop(); this.mazeNav(cellAt(x, z)); this.spawnAt({ x, z }, this.player.yaw); this.stage.snap = true;
+    this.player.stop(); this.maze.recentre(); this.mazeNav(cellAt(x, z), true); this.spawnAt({ x, z }, this.player.yaw); this.stage.snap = true;
   }
   /** The server's answer to a pickup: kept, refused (it comes back, and may be tried again) or over the day's limit (it stays, and is not sent again). */
   mazeAnswer(id: string, state: 'ok' | 'no' | 'limit'): void {
@@ -541,13 +557,15 @@ export class Engine {
   mazeGone(id: string): void { this.maze.take(id); }
   private mazeView(on: boolean): void {
     this.maze.show(on); this.back.root.visible = this.interior.root.visible = this.doors.root.visible = !on;
+    this.stage.mazeSeed = this.maze.seed;
     this.stage.setMaze(on ? this.maze.fogColor(cellAt(MAZE_START.x, MAZE_START.z)) : null);
     if (on) this.mazeAt = '';
   }
   /** The walking grid round room `c`, as far as people are seen: walls and furniture come from the seed. */
-  private mazeNav(c: MazeCell): void {
-    const k = `${c.i},${c.j}`;
-    if (k === this.mazeAt) return;
+  private mazeNav(c: MazeCell, now = false): void {
+    const k = `${c.i},${c.j}`, [ai, aj] = this.mazeAt ? this.mazeAt.split(',').map(Number) : [NaN, NaN];
+    // It reaches 3.5 rooms each way, so it is built again only two rooms on (a tap lands at most about 3 rooms away, in the fog).
+    if (k === this.mazeAt || (!now && Math.max(Math.abs(c.i - ai), Math.abs(c.j - aj)) < 2)) return;
     this.mazeAt = k;
     const r = 3.5 * MAZE_CELL, { x, z } = cellCenter(c), seed = this.maze.seed, walls = new Map<string, ReturnType<typeof wallsOf>>();
     // Each room's walls are worked out once for the whole grid, not once for every one of its cells.
@@ -564,38 +582,81 @@ export class Engine {
   /** Per frame in the maze: rooms round the hero, the grid, the fog's colour, finds underfoot, and only nearby people. */
   private mazeFrame(dt: number, t: number): void {
     const p = this.player.pos, c = cellAt(p.x, p.z);
-    this.maze.update(dt, p, t);
+    const building = this.maze.update(dt, p, t);
+    // The mirror the hero stepped out of fades once they have walked away from it.
+    if (!this.passing && !this.mazeMirror.gone && Math.hypot(p.x - MAZE_MIRROR.x, p.z - MAZE_MIRROR.z) > 1.4) this.mazeMirror.vanish();
+    this.mazeMirror.update(dt, p, CALM());
     if (this.climb) return;
-    this.mazeNav(c);
+    // The walking grid covers 3.5 rooms each way, so it can wait a frame or two for the rooms: never both in one frame.
+    if (!building) this.mazeNav(c);
     if (this.stage.maze) this.stage.setMaze(this.maze.fogColor(c));
     const f = this.maze.near(p);
     if (f && !this.maze.taken.has(f.id) && !this.mazeAsked.has(f.id)) { this.mazeAsked.add(f.id); this.maze.take(f.id); this.askFind(f.id); this.cb.onEvent({ type: 'mazeFind', id: f.id, kind: f.kind }); }
     for (const r of this.remotes.values()) if (r.sim.floor === 'maze') r.sim.holder.visible = !r.away && nearRooms(cellAt(r.sim.pos.x, r.sim.pos.z), c);
   }
-  /** The hatches into the maze: upstairs and in the cellar, a glowing trapdoor with a sign. */
-  private buildHatches(): void {
+  /** The mirrors into Задзеркалля: upstairs and in the cellar, backs to a wall near the stairs; and the one in the maze's first room. */
+  private buildMirrors(): void {
     for (const floor of ['upper', 'basement'] as const) {
-      const at = hatchAt(floor), y = FLOOR_HEIGHT[floor], g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: '#5a4128' }), light = new THREE.MeshBasicMaterial({ color: '#ffe7a0' });
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 1.2), wood), lid = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.03, 0.98), light);
-      frame.position.set(at.x, y + 0.02, at.z); lid.position.set(at.x, y + 0.05, at.z);
-      const label = sign('ЗАКУЛІССЯ', 1.1, 0.26); label.position.set(at.x, y + 1.9, at.z);
-      const pick = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.6, 1.3), new THREE.MeshBasicMaterial({ visible: false }));
-      pick.position.set(at.x, y + 0.3, at.z); pick.userData = { hatch: floor, floorLayer: floor };
-      g.add(frame, lid, label, pick); g.visible = floor === this.currentFloor;
-      this.scene.add(g); this.clickables.push(pick); this.hatches.set(floor, g);
+      const mirror = new Mirror();
+      const label = sign('ЗАДЗЕРКАЛЛЯ', 1.2, 0.26); label.position.set(0, 2.5, 0.03); mirror.root.add(label);
+      const pick = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+      pick.position.set(0, 1.15, 0.1); pick.userData = { mirror: floor, floorLayer: floor }; mirror.root.add(pick);
+      mirror.root.visible = floor === this.currentFloor;
+      this.scene.add(mirror.root); this.clickables.push(pick);
+      this.mirrors.set(floor, { mirror, at: { x: 0, z: 0 }, yaw: 0, stand: { x: 0, z: 0 } });
+    }
+    this.placeMirrors();
+    this.mazeMirror = new Mirror(false);
+    this.mazeMirror.root.position.set(MAZE_MIRROR.x, MAZE_Y, MAZE_MIRROR.z);
+    this.maze.root.add(this.mazeMirror.root);
+  }
+  /** Stands each mirror at its wall; again whenever the floors' layout changes (an admin's plan, a player's room upstairs). */
+  private placeMirrors(): void {
+    for (const [floor, m] of this.mirrors) {
+      const { yaw, ...at } = mirrorAt(floor);
+      m.at = at; m.yaw = yaw; m.stand = { x: at.x + Math.sin(yaw) * 1.1, z: at.z + Math.cos(yaw) * 1.1 };
+      m.mirror.root.position.set(at.x, FLOOR_HEIGHT[floor], at.z); m.mirror.root.rotation.y = yaw;
     }
   }
-  private nearHatch(): boolean {
-    const f = this.currentFloor;
-    if (f !== 'upper' && f !== 'basement') return false;
-    const at = hatchAt(f); return Math.hypot(this.player.pos.x - at.x, this.player.pos.z - at.z) < 1.5;
+  private nearMirror(): boolean {
+    const f = this.currentFloor, m = f === 'upper' || f === 'basement' ? this.mirrors.get(f) : null;
+    return !!m && m.mirror.root.visible && Math.hypot(this.player.pos.x - m.stand.x, this.player.pos.z - m.stand.z) < 1.4;
   }
-  private hatchMenu(menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
-    const f = this.currentFloor;
-    if (f !== 'upper' && f !== 'basement') return;
-    const at = hatchAt(f);
-    menu('Люк у Закулісся', [['go', 'Спуститися в Закулісся']], () => this.go(at, () => this.enterMaze()));
+  private mirrorMenu(menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
+    const f = this.currentFloor, m = f === 'upper' || f === 'basement' ? this.mirrors.get(f) : null;
+    if (!m || !m.mirror.root.visible || f === 'ground' || f === 'maze') return;
+    menu('Дзеркало', [['go', 'Увійти в Задзеркалля']], () => this.go(m.stand, () => this.stepIn(f)));
   }
+  /** A white flash over the scene while the hero goes through the glass; with reduced motion it is a cut. */
+  private flash(on: boolean, ms: number): Promise<void> {
+    const calm = CALM();
+    if (!this.veil) {
+      this.veil = document.createElement('div');
+      Object.assign(this.veil.style, { position: 'absolute', inset: '0', background: 'radial-gradient(circle, #ffffff 0%, #e8f6ff 60%, #cfe6f5 100%)', opacity: '0', pointerEvents: 'none', zIndex: '5' });
+      this.el0.append(this.veil);
+    }
+    this.veil.style.transition = calm ? 'none' : `opacity ${ms}ms ease-in-out`;
+    this.veil.style.opacity = on ? '1' : '0';
+    return new Promise((r) => setTimeout(r, calm ? 0 : ms));
+  }
+  /** Into the mirror: the hero walks into the glass, it ripples, a flash, and they step out of the mirror in the maze's first room. */
+  private async stepIn(from: 'upper' | 'basement'): Promise<void> {
+    const m = this.mirrors.get(from);
+    if (!m || this.passing || !this.maze.seed || this.inMaze) return;
+    this.passing = true; this.cb.onMenu(null); this.player.stop();
+    this.player.place(m.stand, m.yaw + Math.PI);
+    m.mirror.ripple(); glassStep(true);
+    this.player.stroll([{ x: m.at.x + Math.sin(m.yaw) * 0.05, z: m.at.z + Math.cos(m.yaw) * 0.05 }]);
+    await this.wait(500); await this.flash(true, 380);
+    this.mazeFrom = from;
+    this.changeFloor('maze', true);
+    this.mazeMirror.reset(); this.mazeMirror.ripple();
+    this.player.place({ x: MAZE_MIRROR.x, z: MAZE_MIRROR.z + 0.1 }, 0); this.stage.look(0);
+    this.cb.onEvent({ type: 'maze', on: true });
+    await this.wait(60); void this.flash(false, 520);
+    this.player.stroll([{ x: MAZE_START.x, z: MAZE_START.z }], () => { this.passing = false; });
+  }
+  private wait(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
   /** A machine in a maze room: the same game as in the bar. */
   private mazeMachine(p: MazeProp, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
     if (!p.act || !p.spot) return;
@@ -730,12 +791,12 @@ export class Engine {
   }
   /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
   act(): void {
-    if (this.pianoKeys.active || this.climb) return;
+    if (this.pianoKeys.active || this.climb || this.passing) return;
     if (this.riding) return this.getOff();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (this.steps) return this.stepsMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
-    if (this.nearHatch()) return this.hatchMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
+    if (this.nearMirror()) return this.mirrorMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if ('pet' in f) this.strokeCat();
@@ -879,7 +940,7 @@ export class Engine {
   }
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
-    if (this.staff || this.locked || this.pianoKeys.active || this.climb) return;
+    if (this.staff || this.locked || this.passing || this.pianoKeys.active || this.climb) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
     const on = (x !== 0 || z !== 0) && !this.singing;
@@ -1396,6 +1457,7 @@ export class Engine {
     if (this.stage.street.update(dt, everyone, cam) && play && this.crossing) this.cb.onEvent({ type: 'door' });
     this.doors.update(dt, this.pick(this.onGround, everyone, (s) => this.currentFloor === 'ground' && s.floor === 'ground'));
     if (this.inMaze) this.mazeFrame(dt, t);
+    else { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
     this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;

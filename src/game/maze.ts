@@ -1,4 +1,4 @@
-/** Закулісся: an endless layer of rooms under the bar. Everything here is worked out from a seed and a room's place, so the
+/** Задзеркалля: an endless layer of rooms under the bar. Everything here is worked out from a seed and a room's place, so the
  * browser and the server build the same rooms without sending them: room (i, j) is the same for everybody on the same day. */
 import type { Point, Rect } from './logic';
 
@@ -163,6 +163,27 @@ export function wallsOf(seed: number, c: Cell): Rect[] {
   for (const p of propsOf(seed, c)) out.push({ x: p.x, z: p.z, w: p.w, d: p.d });
   return out;
 }
+/** The top of a doorway; above it a strip of wall. */
+export const DOOR_TOP = 2.15;
+/** What stops the camera round room `c` and its neighbours: the walls (not the furniture) and the strip above every doorway; heights from the maze floor. */
+export function lensWalls(seed: number, c: Cell): { x: number; z: number; w: number; d: number; y0: number; y1: number }[] {
+  const out: { x: number; z: number; w: number; d: number; y0: number; y1: number }[] = [];
+  for (const r of around(c, 1)) {
+    const { x, z } = cellCenter(r), h = CELL / 2, o = doorsOf(seed, r), side = DOOR / 2;
+    // Each room gives its north and west sides; the south and east ones are its neighbours' (all 9 rooms' own sides, plus the far edges).
+    const piece = (cx: number, cz: number, along: 'x' | 'z', open: boolean): void => {
+      const box = (px: number, pz: number, len: number, y0: number, y1: number) => out.push(along === 'x' ? { x: px, z: pz, w: len, d: WALL_T, y0, y1 } : { x: px, z: pz, w: WALL_T, d: len, y0, y1 });
+      if (!open) return void box(cx, cz, CELL + WALL_T, 0, MAZE_H);
+      const len = h - side, mid = side + len / 2;
+      for (const k of [-1, 1]) box(along === 'x' ? cx + k * mid : cx, along === 'x' ? cz : cz + k * mid, len + WALL_T / 2, 0, MAZE_H);
+      box(cx, cz, DOOR, DOOR_TOP, MAZE_H);
+    };
+    piece(x, z - h, 'x', o.n); piece(x - h, z, 'z', o.w);
+    if (r.j === c.j + 1) piece(x, z + h, 'x', o.s);
+    if (r.i === c.i + 1) piece(x + h, z, 'z', o.e);
+  }
+  return out;
+}
 /** Whether a point in the maze is inside a wall or a piece of furniture, with `pad` metres kept from both. */
 export function mazeBlocked(seed: number, x: number, z: number, pad = 0.2): boolean {
   const c = cellAt(x, z);
@@ -184,4 +205,6 @@ export function mazePianoNear(seed: number, x: number, z: number): boolean {
   return propsOf(seed, c).some((p) => p.act === 'piano' && p.spot && Math.hypot(p.spot.x - x, p.spot.z - z) < 2.2);
 }
 /** Where a player arrives in the maze: the entrance room, a little apart from the others. */
-export const MAZE_START: Point & { yaw: number } = { x: 0, z: 1.2, yaw: Math.PI };
+/** The mirror on the first room's north wall, facing in: everybody steps out of it, and walks to MAZE_START. */
+export const MAZE_MIRROR: Point = { x: 1.9, z: -CELL / 2 + WALL_T / 2 + 0.06 };
+export const MAZE_START: Point & { yaw: number } = { x: 1.9, z: -1.1, yaw: 0 };

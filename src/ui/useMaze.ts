@@ -12,7 +12,7 @@ const readDay = (): { day: number; finds: number; stars: number } => {
   try { const d = JSON.parse(localStorage.getItem(DAY_KEY) ?? '') as { day: number; finds: number; stars: number }; if (d.day === mazeDay()) return d; } catch { /* nothing saved */ }
   return { day: mazeDay(), finds: 0, stars: 0 };
 };
-const GO_ERRORS: Record<string, string> = { not_here: 'Друга вже немає в Закуліссі', not_friend: 'Піти можна лише до друзів' };
+const GO_ERRORS: Record<string, string> = { not_here: 'Друга вже немає в Задзеркаллі', not_friend: 'Піти можна лише до друзів' };
 
 /** Everything the maze panel shows: room, finds of the day, the last find, friends in the maze. Events come from the engine and the hall. */
 export function useMaze(engine: RefObject<Engine | null>, hall: RefObject<Hall | null>, friends: Friend[] | null, setProfile: Dispatch<SetStateAction<Profile | null>>) {

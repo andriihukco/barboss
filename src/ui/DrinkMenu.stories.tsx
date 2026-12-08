@@ -4,7 +4,7 @@ import { EMPTY_PROFILE_DETAILS } from '../models/profile';
 import type { Profile } from '../net/store';
 import { DrinkMenu } from './Modals';
 
-// DrinkMenu lives in Modals.tsx; these stories show the cocktail list with the secret cocktails from Закулісся.
+// DrinkMenu lives in Modals.tsx; these stories show the cocktail list with the secret cocktails from Задзеркалля.
 const no = () => undefined;
 const profile: Profile = { ...EMPTY_PROFILE_DETAILS, welcomed: true, adult: true, wallet: 180, cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, bag: { 'secret-zoriana-nich': 1 }, stars: 3, finds: { 'star-cherry': 2, 'silver-mint': 1, 'night-lime': 1 }, appearance: DEFAULT_APPEARANCE, nick: 'Оксана', aura: 3, owned: [] };
 const meta = { title: 'Бар/Меню коктейлів', component: DrinkMenu, decorators: [(S) => <div style={{ position: 'relative', height: 760 }}><S /></div>], args: { profile, busy: false, title: 'Коктейлі', guests: 2, onBuy: no, onRound: no, onBrew: no, onClose: no } } satisfies Meta<typeof DrinkMenu>;

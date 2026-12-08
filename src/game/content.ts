@@ -24,7 +24,7 @@ export const COCKTAILS: Cocktail[] = [
   { id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
 ];
 
-/** Secret cocktails: one ingredient found in Закулісся and a few stars (never money). Made at the bar, drunk from the bag.
+/** Secret cocktails: one ingredient found in Задзеркалля and a few stars (never money). Made at the bar, drunk from the bag.
  *  `need` is the find (game/maze FIND); the server holds the same list (server/migrations/048_maze.sql brew_secret). */
 export interface Secret extends Cocktail { need: 'star-cherry' | 'silver-mint' | 'night-lime' | 'fire-pepper' | 'gold-honey'; stars: number; note: string; gives: Partial<Needs> }
 export const SECRETS: Secret[] = [
