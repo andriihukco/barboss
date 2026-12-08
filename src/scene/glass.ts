@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Cocktail } from '../game/content';
 
+/** A glass in the hand is a little larger than life: it reads across the hall. */
+export const GLASS_SCALE = 1.2;
 const glass = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 });
 /** One material for every glass: whoever disposes a glass must leave it alone. */
 glass.userData.shared = true;
