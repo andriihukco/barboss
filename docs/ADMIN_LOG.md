@@ -19,3 +19,4 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: unreleased | A browser could claim the dice and board-game prizes without playing; only 'dishes' can be claimed now | server/social.ts, tests/trust.test.ts
 2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.4.1 | Cut v1.4.1 for production | CHANGELOG.md, package.json
 2026-12-09 | [3D] | [SCOPE: SMALL] | Release: unreleased | Performance check passes again: stair spiders instanced (131 to 119 draws); draw baseline set to the new content | src/scene/stairdecor.ts, src/scene/InteriorWorld.ts, scripts/perf.json
+2026-12-09 | [3D] | [SCOPE: SMALL] | Release: v1.4.2 | Cut v1.4.2 for production | CHANGELOG.md, package.json
