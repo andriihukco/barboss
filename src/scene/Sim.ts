@@ -183,6 +183,8 @@ export class Sim {
     }
   }
   sit(seat: Seat): void { this.seat = seat; this.animator.seated = true; this.animator.pose = 'idle'; this.yaw = seat.yaw; }
+  /** Holds the current act where it is for `dt` more seconds: a drag kept at the lips while its button is held. */
+  extend(dt: number): void { if (this.timer > 0) { this.timer += dt; this.animator.hold(dt); } }
   act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
 
   /** What is in the right hand now. */

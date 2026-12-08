@@ -29,18 +29,18 @@ import { Puffs } from './puff';
 import { heldOf } from './held';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
-import type { Lighter, Smokable } from '../game/smoking';
+import { DRAW, coughAt, drawHurt, type Lighter, type Smokable } from '../game/smoking';
 import { Drink, type DrinkState, type GlassPlace } from './drink';
-import { DrinkerHand } from './drinkHand';
+import type { DrinkerHand } from './drinkHand';
 import { AimArc } from './aim';
 import { glassMesh, setLevel } from './glass';
-import { SmokerHand } from './hand';
+import type { SmokerHand } from './hand';
 import { EMOTES } from './emotes';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -1048,8 +1048,9 @@ export class Engine {
     this.did('drink');
     // The glass goes in the left hand: a cigarette in the right one stays lit.
     this.dropGlass();
-    this.glass = new Drink(this.player, c, () => this.currentFloor === 'ground' && nearDishTable(this.player.pos), () => this.cig?.rest());
-    this.drinkHand?.dispose(); this.drinkHand = new DrinkerHand(this.player.appearance, c); this.scene.add(this.drinkHand.group);
+    this.glass = new Drink(this.player, c, () => this.currentFloor === 'ground' && nearDishTable(this.player.pos), () => this.cig?.resume());
+    const g = this.glass;
+    void import('./drinkHand').then(({ DrinkerHand: H }) => { if (this.glass !== g) return; this.drinkHand?.dispose(); this.drinkHand = new H(this.player.appearance, c); this.scene.add(this.drinkHand.group); });
     this.eyesOn(); this.pushHud();
   }
   /** One sip: the needs a whole glass used to give, a fifth at a time. */
@@ -1071,20 +1072,43 @@ export class Engine {
   private eyesOn(): void { if (!this.stage.first) { this.heldEyes = true; this.stage.setFirst(true); } }
   // ---- smoking and health ----
   private hurt(d: Partial<Body>): void { this.body = change(this.body, d); saveBody(this.body); }
-  /** Lights a cigarette, a heated stick or the vape: the server has already taken one out of the pocket. */
+  /**
+   * Starts smoking. A cigarette's pack comes out and the player goes on step by step (`takeCig`, `takeLighter`, `strike`); a heated stick
+   * or the vape warms up by itself, the server having already taken one out of the pocket.
+   */
   smokeCigarette(kind: Smokable = 'cig', lighter: Lighter = 'matches'): void {
     if (this.cig) return;
     this.getOff(); this.cig = new Cigarette(this.player, kind, lighter); track.cig();
     // It is smoked through the player's own eyes: the hand brings it to the lips.
     this.eyesOn();
-    this.hand?.dispose(); this.hand = new SmokerHand(this.player.appearance, kind, lighter); this.scene.add(this.hand.group);
+    // The first-person hands load the first time they are needed, so they cost the first screen nothing.
+    const c = this.cig;
+    void import('./hand').then(({ SmokerHand: H }) => { if (this.cig !== c) return; this.hand?.dispose(); this.hand = new H(this.player.appearance, kind, lighter); this.scene.add(this.hand.group); });
   }
   /** Something is already lit: a second one waits. */
   get smoking(): boolean { return !!this.cig; }
-  puff(): void { if (this.glass?.state.busy) return; if (this.cig?.puff()) { this.hurt({ lungs: -1.5 }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); } }
+  /** What is smoked now, if anything: switching to something else puts it out first. */
+  get smokingKind(): Smokable | null { return this.cig?.kind ?? null; }
+  /** Puts out whatever is smoked, at once and without a word (the player picked something else to smoke). */
+  putOut(): void { const c = this.cig; if (!c) return; c.toss(null); this.cig = null; this.aimArc.hide(); this.hand?.dispose(); this.hand = null; this.pushHud(); }
+  /** One cigarette out of the pack into the fingers: the server has counted it. */
+  takeCig(): void { if (this.cig?.take()) this.pushHud(); }
+  /** The lighter or the matches into the other hand. */
+  takeLighter(): void { if (this.cig?.fire()) this.pushHud(); }
+  /** The flame to the tip. */
+  strike(): void { if (this.cig?.strike()) this.pushHud(); }
+  /** The puff button pressed (`on`) or let go. A tap is a short puff; held, every second costs the lungs more, until the cough. */
+  draw(on: boolean): void {
+    const c = this.cig;
+    if (!c) return;
+    if (!on) { const s = c.state; if (s.drawing) { c.draw(false); this.hurt({ lungs: -drawHurt(s.held) }); this.pushHud(); } return; }
+    if (this.glass?.state.busy) return;
+    c.coughAt = coughAt(this.body.lungs);
+    if (c.draw(true)) { this.hurt({ lungs: -DRAW.tapHurts }); this.needs = addNeeds(this.needs, { fun: 2, social: 1, energy: -1 }); this.pushHud(); }
+  }
   tapAsh(): void { this.cig?.tap(); }
-  /** The vape goes back into the pocket. */
-  putAway(): void { if (this.cig && !this.cig.state.busy) this.cig.putAway(); }
+  /** The vape goes back into the pocket, and so does a pack nothing was taken from (then it does not count as smoked). */
+  putAway(): void { if (this.cig && !this.cig.state.busy) this.cig.putAway(!this.cig.unopened); }
   /** «Кинути бичок»: the next drag on the scene aims the throw; pressed again, it is put off. */
   aimButt(on: boolean): void {
     const c = this.cig;
@@ -1431,6 +1455,7 @@ export class Engine {
     if (this.cig) {
       const c = this.cig;
       c.update(dt);
+      if (c.coughed) { c.coughed = false; cough(); this.hurt({ lungs: -(drawHurt(c.state.held) + DRAW.coughHurts) }); this.pushHud(); }
       if (c.gone) {
         this.cig = null; this.aimArc.hide();
         if (c.butt) this.cb.onEvent({ type: 'butt', place: c.butt, at: c.landed });
@@ -1444,7 +1469,7 @@ export class Engine {
     }
     if (this.drinkHand) {
       const on = !!this.glass && this.stage.eyes && !this.ride;
-      this.drinkHand.update(dt, this.camera, on, this.player.animator.pose, this.player.animator.began, this.glass?.left ?? 0, this.player.moving || this.walkingKeys, !!this.cig && this.cig.state.lit < 1 && this.cig.kind === 'cig');
+      this.drinkHand.update(dt, this.camera, on, this.player.animator.pose, this.player.animator.began, this.glass?.left ?? 0, this.player.moving || this.walkingKeys, !!this.cig && this.cig.kind === 'cig' && (this.cig.state.stage === 'fire' || this.cig.state.stage === 'lighting'));
       if (!this.glass) { this.drinkHand.dispose(); this.drinkHand = null; }
     }
     if (this.heldEyes && !this.cig && !this.glass) { this.heldEyes = false; this.stage.setFirst(false); }

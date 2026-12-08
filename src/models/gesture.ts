@@ -77,9 +77,9 @@ const palm = new THREE.Vector3(), fing = new THREE.Vector3(), thumb = new THREE.
 const inv = new THREE.Quaternion(), qq = new THREE.Quaternion();
 
 /** Poses in which a glass is simply carried in the left hand; a sip is drawn on top of `drink` and `sip`. Smoking is done with the other hand. */
-const CARRY: ReadonlySet<Pose> = new Set<Pose>(['idle', 'walk', 'run', 'talk', 'drink', 'sip', 'sad', 'shrug', 'cig', 'puff', 'ash', 'flick', 'bin', 'light']);
+const CARRY: ReadonlySet<Pose> = new Set<Pose>(['idle', 'walk', 'run', 'talk', 'drink', 'sip', 'sad', 'shrug', 'cig', 'puff', 'ash', 'flick', 'bin', 'light', 'cough']);
 /** Poses in which a cigarette (or a heater, or a vape) stays in the right hand. */
-const SMOKES: ReadonlySet<Pose> = new Set<Pose>(['cig', 'smoke', 'puff', 'ash', 'light', 'sip', 'drink']);
+const SMOKES: ReadonlySet<Pose> = new Set<Pose>(['cig', 'smoke', 'puff', 'ash', 'light', 'sip', 'drink', 'cough']);
 /** Gestures that put a hand to the face; done with the left hand when the right one holds a glass. */
 const FACEWORK: ReadonlySet<Pose> = new Set<Pose>(['think', 'facepalm', 'salute']);
 

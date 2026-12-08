@@ -20,7 +20,7 @@ export function Inventory({ profile, busy, onUse, onPhone, onClose }: { profile:
         : <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {items.map((c) => (
             <li key={c.id}>
-              <button className="relative flex h-full w-full flex-col items-center rounded-2xl border border-black/20 bg-white/60 p-2 text-center enabled:hover:bg-white enabled:active:translate-y-px disabled:opacity-80" disabled={busy || c.kind === 'pet' || c.kind === 'gear'} aria-label={`${c.name}: ${c.count}`} onClick={() => onUse(c)}>
+              <button className="relative flex h-full w-full flex-col items-center rounded-2xl border border-black/20 bg-white/60 p-2 text-center enabled:hover:bg-white enabled:active:translate-y-px disabled:opacity-80" disabled={busy || c.kind === 'pet'} aria-label={`${c.name}: ${c.count}`} onClick={() => onUse(c)}>
                 <Shot of={{ goods: c.shot }} className="h-20 w-full" />
                 <span className="absolute right-1 top-1 rounded-full bg-cherry px-1.5 text-xs font-black text-white">{c.count}</span>
                 <b className="mt-1 leading-tight">{c.name}</b>
