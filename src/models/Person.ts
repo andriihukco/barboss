@@ -3,11 +3,12 @@ import type { Appearance } from './look';
 import { extra } from './extras';
 import { HAND, HandRig, handIndex, plainWrist, wristRing, type HandBody } from './hands';
 import { outerMesh } from './outer';
+import { wearDesigns } from './patterns';
 import { chestPrint } from './print';
 import type { Pack, Piece } from './pack';
 
-export const personMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-export const personOutside = new THREE.MeshLambertMaterial({ vertexColors: true });
+export const personMaterial = wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const personOutside = wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const lum = (c: THREE.Color) => Math.max(0.004, c.r * 0.3 + c.g * 0.59 + c.b * 0.11);
 
 /** Colours of one piece after the player's choices. Shades keep their distance from the main colour. */
@@ -59,7 +60,16 @@ export class Person {
     if (hair) parts.push([hair, false]);
     if (h.glasses[look.glasses]) parts.push([h.glasses[look.glasses], false]);
     if (h.beards[look.beard]) parts.push([h.beards[look.beard], false]);
-    const coat = outerMesh(look, (n) => h.bones.indexOf(n));
+    // The lowest point of the shirt or jacket (palette parts 3, 4 and 7), so a jumper over it is long enough to cover it.
+    const bodyCols = pack.u8(body.c), bodyPos = pack.positions(body), upper = new Set(body.pal.flatMap(([, part], k) => (part === 3 || part === 4 || part === 7 ? [k] : [])));
+    let top = Infinity;
+    for (let i = 0; i < bodyCols.length; i++) if (upper.has(bodyCols[i]) && bodyPos[i * 3 + 1] > this.hip - 0.25) top = Math.min(top, bodyPos[i * 3 + 1]);
+    // Outerwear and scarves are measured on the outfit under them, in its rest pose, before the body is scaled.
+    // The top of the trousers or skirt: a shirt below it lies over them, so it can be hidden under a closed garment without leaving a hole.
+    const lower = new Set(body.pal.flatMap(([, part], k) => (part === 5 ? [k] : [])));
+    let waist = -Infinity;
+    for (let i = 0; i < bodyCols.length; i++) if (lower.has(bodyCols[i])) waist = Math.max(waist, bodyPos[i * 3 + 1]);
+    const coat = outerMesh(look, (n) => h.bones.indexOf(n), { pos: bodyPos, top: Number.isFinite(top) ? top : undefined, ji: pack.u8(body.j!), wi: pack.u8(body.w!), count: body.c[1], idx: pack.u16(body.i), upper: Uint8Array.from(bodyCols, (c, i) => (upper.has(c) && bodyPos[i * 3 + 1] < waist - 0.01 ? 1 : 0)), key: body, at: (n) => list[h.bones.indexOf(n)].getWorldPosition(new THREE.Vector3()).divideScalar(this.fit) });
     const verts = parts.reduce((s, [p]) => s + p.c[1], 0) + (coat ? coat.col.length / 3 : 0), tris = parts.reduce((s, [p]) => s + p.i[1], 0) + (coat ? coat.idx.length : 0);
     const all = verts + 2 * HAND.verts, pos = new Float32Array(all * 3), nor = new Float32Array(all * 3), col = new Float32Array(all * 3), ji = new Uint8Array(all * 4), wi = new Uint8Array(all * 4), idx = new Uint16Array(tris + 2 * HAND.index);
     // The pack's hands are fixed lumps: their skin is left out, and hands made in code take their place (see hands.ts).
@@ -77,23 +87,19 @@ export class Person {
       // Corners of the hand's own skin: mostly on a hand bone and skin coloured. A triangle with all three is left out.
       const hand = J && W ? new Uint8Array(C.length) : null;
       if (hand) for (let i = 0; i < C.length; i++) { const main = W![i] >= 128 ? J![i * 2] : J![i * 2 + 1], part = p.pal[C[i]][1]; hand[i] = +((main === RH || main === LH) && (part === 1 || part === 9)); }
+      // The outfit under a closed garment is never seen: its triangles collapse to a point, so it cannot poke through the cloth.
+      const hidden = own ? coat?.hidden : undefined;
       let kept = 0;
       for (let i = 0; i < I.length; i += 3) {
         if (hand && hand[I[i]] & hand[I[i + 1]] & hand[I[i + 2]]) { skin ??= cols[C[I[i]]]; continue; }
-        idx[t0 + kept++] = I[i] + v0; idx[t0 + kept++] = I[i + 1] + v0; idx[t0 + kept++] = I[i + 2] + v0;
+        const o = t0 + kept; kept += 3;
+        idx[o] = I[i] + v0; idx[o + 1] = I[i + 1] + v0; idx[o + 2] = I[i + 2] + v0;
+        if (hidden && hidden[I[i]] && hidden[I[i + 1]] && hidden[I[i + 2]]) idx[o + 1] = idx[o + 2] = idx[o];
       }
       v0 += C.length; t0 += kept;
     }
     if (coat) {
       pos.set(coat.pos, v0 * 3); nor.set(coat.nor, v0 * 3); col.set(coat.col, v0 * 3); ji.set(coat.ji, v0 * 4); wi.set(coat.wi, v0 * 4);
-      // The garment moves with the body under it: every point takes the bones and weights of the nearest body vertex, so a seated or bent hero does not stretch or fold the cloth.
-      const nb = body.c[1];
-      for (let c = 0, n = coat.col.length / 3; c < n; c++) {
-        let best = 0, bd = Infinity;
-        const x = coat.pos[c * 3], y = coat.pos[c * 3 + 1], z = coat.pos[c * 3 + 2];
-        for (let b = 0; b < nb; b++) { const dx = pos[b * 3] - x, dy = pos[b * 3 + 1] - y, dz = pos[b * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = b; } }
-        for (let k = 0; k < 4; k++) { ji[(v0 + c) * 4 + k] = ji[best * 4 + k]; wi[(v0 + c) * 4 + k] = wi[best * 4 + k]; }
-      }
       for (let i = 0; i < coat.idx.length; i++) idx[t0 + i] = coat.idx[i] + v0;
     }
     // The hands go last, after everything the pack and the coat put in.
@@ -118,6 +124,12 @@ export class Person {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(wi, 4, true)); g.setIndex(new THREE.BufferAttribute(idx.subarray(0, th + 2 * ring.length), 1));
     this.hands = new HandRig(g, `${look.outfit}|${this.fit.toFixed(3)}`, hands);
+    // Knitted and printed designs: only the outerwear carries them, the rest of the body stays plain.
+    if (coat?.motif.some((m) => m > 0)) {
+      const uv = new Float32Array(all * 2), motif = new Float32Array(all);
+      uv.set(coat.uv, v0 * 2); motif.set(coat.motif, v0);
+      g.setAttribute('wearUv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('wearMotif', new THREE.BufferAttribute(motif, 1));
+    }
     this.mesh = new THREE.SkinnedMesh(g, personMaterial);
     // Fixed bounds: cheaper than measuring the pose, and wide enough for every pose.
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);

@@ -26,7 +26,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
   let pendingGo: { room: string; token?: string } | null = null, heard = false;
   let ws: WebSocket, take = !!control.take, gone = false, tries = 0, last = '', sentAt = 0, again = 0, me = '', mine = { mic: false, ear: true };
   const looks = new Map<string, Appearance>(), send = (m: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-  const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, floor: p.floor ?? 'ground', pose: POSES.includes(p.pose as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
+  const move = (id: string, p: Partial<Move>) => { if (p.x !== undefined) engine.remote({ id, x: p.x, z: p.z!, tx: p.tx!, tz: p.tz!, yaw: p.yaw!, h: p.h!, floor: p.floor ?? 'ground', pose: POSES.includes(p.pose as Pose) || p.pose === ('away' as Pose) || p.pose === ('screen' as Pose) ? p.pose! : 'idle', a: looks.get(id) }); };
 
   const bike = (b: BikeState) => engine.bike({ ...b, by: b.by === me ? 'me' : b.by });
 

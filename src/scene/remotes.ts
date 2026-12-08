@@ -6,13 +6,14 @@ import { RIDE, RUN, WALK } from './constants';
 import { Sim } from './Sim';
 import { isSmoking } from './smoke';
 import type { Bikes } from './Bikes';
+import type { Puffs } from './puff';
 import type { PlayerState } from './Engine';
 
 /** Another player's figure, when it was last heard from and the last thing it was told. */
 export type Remote = { sim: Sim; seen: number; last: string };
 /** People heard from whose figure is not built yet, with the newest thing they said. */
 export type Waiting = Map<string, PlayerState>;
-type Env = { scene: THREE.Scene; pack: Pack; stage: number; bikes: Bikes };
+type Env = { scene: THREE.Scene; pack: Pack; stage: number; bikes: Bikes; puffs: Puffs };
 /** Building a figure takes a few milliseconds; a whole hall arriving at once would freeze a frame for a third of a second. */
 const BUILD_MS = 4;
 
@@ -25,9 +26,12 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   if (s.a && s.a !== r.sim.appearance) r.sim.setAppearance(s.a);
   r.seen = performance.now();
   // Somebody riding the bus is not on the street for the others.
-  const away = (s.pose as string) === 'away';
+  const away = (s.pose as string) === 'away', screen = (s.pose as string) === 'screen';
   r.sim.holder.visible = !away;
   if (away) return;
+  // In the wardrobe or another interface: still in the hall, drawn as a digital projection, standing (or sitting) still meanwhile.
+  r.sim.seeThrough(screen);
+  if (screen) s = { ...s, pose: 'idle' };
   if (r.sim.floor !== floor) { r.sim.setFloor(floor); r.sim.place(s, s.yaw); }
   const key = `${floor},${s.tx},${s.tz},${s.pose},${s.h}`;
   if (key === r.last) return;
@@ -44,14 +48,14 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   if (far > 0.25 && !(s.h && sim.seat)) sim.walk(nav, { x: s.tx, z: s.tz }, act); else { if (!s.h) sim.stop(); act(); }
 }
 
-/** Builds waiting figures until the frame's budget is spent, at least one a frame, oldest first. They grow in from small, so a late one is not noticed. */
+/** Builds waiting figures until the frame's budget is spent, at least one a frame, oldest first. Each appears out of a ghostly puff where they really are. */
 export function buildWaiting(remotes: Map<string, Remote>, waiting: Waiting, env: Env): void {
   const began = performance.now();
   for (const [id, s] of waiting) {
     waiting.delete(id);
     if (remotes.size >= 40 || !s.a) continue;
     const floor = FLOORS.includes(s.floor) ? s.floor : 'ground', sim = new Sim(env.pack, s.a, s.id);
-    sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); sim.holder.scale.setScalar(0.05); env.scene.add(sim.holder);
+    sim.speed = WALK; sim.setFloor(floor); sim.place(s, s.yaw); env.scene.add(sim.holder); env.puffs.burst(sim.pos.clone(), sim.holder, true);
     remotes.set(id, { sim, seen: 0, last: '' });
     syncRemote(remotes, s, env, waiting);
     if (performance.now() - began > BUILD_MS) break;

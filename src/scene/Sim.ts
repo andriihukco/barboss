@@ -10,6 +10,7 @@ import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
+import { seeThrough } from './seethrough';
 import { GLASS_SCALE, glassMesh, glassSize, gripAt } from './glass';
 import { PHONE, SNOW, cigarette, phoneMesh, snowball } from './props';
 import type { HandShape } from '../models/hands';
@@ -112,8 +113,16 @@ export class Sim {
     if (old) { this.animator.pose = old.pose; this.animator.seated = old.seated; }
     if (this.holding) this.hold(this.holding);
     this.holder.add(this.person.group);
+    if (this.ghosted) { this.ghosted = false; this.seeThrough(true); }
     const wear = { hat: a.petHat, scarf: a.petScarf, coat: a.petCoat }, dressed = `${a.pet}|${wear.hat}|${wear.scarf}|${wear.coat}`;
     if (this.petDress !== dressed) { this.petDress = dressed; this.pet?.dispose(); this.pet = a.pet ? new Pet(this.pack, a.pet, this.id, wear) : null; }
+  }
+  private ghosted = false;
+  /** Drawn see-through with the barrier's ripples (a player in the wardrobe), or solid again. */
+  seeThrough(on: boolean): void {
+    if (on === this.ghosted) return;
+    this.ghosted = on; this.person.mesh.material = on ? seeThrough : personMaterial;
+    this.person.group.traverse((o) => { if (o !== this.person.mesh && o instanceof THREE.Mesh) o.visible = !on; });
   }
   place(p: Point, yaw = this.yaw): void { this.pos.set(p.x, FLOOR_HEIGHT[this.floor], p.z); this.yaw = yaw; this.holder.rotation.y = yaw; }
   setFloor(floor: InteriorFloor): void { this.floor = floor; this.pos.y = FLOOR_HEIGHT[floor]; }
@@ -284,7 +293,7 @@ export class Sim {
     this.grip += ((this.gripLeft > 0 ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 12)); this.gripLeft -= dt;
     if (this.grip > 0.02) reach(this.person, this.side, this.hand, this.grip);
     if (this.keyboard?.active && this.seat) for (const s of ['Left', 'Right'] as const) reach(this.person, s, this.keyboard.hand[s], 1);
-    this.person.mesh.material = this.floor === 'ground' && this.pos.z > 5.1 ? personOutside : personMaterial;
+    if (!this.ghosted) this.person.mesh.material = this.floor === 'ground' && this.pos.z > 5.1 ? personOutside : personMaterial;
     if (this.pet && this.holder.parent) {
       if (!this.pet.group.parent) { this.holder.parent.add(this.pet.group); this.pet.place(this.pos, this.yaw); }
       this.pet.group.visible = this.holder.visible; this.pet.update(dt, this.pos, this.yaw, Math.max(1.4, this.pace));
