@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COCKTAILS, type Cocktail } from '../game/content';
+import { lighterMesh } from './props';
 
 type Opts = THREE.MeshPhysicalMaterialParameters;
 /** Every material is flat-shaded: the models are drawn with few, visible facets, like the rest of the game. */
@@ -169,5 +170,20 @@ export const GOODS: Record<string, () => THREE.Group> = {
   },
   'pet-food-small': () => petFood(0.7, 0.92, '#e8903a', '#a8521b', 'СМАКОЛИК', 'для котів і собак'),
   'pet-food-big': () => petFood(0.95, 1.2, '#3b8fb8', '#1d4f6e', 'МУРЧИК', 'великий мішок'),
+  heater: () => group(
+    mesh(RBox(0.36, 1.25, 0.22, 3, 0.08), mat('#e9e7e2', { roughness: 0.3, clearcoat: 0.6 })),
+    mesh(cyl(0.07, 0.07, 0.04), mat('#7fd4ff', { emissive: '#3aa0d8' }), 0, 0.15, 0.115),
+    at(mesh(cyl(0.06, 0.06, 0.28), mat('#c98a48')), 0, 0.72, 0), at(mesh(cyl(0.06, 0.06, 0.06), mat('#f4efe4')), 0, 0.89, 0),
+  ),
+  'heat-sticks': () => cigarettes('ЖАР', '#b4561d', '#fbe3c0', 7),
+  vape: () => group(mesh(RBox(0.3, 1.0, 0.16, 3, 0.07), mat('#2e8f8a', { roughness: 0.25, clearcoat: 0.8, metalness: 0.3 })), mesh(cyl(0.05, 0.08, 0.22), mat('#2a2c33'), 0, 0.6, 0), mesh(RBox(0.2, 0.08, 0.02, 1, 0.02), mat('#7fd4ff', { emissive: '#2c8fc0' }), 0, -0.2, 0.085)),
+  'vape-liquid': () => group(
+    mesh(cyl(0.22, 0.22, 0.72), mat('#bfe8e4', { transparent: true, opacity: 0.75, roughness: 0.1, clearcoat: 1 })),
+    at(wrap(0.224, 0.224, 0.42, (c, w, h) => { fill(c, '#1d5f5b', 0, 0, w, h); words(c, 'ХМАРА', w / 2, h * 0.42, w * 0.24, 110, '#ffffff'); words(c, 'рідина', w / 2, h * 0.75, w * 0.2, 50, '#bfe8e4'); }), 0, -0.04, 0),
+    mesh(cyl(0.09, 0.14, 0.3), mat('#2a2c33'), 0, 0.51, 0),
+  ),
+  lighter: () => lighterMesh('lighter'),
+  'lighter-clip': () => lighterMesh('lighter-clip'),
+  'lighter-petrol': () => { const g = lighterMesh('lighter-petrol'), lid = g.getObjectByName('lid'); if (lid) lid.rotation.z = -2.1; return g; },
   ...Object.fromEntries(COCKTAILS.map((c) => [c.id, () => cocktail(c)])),
 };
