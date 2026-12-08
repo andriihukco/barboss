@@ -3,16 +3,22 @@ import { createNav } from './layout';
 import { THEME } from './theme';
 import { STAIR_CENTER, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
 import { DEFAULT_LAYOUTS } from './floor-designs';
+import { MAZE_START, MAZE_Y } from './maze';
 
-export type InteriorFloor = 'ground' | 'upper' | 'basement';
+/** `maze` is Задзеркалля: not on the stairs, reached through a mirror upstairs or in the cellar (see game/maze). */
+export type InteriorFloor = 'ground' | 'upper' | 'basement' | 'maze';
+/** The floors the stairs join. */
 export const FLOORS: InteriorFloor[] = ['ground', 'upper', 'basement'];
-export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3.8, basement: -3.8 };
+/** Every floor a player can be on, the maze included. */
+export const ALL_FLOORS: InteriorFloor[] = [...FLOORS, 'maze'];
+export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3.8, basement: -3.8, maze: MAZE_Y };
 /** Where the player stands when they arrive by the stairs, on every floor. */
 export const STAIR_LANDING: Point = { x: 0, z: -12.1 };
 /** Where the player stands on arriving by the stairs: in the corridor on the ground floor, in the stairwell's front on the floors above and below. */
-export const landingFor = (floor: InteriorFloor): Point => (room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
+export const landingFor = (floor: InteriorFloor): Point => (floor === 'maze' ? MAZE_START : room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
 /** The area in front of the stairs: near it the player is offered "up" and "down". On the ground floor the stairs stand in the service corridor behind the rooms. */
 export function nearStairs(p: Point, floor: InteriorFloor): boolean {
+  if (floor === 'maze') return false;
   // In a room of a player the way out is a pad just inside the south wall.
   if (room && floor === 'upper') { const at = roomExit(room); return Math.abs(p.x - at.x) <= 1.4 && p.z >= at.z - 0.9 && p.z <= at.z + 0.9; }
   return Math.abs(p.x) <= 1.4 && (floor === 'ground' ? p.z <= -11.0 && p.z >= -14.7 : p.z <= -10.9 && p.z >= -14.4);
@@ -61,7 +67,7 @@ export function stairWay(from: InteriorFloor, to: InteriorFloor): StairPoint[] {
 /** Whether a hero at `p` on `floor`, pushing towards (dx, dz), is walking onto the stairs; and which way: up (1) or down (-1).
  *  On the ground floor the flight up starts west of the foot and the flight down east of it; pushing straight in goes up. */
 export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): 1 | -1 | null {
-  if (room && floor === 'upper') return null;
+  if ((room && floor === 'upper') || floor === 'maze') return null;
   const foot = stairSpot(FLOOR_HEIGHT[floor]), gx = foot.x - p.x, gz = foot.z - p.z, d = Math.hypot(gx, gz), n = Math.hypot(dx, dz);
   // Only from the front and mostly northwards: the foot faces south on every floor, so walking along the corridor past it does not
   // step on, while any push into the stairs near the foot does (it need not aim at the foot itself, which is hard with the camera turned).
@@ -79,7 +85,7 @@ export function stepUnder(x: number, z: number): number {
 }
 /** Walking past the foot of the stairs on the ground floor or in the cellar: the low steps are stood on, the high ones walked under. */
 export const stairLift = (x: number, z: number, floor: InteriorFloor): number => {
-  if (floor === 'upper') return 0;
+  if (floor === 'upper' || floor === 'maze') return 0;
   const h = stepUnder(x, z);
   return h < 0.6 ? h : 0;
 };
@@ -97,10 +103,10 @@ let plans: Record<FloorId, FloorPlan> = { upper: buildPlan('upper', layouts.uppe
 export function setFloorLayouts(next: Record<FloorId, FloorLayout>, grid: GridSize | null = null): void {
   layouts = next; room = grid;
   plans = { upper: grid ? buildPlan('upper', next.upper, grid, false) : buildPlan('upper', next.upper), basement: buildPlan('basement', next.basement) };
-  treeCache.clear();
+  treeCache.clear(); mirrorCache.clear();
 }
 export const floorLayout = (floor: FloorId): FloorLayout => layouts[floor];
-export function floorPlan(floor: Exclude<InteriorFloor, 'ground'>): FloorPlan { return plans[floor]; }
+export function floorPlan(floor: Exclude<InteriorFloor, 'ground' | 'maze'>): FloorPlan { return plans[floor]; }
 
 /** Where the Christmas trees stand upstairs and in the cellar: a free corner of the lounge and the guest room. */
 const treeCache = new Map<FloorPlan['floor'], { spots: Point[]; nav: NavGrid }>();
@@ -119,4 +125,29 @@ function trees(floor: FloorPlan['floor']): { spots: Point[]; nav: NavGrid } {
   return hit;
 }
 export const christmasTreesOn = (floor: FloorPlan['floor']): Point[] => (THEME.christmas && !(room && floor === 'upper') ? trees(floor).spots : []);
-export function navForFloor(floor: InteriorFloor, stage = 0): NavGrid { return floor === 'ground' ? createNav(stage) : THEME.christmas && !(room && floor === 'upper') ? trees(floor).nav : plans[floor].nav; }
+/** The maze's walking grid: rebuilt round the hero as they walk (scene/Engine), and read by everybody's figures there. */
+let mazeNav = new NavGrid(-1, 1, -1, 1, []);
+export const setMazeNav = (n: NavGrid): void => { mazeNav = n; };
+export function navForFloor(floor: InteriorFloor, stage = 0): NavGrid { return floor === 'maze' ? mazeNav : floor === 'ground' ? createNav(stage) : THEME.christmas && !(room && floor === 'upper') ? trees(floor).nav : plans[floor].nav; }
+/** The mirror into Задзеркалля upstairs and in the cellar: its back to a wall, a few steps from the stairs, out of the way to them,
+ *  with room in front to stand. `yaw` is the way its glass faces. */
+const mirrorCache = new Map<string, Point & { yaw: number }>();
+export function mirrorAt(floor: 'upper' | 'basement'): Point & { yaw: number } {
+  const k = `${floor}/${room ? 'room' : 'bar'}`, hit = mirrorCache.get(k);
+  if (hit) return hit;
+  const nav = navForFloor(floor), land = landingFor(floor), sides: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  let found: (Point & { yaw: number }) | null = null;
+  for (let r = 3; r <= 10 && !found; r += 0.5) for (let a = 0; a < 48 && !found; a++) {
+    const x = Math.round((land.x + Math.cos((a / 48) * Math.PI * 2) * r) * 4) / 4, z = Math.round((land.z + Math.sin((a / 48) * Math.PI * 2) * r) * 4) / 4;
+    if (!nav.isFree(x, z) || nearStairs({ x, z }, floor)) continue;
+    for (const [dx, dz] of sides) {
+      // A wall right behind, the glass's width free on both sides, and a free spot to stand in front that the stairs lead to.
+      const behind = !nav.isFree(x - dx * 0.35, z - dz * 0.35), wide = nav.isFree(x + dz * 0.6, z - dx * 0.6) && nav.isFree(x - dz * 0.6, z + dx * 0.6);
+      const stand = { x: x + dx * 1.1, z: z + dz * 1.1 };
+      if (behind && wide && nav.isFree(stand.x, stand.z) && nav.isFree(x + dx * 0.6, z + dz * 0.6) && nav.path(land, stand).length > 0) { found = { x, z, yaw: Math.atan2(dx, dz) }; break; }
+    }
+  }
+  const at = found ?? { ...land, yaw: 0 };
+  mirrorCache.set(k, at);
+  return at;
+}

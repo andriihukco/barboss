@@ -1,7 +1,7 @@
 import { syncClock } from './net/clock';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
-import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward } from './game/content';
+import { COCKTAILS, HOUSE_ADS, WATER_EFFECT, type Ad, type Cocktail, type Reward, type Secret } from './game/content';
 import { adStore } from './net/ads';
 import { enterHall, type DuelMessage, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
@@ -40,6 +40,7 @@ import { Wallet } from './ui/Wallet';
 import { Till } from './ui/Till';
 import { catchInvite, catchTable, claimInvite, inviterOf, takeTable, waitingInvite, type Inviter } from './net/invite';
 import { BusRide } from './ui/BusRide';
+import { useMaze } from './ui/useMaze';
 import { BusSchedule } from './ui/BusSchedule';
 import { Party, TableCall } from './ui/Party';
 import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
@@ -67,7 +68,6 @@ import { Jukebox, hallSound } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
 
 const GO_ERRORS: Record<string, string> = { no_room: 'Такої кімнати немає', no_access: 'Потрібне посилання з ключем', full: 'У кімнаті немає місць', closed: 'Власник змінив доступ: ви знову в барі', too_fast: 'Занадто швидко. Спробуйте за секунду' };
-import { Piano } from './ui/Piano';
 import { jukebox } from './ui/hitplayer';
 import { Dying, LastChance, Summary } from './ui/Over';
 import { loading } from './loading';
@@ -81,6 +81,10 @@ import { PlayerCard } from './ui/PlayerCard';
 import { auraLine, type PlayerStats } from './game/ranks';
 import './ui/lowpoly.css';
 import './ui/volume.css';
+// The maze panel loads with the maze (it is never on the first screen).
+// The piano opens only at the piano.
+const Piano = lazy(() => import('./ui/Piano').then((m) => ({ default: m.Piano })));
+const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 import './ui/passport.css';
 
 type Open = Exclude<GameEvent, { type: 'bell' | 'endWork' | 'smoke' | 'washed' | 'did' | 'door' | 'duel' | 'mic' | 'aura' | 'mute' | 'room-entered' | 'roomexit' | 'feed' | 'bus' | 'butt' | 'glass' | 'smoked' }> | { type: 'myroom' } | { type: 'bid'; slot: number; fresh?: boolean } | { type: 'games'; simId: string; name: string; real: boolean } | { type: 'menu'; at?: 'table' } | { type: 'table'; game: TableKind } | { type: 'invite'; game: TableKind } | { type: 'vs'; game: TableKind } | null;
@@ -134,6 +138,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [playerCard, setPlayerCard] = useState<{ simId: string; profile: PublicProfile | null; loading: boolean; error: string; asking?: boolean; friendError?: string } | null>(null);
   const friends = useFriends();
+  const maze = useMaze(engine, hall, friends.list, setProfile);
   const mix = useSyncExternalStore(mixer.subscribe, mixer.get);
   const cardRequest = useRef(0);
   const [busy, setBusy] = useState(false);
@@ -237,6 +242,7 @@ export default function App() {
   const onEvent = useRef<(e: GameEvent) => void>(() => undefined);
   const learn = (list: Goal[]) => { setLearned(list); saveGuide(list); };
   onEvent.current = (e) => {
+    if (maze.onEvent(e)) return;
     if (e.type === 'door') return doorbell();
     if (e.type === 'profile') return void showPlayerCard(e.simId);
     if (e.type === 'room-entered') return setCurrentRoom(e.roomType);
@@ -488,6 +494,11 @@ export default function App() {
     for (let i = 0; i < n; i++) if (!(await run(() => store.buy(c.id)))) { if (i) engine.current?.round(c); return; }
     track.buy(c.id); ding(); setOpen(null); engine.current?.round(c); say(`Раунд для компанії: ${n} × ${c.name}`);
   };
+  /** A secret cocktail goes into the bag: stars and one find from Задзеркалля, judged by the server. */
+  const brewSecret = async (sc: Secret) => {
+    if (!(await run(() => store.brew(sc.id)))) return;
+    ding(); say(`${sc.name} у сумці`);
+  };
   const buyDrink = async (c: Cocktail) => {
     const target = open;
     if (!(await run(() => store.buy(c.id)))) return;
@@ -534,7 +545,7 @@ export default function App() {
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
-      {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onClose={close} />}
+      {profile && open && (open.type === 'order' || open.type === 'treat') && <DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Коктейлі'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} />}
       {profile && open?.type === 'shop' && <Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} />}
       {profile && open?.type === 'petfood' && <Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} />}
       {profile && hud && open?.type === 'medicine' && <Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} />}
@@ -560,6 +571,7 @@ export default function App() {
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {onBus !== null && playing && <BusRide {...onBus} onLeave={() => engine.current?.leaveBus()} />}
+      {maze.on && playing && !open && <Suspense fallback={null}><MazeHud {...maze.hud} best={profile?.maze_best ?? 0} onBack={() => engine.current?.leaveMaze()} /></Suspense>}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => { if (open.game === 'dice') { track.game('dice'); setOpen({ type: 'dice' }); } else setOpen({ type: 'vs', game: open.game }); }} onGuests={() => { match.who(); setOpen({ type: 'invite', game: open.game }); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'invite' && <PlayerPicker game={open.game} people={online} onRetry={() => match.who()} onBack={() => setOpen({ type: 'table', game: open.game })}
@@ -588,7 +600,7 @@ export default function App() {
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && profile?.tg_id == null} />}
       {micGate && <MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} />}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
-      {open?.type === 'piano' && <Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} />}
+      {open?.type === 'piano' && <Suspense fallback={null}><Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} /></Suspense>}
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} musicVol={mix.music} onMusicVol={(v) => mixer.set({ music: v })} admin={isAdmin ? hallSound : undefined} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
