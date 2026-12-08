@@ -136,6 +136,8 @@ export class Sim {
     this.arrive = then ?? null;
     if (!this.path.length) { this.arrive = null; then?.(); }
   }
+  /** Walks straight through the points whatever the grid says: into a mirror's glass and out of it. */
+  stroll(to: Point[], then?: () => void): void { this.stop(); this.path = to.map((p) => ({ x: p.x, z: p.z })); this.arrive = then ?? null; }
   /** Stretches a hand to a point for a moment. */
   reach(to: THREE.Vector3, seconds: number): void {
     this.hand.copy(to);

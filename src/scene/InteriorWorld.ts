@@ -410,6 +410,6 @@ export class InteriorWorld {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     this.padMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
     this.rimMaterial.opacity = 0.4 + this.glow * (0.3 + 0.3 * pulse);
-    if (floor !== 'ground') for (const door of this.doors.get(floor) ?? []) door.update(dt, people);
+    if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people);
   }
 }

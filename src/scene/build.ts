@@ -34,8 +34,10 @@ export class Builder {
     const c = p.add(q).multiplyScalar(0.5);
     this.add(g.translate(c.x, c.y, c.z), color);
   }
-  model(key: string, x: number, y: number, z: number, yaw = 0, tint: Record<string, string> = {}, litWindows = false): void {
+  /** `upside` hangs it from a ceiling at `y` (Задзеркалля's flipped rooms). */
+  model(key: string, x: number, y: number, z: number, yaw = 0, tint: Record<string, string> = {}, litWindows = false, upside = false): void {
     const g = this.pack.asset(key, tint), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+    if (upside) m.multiply(new THREE.Matrix4().makeRotationX(Math.PI));
     if (litWindows) this.glows.push(...this.windows(key, g).map((w) => w.applyMatrix4(m)));
     this.parts.push(g.applyMatrix4(m));
   }

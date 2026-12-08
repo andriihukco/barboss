@@ -196,6 +196,10 @@ export function outcome(kind: 'won' | 'lost' | 'draw'): void {
 /** The brass bell on the bar counter: one bright strike with a long ring. Its visual twin is the bell swinging on the button. */
 export function counterBell(): void { if (ctx) { const t = ctx.currentTime, fx = channel('fx'); pluck(2349, t, 0.12, 1.6, fx); pluck(3520, t, 0.05, 0.9, fx); pluck(1175, t + 0.01, 0.06, 1.2, fx); } }
 export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08, 0.9, channel('fx')); pluck(2093, ctx.currentTime + 0.14, 0.06, 0.9, channel('fx')); } }
+/** Through a mirror: a glassy run of notes, up going in, down coming back. Its visual twin is the ripple on the glass and the white flash. */
+export function glassStep(into: boolean): void { if (ctx) { const t = ctx.currentTime, fx = channel('fx'), notes = [1568, 1976, 2349, 3136]; (into ? notes : [...notes].reverse()).forEach((f, i) => pluck(f, t + i * 0.07, 0.06, 1.4, fx)); } }
+/** A find in Задзеркалля: a soft rising pair, and a third bright note for a rare one. Its visual twin is the find's toast on the maze panel. */
+export function sparkle(rare: boolean): void { if (ctx) { const t = ctx.currentTime, fx = channel('fx'); pluck(1318, t, 0.07, 0.6, fx); pluck(1760, t + 0.07, 0.07, 0.7, fx); if (rare) pluck(2637, t + 0.15, 0.08, 1.2, fx); } }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }
 
