@@ -18,6 +18,7 @@ import { Parties } from './party';
 import { card, iceServers, prepare } from './social';
 import { createTgLink, type TgLink, type TgLinkOptions } from './telegram-link';
 import { nickProblem } from '../src/game/names';
+import { cleanLinks } from '../src/game/tv';
 import { AURA } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
@@ -352,6 +353,17 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!rows.length) throw new Error('interior settings are missing');
       // Settings saved before the floor plans were part of them are read as the built-in plans.
       try { return sanitizeInteriorConfig(rows[0].config); } catch { return DEFAULT_INTERIOR_CONFIG; }
+    }
+    if (path === '/api/tv' || path === '/api/admin/tv') {
+      // The lounge television. Anybody reads the links; only the admin changes them, and only YouTube addresses are kept.
+      const admin = path === '/api/admin/tv';
+      if (admin && !(await who(req, true))) throw new Refuse(403, 'not_admin');
+      if (admin && req.method === 'POST') {
+        const v = JSON.parse((await body(req, 40_000)).toString() || '{}') as Record<string, unknown>;
+        await db.query('update public.bar_tv set enabled = $1, links = $2, updated_at = now() where one', [v.enabled === true, cleanLinks(v.links)]);
+      } else if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const { rows } = await db.query('select enabled, links from public.bar_tv where one');
+      return { enabled: !!rows[0]?.enabled, links: (rows[0]?.links as string[] | undefined) ?? [] };
     }
     if (path === '/api/theme') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');

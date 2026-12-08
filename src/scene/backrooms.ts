@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SINKS, STAFF_DOOR, STAIR_BAY, XMAS_TREES, type Backroom } from '../game/layout';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SECURITY_DOOR, SINKS, STAFF_DOOR, STAIR_BAY, TV, WC, XMAS_TREES, type Backroom } from '../game/layout';
 import { FLIGHTS, FLIGHT_WIDTH } from '../game/flights';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -9,6 +9,9 @@ import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { gamesRoom } from './gamesroom';
 import { staffDoor } from './office';
+import { securityDoor } from './security';
+import { sign } from './sign';
+import { tvSet, type TvSet } from './tvset';
 import { BrokenCrane, darkMaterial } from './brokencrane';
 
 const WALL = HALF_D + 0.2, LOW = 2.7;
@@ -31,7 +34,7 @@ export function shell(b: Builder, r: Backroom, wall: string, low: string, floor:
   b.box(wall, e - a, H - r.h, 0.03, (a + e) / 2, (H + r.h) / 2, -WALL - 0.015);
 }
 
-/** The scullery behind the bar and the dark passage to the staff door. */
+/** The scullery behind the bar, the dark passage and the WC at its end. */
 const BRASS = '#c79a4e', WALNUT = '#5f3d29', GLOW = '#ffdca0';
 
 /** Wallpaper stripes: thin bars every 0.3 m along a wall, in two tones. A wall along z faces ±x (`n`); a wall along x faces ±z. */
@@ -52,7 +55,7 @@ function sconce(b: Builder, axis: 'x' | 'z', x: number, y: number, z: number, n:
 
 export class Backrooms {
   readonly root = new THREE.Group();
-  private dirty: THREE.InstancedMesh; private clean: THREE.InstancedMesh; private onBar: THREE.InstancedMesh; private crane!: BrokenCrane;
+  private dirty: THREE.InstancedMesh; private clean: THREE.InstancedMesh; private onBar: THREE.InstancedMesh; private crane!: BrokenCrane; private tv!: TvSet;
 
   constructor(pack: Pack) {
     const room = (id: string) => BACKROOMS.find((r) => r.id === id)!, scullery = room('scullery'), passage = room('passage'), b = new Builder(pack, solidMaterial);
@@ -80,12 +83,12 @@ export class Backrooms {
       x.build(this.root, false);
     }
 
-    // The passage to the staff door: the lights are out. Burgundy striped paper over a walnut dado, brass rails and a red runner, all in the dark;
-    // dead wall lamps, and the only light is the broken crane's bulb. The staff door keeps its key pad and red strip, so it can still be found.
+    // The passage to the WC: the lights are out. Burgundy striped paper over a walnut dado, brass rails and a red runner, all in the dark;
+    // dead wall lamps, and the only light is the broken crane's bulb. The WC's sign is lit, so its door can still be found.
     const d = new Builder(pack, darkMaterial), [paper, paper2, rail] = ['#7a3445', '#8f4356', BRASS];
-    shell(d, passage, paper, WALNUT, '#3d2a2e', '#3a2a30', LOW, LOOP.passageSide);
+    shell(d, passage, paper, WALNUT, '#3d2a2e', '#3a2a30', LOW, LOOP.passageSide, WC.door);
     stripes(d, 'z', passage.x0, 1, passage.z, -WALL, 1.22, LOW - 0.1, paper, paper2); stripes(d, 'z', passage.x1, -1, passage.z, -WALL, 1.22, LOW - 0.1, paper, paper2, LOOP.passageSide);
-    stripes(d, 'x', passage.z, 1, passage.x0, passage.x1, 1.22, LOW - 0.1, paper, paper2);
+    stripes(d, 'x', passage.z, 1, passage.x0, passage.x1, 1.22, LOW - 0.1, paper, paper2, WC.door);
     // The low rail stops at the pass-through to the lounge on the east wall; the crown runs above it.
     const [s0, s1] = LOOP.passageSide;
     for (const [x, n] of [[passage.x0, 1], [passage.x1, -1]] as const) {
@@ -104,7 +107,8 @@ export class Backrooms {
     // The old crane machine, broken, with the one bulb that still catches.
     this.crane = new BrokenCrane(pack, 6.08, -6.35, -Math.PI / 2); this.root.add(this.crane.root);
     this.rear(pack);
-    const door = staffDoor(pack, darkMaterial); door.position.set(STAFF_DOOR.x, 0, passage.z + 0.06); this.root.add(door);
+    this.washroom(pack);
+    const plate = sign('WC', 0.56, 0.26); plate.position.set((WC.door[0] + WC.door[1]) / 2, WC.h + 0.25, WC.z1 + 0.04); this.root.add(plate);
 
     const glass = new THREE.CylinderGeometry(0.036, 0.029, 0.12, 8).translate(0, 0.06, 0), set = (color: string, n: number, at: (i: number) => [number, number, number]) => {
       const m = new THREE.InstancedMesh(glass, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.72 }), n), t = new THREE.Matrix4();
@@ -117,8 +121,27 @@ export class Backrooms {
     this.onBar = set('#b98a4a', GLASSES / 2, (i) => [-0.9 + i * 0.28, 1.07, -3.08 + (i % 2) * 0.1]);
     this.show(0);
   }
-  /** The crane's bulb flickers. */
-  update(dt: number): void { this.crane.update(dt); }
+  /** The crane's bulb flickers, and the television's snow moves. */
+  update(dt: number): void { this.crane.update(dt); this.tv.update(dt); }
+  /** A small tiled WC: a toilet in a corner, a basin with a mirror over it, a lamp that works. */
+  private washroom(pack: Pack): void {
+    const b = new Builder(pack, solidMaterial), w = WC.x1 - WC.x0, d = WC.z1 - WC.z0, cx = (WC.x0 + WC.x1) / 2, cz = (WC.z0 + WC.z1) / 2, tile = '#cfe3dd', dado = '#5f9a90';
+    b.box('#7d8b8c', w, 0.04, d, cx, -0.02, cz); b.box('#eef2ef', w, 0.08, d, cx, LOW + 0.04, cz);
+    // Side walls and the back wall; the front is the passage's own back wall, seen from this side.
+    for (const [x, n] of [[WC.x0, 1], [WC.x1, -1]] as const) { b.box(tile, 0.05, LOW, d, x + n * 0.025, LOW / 2, cz); b.box(dado, 0.02, 1.2, d, x + n * 0.06, 0.6, cz); }
+    b.box(tile, w, LOW, 0.05, cx, LOW / 2, WC.z0 + 0.025); b.box(dado, w, 1.2, 0.02, cx, 0.6, WC.z0 + 0.06);
+    for (const [a, e] of [[WC.x0, WC.door[0]], [WC.door[1], WC.x1]]) b.box(tile, e - a, LOW, 0.03, (a + e) / 2, LOW / 2, WC.z1 - 0.08);
+    b.box(tile, WC.door[1] - WC.door[0], LOW - WC.h, 0.03, (WC.door[0] + WC.door[1]) / 2, (LOW + WC.h) / 2, WC.z1 - 0.08);
+    // The toilet: bowl, seat, tank and the paper beside it.
+    b.box('#f4f6f5', 0.32, 0.36, 0.4, 5.2, 0.18, -12.05); b.box('#ffffff', 0.4, 0.05, 0.48, 5.2, 0.39, -12.04); b.box('#a9dbe8', 0.22, 0.01, 0.26, 5.2, 0.42, -12.02);
+    b.box('#f4f6f5', 0.44, 0.42, 0.18, 5.2, 0.62, -12.42); b.box('#c9a43a', 0.08, 0.03, 0.04, 5.2, 0.85, -12.36); b.rod('#ffffff', [4.72, 0.7, -12.1], [4.72, 0.7, -11.96], 0.06);
+    // The basin on its leg, the tap, soap, and the mirror in a brass frame.
+    b.box('#f4f6f5', 0.12, 0.78, 0.12, 4.8, 0.39, -10.6); b.box('#ffffff', 0.42, 0.12, 0.62, 4.89, 0.84, -10.6); b.box('#a9dbe8', 0.3, 0.02, 0.46, 4.92, 0.9, -10.6);
+    b.rod('#dfe4e7', [4.72, 0.9, -10.6], [4.72, 1.08, -10.6], 0.018); b.rod('#dfe4e7', [4.72, 1.08, -10.6], [4.86, 1.05, -10.6], 0.016); b.box('#e98aa0', 0.07, 0.04, 0.1, 4.76, 0.92, -10.36);
+    b.box(BRASS, 0.03, 0.8, 0.62, 4.69, 1.55, -10.6); b.box('#bfe6ee', 0.02, 0.72, 0.54, 4.71, 1.55, -10.6, true);
+    b.box('#fff6dd', 0.8, 0.04, 0.3, cx, LOW - 0.03, cz, true);
+    b.build(this.root, false);
+  }
   show(dirty: number): void { this.dirty.count = dirty; this.clean.count = GLASSES - dirty; this.onBar.count = Math.max(0, dirty - GLASSES / 2); }
 
   /** The service corridor behind every room, and the lounge at its east end. */
@@ -186,6 +209,10 @@ export class Backrooms {
     b.model('framed-art', l.x1 - 0.14, 1.85, -8.4, -Math.PI / 2); b.model('framed-art', 7.5, 1.85, l.z1 - 0.06, Math.PI); b.model('framed-art', 11.7, 1.85, l.z1 - 0.06, Math.PI);
     for (const [x, z, w2, d2] of [[mx, -9.0 - 1.7, w - 1.4, 0.05], [mx, -9.0 + 1.7, w - 1.4, 0.05]] as const) b.box(BRASS, w2, 0.008, d2, x, 0.012, z);
     for (const p of LOUNGE_PROPS) { b.model(p.model, p.x, p.y ?? 0, p.z, p.yaw, p.tint); if (p.model === 'grand-piano') pianoBench(b, p); }
+    // The security room's door beside the staff door, past the lounge.
     b.build(this.root, false);
+    const staff = staffDoor(pack, solidMaterial); staff.position.set(c.x1 - 0.06, 0, STAFF_DOOR.z); staff.rotation.y = -Math.PI / 2; this.root.add(staff);
+    const guard = securityDoor(pack); guard.position.set(SECURITY_DOOR.x, 0, c.z0 + 0.06); this.root.add(guard);
+    this.tv = tvSet(pack); this.tv.root.position.set(TV.x, 0, TV.z); this.root.add(this.tv.root);
   }
 }

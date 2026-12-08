@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY, WC } from '../game/layout';
 import { FLOOR_HEIGHT, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T, Z0 } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
@@ -88,8 +88,8 @@ export class Stage {
   private introZoom = 0; private introNow = 0;
   push(on: boolean): void { this.introZoom = on ? 1 : 0; }
   snap = true;
-  /** A fixed shot (the staff room): the camera stands here and looks there. */
-  fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
+  /** A fixed shot (the staff room, a security camera): the camera stands here and looks there. `full` leaves no room for a side panel. */
+  fixed: { pos: THREE.Vector3; at: THREE.Vector3; full?: boolean; fov?: number } | null = null;
   /** The flight the hero is walking: the lens stands in front of it and watches them go, so it never passes through a wall or a floor. */
   stairs: Flight | null = null;
   /** In Задзеркалля: the fog closes in and takes the colour of the room; the lens stops at the rooms' real walls. */
@@ -203,6 +203,8 @@ export class Stage {
   drag(dx: number, dy: number): void { this.az -= dx * 0.006; this.el = clamp(this.el + dy * 0.004, this.first ? -1.1 : -0.12, this.first ? 1.2 : 0.9); this.idle = 0; }
   zoom(k: number): void { if (this.first) this.wide = clamp(this.wide * k, 38, 78); else this.want = clamp(this.want * k, 1.6, 8); }
   look(az: number): void { this.az = az; this.snap = true; }
+  /** The sky is drawn round whoever looks: moved for a security camera's picture, then back. */
+  skyAt(p: THREE.Vector3): void { this.sky.position.copy(p); }
 
   /** How far the camera can go from `t` in direction `d` before it meets a wall. */
   private reach(t: THREE.Vector3, d: THREE.Vector3, max: number, floor = 0): number {
@@ -232,7 +234,7 @@ export class Stage {
     // The rear corridor and the lounge: a plain box around the camera.
     // The stair bay off the corridor: the corridor and the bay together, the bay's back wall closing the south.
     if (t.z >= LOOP.corridor.z1 && t.z < STAIR_BAY.z1 && t.x > STAIR_BAY.x0 && t.x < STAIR_BAY.x1) return Math.max(0.25, Math.min(max, hit(t.x, d.x, STAIR_BAY.x0 + 0.2, STAIR_BAY.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, LOOP.corridor.z0 + 0.2, STAIR_BAY.z1 - 0.2)));
-    const zone = t.z < LOOP.corridor.z1 ? LOOP.corridor : t.x > LOOP.lounge.x0 && t.z < LOOP.lounge.z1 ? LOOP.lounge : null;
+    const zone = t.z < LOOP.corridor.z1 ? LOOP.corridor : t.x > LOOP.lounge.x0 && t.z < LOOP.lounge.z1 ? LOOP.lounge : t.x > WC.x0 && t.x < WC.x1 && t.z < WC.z1 ? WC : null;
     if (zone) return Math.max(0.25, Math.min(max, hit(t.x, d.x, zone.x0 + 0.2, zone.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, zone.z0 + 0.2, zone.z1 - 0.2)));
     const back = BACKROOMS.find((b) => (t.z < -WALL ? t.x > b.x0 && t.x < b.x1 : t.z < -HALF_D + 0.4 && t.x > b.door[0] && t.x < b.door[1]));
     if (back) {
@@ -261,10 +263,10 @@ export class Stage {
     if (this.maze) { this.fog.near = 4.5; this.fog.far = 17; this.fog.color.lerp(this.maze.fog, 1 - Math.exp(-dt * 3)); } else { const [near, far] = this.fogReach(); if (this.fog.far !== far) { this.fog.near = near; this.fog.far = far; this.light(); } }
     const narrow = w < 760, snap = this.snap ? 1 : 0;
     this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); if (this.clouds) { this.clouds.position.x = this.camera.position.x; this.clouds.position.z = this.camera.position.z; } this.stars.rotation.y += dt * 0.01;
-    const fov = this.eyes ? this.wide : 54;
+    const fov = this.fixed?.fov ?? (this.eyes ? this.wide : 54);
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * (snap || damp(10, dt)); this.camera.updateProjectionMatrix(); }
     let ox = 0, oy = 0;
-    if (this.fixed) { this.camera.position.copy(this.fixed.pos); this.camera.lookAt(this.fixed.at); ox = narrow ? 0 : Math.min(300, w * 0.28); oy = narrow ? h * 0.3 : 0; }
+    if (this.fixed) { this.camera.position.copy(this.fixed.pos); this.camera.lookAt(this.fixed.at); if (!this.fixed.full) { ox = narrow ? 0 : Math.min(300, w * 0.28); oy = narrow ? h * 0.3 : 0; } }
     else if (this.mode === 'title') {
       const a = Math.sin(this.time * 0.14);
       // Frame the bartender and nearby guests at the counter, with a slow cinematic drift.
