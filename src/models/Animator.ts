@@ -3,7 +3,7 @@ import { SIP_SECONDS, sipClock, sipTilt, smokeBlow, smokeDraw } from './gesture'
 import type { Pack } from './pack';
 import type { Person } from './Person';
 
-export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke', 'sip'] as const;
+export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke', 'sip', 'light'] as const;
 export type Pose = (typeof POSES)[number];
 type Rot = [x: number, y: number, z: number];
 const e = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = Math.sin;
@@ -26,7 +26,7 @@ export const lift = (t: number, period: number, start: number, up: number, hold:
 const mix = (a: Rot, b: Rot, k: number): Rot => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 export { SIP_SECONDS };
 /** Gestures with a beginning and an end; looping ones (talking, dancing, sipping) keep a clock of their own so a crowd does not move in step. */
-export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke', 'sip']);
+export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke', 'sip', 'light']);
 /** Seats below this (chairs, sofas, benches) get legs posed from the body's own measurements; higher ones (stools, saddles) keep the clip, which was made for a bar stool. */
 export const LOW_SEAT = 0.62;
 /**
@@ -53,7 +53,8 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
     // The hand with the glass is placed by `Hands`; here the head tips back with the glass, the chest a little with it, and the other hand rests.
     const k = sipTilt(pose === 'sip' ? t : sipClock(t));
     o.Head = [-0.24 * k + s(t * 0.6) * 0.02, s(t * 0.4) * 0.1 * (1 - k), 0]; o.Neck = [-0.1 * k, 0, 0]; o.Spine = [(seated ? -0.07 : 0) - 0.04 * k, 0, 0];
-    if (seated) { o.LeftArm = [-0.32, -0.05, -1.3]; o.LeftForeArm = [0, -0.85, 0]; } else { o.LeftArm = [0.08, 0, -1.3]; o.LeftForeArm = [0, -0.45, 0]; }
+    // The glass is in the left hand; the right one rests (or keeps its cigarette, placed by `Hands`).
+    if (seated) { o.RightArm = [-0.32, 0.05, 1.3]; o.RightForeArm = [0, 0.85, 0]; } else { o.RightArm = [0.08, 0, 1.3]; o.RightForeArm = [0, 0.45, 0]; }
   }
   else if (pose === 'smoke') {
     // The cigarette hangs at the hip, goes to the mouth for a long drag, comes down, and the head tips up to blow the smoke out.
@@ -74,6 +75,8 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
   else if (pose === 'wash') { arms(o, 0.55 + s(t * 6) * 0.14, 0.1, 1.1); o.Head = [0.22, 0, 0]; }
   else if (pose === 'play') { arms(o, 0.75, 0.08, 0.75 + s(t * 9) * 0.06); o.RightForeArm = [0, 0.75 + s(t * 13) * 0.1, 0]; o.Head = [0.16, s(t * 1.7) * 0.06, 0]; }
   else if (pose === 'cig') { o.RightArm = [-0.3 + s(t * 0.9) * 0.04, 0, 1.22]; o.RightForeArm = [0, 1.5, 0]; o.Head = [0, s(t * 0.5) * 0.12, 0]; }
+  // Lighting up: the cigarette at the lips, the head bowed a little to the flame (both hands are placed by `Hands`).
+  else if (pose === 'light') { o.RightArm = [-0.76, 0, 1.12]; o.RightForeArm = [0, 2.15, 0]; o.Head = [0.12, 0, 0]; }
   else if (pose === 'puff') { o.RightArm = [-0.76, 0, 1.12]; o.RightForeArm = [0, 2.15, 0]; o.Head = [-0.06, 0, 0]; }
   else if (pose === 'ash') { o.RightArm = [-0.5, 0, 1.12]; o.RightForeArm = [0, 0.8 + s(t * 24) * 0.14, 0]; o.Head = [0.22, 0, 0]; }
   else if (pose === 'flick') { o.RightArm = [-1.25, 0, 1.15]; o.RightForeArm = [0, 0.25, 0]; }

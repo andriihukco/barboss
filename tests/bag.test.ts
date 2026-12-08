@@ -6,7 +6,7 @@ import { MEDICINE, SHOP } from '../src/game/content';
 const none = { cigarettes: 0, snack: 0, coffee: 0, pet_food: 0, bag: {} };
 
 test('every vending item that is not a pocket stock, and every medicine, can be kept and used', () => {
-  const ids = [...SHOP.filter((s) => !s.stock).map((s) => s.id), ...MEDICINE.map((m) => m.id)];
+  const ids = [...SHOP.filter((s) => !s.stock && !s.gear && !s.needs).map((s) => s.id), ...MEDICINE.map((m) => m.id)];
   assert.deepEqual(KEPT.map((k) => k.id), ids);
   assert.ok(KEPT.every((k) => k.verb && Object.keys(k.gives).length > 0));
   assert.deepEqual(KEPT.filter((k) => k.verb === 'Випити').map((k) => k.id), ['red-bull', 'zhyvchyk', 'kvas', 'soda']);
@@ -18,4 +18,9 @@ test('the inventory lists only what the player has, with a number for the bag bu
   assert.deepEqual(list.map((c) => [c.id, c.count, c.kind]), [['cigarettes', 20, 'cigarettes'], ['coffee', 1, 'stock'], ['red-bull', 2, 'bag'], ['charcoal', 1, 'bag']], 'unknown ids are ignored');
   assert.equal(carriedCount({ ...none, snack: 2, bag: { kvas: 3 } }), 5);
   assert.equal(list.find((c) => c.id === 'coffee')!.gives, STOCK_EFFECT.coffee);
+});
+
+test('smoking gear shows in the inventory without a button, sticks and liquid with one', () => {
+  const list = carried({ ...none, bag: { heater: 1, 'heat-sticks': 20, vape: 1, 'vape-liquid': 3, 'lighter-clip': 1 } });
+  assert.deepEqual(list.map((c) => [c.id, c.kind, c.verb]), [['heat-sticks', 'smoke', 'Закурити'], ['vape-liquid', 'smoke', 'Подимити'], ['heater', 'gear', ''], ['vape', 'gear', ''], ['lighter-clip', 'gear', '']]);
 });

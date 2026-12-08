@@ -22,6 +22,53 @@ export function cigarette(): THREE.Group {
 }
 export const snowball = (): THREE.Mesh => new THREE.Mesh(snow.ball, snow.white);
 
+/** The tobacco heater with a stick in it, and the vape: both held like a cigarette, the mouth end at the origin, the body along +z. */
+const kit = {
+  stick: new THREE.CylinderGeometry(CIG.r, CIG.r, 0.014, 8).rotateX(Math.PI / 2).translate(0, 0, 0.007),
+  heater: new THREE.CylinderGeometry(0.0075, 0.0075, 0.084, 8).rotateX(Math.PI / 2).translate(0, 0, 0.014 + 0.042),
+  led: new THREE.CylinderGeometry(0.0077, 0.0077, 0.004, 8).rotateX(Math.PI / 2).translate(0, 0, 0.03),
+  mouth: new THREE.CylinderGeometry(0.0045, 0.0065, 0.014, 6).rotateX(Math.PI / 2).translate(0, 0, 0.007),
+  pen: new THREE.BoxGeometry(0.016, 0.009, 0.074).translate(0, 0, 0.014 + 0.037),
+  white: new THREE.MeshLambertMaterial({ color: '#e9e7e2' }), dark: new THREE.MeshLambertMaterial({ color: '#2a2c33' }),
+  teal: new THREE.MeshLambertMaterial({ color: '#2e8f8a' }), blue: new THREE.MeshBasicMaterial({ color: '#7fd4ff' }),
+};
+for (const o of Object.values(kit)) o.userData.shared = true;
+/** What is held between the fingers while smoking. Only a cigarette has a glowing tip (its last mesh). */
+export function smokable(kind: 'cig' | 'stick' | 'vape'): THREE.Group {
+  if (kind === 'cig') return cigarette();
+  const g = new THREE.Group();
+  if (kind === 'stick') g.add(new THREE.Mesh(kit.stick, cig.tan), new THREE.Mesh(kit.heater, kit.white), new THREE.Mesh(kit.led, kit.blue));
+  else g.add(new THREE.Mesh(kit.mouth, kit.dark), new THREE.Mesh(kit.pen, kit.teal));
+  return g;
+}
+
+/** Lighters, the match and their flame, in metres: the flame comes out of the top (+y). Made per use, so the lid and flame can move. */
+export function lighterMesh(kind: 'matches' | 'lighter' | 'lighter-clip' | 'lighter-petrol'): THREE.Group {
+  const g = new THREE.Group(), m = (c: string, metal = false) => new THREE.MeshLambertMaterial({ color: c, ...(metal ? { emissive: '#222' } : {}) });
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.026, 6).translate(0, 0.013, 0), new THREE.MeshBasicMaterial({ color: '#ffb23f', transparent: true, opacity: 0.9 }));
+  flame.name = 'flame'; flame.visible = false;
+  if (kind === 'matches') {
+    // One match, held by its end: a thin stick with a red head.
+    const stick = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.045, 0.0025).translate(0, 0.0225, 0), m('#e5c88f'));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 6, 4).translate(0, 0.046, 0), m('#b3202a')); head.name = 'head';
+    flame.position.y = 0.046; g.add(stick, head, flame);
+  } else if (kind === 'lighter-petrol') {
+    // A metal box with a lid on a hinge at the side: the lid flips open, the wheel strikes.
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.036, 0.013).translate(0, 0.018, 0), m('#b9bcc2', true));
+    const lid = new THREE.Group(); lid.name = 'lid'; lid.position.set(0.019, 0.036, 0);
+    lid.add(new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.018, 0.013).translate(-0.019, 0.009, 0), m('#c9ccd2', true)));
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.011).translate(-0.006, 0.042, 0), m('#8d9096', true));
+    flame.position.set(-0.006, 0.046, 0); g.add(body, lid, chimney, flame);
+  } else {
+    // A plastic lighter: the body, the metal top with its wheel. The refillable one is rounder and wider.
+    const clip = kind === 'lighter-clip', col = clip ? '#d23a2a' : '#2f6fc0';
+    const body = new THREE.Mesh(clip ? new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8).scale(1, 1, 0.55).translate(0, 0.03, 0) : new THREE.BoxGeometry(0.022, 0.06, 0.011).translate(0, 0.03, 0), m(col));
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.01, 0.01).translate(0, 0.065, 0), m('#b0b3b8', true));
+    flame.position.y = 0.07; g.add(body, top, flame);
+  }
+  return g;
+}
+
 /** Phone size in metres: long side along x (its top at +x), thickness along y with the screen on +y, width along z. */
 export const PHONE = { long: 0.152, wide: 0.072, thick: 0.0085 };
 
