@@ -72,7 +72,7 @@ import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
 import { Ghost } from './ghost';
-import { Shades } from './shades';
+import type { Shades } from './shades';
 import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
@@ -102,7 +102,8 @@ export class Engine {
   private scene = new THREE.Scene();
   private ghost = new Ghost();
   /** The cellar's shades and its drone: see scene/shades and ui/sound `cellarBed`. */
-  private shades = new Shades();
+  private shades: Shades | null = null;
+  private shadesLoading = false;
   private cellarIn = 0;
   /** A lighter in the hero's hand in the cellar: a small flame and a warm, flickering light round them. It is always in the scene at
    *  zero strength, so lighting it never makes the GPU rebuild its shaders. It goes out on leaving the cellar. */
@@ -223,7 +224,7 @@ export class Engine {
     await breathe();
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
     await breathe();
-    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root, this.shades.root, this.lighter.light, this.lighter.flame); this.lighter.flame.visible = false; this.stage.setMood(this.currentFloor); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
+    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root, this.lighter.light, this.lighter.flame); this.lighter.flame.visible = false; this.stage.setMood(this.currentFloor); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
     this.buildMirrors();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
@@ -1538,7 +1539,7 @@ export class Engine {
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    const dread = this.currentFloor === 'basement'; this.updateLighter(dt, dread && !this.passing); this.shades.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; cellarBed(dread); }
+    const dread = this.currentFloor === 'basement'; this.updateLighter(dt, dread && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.steps && !this.passing, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; cellarBed(dread); }
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && this.steps.dir > 0 && this.player.stair.y < 0 && this.player.stair.y > FADE_Y) this.walkStairs(this.steps.to >= FLOOR_HEIGHT.upper - 1e-3 ? 'upper' : 'ground'); else if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
