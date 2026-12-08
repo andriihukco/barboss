@@ -4,7 +4,7 @@
     "longest": 700,
     "guests": {
       "0": {
-        "draws": 61,
+        "draws": 72,
         "triangles": 94,
         "cpuP50": 5.3
       },
@@ -20,7 +20,7 @@
     "longest": 300,
     "guests": {
       "0": {
-        "draws": 101,
+        "draws": 119,
         "triangles": 123,
         "cpuP50": 2.1
       },
