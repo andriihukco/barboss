@@ -1,6 +1,6 @@
 /**
  * Smoking things can be upgraded three times, each level a rarer design. Looks only: an upgrade never changes how anything works.
- * Money and levels are decided on the server (052_gear_upgrades.sql); the prices here only show what it will ask.
+ * Money and levels are decided on the server (053_gear_upgrades.sql); the prices here only show what it will ask.
  */
 export const UPGRADABLE = ['heater', 'vape', 'lighter', 'lighter-clip', 'lighter-petrol', 'cigcase'] as const;
 export type Upgradable = (typeof UPGRADABLE)[number];

@@ -1,17 +1,20 @@
 import { randomBytes } from 'node:crypto';
+import { bluff, shed } from '../src/game/company/cards';
+import { hang, jest, spy, who } from '../src/game/company/talk';
+import { cities, codes, quiz } from '../src/game/company/teams';
 import { durak } from '../src/game/durak';
-import { PARTY, isParty, shuffle, type Msg, type PartyGame, type PartyRules } from '../src/game/party';
+import { PARTY, isParty, partyOpts, shuffle, type Msg, type PartyGame, type PartyRules } from '../src/game/party';
 import { phone } from '../src/game/phone';
 import { WORDS } from '../src/game/wordlist';
 import { words } from '../src/game/words';
 import type { Member } from './halls';
 
-const RULES: Record<PartyGame, PartyRules<unknown>> = { durak, words: words(WORDS), phone } as Record<PartyGame, PartyRules<unknown>>;
+const RULES: Record<PartyGame, PartyRules<unknown>> = { durak, words: words(WORDS), phone, codes: codes(WORDS), quiz, cities, spy, hang: hang(WORDS), who, jest, bluff, shed } as unknown as Record<PartyGame, PartyRules<unknown>>;
 const TICK = 250, CALL_GAP = 20_000, LINK_TTL = 30 * 60_000;
 
 interface Table {
   id: string; game: PartyGame; hall: number; host: Member; people: Member[]; teams: Map<Member, number>;
-  phase: 'lobby' | 'play' | 'end'; code: string; made: number;
+  phase: 'lobby' | 'play' | 'end'; code: string; made: number; opts: Record<string, string>;
   /** Fixed when the game starts: who sits where. */ seats: Member[]; state: unknown; result: { winners: string[]; prize: Record<string, number> } | null;
 }
 
@@ -61,9 +64,18 @@ export class Parties {
       case 'leave': return this.out(m);
       case 'team': if (t?.phase === 'lobby' && PARTY[t.game].teams && (p.team === 0 || p.team === 1)) { t.teams.set(m, p.team); this.show(t); } return;
       case 'mix': if (t?.phase === 'lobby' && t.host === m) { this.mix(t); this.show(t); } return;
+      // Only the host chooses, and only before the start.
+      case 'set': if (t?.phase === 'lobby' && t.host === m && typeof p.id === 'string') { t.opts = partyOpts(t.game, { ...t.opts, [p.id]: p.value }); this.show(t); } return;
       case 'start': if (t && t.host === m && t.phase !== 'play') this.start(t, now); return;
       case 'again': if (t?.phase === 'end') { t.phase = 'lobby'; t.state = null; t.result = null; this.show(t); } return;
-      case 'act': if (t?.phase === 'play') { const seat = t.seats.indexOf(m); if (seat >= 0 && typeof p.move === 'object' && p.move && RULES[t.game].act(t.state, seat, p.move as Msg, now)) this.after(t, now); } return;
+      case 'act': {
+        const seat = t?.phase === 'play' ? t.seats.indexOf(m) : -1;
+        if (!t || seat < 0 || typeof p.move !== 'object' || !p.move) return;
+        if (RULES[t.game].act(t.state, seat, p.move as Msg, now)) this.after(t, now);
+        // A move that was not taken gets the table as it is, so the screen does not stay waiting.
+        else this.tell(m, { is: 'state', game: t.game, seat, view: RULES[t.game].view(t.state, seat, now) });
+        return;
+      }
     }
   }
 
@@ -79,7 +91,7 @@ export class Parties {
     let code = '';
     // Nine characters starting with p, so a link tells a company table from a game for two (those codes are at most eight).
     do code = `p${randomBytes(10).toString('base64url').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8)}`; while (code.length < 9 || [...this.tables.values()].some((t) => t.code === code));
-    const t: Table = { id: randomBytes(6).toString('hex'), game, hall: m.hall, host: m, people: [m], teams: new Map([[m, 0]]), phase: 'lobby', code, made: now, seats: [], state: null, result: null };
+    const t: Table = { id: randomBytes(6).toString('hex'), game, hall: m.hall, host: m, people: [m], teams: new Map([[m, 0]]), phase: 'lobby', code, made: now, opts: partyOpts(game, null), seats: [], state: null, result: null };
     this.tables.set(t.id, t); this.at.set(m, t);
     this.show(t);
     // The hall hears that a table is gathering, but not again and again.
@@ -124,7 +136,7 @@ export class Parties {
       if (Math.min(...n) < 2) return this.tell(t.host, { is: 'no', why: 'teams' });
     }
     t.seats = rule.teams ? t.people : shuffle([...t.people], this.rand);
-    t.state = RULES[t.game].start(t.seats.length, { teams: t.seats.map((m) => t.teams.get(m) ?? 0), rand: this.rand, now });
+    t.state = RULES[t.game].start(t.seats.length, { teams: t.seats.map((m) => t.teams.get(m) ?? 0), rand: this.rand, now, opts: t.opts });
     t.phase = 'play'; t.result = null;
     this.show(t); this.after(t, now);
     if (!this.timer) { this.timer = setInterval(() => this.tick(), TICK); this.timer.unref(); }
@@ -148,7 +160,7 @@ export class Parties {
   private show(t: Table): void {
     const people = t.people.map((m) => ({ id: m.id, name: this.name(m), team: t.teams.get(m) ?? 0, seat: t.seats.indexOf(m) }));
     const seats = t.seats.map((m) => ({ id: m.id, name: this.name(m) }));
-    for (const m of t.people) this.tell(m, { is: 'table', me: m.id, table: { id: t.id, game: t.game, phase: t.phase, host: t.host.id, code: t.code, people, seats, result: t.result } });
+    for (const m of t.people) this.tell(m, { is: 'table', me: m.id, table: { id: t.id, game: t.game, phase: t.phase, host: t.host.id, code: t.code, opts: t.opts, people, seats, result: t.result } });
   }
 
   private tick(): void {

@@ -17,7 +17,12 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.3.0 | Production build failed: stories imported a helper from .storybook, which the upload leaves out | src/ui/testing/inBar.tsx
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.4.0 | Cut v1.4.0 for production | CHANGELOG.md, package.json
 2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: unreleased | A browser could claim the dice and board-game prizes without playing; only 'dishes' can be claimed now | server/social.ts, tests/trust.test.ts
+2026-12-09 | [GAME] | [SCOPE: BIG] | Release: unreleased | Nine company games with host settings; one shared screen; launcher split into team and free-for-all shelves | src/game/company/, src/ui/Company.tsx, server/party.ts, 052_company_games.sql
 2026-12-09 | [HOTFIX] | [SCOPE: SMALL] | Release: v1.4.1 | Cut v1.4.1 for production | CHANGELOG.md, package.json
 2026-12-09 | [3D] | [SCOPE: SMALL] | Release: unreleased | Performance check passes again: stair spiders instanced (131 to 119 draws); draw baseline set to the new content | src/scene/stairdecor.ts, src/scene/InteriorWorld.ts, scripts/perf.json
 2026-12-09 | [3D] | [SCOPE: SMALL] | Release: v1.4.2 | Cut v1.4.2 for production | CHANGELOG.md, package.json
-2026-12-09 | [GAME] | [SCOPE: BIG] | Release: unreleased | Smoking things upgrade three times, looks only; heater and vape designs seen by others | src/game/upgrades.ts, src/scene/skins.ts, src/ui/Upgrades.tsx, 052_gear_upgrades.sql
+2026-12-09 | [FEAT] | [SCOPE: SMALL] | Release: v1.6.0 | Cut v1.6.0 for production | CHANGELOG.md, package.json
+2026-12-09 | [FEAT] | [SCOPE: BIG] | Release: unreleased | WC in the old staff spot, staff door moved past the lounge, open security room with cameras, lounge TV with admin-set YouTube links (migration 052) | src/game/layout.ts, src/scene/, src/ui/Cameras.tsx, src/ui/Telly.tsx, src/admin/TvAdmin.tsx, server/app.ts, server/migrations/052_bar_tv.sql
+2026-12-09 | [FEAT] | [SCOPE: SMALL] | Release: v1.5.0 | Cut v1.5.0; shipped without a staging preview at the owner's request | CHANGELOG.md, package.json
+2026-12-09 | [FIX] | [SCOPE: SMALL] | Release: unreleased | railway.toml (never read by uploads) replaced by .railway/railway.ts, applied with `railway config apply`; one replica kept | .railway/railway.ts, scripts/deploy.sh, scripts/ship.sh, DEPLOY.md
+2026-12-09 | [GAME] | [SCOPE: BIG] | Release: unreleased | Smoking things upgrade three times, looks only; heater and vape designs seen by others | src/game/upgrades.ts, src/scene/skins.ts, src/ui/Upgrades.tsx, 053_gear_upgrades.sql
