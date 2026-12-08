@@ -40,7 +40,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, cellarBed, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -72,6 +72,7 @@ import { PianoKeys } from './pianokeys';
 import { STOPS } from './traffic';
 import { Snowballs } from './snowball';
 import { Ghost } from './ghost';
+import { Shades } from './shades';
 import { THEME } from '../game/theme';
 
 export interface Menu { x: number; y: number; title: string; actions: [string, string][]; run: (id: string) => void }
@@ -100,6 +101,9 @@ export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private ghost = new Ghost();
+  /** The cellar's shades and its drone: see scene/shades and ui/sound `cellarBed`. */
+  private shades = new Shades();
+  private cellarIn = 0;
   private nav = createNav();
   private currentFloor: InteriorFloor = 'ground';
   private pack!: Pack;
@@ -215,7 +219,7 @@ export class Engine {
     await breathe();
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
     await breathe();
-    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
+    this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root, this.shades.root); this.stage.setMood(this.currentFloor); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
     this.buildMirrors();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
@@ -480,7 +484,7 @@ export class Engine {
   private seeFromStairs(): void {
     const seen = floorSeenAt(this.player.pos.y + 1.2);
     if (seen === this.currentFloor) return;
-    this.currentFloor = seen; this.player.floor = seen; this.interior.setFloor(seen); this.stage.shadowDirty = true;
+    this.currentFloor = seen; this.player.floor = seen; this.interior.setFloor(seen); this.stage.setMood(seen); this.stage.shadowDirty = true;
   }
   /** `place` false keeps the hero where they stand (they walked there by the stairs). */
   private changeFloor(floor: InteriorFloor, force = false, place = true): void {
@@ -489,7 +493,7 @@ export class Engine {
     if (this.climb || this.steps) { this.climb = null; this.steps = null; this.stage.stairs = false; this.player.unclimb(); }
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 };
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
-    this.interior.setFloor(floor); this.mazeView(floor === 'maze');
+    this.interior.setFloor(floor); this.stage.setMood(floor); this.mazeView(floor === 'maze');
     for (const [f, m] of this.mirrors) m.mirror.root.visible = f === floor && !(f === 'upper' && this.inRoom);
     if (place) { this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw); } else { this.player.floor = floor; this.player.pos.y = FLOOR_HEIGHT[floor]; }
     this.marker.visible = false; this.stage.snap = place; this.stage.shadowDirty = true;
@@ -991,6 +995,7 @@ export class Engine {
       const dx = Math.sin(a) * f - Math.cos(a) * r, dz = Math.cos(a) * f + Math.sin(a) * r, p = this.player.pos;
       // Walking into the foot of the stairs steps onto them.
       const onto = this.inRoom || this.player.seat || this.stairRest ? null : stairEntry(p, this.currentFloor, dx, dz);
+      if (onto === 0) { this.stairRest = true; this.player.stop(); this.vel = { x: 0, z: 0 }; this.walkingKeys = false; return this.useStairs(); }
       if (onto) return this.enterStairs(onto);
       this.glide(dt, dx * speed, dz * speed);
       const end = this.outside ? this.nav.edge(p.x + dx * 0.15, p.z + dz * 0.15) : null;
@@ -1474,6 +1479,7 @@ export class Engine {
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
+    this.shades.update(dt, this.currentFloor === 'basement' && !this.climb && !this.steps, this.nav, this.player.pos, this.camera); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; cellarBed(this.currentFloor === 'basement'); }
     this.pianoKeys.update(dt); this.player.update(dt); if (this.climb || this.steps) this.seeFromStairs(); if (this.steps && this.player.stair && Math.abs(this.player.stair.y - this.steps.to) < 0.005) this.leaveStairs(); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
