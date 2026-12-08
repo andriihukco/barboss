@@ -31,10 +31,10 @@ import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
 import { DRAW, coughAt, drawHurt, type Lighter, type Smokable } from '../game/smoking';
 import { Drink, type DrinkState, type GlassPlace } from './drink';
-import { DrinkerHand } from './drinkHand';
+import type { DrinkerHand } from './drinkHand';
 import { AimArc } from './aim';
 import { glassMesh, setLevel } from './glass';
-import { SmokerHand } from './hand';
+import type { SmokerHand } from './hand';
 import { EMOTES } from './emotes';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
@@ -1049,7 +1049,8 @@ export class Engine {
     // The glass goes in the left hand: a cigarette in the right one stays lit.
     this.dropGlass();
     this.glass = new Drink(this.player, c, () => this.currentFloor === 'ground' && nearDishTable(this.player.pos), () => this.cig?.resume());
-    this.drinkHand?.dispose(); this.drinkHand = new DrinkerHand(this.player.appearance, c); this.scene.add(this.drinkHand.group);
+    const g = this.glass;
+    void import('./drinkHand').then(({ DrinkerHand: H }) => { if (this.glass !== g) return; this.drinkHand?.dispose(); this.drinkHand = new H(this.player.appearance, c); this.scene.add(this.drinkHand.group); });
     this.eyesOn(); this.pushHud();
   }
   /** One sip: the needs a whole glass used to give, a fifth at a time. */
@@ -1080,7 +1081,9 @@ export class Engine {
     this.getOff(); this.cig = new Cigarette(this.player, kind, lighter); track.cig();
     // It is smoked through the player's own eyes: the hand brings it to the lips.
     this.eyesOn();
-    this.hand?.dispose(); this.hand = new SmokerHand(this.player.appearance, kind, lighter); this.scene.add(this.hand.group);
+    // The first-person hands load the first time they are needed, so they cost the first screen nothing.
+    const c = this.cig;
+    void import('./hand').then(({ SmokerHand: H }) => { if (this.cig !== c) return; this.hand?.dispose(); this.hand = new H(this.player.appearance, kind, lighter); this.scene.add(this.hand.group); });
   }
   /** Something is already lit: a second one waits. */
   get smoking(): boolean { return !!this.cig; }
