@@ -51,7 +51,7 @@ function person(look: Appearance, frame: Frame, scale = 1): Promise<string> {
   return url;
 }
 async function goods(id: string): Promise<string> {
-  const g = (await products()).GOODS[id](), b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3());
+  const g = (await products()).model(id), b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3());
   const url = draw(g, 220, 220, b.getCenter(new THREE.Vector3()), Math.max(s.y * 1.12 + s.z * 0.3, (s.x + s.z * 0.4) * 1.12), new THREE.Vector3(0.45, 0.32, 1));
   g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); } } });
   return url;

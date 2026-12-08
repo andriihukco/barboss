@@ -8,6 +8,7 @@ import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
+import { DESIGNS, UPGRADE_NAME, type Gear } from './game/upgrades';
 import { cannotSmoke, firstSmokable, isLighter, lighterOf, type Lighter, type Smokable } from './game/smoking';
 import { FAR as EARSHOT, ME, Voice } from './net/voice';
 import { asProfile, refusal, store, testMoney, type Profile, type PublicProfile } from './net/store';
@@ -209,6 +210,9 @@ export default function App() {
     try { const p = await job(); setProfile(p); return p; } catch (e) { say((e as Error).message); return null; } finally { busyRef.current = false; setBusy(false); }
   }, [say]);
   /** What was smoked last: the gesture menu's «Закурити» lights the same again. */
+  // Upgraded designs reach the hero's own hands; others get them with the look the server fills in.
+  const gearKey = JSON.stringify(profile?.gear ?? {});
+  useEffect(() => { engine.current?.setGear(JSON.parse(gearKey) as Gear); }, [gearKey, ready]);
   const lastSmoke = useRef<Smokable | null>(null);
   /** The lighter the player picked in the inventory (kept on this device); the best one owned when none was, or it is gone. */
   const [picked, setPicked] = useState<Lighter | null>(() => { try { const l = localStorage.getItem('barboss-lighter'); return l && isLighter(l) ? l : null; } catch { return null; } });
@@ -614,7 +618,7 @@ export default function App() {
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
       {profile && open && (open.type === 'order' || open.type === 'treat') && <Suspense fallback={null}><DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} /></Suspense>}
-      {profile && open?.type === 'shop' && <Suspense fallback={null}><Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} /></Suspense>}
+      {profile && open?.type === 'shop' && <Suspense fallback={null}><Vending profile={profile} busy={busy} onClose={close} onUpgrade={(item, level) => { engine.current?.press(); void run(() => store.upgradeGear(item, level)).then((p) => { if (p) { ding(); track.buy(item); say(`${UPGRADE_NAME[item]}: ${DESIGNS[level]}`); } }); }} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} /></Suspense>}
       {profile && open?.type === 'petfood' && <Suspense fallback={null}><Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} /></Suspense>}
       {profile && hud && open?.type === 'medicine' && <Suspense fallback={null}><Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} /></Suspense>}
       {profile && open?.type === 'inventory' && <Inventory profile={profile} busy={busy} onClose={close} onUse={useCarried} onPhone={() => { close(); setPhone(true); }} />}

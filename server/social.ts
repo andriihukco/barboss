@@ -10,7 +10,7 @@ import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 import { LIB_BASE, asHit } from './library';
 
-export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, admin: !!is_admin, vip: !!vip }; };
+export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip, gear } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, gear, admin: !!is_admin, vip: !!vip }; };
 /** Everything the browser may not claim by itself: the server has seen the act (a match, a duel, an order served, a song sung, a tune played) and pays it. */
 export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'durak_win', 'words_win', 'duel_win', 'serve_perfect', 'serve_ok', 'tend_perfect', 'tend_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
 /** Refusals travel like those raised in the database. */
@@ -75,7 +75,7 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   if (fn === 'friend_answer') args.yes = args.yes === true;
   if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {
     const c = card(await db.call(me, 'my_profile', {}));
-    const { aura: _, ...look } = dress(sanitizeAppearance(args.look), c.owned);
+    const { aura: _, gear: __, ...look } = dress(sanitizeAppearance(args.look), c.owned);
     args.look = { ...look, name: c.nick ?? 'Гість' };
   }
 }
