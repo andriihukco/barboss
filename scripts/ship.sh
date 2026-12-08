@@ -36,7 +36,7 @@ merge_pr() { # merge_pr <head> <base> <title>
 case "${1:-}" in
 preview)
   feature_branch; need_clean
-  npm run typecheck && npm run lint && npm run test:ci && scripts/perf-check.sh
+  npm run typecheck && npm run lint && npm run test:ci && scripts/perf-check.sh || { echo "Checks failed: nothing pushed." >&2; exit 1; }
   git push -u origin "HEAD:refs/heads/$BRANCH"
   BEFORE=$(latest_deploy staging | cut -d' ' -f1)
   scripts/deploy.sh staging --detach

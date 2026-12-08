@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY } from '../game/layout';
 import { floorPlan, floorSeenAt, roomGridNow } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
@@ -42,6 +42,8 @@ function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: numbe
   // Without the grown block the margin is kept along the ray instead.
   return distance >= 0 && y >= floor + bottom - grown && y <= floor + top ? (grown === pad ? distance : Math.max(0, distance - pad)) : Infinity;
 }
+/** On the stairs from the ground floor: above this height the lens's target is up in the shaft over the corridor's ceiling. */
+const SHAFT_FROM = 2.4;
 /** The lens keeps this far from any wall indoors upstairs and downstairs. */
 const CLEAR = 0.22;
 
@@ -143,8 +145,11 @@ export class Stage {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
     // On the stairs: on the ground floor in the corridor round the column (long east to west, shallow), elsewhere in the stairwell (deep to the south).
     if (this.stairs) {
-      const [x0, x1, z0, z1] = floorSeenAt(t.y - 0.3) === 'ground' ? [-4, 4, -14.4, -12.85] : [-1.3, 1.3, -14.3, -10.75];
-      return Math.max(0.3, Math.min(max, hit(t.x, d.x, x0, x1), hit(t.y, d.y, t.y - 1.2, t.y + 0.9), hit(t.z, d.z, z0, z1)));
+      // On the ground floor: under the corridor's ceiling while the hero's head is below it; once it is up in the shaft, inside the shaft
+      // (it is only 2 m wide: outside it the lens went over the ceiling and saw nothing but its top).
+      const ground = floorSeenAt(t.y - 0.3) === 'ground', shaft = ground && t.y > SHAFT_FROM;
+      const [x0, x1, z0, z1, y0, y1] = shaft ? [-0.85, 0.85, -14.55, -12.75, t.y - 1.2, 5.2] : ground ? [-4, 4, -14.4, -12.85, 0.25, 2.55] : [-1.3, 1.3, -14.3, -10.75, t.y - 1.2, t.y + 0.9];
+      return Math.max(0.3, Math.min(max, hit(t.x, d.x, x0, x1), hit(t.y, d.y, y0, y1), hit(t.z, d.z, z0, z1)));
     }
     if (floor !== 0) {
       // A player's room is smaller than the bar's floors and reaches further south: its own walls bound the lens, not the floor's.
@@ -159,6 +164,8 @@ export class Stage {
     // Behind the back wall: the room's own walls, and its doorway back into the hall.
     const at = (z: number, x: number) => t.x + d.x * ((z - t.z) / d.z) > x, gap = (b: { door: [number, number]; h: number }) => at(-WALL, b.door[0] + 0.15) && !at(-WALL, b.door[1] - 0.15) && t.y + d.y * ((-WALL - t.z) / d.z) < b.h - 0.15;
     // The rear corridor and the lounge: a plain box around the camera.
+    // The stair bay off the corridor: the corridor and the bay together, the bay's back wall closing the south.
+    if (t.z >= LOOP.corridor.z1 && t.z < STAIR_BAY.z1 && t.x > STAIR_BAY.x0 && t.x < STAIR_BAY.x1) return Math.max(0.25, Math.min(max, hit(t.x, d.x, STAIR_BAY.x0 + 0.2, STAIR_BAY.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, LOOP.corridor.z0 + 0.2, STAIR_BAY.z1 - 0.2)));
     const zone = t.z < LOOP.corridor.z1 ? LOOP.corridor : t.x > LOOP.lounge.x0 && t.z < LOOP.lounge.z1 ? LOOP.lounge : null;
     if (zone) return Math.max(0.25, Math.min(max, hit(t.x, d.x, zone.x0 + 0.2, zone.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, zone.z0 + 0.2, zone.z1 - 0.2)));
     const back = BACKROOMS.find((b) => (t.z < -WALL ? t.x > b.x0 && t.x < b.x1 : t.z < -HALF_D + 0.4 && t.x > b.door[0] && t.x < b.door[1]));
@@ -220,7 +227,7 @@ export class Stage {
         // Settle behind a walking player unless they are steering the view themselves.
         const k = crossing ? 5 : moving && this.idle > 1.6 ? 1.1 : 0, d = turn(this.az, yaw + Math.PI);
         // On the stairs the lens does not chase the hero round the column: it looks along the corridor (east) or out of the stairwell (south).
-        if (this.stairs) { this.az += turn(this.az, floorSeenAt(t.y - 0.3) === 'ground' ? Math.PI / 2 : 0) * damp(3, dt); this.el += (0.35 - this.el) * damp(3, dt); want = 3; }
+        if (this.stairs) { const ground = floorSeenAt(t.y - 0.3) === 'ground'; this.az += turn(this.az, ground ? Math.PI / 2 : 0) * damp(3, dt); this.el += ((ground && t.y > SHAFT_FROM ? 1.15 : 0.35) - this.el) * damp(3, dt); want = 3; }
         else if (crossing || Math.abs(d) < 2.5) this.az += d * damp(k, dt);
         if (crossing) this.el += (0.18 - this.el) * damp(3, dt);
         az = this.az; el = this.el;
