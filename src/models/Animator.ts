@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIP_SECONDS, sipClock, sipTilt, smokeBlow, smokeDraw } from './gesture';
 import type { Pack } from './pack';
 import type { Person } from './Person';
 
@@ -23,11 +24,7 @@ export const lift = (t: number, period: number, start: number, up: number, hold:
   return u < up + hold + down ? 1 - ease((u - up - hold) / down) : 0;
 };
 const mix = (a: Rot, b: Rot, k: number): Rot => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-/** How far a glass is raised and tipped, 0 to 1: a sip every 6 seconds. */
-export const sip = (t: number) => lift(t, 6, 0.3, 0.14, 0.12, 0.16);
-/** One sip on demand (the player's own glass): up in 0.45 s, held 0.6 s, down in 0.45 s. */
-export const SIP_SECONDS = 1.5;
-export const oneSip = (t: number) => lift(t, 99, 0, 0.45 / 99, 0.6 / 99, 0.45 / 99);
+export { SIP_SECONDS };
 /** Gestures with a beginning and an end; looping ones (talking, dancing, sipping) keep a clock of their own so a crowd does not move in step. */
 export const ONCE: ReadonlySet<Pose> = new Set<Pose>(['wave', 'cheer', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'puff', 'ash', 'flick', 'bin', 'stroke', 'sip']);
 /** Seats below this (chairs, sofas, benches) get legs posed from the body's own measurements; higher ones (stools, saddles) keep the clip, which was made for a bar stool. */
@@ -53,14 +50,14 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
     o.Spine = [-0.06 + br + on * 0.3, sh, sh * 0.6]; o.Head = [0.04 + s(t * 0.7) * 0.02 - on * 0.15, s(t * 0.35) * 0.16, s(t * 0.5) * 0.02];
   }
   else if (pose === 'drink' || pose === 'sip') {
-    // Holds the glass at the chest, lifts it to the mouth, tips the head back a little and puts it down; the other hand rests.
-    const k = pose === 'sip' ? oneSip(t) : sip(t), r = mix(seated ? [-0.42, 0, 1.18] : [-0.3, 0, 1.2], [-0.82, 0, 1.08], k), f = mix([0, 1.35, 0], [0, 2.2, 0], k);
-    o.RightArm = r; o.RightForeArm = f; o.Head = [-0.28 * k + s(t * 0.6) * 0.02, s(t * 0.4) * 0.12 * (1 - k), 0]; o.Spine = [seated ? -0.07 : 0, 0, 0];
+    // The hand with the glass is placed by `Hands`; here the head tips back with the glass, the chest a little with it, and the other hand rests.
+    const k = sipTilt(pose === 'sip' ? t : sipClock(t));
+    o.Head = [-0.24 * k + s(t * 0.6) * 0.02, s(t * 0.4) * 0.1 * (1 - k), 0]; o.Neck = [-0.1 * k, 0, 0]; o.Spine = [(seated ? -0.07 : 0) - 0.04 * k, 0, 0];
     if (seated) { o.LeftArm = [-0.32, -0.05, -1.3]; o.LeftForeArm = [0, -0.85, 0]; } else { o.LeftArm = [0.08, 0, -1.3]; o.LeftForeArm = [0, -0.45, 0]; }
   }
   else if (pose === 'smoke') {
     // The cigarette hangs at the hip, goes to the mouth for a long drag, comes down, and the head tips up to blow the smoke out.
-    const k = lift(t, 8, 0.25, 0.1, 0.22, 0.1), out = lift(t, 8, 0.7, 0.05, 0.12, 0.08);
+    const k = smokeDraw(t), out = smokeBlow(t);
     o.RightArm = mix([-0.18, 0, 1.3], [-0.78, 0, 1.1], k); o.RightForeArm = mix([0, 0.9, 0], [0, 2.15, 0], k);
     o.Head = [-0.06 * k - 0.3 * out, s(t * 0.3) * 0.12 * (1 - k), 0]; o.Spine = [seated ? -0.07 : 0.03, 0, 0];
     if (!seated) { o.LeftArm = [-0.45, -0.1, -0.7]; o.LeftForeArm = [0, -1.9, 0]; } else { o.LeftArm = [-0.32, -0.05, -1.3]; o.LeftForeArm = [0, -0.85, 0]; }
@@ -86,7 +83,8 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
   else if (pose === 'clap') { arms(o, 0.95, 0.62 + s(t * 13) * 0.12, 1.95); o.Head = [0.05, 0, 0]; }
   else if (pose === 'laugh') { const k = s(t * 15) * 0.05; arms(o, 0.45, 0.25, 1.75); o.Head = [-0.3 + k, 0, s(t * 7) * 0.04]; o.Spine = [-0.1 + k, 0, 0]; }
   else if (pose === 'shrug') { const k = Math.min(1, t % 4 * 3); arms(o, 0.15 * k, 0.75, 1.3); o.Head = [0, 0, 0.14 * k]; }
-  else if (pose === 'phone') { o.RightArm = [-0.95, 0.1, 0.55]; o.RightForeArm = [0, 1.9, 0]; o.LeftArm = [-0.95, -0.1, -0.55]; o.LeftForeArm = [0, -1.9, 0]; o.Head = [0.5 + s(t * 0.8) * 0.03, s(t * 0.4) * 0.05, 0]; o.Spine = [0.08, 0, 0]; }
+  // Both hands hold the phone (placed by `Hands`); the head bows to the screen, with the small drift of someone reading.
+  else if (pose === 'phone') { o.RightArm = [-0.95, 0.1, 0.55]; o.RightForeArm = [0, 1.9, 0]; o.LeftArm = [-0.95, -0.1, -0.55]; o.LeftForeArm = [0, -1.9, 0]; o.Neck = [0.26, 0, 0]; o.Head = [0.36 + s(t * 0.8) * 0.025, s(t * 0.37) * 0.06, s(t * 0.23) * 0.02]; o.Spine = [0.06, 0, 0]; }
   else if (pose === 'think') { o.RightArm = [-0.95, 0, 1.0]; o.RightForeArm = [0, 2.2, 0]; o.Head = [0.12, 0.22 + s(t * 0.8) * 0.06, 0.08]; }
   else if (pose === 'facepalm') { o.RightArm = [-1.15, 0, 1.0]; o.RightForeArm = [0, 2.35, 0]; o.Head = [0.4, 0, 0.05]; o.Spine = [0.1, 0, 0]; }
   else if (pose === 'sad') { o.Head = [0.5 + s(t * 0.9) * 0.03, 0, 0]; o.Spine = [0.14, 0, 0]; o.RightArm = [0.05, 0, 1.3]; o.LeftArm = [0.05, 0, -1.3]; }

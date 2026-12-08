@@ -9,6 +9,11 @@ export function glassSize(c: Pick<Cocktail, 'glass'>): { r: number; h: number; y
   const [r, h, y] = c.glass === 'coupe' ? [0.05, 0.05, 0.09] : c.glass === 'highball' ? [0.033, 0.14, 0.07] : [0.042, 0.085, 0.043];
   return { r, h, y, low: c.glass === 'coupe' ? 0.35 : 0.88 };
 }
+/** Where a hand holds a glass, in metres up from its foot, and the glass's outer radius there. */
+export function gripAt(c: Pick<Cocktail, 'glass'>): { at: number; wall: number } {
+  const { r, h, y, low } = glassSize(c), at = c.glass === 'coupe' ? y - h * 0.15 : y;
+  return { at, wall: r * (low + (1 - low) * (0.5 + (at - y) / h)) };
+}
 /** Glasses and grips are built once per shape and colour; every glass in a hand is a clone that shares their geometry and materials (so nothing is left on the GPU when a hand lets go). */
 const made = new Map<string, THREE.Group>();
 const cached = (key: string, build: () => THREE.Group): THREE.Group => {

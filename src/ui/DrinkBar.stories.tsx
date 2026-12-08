@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DrinkBar } from './DrinkBar';
 
 const full = { name: 'Негроні', left: 0.6, busy: false, table: false };
-const meta = { title: 'Зала/Склянка', component: DrinkBar, args: { glass: full, onSip: () => undefined, onPut: () => undefined }, decorators: [(S) => <div style={{ position: 'relative', height: 260 }}><S /></div>] } satisfies Meta<typeof DrinkBar>;
+const meta = { title: 'Зала/Склянка', component: DrinkBar, args: { glass: full, onSip: () => undefined, onPut: () => undefined }, decorators: [(S) => <div style={{ position: 'fixed', inset: 0, background: '#3b4a6b' }}><S /></div>] } satisfies Meta<typeof DrinkBar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
