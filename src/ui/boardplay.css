@@ -1,0 +1,81 @@
+/* The turn-based boards. Each fills its place and stays square; marks are shapes and rings, never colour alone. */
+.bp { display: flex; flex: 1; flex-direction: column; gap: 6px; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.bp-fit { position: relative; display: grid; flex: 1; min-height: 0; min-width: 0; place-items: center; container-type: size; }
+.bp-note { flex: none; text-align: center; font-size: 14px; font-weight: 800; }
+.bp-actions { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 8px; width: min(380px, 100%); margin: 0 auto; }
+.bp button { border: 0; padding: 0; background: none; font: inherit; color: inherit; touch-action: manipulation; }
+.bp button:enabled { cursor: pointer; }
+.bp button:focus-visible, .bp-hexcell:focus-visible polygon { outline: 3px solid var(--color-gold); outline-offset: -3px; }
+.bp .btn { padding: 8px 12px; }
+.bp .btn-primary { background: var(--color-cherry); color: #fff; }
+.bp .btn-ghost { background: var(--color-cream); color: var(--color-wood); }
+
+.bp-eight { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: min(100cqw, 100cqh); aspect-ratio: 1; border: 4px solid #5b3018; border-radius: 6px; font-size: calc(min(100cqw, 100cqh) / 10.5); line-height: 1; }
+.bp .bp-sq { position: relative; display: grid; min-width: 0; min-height: 0; place-items: center; overflow: hidden; background: #e8d3ac; }
+.bp .bp-sq[data-dark='true'] { background: #a8714a; }
+.bp .bp-sq[data-last='true'] { box-shadow: inset 0 0 0 100px rgba(242, 190, 60, 0.4); }
+.bp .bp-sq[data-on='true'] { box-shadow: inset 0 0 0 4px #1d4f2c; }
+.bp .bp-sq[data-target='true']::after { content: ''; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(20, 70, 35, 0.75); }
+.bp .bp-sq[data-alert='true'] { box-shadow: inset 0 0 0 4px #b3123d; }
+.bp [data-wait='true'] { box-shadow: inset 0 0 0 4px #fff; animation: bp-wait 0.7s steps(2) infinite; }
+.bp-chess { font-style: normal; font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', serif; color: #1d120c; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); }
+.bp-chess[data-white='true'] { color: #fff; text-shadow: 1px 0 0 #2a1712, -1px 0 0 #2a1712, 0 1px 0 #2a1712, 0 -1px 0 #2a1712, 0 3px 4px rgba(0, 0, 0, 0.4); }
+.bp-choice { display: grid; flex: none; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.bp .bp-choice button { display: grid; justify-items: center; min-height: 52px; background: var(--color-cream); color: var(--color-wood); font-size: 12px; }
+.bp-choice i { font-size: 26px; font-style: normal; }
+.bp-man { width: 76%; height: 76%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #5a4034, #1d120c 70%); box-shadow: 0 2px 0 #000, inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.bp-man[data-white='true'] { background: radial-gradient(circle at 40% 35%, #fff, #e3d3b8 70%); box-shadow: 0 2px 0 #8a6f52, inset 0 0 0 2px rgba(0, 0, 0, 0.2); }
+.bp-man[data-king='true'] { display: grid; place-items: center; }
+.bp-man[data-king='true']::before { content: ''; width: 56%; height: 38%; background: #e0a52f; clip-path: polygon(0 100%, 0 0, 25% 45%, 50% 0, 75% 45%, 100% 0, 100% 100%); }
+
+.bp-grid { display: grid; width: min(100cqw, 100cqh); aspect-ratio: 1; grid-auto-rows: 1fr; border-radius: 6px; }
+.bp .bp-cell { position: relative; display: grid; min-width: 0; min-height: 0; place-items: center; }
+.bp-reversi { gap: 2px; padding: 4px; background: #123b27; }
+.bp .bp-reversi .bp-cell { background: #1f6a45; }
+.bp .bp-reversi .bp-cell[data-target='true']::after { content: ''; width: 26%; height: 26%; border: 2px solid #fff; border-radius: 50%; }
+.bp-gomoku { background: #d9ad6c; }
+.bp-gomoku .bp-cell::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#6e4424, #6e4424) center / 100% 1px no-repeat, linear-gradient(#6e4424, #6e4424) center / 1px 100% no-repeat; }
+.bp-stone { position: relative; width: 82%; height: 82%; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #5c5c5c, #0b0b0b 70%); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.bp-stone[data-white='true'] { background: radial-gradient(circle at 38% 32%, #fff, #d8d2c6 75%); }
+.bp-cell[data-last='true'] .bp-stone::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: #e0425f; }
+
+.bp-hex { width: 100cqw; height: 100cqh; }
+.bp-hexcell polygon { fill: #ecdcbc; stroke: #5b3018; stroke-width: 0.8; }
+.bp-hexcell[role='button'] { cursor: pointer; }
+.bp-hexcell[role='button']:hover polygon { fill: #fff3d6; }
+.bp-hexcell[data-v='1'] polygon { fill: #b3123d; }
+.bp-hexcell[data-v='2'] polygon { fill: #2f5f86; }
+.bp-hexcell circle { fill: none; stroke: #fff; stroke-width: 1.8; }
+.bp-hexcell[data-last='true'] polygon { stroke: #f2be3c; stroke-width: 2; }
+.bp-hexcell[data-wait='true'] polygon { stroke: #fff; stroke-width: 2.5; }
+.bp-edge { fill: none; stroke-width: 4; stroke-linecap: round; }
+.bp-edge[data-side='0'] { stroke: #e0425f; }
+.bp-edge[data-side='1'] { stroke: #5c8fc4; }
+
+.bp-kalah { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: 1fr 1fr; gap: 1.2%; width: min(100cqw, 300cqh); aspect-ratio: 3.2; padding: 1.6%; border-radius: 99px; background: linear-gradient(#8a5a32, #6e4424); }
+.bp .bp-pit { display: grid; min-width: 0; min-height: 0; place-content: center; justify-items: center; gap: 2px; overflow: hidden; border-radius: 40%; background: #4a2c17; color: #fff; box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.55); }
+.bp button.bp-pit:enabled { background: #5f3a1f; box-shadow: inset 0 0 0 2px #f2be3c; }
+.bp .bp-pit[data-last='true'] { outline: 2px dashed #fff; outline-offset: -4px; }
+.bp-pit b { font-size: min(18px, 4.6cqw); font-weight: 900; }
+.bp-seeds { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; width: 80%; }
+.bp-seeds i { width: 22%; aspect-ratio: 1; border-radius: 50%; background: #f2d9a8; }
+
+.bp-battle { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; }
+.bp-waters { display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); gap: 1px; width: 100%; aspect-ratio: 1; padding: 2px; border-radius: 6px; background: #0f2a44; }
+.bp-waters[data-big='true'] { width: min(100cqw, 100cqh); }
+.bp .bp-sea { position: relative; min-width: 0; min-height: 0; background: #2f5f86; }
+.bp button.bp-sea:enabled:hover { background: #4379a6; }
+.bp .bp-sea[data-at='ship'] { background: #d9cbb0; }
+.bp .bp-sea[data-at='miss']::after { content: ''; position: absolute; inset: 38%; border-radius: 50%; background: #fff; }
+.bp .bp-sea[data-at='hit'] { background: #e0a52f; }
+.bp .bp-sea[data-at='sunk'] { background: #7d0b2a; }
+.bp .bp-sea[data-at='hit']::after, .bp .bp-sea[data-at='sunk']::after { content: ''; position: absolute; inset: 14%; background: #fff; clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%); }
+.bp .bp-sea[data-last='true'] { outline: 2px solid #fff; outline-offset: -2px; }
+.bp-own { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; font-weight: 800; }
+.bp-own .bp-waters { width: min(110px, 30vw); }
+
+.bp[data-still='true'] { gap: 0; pointer-events: none; }
+.bp[data-still='true'] .bp-eight { border-width: 2px; }
+
+@keyframes bp-wait { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .bp [data-wait='true'] { animation: none; } }

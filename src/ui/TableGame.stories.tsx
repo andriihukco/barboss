@@ -31,3 +31,7 @@ export const InvitePlayers: Story = { render: () => <PlayerPicker {...pick} peop
 /** The list is on its way; after five seconds without it the picker offers to try again (its Error state). */
 export const InvitePlayersLoading: Story = { render: () => <PlayerPicker {...pick} people={null} /> };
 export const InvitePlayersEmpty: Story = { render: () => <PlayerPicker {...pick} people={[]} /> };
+
+/** A board game has its settings above the ways to play. */
+export const ChessSettings: Story = { args: { game: 'chess' } };
+export const ChessAgainstComputer: Story = { render: () => <VsComputer game="chess" onClose={no} /> };

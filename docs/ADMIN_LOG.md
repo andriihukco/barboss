@@ -13,3 +13,4 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [GAME] | [SCOPE: BIG] | Release: v1.2.0-unreleased | Live order queue for a player behind the bar, pouring game for every drink, pay on delivery, wage capped at the price | server/halls.ts, server/app.ts, server/migrations/050_bar_tending.sql, src/game/barorders.ts, src/ui/Shift.tsx, src/ui/OrderTicket.tsx, src/App.tsx, src/net/hall.ts
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.2.0 | Cut v1.2.0 for production | CHANGELOG.md, package.json
 2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.3.0 | Cut v1.3.0 for production | CHANGELOG.md, package.json
+2026-12-08 | [GAME] | [SCOPE: BIG] | Release: unreleased | Seven board games with settings and computer rival; launcher tiles show real boards | src/game/board/, src/ui/BoardPlay.tsx, src/ui/Preview.tsx, server/matches.ts, 051_board_games.sql

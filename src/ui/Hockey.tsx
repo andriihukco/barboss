@@ -27,6 +27,13 @@ function mallet(c: CanvasRenderingContext2D, x: number, y: number, color: string
   disc(c, x + 0.3, y + 0.6, 3.5, 'rgba(0,0,0,.28)'); const k = c.createRadialGradient(x - 1.2, y - 1.4, 0.3, x, y, 3.4); k.addColorStop(0, '#fff'); k.addColorStop(0.4, color); k.addColorStop(1, dark); disc(c, x, y, 3.2, k);
 }
 
+/** The table before the first touch, for the launcher. */
+export const hockeyStill = Object.assign((c: CanvasRenderingContext2D) => {
+  table(c); const g = faceOff();
+  mallet(c, g.hands[1].x, g.hands[1].y, '#4b9be8', '#174a86'); mallet(c, g.hands[0].x, g.hands[0].y, '#ef3f68', '#7d0b2a');
+  disc(c, g.puck.x, g.puck.y, PUCK, '#14161c');
+}, { size: { w: W, h: H } });
+
 /** `server` gives the latest word of the server; without it the table is for training against a slow machine. */
 export function Hockey({ side = 0, server, onHand, level, onScore, onEnd }: { side?: Side; server?: () => number[] | null; onHand?: (x: number, y: number) => void; /** Against the computer: how well it plays. Without it the table is for practice. */ level?: 0 | 1 | 2; onScore?: (s: [number, number]) => void; /** Against the computer: first to seven; 0 is you. */ onEnd?: (winner: 0 | 1) => void }) {
   const ended = useRef(false), s = useRef<HockeyState>(faceOff()), want = useRef<[number, number] | null>(null), seen = useRef<number[] | null>(null), sent = useRef(0), spoke = useRef(''), ground = useMemo(() => painted(W, H, table), []), foe = (1 - side) as Side;

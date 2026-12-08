@@ -1,3 +1,4 @@
+import type { Base } from '../game/board/types';
 import type { Disc } from '../game/boards';
 import type { DiceState } from '../game/dice';
 import type { MatchGame } from '../game/games';
@@ -5,7 +6,7 @@ import type { Cell } from '../game/logic';
 import type { PoolState, Shot } from '../game/pool';
 
 export type Side = 0 | 1;
-export interface Call { from: string; name: string; game: MatchGame; open?: boolean }
+export interface Call { from: string; name: string; game: MatchGame; open?: boolean; opts?: Record<string, string> }
 /** Somebody online who can be invited by name. `here`: in this hall; `busy`: in a game now. */
 export interface Player { id: string; name: string; here: boolean; busy: boolean }
 export interface MatchState {
@@ -13,15 +14,16 @@ export interface MatchState {
   turn: Side; /** When this move runs out, on this computer's clock. */ until: number;
   cells: Cell[]; discs: Disc[]; pool: PoolState | null; /** The last shot and the table before it, for the film of it. */ shot: { n: number; shot: Shot; before: PoolState } | null;
   dice: DiceState | null;
+  /** A turn-based board game and the host's settings for it. */ board: Base | null; opts: Record<string, string>;
   end: { winner: Side | null; why: 'won' | 'draw' | 'left' | 'time'; prize: number } | null;
   /** The invited person is not free. */ refused: boolean; invited: string; /** The code of this player's table link while they wait for a friend to open it. */ link: string;
 }
 export type MatchMessage = { t: 'g' } & ({ is: 'wait' | 'no' } | { is: 'who'; people: Player[] } | { is: 'link'; code: string } | ({ is: 'ask' } & Call) | ({ is: 'start'; game: MatchGame; side: Side; rival: { id: string; name: string } } & Partial<View>) | ({ is: 'move'; by: Side; shot?: Shot } & Partial<View>) | { is: 'puck'; puck: number[] } | ({ is: 'duel'; phase: 'ready' | 'cue' | 'round' } & Partial<DuelRound>) | ({ is: 'end' } & NonNullable<MatchState['end']>));
 /** One round of a duel against a computer guest, judged by the server. */
 export interface DuelRound { round: number; mine: number; theirs: number; r: number; score: [number, number]; over: boolean; prize: number }
-interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; dice: DiceState; puck: number[] }
+interface View { turn: Side; left: number; cells: Cell[]; discs: Disc[]; pool: PoolState; dice: DiceState; puck: number[]; board: Base; opts: Record<string, string> }
 
-export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: null, turn: 0, until: 0, cells: Array(9).fill(null), discs: Array(42).fill(0), pool: null, shot: null, dice: null, end: null, refused: false, invited: '', link: '' };
+export const EMPTY: MatchState = { phase: 'idle', game: 'ttt', side: 0, rival: null, turn: 0, until: 0, cells: Array(9).fill(null), discs: Array(42).fill(0), pool: null, shot: null, dice: null, board: null, opts: {}, end: null, refused: false, invited: '', link: '' };
 
 /** The game this player has with somebody else. The server decides everything; this only remembers what it said. */
 class MatchClient {
@@ -47,18 +49,23 @@ class MatchClient {
   private ring(c: Call | null): void { this.call = c; this.subs.forEach((f) => f()); }
   private say(m: object): void { this.link?.({ t: 'g', ...m }); }
 
-  seek(game: MatchGame): void { this.open(game, null, ''); this.say({ do: 'seek', game }); }
+  private chosen: Partial<Record<MatchGame, Record<string, string>>> = {};
+  /** The settings the player picked for a game: sent with every invitation to it. */
+  choose(game: MatchGame, opts: Record<string, string>): void { this.chosen[game] = opts; }
+  wanted(game: MatchGame): Record<string, string> { return this.chosen[game] ?? {}; }
+
+  seek(game: MatchGame): void { this.open(game, null, ''); this.say({ do: 'seek', game, opts: this.wanted(game) }); }
   /** Waits for a friend who opens a link; the server answers with the code. */
-  makeLink(game: MatchGame): void { this.open(game, null, ''); this.say({ do: 'link', game }); }
+  makeLink(game: MatchGame): void { this.open(game, null, ''); this.say({ do: 'link', game, opts: this.wanted(game) }); }
   /** Opens a friend's table link. */
   join(code: string): void { this.open('ttt', null, 'Автор запрошення'); this.pending = code; this.ready(); }
   private pending: string | null = null;
   /** The connection to the hall is open: send a link that was waiting for it. */
   ready(): void { if (this.pending && this.link) { const code = this.pending; this.pending = null; this.say({ do: 'join', code }); } }
-  ask(game: MatchGame, to: string, name: string): void { this.open(game, { id: to, name }, name); this.say({ do: 'ask', game, to }); }
+  ask(game: MatchGame, to: string, name: string): void { this.open(game, { id: to, name }, name); this.say({ do: 'ask', game, to, opts: this.wanted(game) }); }
   /** Invites several people by name: the first to say yes plays. */
-  askMany(game: MatchGame, to: Player[]): void { if (to.length === 1) return this.ask(game, to[0].id, to[0].name); this.open(game, null, to.map((p) => p.name).join(', ')); this.say({ do: 'ask', game, to: to.map((p) => p.id) }); }
-  private open(game: MatchGame, rival: MatchState['rival'], invited: string): void { this.puck = null; this.set({ ...EMPTY, phase: 'wait', game, rival, invited }); }
+  askMany(game: MatchGame, to: Player[]): void { if (to.length === 1) return this.ask(game, to[0].id, to[0].name); this.open(game, null, to.map((p) => p.name).join(', ')); this.say({ do: 'ask', game, to: to.map((p) => p.id), opts: this.wanted(game) }); }
+  private open(game: MatchGame, rival: MatchState['rival'], invited: string): void { this.puck = null; this.set({ ...EMPTY, phase: 'wait', game, rival, invited, opts: this.wanted(game) }); }
   accept(): void { const c = this.call; if (!c) return; this.ring(null); this.open(c.game, { id: c.from, name: c.name }, c.name); this.say({ do: 'yes', to: c.from, game: c.game }); }
   decline(): void { if (this.call && !this.call.open) this.say({ do: 'no', to: this.call.from }); this.ring(null); }
   move(m: object): void { this.say({ do: 'move', ...m }); }
@@ -69,9 +76,9 @@ class MatchClient {
   lost(): void { this.call = null; if (this.state.phase === 'play') this.set({ phase: 'end', end: { winner: null, why: 'left', prize: 0 } }); else if (this.state.phase === 'wait') this.set({ ...EMPTY }); }
 
   receive(m: MatchMessage): void {
-    const view = (v: Partial<View>): Partial<MatchState> => ({ ...(v.turn === undefined ? {} : { turn: v.turn }), ...(v.left === undefined ? {} : { until: Date.now() + v.left * 1000 }), ...(v.cells && { cells: v.cells }), ...(v.discs && { discs: v.discs }), ...(v.pool && { pool: v.pool }), ...(v.dice && { dice: v.dice }) });
+    const view = (v: Partial<View>): Partial<MatchState> => ({ ...(v.turn === undefined ? {} : { turn: v.turn }), ...(v.left === undefined ? {} : { until: Date.now() + v.left * 1000 }), ...(v.cells && { cells: v.cells }), ...(v.discs && { discs: v.discs }), ...(v.pool && { pool: v.pool }), ...(v.dice && { dice: v.dice }), ...(v.board && { board: v.board }), ...(v.opts && { opts: v.opts }) });
     if (m.is === 'who') { this.people = m.people; this.subs.forEach((f) => f()); }
-    else if (m.is === 'ask') { if (this.state.phase !== 'play') this.ring({ from: m.from, name: m.name, game: m.game, open: m.open }); }
+    else if (m.is === 'ask') { if (this.state.phase !== 'play') this.ring({ from: m.from, name: m.name, game: m.game, open: m.open, opts: m.opts }); }
     else if (m.is === 'link') { if (this.state.phase === 'wait') this.set({ link: m.code }); }
     else if (m.is === 'no') { if (this.state.phase === 'wait') this.set({ refused: true }); }
     else if (m.is === 'start') { this.call = null; this.puck = m.puck ?? null; this.set({ ...EMPTY, phase: 'play', game: m.game, side: m.side, rival: m.rival, ...view(m) }); }
