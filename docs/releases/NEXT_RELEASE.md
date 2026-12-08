@@ -5,6 +5,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [FEAT]
 
 ## [FIX]
+- Umami no longer counts the /admin panel
 
 ## [GAME]
 - Повне меню бару: кава (і апельсинова), чай, соки, лимонад, пиво, сидр, вино, міцне; бармен готує кожен напій на очах: кавомашина, кран, пляшка, шейкер
