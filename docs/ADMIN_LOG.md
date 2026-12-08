@@ -9,3 +9,5 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-08 | [UI] | [SCOPE: BIG] | Release: v1.2.0-unreleased | One full-screen game shell, player seats, in-game voice controls, redesigned launcher and mode chooser | src/ui/{GameScreen,GameVoice,Seat,gameLink,Match,Games,TableGame,Party,Durak,Duel,Launcher}, games.css, party.css, launcher.css, src/App.tsx, src/net/voice.ts, src/scene/Engine.ts
 2026-12-08 | [UI] | [SCOPE: BIG] | Release: v1.2.0-unreleased | Full-screen bar menu with sections and a fixed order bar | src/ui/DrinkMenu.tsx, drinkmenu.css, menuSections.ts, DrinkMenu.stories.tsx, Modals.tsx
 2026-12-08 | [UI] | [SCOPE: SMALL] | Release: v1.2.0-unreleased | Machines open the launcher; shops keep the buy button fixed at the bottom on phones | src/App.tsx, src/ui/{Shop,Zoo,Modals}.tsx, lowpoly.css
+2026-12-08 | [FIX] | [SCOPE: SMALL] | Release: v1.1.1-unreleased | Umami is not loaded on /admin | server/seo.ts, tests/analytics.test.ts
+2026-12-08 | [FEAT] | [SCOPE: SMALL] | Release: v1.2.0 | Cut v1.2.0 for production | CHANGELOG.md, package.json
