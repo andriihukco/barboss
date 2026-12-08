@@ -9,6 +9,7 @@ import { CHAT_BURST, Halls, ORDER_MIN_AGE, SING_MIN, type Member } from '../serv
 import { Matches } from '../server/matches';
 import { SERVER_PAID } from '../server/social';
 import { COCKTAILS } from '../src/game/content';
+import { KEEPER } from '../src/game/layout';
 
 /** The real server on a real Postgres. `limits: true` and a fake proxy in front, as in production. */
 type Any = any; // eslint-disable-line
@@ -59,6 +60,25 @@ test('a serving is paid only against an order the server handed out, once, and j
   assert.equal((await a.wait((m) => m.t === 'sp')).pay, 0, 'served the very moment it was made');
   a.say({ t: 'os', id, ...right });
   assert.equal((await a.wait((m) => m.t === 'sp')).pay, 0, 'an order is served once');
+});
+
+test('a real guest pays for a drink a real player mixed, and the wage never exceeds the price', async () => {
+  const keeper = await player('Tender001'), guest = await player('Drinker01'), drink = COCKTAILS[0];
+  const house = async () => { const r = (await db.query('select till, sold from public.house')).rows[0]; return [Number(r.till), Number(r.sold)]; };
+  keeper.say({ t: 's', x: KEEPER.x, z: KEEPER.z, floor: 'ground' }); keeper.say({ t: 'bw', on: true });
+  await keeper.wait((m) => m.t === 'bq');
+  guest.say({ t: 'bo', drink: drink.id });
+  const { orders } = await keeper.wait((m) => m.t === 'bq' && m.orders.length > 0), [till, sold] = await house();
+  assert.equal(await wallet(guest.uid), 1000, 'nothing is charged before the drink is made');
+  await new Promise((r) => setTimeout(r, ORDER_MIN_AGE + 100));
+  keeper.say({ t: 'bs', id: orders[0].id, base: drink.base, mixer: drink.mixer, garnish: drink.garnish });
+  const { state, pay } = await keeper.wait((m) => m.t === 'bs');
+  assert.equal(state, 'ok');
+  assert.ok(pay > 0 && pay <= drink.price, `wage ${pay}`);
+  assert.equal(await wallet(guest.uid), 1000 - drink.price);
+  assert.equal(await wallet(keeper.uid), 1000 + pay);
+  assert.deepEqual(await house(), [till + drink.price - pay, sold + drink.price], 'one sale, counted once');
+  await assert.rejects(keeper.rpc('claim_reward', { kind: 'tend_perfect' }), /no_reward/);
 });
 
 test('serving and karaoke are paid after the server saw the act (unit, with the clock in hand)', async () => {

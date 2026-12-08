@@ -1034,6 +1034,8 @@ export class Engine {
   endWork(): void { if (this.working) { this.working = false; this.cb.onEvent({ type: 'endWork' }); } }
   /** Nobody keeps the first counter: Пилип is out and no player stands behind it. */
   private counterEmpty(): boolean { return this.crowd.barman.counter(this.crowd.counterTaken) !== null; }
+  /** Another player stands behind the first counter: orders go to them. */
+  playerBehindBar(): boolean { return [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)); }
   /** The bell on the first counter: Пилип comes back. */
   ringBell(): void { this.crowd.barman.call(); }
   /**
@@ -1170,6 +1172,8 @@ export class Engine {
   setTalking(id: string, on: boolean): void { if (on) this.talking.add(id); else this.talking.delete(id); }
   shake(): void { this.player.act('mix', 2.5); }
   serve(o: Order): void { this.crowd.serve(o); this.did('serve'); }
+  /** A player's drink was served from this counter. */
+  serveMixed(): void { this.did('serve'); }
   /** How many guests sit or stand close enough to join a round. */
   nearbyGuests(): number { return this.guestsNear().length; }
   private guestsNear(): Sim[] { return [...this.crowd.sims.values()].filter((x) => !this.crowd.isKeeper(x.id) && x.holder.visible && !x.moving && x.pos.distanceTo(this.player.pos) < 9).sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos)).slice(0, 5); }

@@ -113,6 +113,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   halls.pianoPay = (uid, kind) => db.call<number>({ uid }, 'prize', { kind });
   halls.karaokePay = async (uid) => { const n = await db.call<number>({ uid }, 'prize', { kind: 'karaoke' }); if (n > 0) await act(uid, 'song_sung', 'karaoke'); return n; };
   halls.servePay = async (uid, kind) => { const n = await db.call<number>({ uid }, 'prize', { kind }); if (n > 0 && kind === 'serve_perfect') await act(uid, 'served', kind); return n; };
+  halls.sell = async (uid, drink) => {
+    try { await db.call({ uid }, 'buy_item', { item: drink }); } catch (e) { const code = (e as { code?: string }).code === 'P0001' ? (e as Error).message : null; if (!code) console.error('sell', (e as Error).message); return code ?? 'failed'; }
+    await act(uid, COCKTAILS.has(drink) ? 'cocktail' : 'purchase', drink); return null;
+  };
+  halls.tendPay = async (uid, kind, drink) => { const n = await db.call<number>({ uid }, 'tend_pay', { kind, drink }); if (n > 0 && kind === 'tend_perfect') await act(uid, 'served', kind); return n; };
   halls.onAct = (uid, kind) => void (AURA[kind] ? aura(uid, kind) : act(uid, kind, ''));
   halls.mazePay = (uid, day, id, kind, stars) => db.call({ uid }, 'maze_pick', { day, find: id, kind, stars });
   halls.mazeDepth = (uid, depth) => void db.call({ uid }, 'maze_depth', { depth }).catch((e: Error) => console.error('maze_depth', e.message));
