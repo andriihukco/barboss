@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Cocktail } from '../game/content';
+import type { Beverage } from '../game/content';
 import { FLOOR_HEIGHT, STAIR_BOTTOM, STAIR_RISE, STAIR_TOP, stairLift, stairSpot, stairYaw, type InteriorFloor } from '../game/interior';
 import { podiumY, type Seat } from '../game/layout';
 import type { NavGrid, Point } from '../game/logic';
@@ -10,7 +10,7 @@ import type { Appearance } from '../models/look';
 import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
-import { GLASS_SCALE, glassMesh, glassSize, gripAt } from './glass';
+import { GLASS_SCALE, glassMesh, glassSize, gripAt, offSaucer, vesselTilt, vesselShape } from './glass';
 import { PHONE, SNOW, phoneMesh, smokable, snowball } from './props';
 import type { Smokable } from '../game/smoking';
 import type { HandShape } from '../models/hands';
@@ -28,8 +28,6 @@ const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
 let waves: THREE.SpriteMaterial[] | null = null;
 let blobMat: THREE.MeshBasicMaterial | null = null;
 const limb = new THREE.Vector3(), lean = new THREE.Euler();
-/** How far each glass tips at the lips: a tall one further, a coupe hardly. */
-const TILT = { rocks: 1.0, highball: 1.2, coupe: 0.8 } as const;
 /** Faster than this, people run. */
 const RUNS = 2.7;
 /** Nobody turns on the spot: corners of a way are cut a little. */
@@ -190,9 +188,9 @@ export class Sim {
   /** What is in the right hand now. */
   holding: Smokable | 'snow' | 'phone' | null = null;
   /** The glass in the left hand, so the right one stays free to smoke. */
-  glass: Cocktail | null = null;
+  glass: Beverage | null = null;
   /** Puts a thing in the right hand; a glass goes to the left one. Null empties the right hand only. */
-  hold(what: Cocktail | Smokable | 'snow' | 'phone' | null): void {
+  hold(what: Beverage | Smokable | 'snow' | 'phone' | null): void {
     if (what && typeof what === 'object') { this.holdGlass(what); return; }
     this.prop?.removeFromParent(); this.prop = null; this.holding = what; this.gripInfo = null;
     if (!what) return;
@@ -210,16 +208,16 @@ export class Sim {
     if (this.prop) this.person.bones.RightHand.add(this.prop);
   }
   /** The glass in the left hand: upright along the thumb, the palm against its side, the fingers round it (the hand shapes itself to it: hands.ts). */
-  holdGlass(what: Cocktail | null): void {
+  holdGlass(what: Beverage | null): void {
     this.glassProp?.removeFromParent(); this.glassProp = null; this.glass = what; this.glassInfo = null;
     if (!what) return;
     // The left hand bone's frame is the right one's mirrored: fingers along +x, palm towards -y, thumb towards +z.
     const f = 1 / this.person.fit, { at, wall } = gripAt(what), { h, y } = glassSize(what), k = GLASS_SCALE;
-    this.glassProp = glassMesh(what);
+    this.glassProp = offSaucer(glassMesh(what));
     this.glassProp.scale.setScalar(k * f);
     this.glassProp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0)));
     this.glassProp.position.set(HELD.glass.along * f, -(HELD.glass.palm + wall * k) * f, -at * k * f);
-    this.glassInfo = { kind: 'glass', r: wall * k, top: (y + h / 2 - at) * k, tilt: TILT[what.glass] ?? 1 };
+    this.glassInfo = { kind: 'glass', r: wall * k, top: (y + h / 2 - at) * k, tilt: vesselTilt(what.glass) };
     this.person.bones.LeftHand.add(this.glassProp);
   }
   /** Both hands empty. */
@@ -330,7 +328,7 @@ export class Sim {
   /** What each hand's fingers do now: round what it holds, or the shape of the gesture. */
   private shapes(): [HandShape, HandShape] {
     const pose = this.animator.pose, h = this.holding, glass = !!this.glass;
-    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? this.glass.glass : 'relaxed';
+    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
     const free = !h;
     const both = (s: HandShape) => { if (free) r = s; if (!glass) l = s; };
     if (this.bike) both('fist');

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BASES, COCKTAILS, GARNISHES, MIXERS, SECRETS, type Cocktail, type Reward, type Secret } from '../game/content';
+import { BASES, EFFECTS, GARNISHES, isCocktail, MENU, MIXERS, SECRETS, type Beverage, type Kind, type Reward, type Secret } from '../game/content';
 import { FIND } from '../game/maze';
 import { starsText } from '../game/wear';
 import { judgeMix, type Mix } from '../game/logic';
@@ -50,16 +50,29 @@ const Row = ({ id, name, note, price, disabled, have = 0, onBuy }: { id: string;
   </div>
 );
 
-/** The cocktail list. With `guests`, a switch pays one for everybody sitting nearby: a round, the way friends do it. */
-export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onBrew, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Cocktail) => void; onRound?: (c: Cocktail, n: number) => void; onBrew?: (s: Secret) => void; onClose: () => void }) {
+/** The menu's sections: name, the kinds in it, and what a working player picks from to serve one of them. */
+const SECTIONS: [string, Kind[], string][] = [['Коктейлі', ['cocktail'], ''], ['Кава й чай', ['coffee', 'tea'], 'Кавомашина'], ['Соки', ['soft'], 'Сік'], ['Пиво', ['beer'], 'Кран'], ['Вино', ['wine'], 'Пляшка'], ['Міцне', ['spirit'], 'Пляшка']];
+const sectionOf = (d: Beverage) => SECTIONS.find((s) => s[1].includes(d.kind))!;
+const NEED: Record<string, string> = { thirst: 'спрага', energy: 'енергія', fun: 'настрій' };
+/** What a row says under the name: a cocktail's recipe, otherwise what the glass does. */
+const about = (d: Beverage): string => {
+  if (isCocktail(d)) return `${d.base}, ${d.mixer.toLowerCase()}, ${d.garnish.toLowerCase()}`;
+  const { gives, liver } = EFFECTS[d.kind], text = [...Object.entries(gives).map(([k, v]) => `${NEED[k]} +${v}`), ...(liver ? ['печінка ' + `−${-liver}`] : [])].join(', ');
+  return text[0].toUpperCase() + text.slice(1);
+};
+
+/** The bar's menu, one section at a time. With `guests`, a switch pays one for everybody sitting nearby: a round, the way friends do it. */
+export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onBrew, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Beverage) => void; onRound?: (c: Beverage, n: number) => void; onBrew?: (s: Secret) => void; onClose: () => void }) {
   const [round, setRound] = useState(false), n = round ? guests + 1 : 1;
+  const [tab, setTab] = useState(SECTIONS[0][0]), shown = SECTIONS.find((s) => s[0] === tab)!;
   const stars = profile.stars ?? 0, finds = profile.finds ?? {};
   const known = onBrew && SECRETS.filter((s) => (finds[s.need] ?? 0) > 0 || (profile.bag?.[s.id] ?? 0) > 0);
   return (
     <Modal title={title} onClose={onClose}>
       {guests > 0 && onRound && <button className="chip mb-2" aria-pressed={round} onClick={() => setRound((r) => !r)}>Раунд для всіх поруч ({guests + 1} {guests + 1 < 5 ? 'напої' : 'напоїв'})</button>}
-      {COCKTAILS.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`${c.base}, ${c.mixer.toLowerCase()}, ${c.garnish.toLowerCase()}`} price={c.price * n} disabled={busy || profile.wallet < c.price * n} onBuy={() => (round && onRound ? onRound(c, n) : onBuy(c))} />)}
-      {known && known.length > 0 && <>
+      <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Розділ меню">{SECTIONS.map(([name]) => <button key={name} className="chip" aria-pressed={name === tab} onClick={() => setTab(name)}>{name}</button>)}</div>
+      {MENU.filter((c) => shown[1].includes(c.kind)).map((c) => <Row key={c.id} id={c.id} name={c.name} note={about(c)} price={c.price * n} disabled={busy || profile.wallet < c.price * n} onBuy={() => (round && onRound ? onRound(c, n) : onBuy(c))} />)}
+      {tab === SECTIONS[0][0] && known && known.length > 0 && <>
         <h3 className="mt-3 text-sm font-extrabold">Таємні коктейлі · {starsText(stars)}</h3>
         {known.map((s) => {
           const has = (finds[s.need] ?? 0) > 0, short = stars < s.stars;
@@ -94,10 +107,12 @@ export function Shift({ orders, onShake, onServe, onClose }: { orders: Order[]; 
       {!order ? <p className="py-6 text-center font-bold">Замовлень поки немає</p> : <>
         <div className="mb-3 flex flex-wrap gap-1.5">{orders.map((o) => <button key={o.simId} className="chip" aria-pressed={o === order} onClick={() => setId(o.simId)}>{o.name}</button>)}</div>
         <div className="mb-3 rounded-xl bg-cream-2 p-3"><b>«{order.drink.name}»</b>
-          {recipe ? <div className="text-sm">{order.drink.base}, {order.drink.mixer.toLowerCase()}, {order.drink.garnish.toLowerCase()}</div> : <button className="ml-3 font-bold text-cherry underline" onClick={() => setRecipe(true)}>Рецепт</button>}
+          {isCocktail(order.drink) && (recipe ? <div className="text-sm">{about(order.drink)}</div> : <button className="ml-3 font-bold text-cherry underline" onClick={() => setRecipe(true)}>Рецепт</button>)}
         </div>
-        {group('Основа', 'base', BASES)}{group('Наповнювач', 'mixer', MIXERS)}{group('Прикраса', 'garnish', GARNISHES)}
-        <button className="btn btn-primary w-full" disabled={!mix.base || !mix.mixer || !mix.garnish} onClick={() => { onShake(); onServe(order, mix, judgeMix(order.drink, mix)); setMix(EMPTY); }}>Змішати й подати</button>
+        {isCocktail(order.drink)
+          ? <>{group('Основа', 'base', BASES)}{group('Наповнювач', 'mixer', MIXERS)}{group('Прикраса', 'garnish', GARNISHES)}</>
+          : group(sectionOf(order.drink)[2], 'base', MENU.filter((d) => sectionOf(order.drink)[1].includes(d.kind)).map((d) => d.name))}
+        <button className="btn btn-primary w-full" disabled={isCocktail(order.drink) ? !mix.base || !mix.mixer || !mix.garnish : !mix.base} onClick={() => { if (isCocktail(order.drink)) onShake(); onServe(order, mix, judgeMix(order.drink, mix)); setMix(EMPTY); }}>{isCocktail(order.drink) ? 'Змішати й подати' : 'Налити й подати'}</button>
       </>}
     </Modal>
   );

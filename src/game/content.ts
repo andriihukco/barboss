@@ -11,28 +11,73 @@ export const RULES: [title: string, text: string, icon: string][] = [
 
 /** How many glasses the bar owns. The server counts which of them are dirty. */
 export const GLASSES = 24;
-export interface Cocktail { id: string; name: string; price: number; base: string; mixer: string; garnish: string; color: string; glass: 'rocks' | 'coupe' | 'highball' }
+/** What a drink is: it decides what a glass does to the drinker, where the barman makes it and how a working player serves it. */
+export type Kind = 'cocktail' | 'coffee' | 'tea' | 'soft' | 'beer' | 'wine' | 'spirit';
+/** The shape of the glass or cup (src/scene/glass.ts draws each). */
+export type Vessel = 'rocks' | 'coupe' | 'highball' | 'copper' | 'demitasse' | 'cup' | 'cappuccino' | 'latte' | 'tea' | 'juice' | 'jar' | 'pint' | 'mug' | 'tulip' | 'redwine' | 'whitewine' | 'flute' | 'shot' | 'tumbler' | 'balloon' | 'copita' | 'caballito' | 'snifter';
+/** Anything the barman serves in a glass or a cup. `top` is a second layer: foam, milk, a beer's head or the coffee over orange juice. */
+export interface Beverage { id: string; name: string; price: number; kind: Kind; color: string; glass: Vessel; top?: string; garnish?: string }
+export interface Cocktail extends Beverage { kind: 'cocktail'; base: string; mixer: string; garnish: string }
 export const BASES = ['Горілка', 'Вишнівка', 'Медовуха', 'Хріновуха'];
 export const MIXERS = ['Узвар', 'Імбирний ель', 'Ігристе', 'Березовий сік'];
 export const GARNISHES = ['Вишня', 'Лайм', 'М’ята', 'Стручок перцю'];
 export const COCKTAILS: Cocktail[] = [
-  { id: 'try-vyshni', name: 'Три вишні', price: 95, base: 'Вишнівка', mixer: 'Ігристе', garnish: 'Вишня', color: '#b3123d', glass: 'coupe' },
-  { id: 'kyivskyi-mul', name: 'Київський мул', price: 85, base: 'Горілка', mixer: 'Імбирний ель', garnish: 'Лайм', color: '#e0c27a', glass: 'highball' },
-  { id: 'karpatskyi-vechir', name: 'Карпатський вечір', price: 80, base: 'Медовуха', mixer: 'Узвар', garnish: 'М’ята', color: '#b8651b', glass: 'rocks' },
-  { id: 'kozatska-vdacha', name: 'Козацька вдача', price: 75, base: 'Хріновуха', mixer: 'Березовий сік', garnish: 'Стручок перцю', color: '#d9d3a0', glass: 'rocks' },
-  { id: 'odeskyi-briz', name: 'Одеський бриз', price: 90, base: 'Горілка', mixer: 'Ігристе', garnish: 'М’ята', color: '#9fd8c8', glass: 'coupe' },
-  { id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
+  { kind: 'cocktail', id: 'try-vyshni', name: 'Три вишні', price: 95, base: 'Вишнівка', mixer: 'Ігристе', garnish: 'Вишня', color: '#b3123d', glass: 'coupe' },
+  { kind: 'cocktail', id: 'kyivskyi-mul', name: 'Київський мул', price: 85, base: 'Горілка', mixer: 'Імбирний ель', garnish: 'Лайм', color: '#e0c27a', glass: 'copper' },
+  { kind: 'cocktail', id: 'karpatskyi-vechir', name: 'Карпатський вечір', price: 80, base: 'Медовуха', mixer: 'Узвар', garnish: 'М’ята', color: '#b8651b', glass: 'rocks' },
+  { kind: 'cocktail', id: 'kozatska-vdacha', name: 'Козацька вдача', price: 75, base: 'Хріновуха', mixer: 'Березовий сік', garnish: 'Стручок перцю', color: '#d9d3a0', glass: 'rocks' },
+  { kind: 'cocktail', id: 'odeskyi-briz', name: 'Одеський бриз', price: 90, base: 'Горілка', mixer: 'Ігристе', garnish: 'М’ята', color: '#9fd8c8', glass: 'coupe' },
+  { kind: 'cocktail', id: 'lvivskyi-doshch', name: 'Львівський дощ', price: 85, base: 'Вишнівка', mixer: 'Узвар', garnish: 'Лайм', color: '#7d1f3c', glass: 'highball' },
 ];
+
+/** The rest of the bar, grouped by kind in menu order. Prices match server/migrations/049_full_bar.sql. */
+export const DRINKS: Beverage[] = [
+  { id: 'espresso', name: 'Еспресо', price: 35, kind: 'coffee', color: '#3a1c0d', glass: 'demitasse', top: '#b87a3d' },
+  { id: 'americano', name: 'Американо', price: 40, kind: 'coffee', color: '#4a2412', glass: 'cup' },
+  { id: 'cappuccino', name: 'Капучино', price: 55, kind: 'coffee', color: '#9c6a43', glass: 'cappuccino', top: '#f3e6d2' },
+  { id: 'latte', name: 'Лате', price: 60, kind: 'coffee', color: '#c69a6d', glass: 'latte', top: '#f6ecdc' },
+  { id: 'orange-coffee', name: 'Апельсинова кава', price: 65, kind: 'coffee', color: '#f29a1f', glass: 'highball', top: '#43200f', garnish: 'Апельсин' },
+  { id: 'tea', name: 'Чай', price: 30, kind: 'tea', color: '#b4561a', glass: 'tea', garnish: 'Лимон' },
+  { id: 'juice-orange', name: 'Апельсиновий сік', price: 45, kind: 'soft', color: '#ffa414', glass: 'juice', garnish: 'Апельсин' },
+  { id: 'juice-apple', name: 'Яблучний сік', price: 40, kind: 'soft', color: '#d8a52c', glass: 'juice' },
+  { id: 'juice-tomato', name: 'Томатний сік', price: 40, kind: 'soft', color: '#c22c1a', glass: 'juice' },
+  { id: 'lemonade', name: 'Лимонад', price: 45, kind: 'soft', color: '#e8e06a', glass: 'jar', garnish: 'Лимон' },
+  { id: 'beer-light', name: 'Світле пиво', price: 60, kind: 'beer', color: '#e9a91c', glass: 'pint', top: '#fdf6e3' },
+  { id: 'beer-dark', name: 'Темне пиво', price: 65, kind: 'beer', color: '#3b1a0a', glass: 'mug', top: '#e8d3a8' },
+  { id: 'cider', name: 'Сидр', price: 65, kind: 'beer', color: '#e3b84a', glass: 'tulip' },
+  { id: 'wine-red', name: 'Червоне вино', price: 80, kind: 'wine', color: '#6e0f27', glass: 'redwine' },
+  { id: 'wine-white', name: 'Біле вино', price: 80, kind: 'wine', color: '#e6d583', glass: 'whitewine' },
+  { id: 'wine-sparkling', name: 'Ігристе вино', price: 90, kind: 'wine', color: '#f0dc92', glass: 'flute' },
+  { id: 'vodka', name: 'Горілка', price: 50, kind: 'spirit', color: '#dcebf2', glass: 'shot' },
+  { id: 'whisky', name: 'Віскі', price: 90, kind: 'spirit', color: '#b96a14', glass: 'rocks' },
+  { id: 'gin', name: 'Джин', price: 85, kind: 'spirit', color: '#cfe6e0', glass: 'balloon', garnish: 'Лайм' },
+  { id: 'rum', name: 'Ром', price: 80, kind: 'spirit', color: '#8a3d10', glass: 'copita' },
+  { id: 'tequila', name: 'Текіла', price: 80, kind: 'spirit', color: '#e9d79a', glass: 'caballito', garnish: 'Лайм' },
+  { id: 'cognac', name: 'Коньяк', price: 100, kind: 'spirit', color: '#9a3f0c', glass: 'snifter' },
+];
+/** Everything that can be ordered at the counter (the secret cocktails are brewed, not ordered). */
+export const MENU: Beverage[] = [...COCKTAILS, ...DRINKS];
+export const isCocktail = (d: Beverage): d is Cocktail => d.kind === 'cocktail';
+/** What a whole glass does: the needs it gives and what it costs the liver. It is drunk in sips, a share at a time. */
+export const EFFECTS: Record<Kind, { gives: Partial<Needs>; liver: number }> = {
+  cocktail: { gives: { thirst: 45, fun: 12 }, liver: -14 },
+  coffee: { gives: { energy: 35, thirst: 10 }, liver: 0 },
+  tea: { gives: { thirst: 45, fun: 5 }, liver: 0 },
+  soft: { gives: { thirst: 45, fun: 5 }, liver: 0 },
+  beer: { gives: { thirst: 30, fun: 15 }, liver: -8 },
+  wine: { gives: { thirst: 20, fun: 18 }, liver: -12 },
+  spirit: { gives: { thirst: 5, fun: 25 }, liver: -18 },
+};
 
 /** Secret cocktails: one ingredient found in Задзеркалля and a few stars (never money). Made at the bar, drunk from the bag.
  *  `need` is the find (game/maze FIND); the server holds the same list (server/migrations/048_maze.sql brew_secret). */
 export interface Secret extends Cocktail { need: 'star-cherry' | 'silver-mint' | 'night-lime' | 'fire-pepper' | 'gold-honey'; stars: number; note: string; gives: Partial<Needs> }
 export const SECRETS: Secret[] = [
-  { id: 'secret-zoriana-nich', name: 'Зоряна ніч', need: 'star-cherry', stars: 2, price: 0, base: 'Вишнівка', mixer: 'Ігристе', garnish: 'Вишня', color: '#5b2a86', glass: 'coupe', note: 'Настрій +40, спілкування +20', gives: { fun: 40, social: 20 } },
-  { id: 'secret-sribnyi-tuman', name: 'Срібний туман', need: 'silver-mint', stars: 3, price: 0, base: 'Горілка', mixer: 'Березовий сік', garnish: 'М’ята', color: '#cfe8ee', glass: 'highball', note: 'Спрага +50, настрій +30', gives: { thirst: 50, fun: 30 } },
-  { id: 'secret-pivnichne-siaivo', name: 'Північне сяйво', need: 'night-lime', stars: 4, price: 0, base: 'Медовуха', mixer: 'Імбирний ель', garnish: 'Лайм', color: '#3fd6a0', glass: 'highball', note: 'Енергія +50, настрій +35', gives: { energy: 50, fun: 35 } },
-  { id: 'secret-vohnianyi-tanok', name: 'Вогняний танок', need: 'fire-pepper', stars: 5, price: 0, base: 'Хріновуха', mixer: 'Узвар', garnish: 'Стручок перцю', color: '#e2451f', glass: 'rocks', note: 'Енергія +70, спілкування +30', gives: { energy: 70, social: 30 } },
-  { id: 'secret-medovyi-misiats', name: 'Медовий місяць', need: 'gold-honey', stars: 8, price: 0, base: 'Медовуха', mixer: 'Ігристе', garnish: 'М’ята', color: '#f2b632', glass: 'coupe', note: 'Усе по +40', gives: { thirst: 40, energy: 40, fun: 40, social: 40 } },
+  { kind: 'cocktail', id: 'secret-zoriana-nich', name: 'Зоряна ніч', need: 'star-cherry', stars: 2, price: 0, base: 'Вишнівка', mixer: 'Ігристе', garnish: 'Вишня', color: '#5b2a86', glass: 'coupe', note: 'Настрій +40, спілкування +20', gives: { fun: 40, social: 20 } },
+  { kind: 'cocktail', id: 'secret-sribnyi-tuman', name: 'Срібний туман', need: 'silver-mint', stars: 3, price: 0, base: 'Горілка', mixer: 'Березовий сік', garnish: 'М’ята', color: '#cfe8ee', glass: 'highball', note: 'Спрага +50, настрій +30', gives: { thirst: 50, fun: 30 } },
+  { kind: 'cocktail', id: 'secret-pivnichne-siaivo', name: 'Північне сяйво', need: 'night-lime', stars: 4, price: 0, base: 'Медовуха', mixer: 'Імбирний ель', garnish: 'Лайм', color: '#3fd6a0', glass: 'highball', note: 'Енергія +50, настрій +35', gives: { energy: 50, fun: 35 } },
+  { kind: 'cocktail', id: 'secret-vohnianyi-tanok', name: 'Вогняний танок', need: 'fire-pepper', stars: 5, price: 0, base: 'Хріновуха', mixer: 'Узвар', garnish: 'Стручок перцю', color: '#e2451f', glass: 'rocks', note: 'Енергія +70, спілкування +30', gives: { energy: 70, social: 30 } },
+  { kind: 'cocktail', id: 'secret-medovyi-misiats', name: 'Медовий місяць', need: 'gold-honey', stars: 8, price: 0, base: 'Медовуха', mixer: 'Ігристе', garnish: 'М’ята', color: '#f2b632', glass: 'coupe', note: 'Усе по +40', gives: { thirst: 40, energy: 40, fun: 40, social: 40 } },
 ];
 
 /** Goods with a `stock` go into the pocket; the others go into the bag (see game/bag.ts). Both are used from the inventory. */

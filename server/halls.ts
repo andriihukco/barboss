@@ -6,7 +6,7 @@ import { isRude } from '../src/game/names';
 import { CHAT_HISTORY, cleanChat, type ChatLine } from '../src/game/chat';
 import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
-import { COCKTAILS } from '../src/game/content';
+import { MENU } from '../src/game/content';
 import { judgeMix } from '../src/game/logic';
 import { FIND, PICK_SLACK, cellAt, depthOf, findById, mazeDay, mazePianoNear, mazeSeed, nearRooms, roomKind, type Cell } from '../src/game/maze';
 import { randomUUID } from 'node:crypto';
@@ -400,7 +400,7 @@ export class Halls {
       this.mute(m.hall, was, room); this.line(m.hall, at);
     } else if (p?.t === 'o') {
       // A computer guest in this browser orders a drink: the server hands out the number that the serving will be paid against.
-      const drink = COCKTAILS.find((c) => c.id === p.drink);
+      const drink = MENU.find((c) => c.id === p.drink);
       if (!drink || typeof p.sim !== 'string') return;
       const open = m.orders ??= new Map<string, Order>();
       for (const [k, o] of open) if (now - o.at > ORDER_TTL) open.delete(k);
@@ -413,7 +413,7 @@ export class Halls {
       const order = m.orders?.get(String(p.id));
       if (!order) return void m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay: 0, grade: 'none' }));
       m.orders!.delete(String(p.id));
-      const cocktail = COCKTAILS.find((c) => c.id === order.drink)!, kind = now - order.at < ORDER_MIN_AGE || now - order.at > ORDER_TTL ? null : judgeMix(cocktail, { base: String(p.base), mixer: String(p.mixer), garnish: String(p.garnish) });
+      const ordered = MENU.find((c) => c.id === order.drink)!, kind = now - order.at < ORDER_MIN_AGE || now - order.at > ORDER_TTL ? null : judgeMix(ordered, { base: String(p.base), mixer: String(p.mixer), garnish: String(p.garnish) });
       if (kind !== 'serve_perfect' && kind !== 'serve_ok') return void m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay: 0, grade: 'none' }));
       void this.servePay(m.uid, kind).then((pay) => m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay, grade: kind })), () => undefined);
     } else if (p?.t === 'mf') {

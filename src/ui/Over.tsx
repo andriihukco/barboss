@@ -47,12 +47,12 @@ export function Summary({ cause, run, onAgain }: { cause: 'car' | 'health'; run:
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Tile label="Прожито" value={`${s.minutes} хв`} />
           <Tile label="Витрачено" value={`${s.spent} ₴`} note={`Зароблено ${run.earned} ₴`} />
-          <Tile label="Коктейлів" value={String(s.cocktails)} note={`на ${sum(g.drinks)} ₴`} />
+          <Tile label="Напоїв" value={String(s.cocktails)} note={`на ${sum(g.drinks)} ₴`} />
           <Tile label="Пісень" value={String(s.songsTotal)} note={`${s.songs.length} різних`} />
           <Tile label="Цигарок" value={String(run.cigs)} />
           <Tile label="Пройдено" value={`${Math.round(run.metres)} м`} />
         </div>
-        <Table title="Скільки коктейлів і на яку суму" rows={g.drinks.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
+        <Table title="Скільки напоїв і на яку суму" rows={g.drinks.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Автомат і сигарети" rows={g.shop.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Аптека" rows={g.medicine.map(([n, c, m]) => [n, `${c} шт.`, `${m} ₴`])} />
         <Table title="Найчастіші пісні" rows={s.songs.slice(0, 6).map(([n, c]) => [songName(n), `${c} раз.`])} />

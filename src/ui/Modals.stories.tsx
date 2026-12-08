@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { COCKTAILS } from '../game/content';
+import { COCKTAILS, DRINKS } from '../game/content';
 import { Shift } from './Modals';
 
 const no = () => undefined;
@@ -14,3 +14,5 @@ export const Active: Story = { parameters: { pseudo: { active: true } } };
 /** Nobody has ordered yet. */
 export const Loading: Story = { args: { orders: [] } };
 // no Error: the mix is judged by the server after serving; a wrong one is only told to the player in the toast
+/** A beer order: one choice, the right tap. */
+export const SimpleOrder: Story = { args: { orders: [{ simId: 'npc3', name: 'Леся', drink: DRINKS.find((d) => d.kind === 'beer')!, id: 'a3' }] } };

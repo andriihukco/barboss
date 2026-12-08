@@ -8,6 +8,7 @@ One specialist per active task. Two run together only when the folders they touc
 | Mechanics, game rules, scene, shaders, networking, API, migrations | `gameplay-engineer` | `.claude/agents/gameplay-engineer.md` | sonnet |
 | HUD, menus, tokens, stories, accessibility, canvas pointer safety | `ui-designer` | `.claude/agents/ui-designer.md` | sonnet |
 | Rooms, props, rig, IK, seating, sockets, expressions, clothes | `technical-artist` | `.claude/agents/technical-artist.md` | sonnet |
+| Glassware, cups, bar props and the look of rooms: written spec, no code | `interior-designer` | `.claude/agents/interior-designer.md` | sonnet |
 | Brief, states, feedback, Ukrainian copy, feature review (no code) | `game-designer` | `.claude/agents/game-designer.md` | sonnet |
 | Sound, mix, mute, haptics | `audio-director` | `.claude/agents/audio-director.md` | sonnet |
 | New minigame: critique, rules, isolated state, rule tests | `minigame-architect` | `.claude/agents/minigame-architect.md` | sonnet |
