@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LATER = ['Admin-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'prepare-'];
+const LATER = ['Admin-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-', 'prepare-'];
 const limit = Number(process.argv[2] ?? 550), dir = 'dist/assets';
 let files;
 try { files = readdirSync(dir).filter((f) => f.endsWith('.js')); } catch { console.error('Build first: npm run build'); process.exit(2); }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, stairAngle, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_BAY, STAIR_HOLE } from '../game/layout';
-import { CELL, DOOR, STAIR_CENTER, STAIRWELL, type GridSize } from '../game/floor-layout';
+import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type Flight, type InteriorFloor } from '../game/interior';
+import { LOOP, STAIR_BAY } from '../game/layout';
+import { CELL, DOOR, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { FloorStyle, InteriorConfig } from '../game/interior-style';
@@ -27,11 +27,9 @@ function moodStyle(floor: 'upper' | 'basement', style: FloorStyle): FloorStyle {
     : { ...style, wall: tone(style.wall, '#0d0c10', 0.4), trim: tone(style.trim, '#1a1512', 0.35), ceiling: tone(style.ceiling, '#050407', 0.55) };
 }
 /** Signs that every floor has, besides the room names. */
-const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '1 ПОВЕРХ', '2 ПОВЕРХ'];
-/** The opening in the upper floor round the stairs. */
-const HOLE_HALF = 0.95, HOLE_FRONT = -12.7;
-/** Half the gap in the front rail upstairs. */
-const GAP = 0.45;
+const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '2 ПОВЕРХ'];
+/** The opening in the upper floor over the flight down: its half width and its front edge. */
+const HOLE_HALF = 0.45, HOLE_FRONT = -12.7;
 
 function floorTexture(floor: 'upper' | 'basement', kind: FloorStyle['floorTexture']): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -180,25 +178,30 @@ export class InteriorWorld {
   private plaqueMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   private padMaterial = new THREE.MeshBasicMaterial({ color: '#38d6ff', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
   private rimMaterial = new THREE.MeshBasicMaterial({ color: '#38d6ff', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+  /** Warm amber pad/rim for the UP flight on the ground floor. */
+  private padWarmMaterial = new THREE.MeshBasicMaterial({ color: '#ffb840', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+  private rimWarmMaterial = new THREE.MeshBasicMaterial({ color: '#ffb840', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
   private currentFloor: InteriorFloor = 'ground';
-  /** The flight under the ground floor (seen from the cellar) and the flight above it (seen from the ground floor and from upstairs). */
+  /** The stairs of the cellar and of upstairs, each drawn only on its own floor. */
   private lower = new THREE.Group();
   private upper = new THREE.Group();
-  /** What stands at the foot of the stairs on the ground floor only: the shaft above the corridor, the hole down with its rail and pit, the signs. */
+  /** The two stairs of the ground floor with their shafts. */
   private foot = new THREE.Group();
   private pads = new Map<InteriorFloor, THREE.Object3D>();
-  private picks = new Map<InteriorFloor, THREE.Mesh>();
   private doors = new Map<'upper' | 'basement', SwingDoor[]>();
   private atlas: Atlas | null = null;
+  private built = 0;
+  /** Moves the spiders, once they are loaded. */
+  private creep: ((time: number) => void) | null = null;
   private time = 0;
   private glow = 0;
 
   constructor(private pack: Pack, config: InteriorConfig) {
     this.root.add(this.lower, this.upper, this.foot);
-    for (const floor of ['ground', 'upper', 'basement'] as const) {
-      const pick = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.4, 1.9), new THREE.MeshBasicMaterial({ visible: false }));
-      pick.position.set(STAIR_CENTER.x, FLOOR_HEIGHT[floor] + 1.2, STAIR_CENTER.z); pick.userData = { floorPortal: true, floorLayer: floor };
-      this.picks.set(floor, pick); this.root.add(pick); this.clickables.push(pick);
+    for (const f of FLIGHTS) {
+      const pick = new THREE.Mesh(new THREE.BoxGeometry(FLIGHT_WIDTH + 0.2, 2.2, f.run), new THREE.MeshBasicMaterial({ visible: false }));
+      pick.position.set(f.x, FLOOR_HEIGHT[f.floor] + 1.1, f.foot - f.run / 2); pick.userData = { floorPortal: f.to, floorLayer: f.floor };
+      this.root.add(pick); this.clickables.push(pick);
     }
     this.apply(config);
   }
@@ -207,10 +210,10 @@ export class InteriorWorld {
     for (const child of [...group.children]) {
       group.remove(child);
       child.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
+        if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return;
         object.geometry.dispose();
         const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) if (material !== solidMaterial && material !== glowMaterial && material !== this.plaqueMaterial && material !== this.padMaterial && material !== this.rimMaterial && !(object.userData.keepMaterial)) material.dispose();
+        for (const material of materials) if (material !== solidMaterial && material !== glowMaterial && material !== this.plaqueMaterial && material !== this.padMaterial && material !== this.rimMaterial && material !== this.padWarmMaterial && material !== this.rimWarmMaterial && !(object.userData.keepMaterial)) material.dispose();
       });
     }
   }
@@ -236,18 +239,17 @@ export class InteriorWorld {
 
   /** The lit area in front of the stairs: a disc and a rim on the floor that glow stronger as the player steps into it. */
   private buildPad(floor: InteriorFloor): void {
-    const at = landingFor(floor), pad = new THREE.Group();
-    // On the ground floor the whole bay in front of the stairs glows, so both ways on (up on the left, down on the right) are lit.
-    const bay = floor === 'ground' && !roomGridNow(), w = (STAIR_BAY.x1 - STAIR_BAY.x0) / 2 - 0.12, d0 = LOOP.wallZ + 0.02 - at.z, d1 = STAIR_BAY.z1 - 0.12 - at.z;
-    const rect = (inset: number) => { const r = 0.35 - inset, x0 = -w + inset, x1 = w - inset, z0 = d0 + inset, z1 = d1 - inset, sh = new THREE.Shape();
-      sh.moveTo(x0 + r, z0); sh.lineTo(x1 - r, z0); sh.quadraticCurveTo(x1, z0, x1, z0 + r); sh.lineTo(x1, z1 - r); sh.quadraticCurveTo(x1, z1, x1 - r, z1);
-      sh.lineTo(x0 + r, z1); sh.quadraticCurveTo(x0, z1, x0, z1 - r); sh.lineTo(x0, z0 + r); sh.quadraticCurveTo(x0, z0, x0 + r, z0); return sh; };
-    const ring = () => { const sh = rect(0), inner = rect(0.08); sh.holes.push(new THREE.Path(inner.getPoints(6).reverse())); return sh; };
-    // A shape is drawn in x and y; laid flat, its y must become +z, so it is turned the other way round the x axis.
-    const disc = new THREE.Mesh(bay ? new THREE.ShapeGeometry(rect(0), 6).rotateX(Math.PI / 2) : new THREE.CircleGeometry(0.75, 40).rotateX(-Math.PI / 2), this.padMaterial);
-    const rim = new THREE.Mesh(bay ? new THREE.ShapeGeometry(ring(), 6).rotateX(Math.PI / 2) : new THREE.RingGeometry(0.72, 0.8, 40).rotateX(-Math.PI / 2), this.rimMaterial);
-    disc.renderOrder = rim.renderOrder = 3; rim.position.y = 0.002;
-    pad.add(disc, rim); pad.position.set(at.x, FLOOR_HEIGHT[floor] + 0.02, at.z);
+    const pad = new THREE.Group(), room = floor === 'upper' ? roomGridNow() : null, exit = room ? landingFor(floor) : null;
+    // A small one in front of each flight (amber for the warm way up from the ground floor), a wider one on the way out of a room.
+    const spots = exit ? [{ x: exit.x, z: exit.z, r: 0.8, warm: false }] : FLIGHTS.filter((f) => f.floor === floor).map((f) => ({ x: f.x, z: f.foot + 0.48, r: 0.44, warm: floor === 'ground' && f.rise > 0 }));
+    for (const { x, z, r, warm } of spots) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(r - 0.05, 32).rotateX(-Math.PI / 2), warm ? this.padWarmMaterial : this.padMaterial);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(r - 0.07, r, 32).rotateX(-Math.PI / 2), warm ? this.rimWarmMaterial : this.rimMaterial);
+      disc.renderOrder = rim.renderOrder = 3;
+      disc.position.set(x, 0.02, z); rim.position.set(x, 0.022, z);
+      pad.add(disc, rim);
+    }
+    pad.position.y = FLOOR_HEIGHT[floor];
     this.pads.set(floor, pad); this.root.add(pad);
   }
 
@@ -310,12 +312,11 @@ export class InteriorWorld {
         lightString(b, [ax, HEIGHT - 0.3, az], [ex, HEIGHT - 0.3, ez], 3, 0.15);
       }
     }
-    // The stairwell opening upstairs gets a brass balustrade round its open sides.
+    // The hole upstairs gets a brass balustrade round its three closed sides; the first step is the open one.
     if (floor === 'upper' && !room) {
-      const z = HOLE_FRONT, x = HOLE_HALF, rail = (a: THREE.Vector3Tuple, c: THREE.Vector3Tuple) => b.rod(palette.trim, a, c, 0.025);
-      // The front rail has a gap in the middle: the top step is there, and people walk through it onto the floor.
-      rail([-x, 1, z], [-GAP, 1, z]); rail([GAP, 1, z], [x, 1, z]); rail([-x, 1, z], [-x, 1, -14.4]); rail([x, 1, z], [x, 1, -14.4]);
-      for (const [px, pz] of [[-x, z], [-GAP, z], [GAP, z], [x, z], [-x, -13.5], [x, -13.5]]) b.cyl(palette.trim, 0.03, 0.03, 1, px, 0.5, pz, 6);
+      const x = HOLE_HALF + 0.06, back = STAIRWELL.z0 + 0.12;
+      for (const k of [-x, x]) { b.rod(palette.trim, [k, 1, HOLE_FRONT], [k, 1, back], 0.025); for (const z of [HOLE_FRONT, (HOLE_FRONT + back) / 2, back]) b.cyl(palette.trim, 0.03, 0.03, 1, k, 0.5, z, 6); }
+      b.rod(palette.trim, [-x, 1, back], [x, 1, back], 0.025);
     }
     // Signs: every room's name on its north wall, and the stairs' own on the stairwell's door wall.
     const cellOf = (col: number, row: number) => plan.rooms.find((p) => p.col === col && p.row === row)!;
@@ -341,87 +342,122 @@ export class InteriorWorld {
     this.root.add(group); this.groups.set(floor, group);
   }
 
-  /** The spiral stairs, one flight below the ground floor and one above, with their rail; on the ground floor also the shaft, the hole down and the signs.
-   *  Low-poly on purpose: flat colours, chunky treads with a brass nosing, a six-sided column, one lamp and one big sign a floor. */
+  /** The straight flights (game/flights) and the closed shafts they run into: on the ground floor a warm bright one up and a dark one down,
+   *  upstairs a pit under the hole, in the cellar a black way up. Nothing here crosses a floor or lies in the same plane as one. */
   private buildStaircase(): void {
     for (const g of [this.lower, this.upper, this.foot]) this.clear(g);
-    const cx = STAIR_CENTER.x, cz = STAIR_CENTER.z, total = 32, rise = 7.6 / total, R = 0.83, lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack);
-    const tread = ['#7d5536', '#6c472d'], nosing = '#c79a4e', column = '#4a3a33';
-    for (let i = 0; i < total; i++) {
-      // Each step lies at the angle its height has on the way (`stairAngle`), so a floor's top step is due south, where people step on and off.
-      // The tread's local x runs out from the column and its local z points up the flight; the nosing is on the edge facing down it.
-      const b = i < total / 2 ? lowerB : upperB, top = -3.8 + (i + 1) * rise - 0.01, a = stairAngle(top + 0.01), a2 = a + Math.PI / 8;
-      const at = (g: THREE.BufferGeometry) => g.rotateY(-a).translate(cx + Math.cos(a) * 0.465, top, cz + Math.sin(a) * 0.465);
-      b.add(at(new THREE.BoxGeometry(0.74, 0.16, 0.38).translate(0, -0.08, 0)), tread[i % 2]);
-      b.add(at(new THREE.BoxGeometry(0.74, 0.035, 0.05).translate(0, -0.0175, -0.17)), nosing);
-      // A bracket under the outer end, so the tread does not float.
-      b.add(at(new THREE.BoxGeometry(0.06, 0.12, 0.2).translate(0.3, -0.22, 0)), column);
-      if (top + rise + 0.8 < 3.9) {
-        b.rod('#a98651', [cx + Math.cos(a) * (R - 0.03), top + 0.8, cz + Math.sin(a) * (R - 0.03)], [cx + Math.cos(a2) * (R - 0.03), top + rise + 0.8, cz + Math.sin(a2) * (R - 0.03)], 0.035);
-        if (i % 2 === 0) b.rod('#5a4436', [cx + Math.cos(a) * (R - 0.03), top, cz + Math.sin(a) * (R - 0.03)], [cx + Math.cos(a) * (R - 0.03), top + 0.8, cz + Math.sin(a) * (R - 0.03)], 0.02);
+    this.creep = null;
+    const lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack), c = LOOP.corridor;
+    const half = FLIGHT_WIDTH / 2, side = half + 0.1;
+    const flight = (floor: InteriorFloor, to: InteriorFloor) => FLIGHTS.find((f) => f.floor === floor && f.to === to)!;
+    const up = flight('ground', 'upper'), down = flight('ground', 'basement'), upper = flight('upper', 'ground'), cellar = flight('basement', 'ground');
+    /** A box from its corners: easier to keep faces apart than centres and sizes. */
+    const block = (b: Builder, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, glow = false) => b.box(color, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, glow);
+    /** Solid steps standing on `bottom`; a step's top is at the height the hero walks over its middle. */
+    const steps = (b: Builder, f: Flight, bottom: number, tread: readonly [string, string], nosing: string) => {
+      const n = 10, deep = f.run / n, y = FLOOR_HEIGHT[f.floor];
+      for (let i = 0; i < n; i++) {
+        const top = y + (f.rise * (i + 0.5)) / n, z1 = f.foot - i * deep;
+        block(b, tread[i % 2], f.x - half, f.x + half, bottom, top, z1 - deep, z1);
+        block(b, nosing, f.x - half - 0.005, f.x + half + 0.005, top - 0.025, top + 0.012, z1 - 0.045, z1 + 0.008);
       }
+    };
+    /** Handrails with posts on both sides of a flight that goes up. */
+    const rails = (b: Builder, f: Flight, color: string) => {
+      const y = FLOOR_HEIGHT[f.floor], end = f.foot - f.run;
+      for (const x of [f.x - half + 0.02, f.x + half - 0.02]) {
+        b.rod(color, [x, y + 0.9, f.foot], [x, y + f.rise + 0.9, end], 0.022);
+        for (const k of [0.02, 0.5, 0.98]) b.rod(color, [x, y + f.rise * k - 0.05, f.foot - f.run * k], [x, y + f.rise * k + 0.9, f.foot - f.run * k], 0.016);
+      }
+    };
+
+    // ---- ground floor, up: warm wood into a tall cream shaft with a sunny window at the top ----
+    const behind = c.z0 - 0.1, upEnd = up.foot - up.run - 0.15, face = c.z0 + 0.05;
+    steps(footB, up, -0.05, ['#d39a55', '#c0843f'], '#ffd98a');
+    rails(footB, up, '#ffd27a');
+    for (const x of [-1, 1]) block(footB, '#f2d9a6', up.x + x * side - 0.05, up.x + x * side + 0.05, 0, 4.4, upEnd, behind);
+    block(footB, '#f7e3b5', up.x - side, up.x + side, 0, 4.4, upEnd - 0.1, upEnd);
+    block(footB, '#fff1cf', up.x - side, up.x + side, 4.4, 4.5, upEnd, behind);
+    block(footB, '#f2d9a6', up.x - side, up.x + side, 2.72, 4.4, behind, behind + 0.08);
+    block(footB, '#fff3c4', up.x - 0.3, up.x + 0.3, 2.35, 3.8, upEnd, upEnd + 0.02, true);
+    block(footB, '#c79a4e', up.x - 0.02, up.x + 0.02, 2.35, 3.8, upEnd + 0.02, upEnd + 0.035);
+    block(footB, '#c79a4e', up.x - 0.3, up.x + 0.3, 3.05, 3.09, upEnd + 0.02, upEnd + 0.035);
+    for (const x of [-1, 1]) for (const y of [2.1, 3.3]) block(footB, '#ffd9a0', up.x + x * (half + 0.03) - 0.02, up.x + x * (half + 0.03) + 0.02, y, y + 0.22, behind - 0.7, behind - 0.55, true);
+    // Round the opening: sunny paint, a gold frame with bulbs, a potted plant on each side.
+    for (const x of [-1, 1]) {
+      const near = up.x + x * (half + 0.05), far = up.x + x * (half + 0.42);
+      block(footB, '#e8ad45', Math.min(near, far), Math.max(near, far), 0, 2.7, c.z0 + 0.04, face);
+      block(footB, '#ffd27a', near - 0.035, near + 0.035, 0, 2.3, face, face + 0.04);
+      for (let y = 0.25; y < 2.3; y += 0.3) block(footB, y % 0.6 < 0.3 ? '#fff6d8' : '#ffb65c', near - 0.03, near + 0.03, y, y + 0.06, face + 0.04, face + 0.09, true);
+      const px = up.x + x * (half + 0.24);
+      footB.cyl('#b5603c', 0.1, 0.075, 0.2, px, 0.1, c.z0 + 0.19, 8);
+      for (const [dy, r, color] of [[0.3, 0.13, '#4f9a45'], [0.44, 0.1, '#6cbb52'], [0.55, 0.06, '#8fd36a']] as const) footB.cyl(color, 0, r, 0.18, px, dy, c.z0 + 0.19, 7);
+      for (const [dx, dy] of [[-0.06, 0.4], [0.07, 0.34], [0.01, 0.52]]) block(footB, '#ffe066', px + dx - 0.02, px + dx + 0.02, dy, dy + 0.04, c.z0 + 0.27, c.z0 + 0.3, true);
     }
-    lowerB.cyl(column, 0.15, 0.2, 3.8, cx, -1.9, cz, 6); upperB.cyl(column, 0.15, 0.2, 3.8, cx, 1.9, cz, 6);
-    // Upstairs the column goes on to the ceiling: ending at the floor it stood in the hole as a stump.
-    upperB.cyl(column, 0.15, 0.15, HEIGHT - 0.05, cx, 3.8 + (HEIGHT - 0.05) / 2, cz, 6);
-    // A flat landing at every floor's level, flush with the floor, from the foot step out to the floor's edge: the flights meet on it,
-    // so a floor is a clear stop on the way and never a step in the air over the hole.
-    for (const [b, y] of [[lowerB, -3.8], [footB, 0], [upperB, 3.8]] as const) {
-      const z0 = cz + 0.2, z1 = cz + 0.95;
-      b.box(tread[0], 0.92, 0.06, z1 - z0, cx, y - 0.03, (z0 + z1) / 2);
-      b.box(nosing, 0.92, 0.035, 0.05, cx, y + 0.005, z0 + 0.025);
+    block(footB, '#ffd27a', up.x - half - 0.08, up.x + half + 0.08, 2.3, 2.36, face, face + 0.04);
+
+    // ---- ground floor, down: cold dark steps into a stone pit and a black passage behind the wall ----
+    const dnEnd = down.foot - down.run - 0.15, deep = -2.8, rim = -0.045;
+    steps(footB, down, deep, ['#46414b', '#38343d'], '#625c68');
+    // A cold edge on each step, fainter the deeper it goes: the dark still reads as stairs.
+    for (let i = 0; i < 8; i++) block(footB, ['#6d7a8a', '#5c6776', '#4c5562', '#3f4651', '#343a43', '#2b3037', '#24282e', '#1e2126'][i], down.x - half + 0.03, down.x + half - 0.03, (down.rise * (i + 0.5)) / 10 + 0.012, (down.rise * (i + 0.5)) / 10 + 0.018, down.foot - (i * down.run) / 10 - 0.045, down.foot - (i * down.run) / 10, true);
+    for (const x of [-1, 1]) {
+      block(footB, '#1f1d24', down.x + x * side - 0.05, down.x + x * side + 0.05, deep, rim, dnEnd, down.foot);
+      block(footB, '#19171d', down.x + x * side - 0.05, down.x + x * side + 0.05, rim, 2.35, dnEnd, behind);
     }
-    // A collar where the column meets each floor.
-    for (const [b, y] of [[lowerB, -3.8], [lowerB, -0.02], [upperB, 0.02], [upperB, 3.8]] as const) b.cyl(nosing, 0.26, 0.26, 0.08, cx, y + (y > 0 ? -0.04 : 0.04), cz, 6);
-    // A pipe up the cellar stairwell's north-east corner, with brackets: down there the shaft is a service way, not a hall.
-    // (Not on the flight above: that one is also seen from the ground floor's corridor, where the pipe would stand loose in the way.)
-    const { x0, x1, z0, z1 } = STAIRWELL, px = x1 - 0.2, pz = z0 + 0.2;
-    lowerB.cyl('#6f7d82', 0.045, 0.045, 3.8, px, -1.9, pz, 6);
-    for (const y of [0.9, 2.5]) lowerB.box('#3b4246', 0.14, 0.05, 0.14, px, -3.8 + y, pz);
-    // One lamp a floor on the north wall: warm upstairs, a dim amber bulb in the cellar.
-    for (const [b, y, glow] of [[lowerB, -3.8, '#8a6a3a'], [upperB, 3.8, '#ffd9a0']] as const) {
-      b.box('#2b2622', 0.34, 0.06, 0.16, -0.75, y + 2.3, z0 + 0.12); b.box(glow, 0.26, 0.14, 0.12, -0.75, y + 2.2, z0 + 0.14, true);
+    block(footB, '#1f1d24', down.x - side, down.x + side, deep, rim, down.foot, down.foot + 0.1);
+    block(footB, '#121116', down.x - side, down.x + side, deep, 2.35, dnEnd - 0.1, dnEnd);
+    block(footB, '#121116', down.x - side, down.x + side, 2.35, 2.45, dnEnd, behind);
+    block(footB, '#141318', down.x - side, down.x + side, deep - 0.1, deep, dnEnd, down.foot);
+    block(footB, '#6f9a72', down.x - 0.05, down.x + 0.05, 0.15, 0.27, dnEnd, dnEnd + 0.05, true);
+    for (const x of [-1, 1]) {
+      const near = down.x + x * (half + 0.05), far = down.x + x * (half + 0.42), post = down.x + x * (half + 0.07);
+      block(footB, '#221d29', Math.min(near, far), Math.max(near, far), 0, 2.7, c.z0 + 0.04, face);
+      // Old stone blocks round the opening, and an iron rail round the hole.
+      for (let y = 0, i = 0; y < 2.3; y += 0.33, i++) block(footB, i % 2 ? '#3a3640' : '#2d2a33', near - 0.05, near + 0.05, y, y + 0.31, face, face + 0.04);
+      footB.rod('#57525e', [post, 0.9, c.z0 + 0.12], [post, 0.9, down.foot - 0.04], 0.022);
+      for (let z = c.z0 + 0.14; z < down.foot; z += 0.39) footB.rod('#47434e', [post, 0, z], [post, 0.9, z], 0.016);
     }
-    // The shaft between the cellar's ceiling and the ground floor: walking the stairs, the lens passes through it and would see the sky.
-    const gap = FLOOR_HEIGHT.basement + HEIGHT, gh = -gap, gy = gap / 2;
-    lowerB.box('#3a3f46', WALL, gh, z1 - z0, x0, gy, (z0 + z1) / 2); lowerB.box('#3a3f46', WALL, gh, z1 - z0, x1, gy, (z0 + z1) / 2);
-    lowerB.box('#3a3f46', x1 - x0, gh, WALL, 0, gy, z0); lowerB.box('#3a3f46', x1 - x0, gh, WALL, 0, gy, z1);
-    lowerB.build(this.lower, false); upperB.build(this.upper, false);
-    // A big floor sign on the north wall at every level, read on the way past.
-    this.lower.add(new THREE.Mesh(plaquesGeometry([{ text: 'ПІДВАЛ', x: 0.45, y: -3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
-    this.upper.add(new THREE.Mesh(plaquesGeometry([{ text: '2 ПОВЕРХ', x: 0.45, y: 3.8 + 2.25, z: z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
-    // On the ground floor the stairs rise through a hole in the corridor's ceiling into a dark shaft; east of the foot the floor is open over the flight down.
-    const c = LOOP.corridor, d = c.z1 - c.z0, mid = (c.z0 + c.z1) / 2, wallZ = c.z1 + 0.05;
-    // The shaft is tall enough for the lens to look down on the hero from inside it (Stage keeps the lens under 5.2 m here).
-    // Nothing else is drawn above the ground floor's ceiling, so its height costs nothing.
-    for (const x of [-1, 1]) footB.box('#2b2230', 0.1, 2.75, d, x, 4.075, mid);
-    for (const z of [c.z0 - 0.05, wallZ]) footB.box('#2b2230', 2.1, 2.75, 0.1, 0, 4.075, z);
-    footB.box('#2b2230', 2.1, 0.1, d + 0.1, 0, 5.45, mid);
-    // The hole over the flight down (east of the foot): a brass edge and rail round it, open only at the foot, where the first step down is.
-    // Under it a dark pit holds the flight, so through the hole one sees the steps going down and the cellar's lamp, not the void.
-    const [h0, h1] = [STAIR_HOLE.x0, STAIR_HOLE.x1], hz0 = c.z0, hz1 = c.z1, pit = '#4f4856', rail = '#c79a4e';
-    footB.box(rail, 0.04, 0.03, hz1 - hz0, h1 + 0.02, 0.005, mid); footB.box(rail, 0.04, 0.03, -13.75 - hz0, h0 - 0.02, 0.005, (hz0 - 13.75) / 2);
-    footB.rod(rail, [h1 + 0.03, 0.95, hz0 + 0.05], [h1 + 0.03, 0.95, hz1 - 0.05], 0.03); footB.rod(rail, [h0 - 0.03, 0.95, hz0 + 0.05], [h0 - 0.03, 0.95, -13.78], 0.03);
-    for (const [x, z] of [[h1 + 0.03, hz0 + 0.08], [h1 + 0.03, mid], [h1 + 0.03, hz1 - 0.08], [h0 - 0.03, hz0 + 0.08], [h0 - 0.03, -13.8]]) footB.cyl(rail, 0.025, 0.025, 0.95, x, 0.475, z, 6);
-    const deep = -FLOOR_HEIGHT.basement, py = FLOOR_HEIGHT.basement / 2;
-    footB.box(pit, 2.5, 0.05, hz1 - hz0, -0.25, FLOOR_HEIGHT.basement - 0.03, mid);
-    footB.box(pit, 0.06, deep, hz1 - hz0, h1 + 0.06, py, mid); footB.box(pit, 0.06, deep, hz1 - hz0, -1.5, py, mid);
-    for (const z of [hz0 - 0.02, hz1 + 0.02]) footB.box(pit, 2.5, deep, 0.06, -0.25, py, z);
-    // A cool lamp on the pit's east wall, the cellar's light coming up: the hole reads as a way down, not a gap.
-    for (const y of [-0.7, -2.4]) { footB.box('#2b2622', 0.06, 0.08, 0.34, h1 + 0.02, y + 0.1, mid); footB.box('#a9dcec', 0.05, 0.12, 0.26, h1 + 0.0, y, mid, true); }
-    footB.box('#2b2622', 0.34, 0.06, 0.16, -0.75, 2.6, c.z0 + 0.1); footB.box('#ffe7b8', 0.26, 0.14, 0.12, -0.75, 2.5, c.z0 + 0.12, true);
-    footB.build(this.foot, false);
-    this.foot.add(new THREE.Mesh(plaquesGeometry([
+    block(footB, '#3a3640', down.x - half - 0.1, down.x + half + 0.1, 2.3, 2.37, face, face + 0.04);
+
+    // ---- upstairs: the flight down in a pit under the hole in the floor ----
+    const y2 = FLOOR_HEIGHT.upper, pit = y2 - 1.8, lip = y2 - 0.045, top = upper.foot - upper.run - 0.1;
+    steps(upperB, upper, pit, ['#e2c79a', '#d3b583'], '#fff0c8');
+    for (const x of [-1, 1]) block(upperB, '#8d7358', upper.x + x * side - 0.05, upper.x + x * side + 0.05, pit, lip, top, upper.foot);
+    block(upperB, '#8d7358', upper.x - side, upper.x + side, pit, lip, top - 0.1, top);
+    block(upperB, '#8d7358', upper.x - side, upper.x + side, pit, lip, upper.foot, upper.foot + 0.1);
+    block(upperB, '#6f5943', upper.x - side, upper.x + side, pit - 0.1, pit, top, upper.foot);
+    block(upperB, '#ffd9a0', upper.x - 0.14, upper.x + 0.14, y2 - 0.5, y2 - 0.38, top, top + 0.03, true);
+
+    // ---- cellar: the flight up into a black doorway in the stairwell's end wall ----
+    const y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run;
+    steps(lowerB, cellar, y0 - 0.05, ['#4a4038', '#3d352e'], '#6b5a45');
+    rails(lowerB, cellar, '#57525e');
+    block(lowerB, '#050407', cellar.x - half - 0.05, cellar.x + half + 0.05, y0, y0 + 2.75, wall - 0.04, wall - 0.02);
+    block(lowerB, '#8a6a3a', cellar.x - 0.07, cellar.x + 0.07, y0 + 2.28, y0 + 2.38, wall - 0.02, wall + 0.02, true);
+    lowerB.cyl('#6f7d82', 0.04, 0.04, 2.8, STAIRWELL.x1 - 0.18, y0 + 1.4, STAIRWELL.z0 + 0.18, 6);
+
+    lowerB.build(this.lower, false); upperB.build(this.upper, false); footB.build(this.foot, false);
+    const atlas = this.atlas ?? plaqueAtlas(STAIR_LABELS), signs = (to: THREE.Group, list: Plaque[]) => to.add(new THREE.Mesh(plaquesGeometry(list, atlas), this.plaqueMaterial));
+    signs(this.lower, [{ text: 'ПІДВАЛ', x: cellar.x, y: y0 + 2.55, z: wall + 0.03, w: 0.8, h: 0.24, facing: 1 }]);
+    signs(this.upper, [{ text: '2 ПОВЕРХ', x: upper.x, y: y2 + 2.25, z: STAIRWELL.z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }]);
+    signs(this.foot, [
       { text: 'СХОДИ', x: 0, y: 2.3, z: STAIR_BAY.z1 - 0.03, w: 1.25, h: 0.375, facing: -1 },
-      { text: '1 ПОВЕРХ', x: 0.45, y: 2.25, z: c.z0 + 0.03, w: 0.9, h: 0.27, facing: 1 },
-      { text: 'ВГОРУ', x: -0.85, y: 1.75, z: STAIR_BAY.z1 - 0.03, w: 0.8, h: 0.24, facing: -1 },
-      { text: 'ВНИЗ', x: 0.85, y: 1.75, z: STAIR_BAY.z1 - 0.03, w: 0.8, h: 0.24, facing: -1 },
-    ], this.atlas ?? plaqueAtlas(STAIR_LABELS)), this.plaqueMaterial));
+      { text: 'ВГОРУ', x: up.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
+      { text: 'ПІДВАЛ', x: down.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
+    ]);
+    // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
+    const built = ++this.built;
+    void import('./stairdecor').then(({ stairDecor }) => {
+      if (built !== this.built) return;
+      const d = stairDecor();
+      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = d.update;
+    });
   }
 
   setFloor(floor: InteriorFloor): void {
     this.currentFloor = floor;
-    this.lower.visible = floor === 'basement' || floor === 'ground'; this.upper.visible = floor === 'upper' || floor === 'ground'; this.foot.visible = floor === 'ground';
+    this.lower.visible = floor === 'basement'; this.upper.visible = floor === 'upper'; this.foot.visible = floor === 'ground';
     for (const [id, pad] of this.pads) pad.visible = id === floor;
     for (const [id, group] of this.groups) group.visible = id === floor;
     for (const mesh of this.clickables) mesh.visible = mesh.userData.floorLayer === floor;
@@ -434,6 +470,10 @@ export class InteriorWorld {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     this.padMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
     this.rimMaterial.opacity = 0.4 + this.glow * (0.3 + 0.3 * pulse);
-    if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people, null, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.padWarmMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
+    this.rimWarmMaterial.opacity = 0.4 + this.glow * (0.3 + 0.3 * pulse);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still) this.creep?.(this.time);
+    if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people, null, still);
   }
 }

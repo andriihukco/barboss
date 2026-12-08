@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY } from '../game/layout';
-import { floorPlan, floorSeenAt, roomGridNow, type InteriorFloor } from '../game/interior';
-import { CELL, DOOR, WALL as WALL_T } from '../game/floor-layout';
+import { FLOOR_HEIGHT, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
+import { CELL, DOOR, WALL as WALL_T, Z0 } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
 import { MAZE_H, MAZE_Y, cellAt, lensWalls } from '../game/maze';
 import { THEME } from '../game/theme';
@@ -61,8 +61,6 @@ function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: numbe
   // Without the grown block the margin is kept along the ray instead.
   return distance >= 0 && y >= floor + bottom - grown && y <= floor + top ? (grown === pad ? distance : Math.max(0, distance - pad)) : Infinity;
 }
-/** On the stairs from the ground floor: above this height the lens's target is up in the shaft over the corridor's ceiling. */
-const SHAFT_FROM = 2.4;
 /** The lens keeps this far from any wall indoors upstairs and downstairs. */
 const CLEAR = 0.22;
 
@@ -92,8 +90,8 @@ export class Stage {
   snap = true;
   /** A fixed shot (the staff room): the camera stands here and looks there. */
   fixed: { pos: THREE.Vector3; at: THREE.Vector3 } | null = null;
-  /** The hero is walking the stairs: the lens stays in the stairwell and turns to follow them round the column. */
-  stairs = false;
+  /** The flight the hero is walking: the lens stands in front of it and watches them go, so it never passes through a wall or a floor. */
+  stairs: Flight | null = null;
   /** In Задзеркалля: the fog closes in and takes the colour of the room; the lens stops at the rooms' real walls. */
   maze: { fog: THREE.Color } | null = null;
   /** Behind the maze: space. Wherever the built rooms end, a doorway opens onto stars instead of black. */
@@ -209,7 +207,6 @@ export class Stage {
   /** How far the camera can go from `t` in direction `d` before it meets a wall. */
   private reach(t: THREE.Vector3, d: THREE.Vector3, max: number, floor = 0): number {
     const out = t.z > WALL, hit = (p: number, v: number, lo: number, hi: number) => (v > 1e-5 ? (hi - p) / v : v < -1e-5 ? (lo - p) / v : Infinity);
-    // On the stairs: on the ground floor in the corridor round the column (long east to west, shallow), elsewhere in the stairwell (deep to the south).
     if (this.maze) {
       // The real walls of this room and the next ones, so the lens follows the hero through a doorway instead of jumping into their head.
       const c = cellAt(t.x, t.z), k = `${this.mazeSeed},${c.i},${c.j}`;
@@ -218,19 +215,14 @@ export class Stage {
       for (const w of this.lens.walls) r = Math.min(r, wallHit(t, d, w, MAZE_Y, w.y0, w.y1, CLEAR));
       return Math.max(0.3, r);
     }
-    if (this.stairs) {
-      // On the ground floor: under the corridor's ceiling while the hero's head is below it; once it is up in the shaft, inside the shaft
-      // (it is only 2 m wide: outside it the lens went over the ceiling and saw nothing but its top).
-      const ground = floorSeenAt(t.y - 0.3) === 'ground', shaft = ground && t.y > SHAFT_FROM;
-      const [x0, x1, z0, z1, y0, y1] = shaft ? [-0.85, 0.85, -14.55, -12.75, t.y - 1.2, 5.2] : ground ? [-4, 4, -14.4, -12.85, 0.25, 2.55] : [-1.3, 1.3, -14.3, -10.75, t.y - 1.2, t.y + 0.9];
-      return Math.max(0.3, Math.min(max, hit(t.x, d.x, x0, x1), hit(t.y, d.y, y0, y1), hit(t.z, d.z, z0, z1)));
-    }
     if (floor !== 0) {
       // A player's room is smaller than the bar's floors and reaches further south: its own walls bound the lens, not the floor's.
       const room = floor > 0 ? roomGridNow() : null, plan = floorPlan(floor > 0 ? 'upper' : 'basement');
       const [x0, x1, z0, z1] = room ? [room.x0, room.x0 + room.cols * CELL, room.z0, room.z0 + room.rows * CELL] : [-10.5, 10.5, -14.4, 5];
       let r = Math.min(max, hit(t.x, d.x, x0 + CLEAR, x1 - CLEAR), hit(t.y, d.y, floor + 0.25, floor + 2.55), hit(t.z, d.z, z0 + CLEAR, z1 - CLEAR));
       for (const wall of plan.walls) r = Math.min(r, wallHit(t, d, wall, floor, 0, 2.85, CLEAR));
+      // In the stairwell the lens stays inside it: behind the closed door there is only the door to see.
+      if (!room && t.z < Z0 && d.z > 0) r = Math.min(r, (Z0 - 0.15 - t.z) / d.z);
       // The wall over each doorway: a lens that slips over the door into the next room sees the room through the wall.
       for (const door of plan.doors) r = Math.min(r, wallHit(t, d, door.axis === 'x' ? { x: door.center, z: door.at, w: DOOR, d: WALL_T } : { x: door.at, z: door.center, w: WALL_T, d: DOOR }, floor, DOOR_TOP, 2.85, CLEAR));
       return Math.max(0.05, r);
@@ -302,8 +294,8 @@ export class Stage {
       else {
         // Settle behind a walking player unless they are steering the view themselves.
         const k = crossing ? 5 : moving && this.idle > 1.6 ? 1.1 : 0, d = turn(this.az, yaw + Math.PI);
-        // On the stairs the lens does not chase the hero round the column: it looks along the corridor (east) or out of the stairwell (south).
-        if (this.stairs) { const ground = floorSeenAt(t.y - 0.3) === 'ground'; this.az += turn(this.az, ground ? Math.PI / 2 : 0) * damp(3, dt); this.el += ((ground && t.y > SHAFT_FROM ? 1.15 : 0.35) - this.el) * damp(3, dt); want = 3; }
+        // On the stairs the view is left looking north at the flight, so it is there when the hero comes off.
+        if (this.stairs) { this.az += turn(this.az, 0) * damp(3, dt); this.el += (0.25 - this.el) * damp(3, dt); }
         else if (crossing || Math.abs(d) < 2.5) this.az += d * damp(k, dt);
         if (crossing) this.el += (0.18 - this.el) * damp(3, dt);
         az = this.az; el = this.el;
@@ -313,6 +305,9 @@ export class Stage {
       this.dist = r < this.dist || snap ? lerp(this.dist, r, snap || damp(30, dt)) : lerp(this.dist, r, damp(4, dt));
       const to = this.target.clone().addScaledVector(dir, Math.min(this.dist, r));
       if (this.mode === 'edit' || this.shot === 'sing' || this.shot === 'piano') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);
+      // The stairs' own shot: from the bay (or the stairwell's door), watching the hero walk the flight.
+      const f = this.stairs;
+      if (f) this.camera.position.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
       this.camera.lookAt(this.target);
     }
     this.snap = false;

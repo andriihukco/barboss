@@ -69,6 +69,7 @@ const matOrange  = mk('#f08a0c');
 const matLemon   = mk('#f2d21f');
 const matCherry  = mk('#9c0f2c');
 const matMint    = mk('#3f8a3c');
+const matStem    = mk('#4d6b2a');
 const matPepper  = mk('#c71f16');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -137,35 +138,40 @@ export function gripAt(c: Pick<Beverage, 'glass'>): { at: number; wall: number }
   return { at: d.at, wall: d.wall };
 }
 
+// ─── Small parts, one geometry each however many glasses carry them ───────────
+const parts = new Map<string, THREE.BufferGeometry>();
+const shape = (key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry => { let g = parts.get(key); if (!g) parts.set(key, (g = make())); return g; };
+const slice = (r: number, t: number) => shape(`slice|${r}|${t}`, () => new THREE.CylinderGeometry(r, r, t, 8));
+
 // ─── Garnish helpers ──────────────────────────────────────────────────────────
 function addGarnish(g: THREE.Group, garnish: string, d: VD): void {
   const Rr = d.W[d.W.length - 1][0], H = profileH(d.W);
   if (garnish === 'Лайм') {
-    const m = lathe([[.001,0],[.015,0],[.015,.005],[.001,.005]], matLime);
+    const m = new THREE.Mesh(slice(.015, .005), matLime);
     m.rotation.set(Math.PI / 2, 0, 0.42); m.position.set(Rr + .002, H + .004, 0);
     g.add(m);
   } else if (garnish === 'Апельсин') {
-    const m = lathe([[.001,0],[.026,0],[.026,.005],[.001,.005]], matOrange);
+    const m = new THREE.Mesh(slice(.026, .005), matOrange);
     m.rotation.set(Math.PI / 2, 0, 0.42); m.position.set(Rr + .002, H + .006, 0);
     g.add(m);
   } else if (garnish === 'Лимон') {
-    const m = lathe([[.001,0],[.019,0],[.019,.007],[.001,.007]], matLemon);
+    const m = new THREE.Mesh(slice(.019, .007), matLemon);
     m.rotation.set(0, 0, Math.PI / 2); m.position.set(Rr, H + .004, 0);
     g.add(m);
   } else if (garnish === 'Вишня') {
-    const cherry = new THREE.Mesh(new THREE.SphereGeometry(.010, 6, 4), matCherry);
+    const cherry = new THREE.Mesh(shape('cherry', () => new THREE.SphereGeometry(.010, 6, 4)), matCherry);
     cherry.position.set(Rr * .6, H + .002, 0); g.add(cherry);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.001, .001, .028, 4), mk('#4d6b2a'));
+    const stem = new THREE.Mesh(shape('stem', () => new THREE.CylinderGeometry(.001, .001, .028, 4)), matStem);
     stem.position.set(Rr * .6, H + .016, 0); g.add(stem);
   } else if (garnish === 'М’ята') {
     for (let i = 0; i < 3; i++) {
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(.011, 5, 3), matMint);
+      const leaf = new THREE.Mesh(shape('leaf', () => new THREE.SphereGeometry(.011, 5, 3)), matMint);
       leaf.scale.set(.55, .14, 1); leaf.rotation.y = i * 2.1;
       leaf.position.set(Rr * .4 + Math.cos(i * 2.1) * .009, H + i * .004, Math.sin(i * 2.1) * .009);
       g.add(leaf);
     }
   } else if (garnish === 'Стручок перцю') {
-    const pepper = new THREE.Mesh(new THREE.ConeGeometry(.007, .060, 5), matPepper);
+    const pepper = new THREE.Mesh(shape('pepper', () => new THREE.ConeGeometry(.007, .060, 5)), matPepper);
     pepper.rotation.z = .44; pepper.position.set(Rr * .6 + .020, H - .010, 0);
     g.add(pepper);
   }
@@ -246,7 +252,7 @@ function buildGlass(c: Pick<Beverage, 'color' | 'glass'> & { top?: string; garni
     const L = d.L, surfY = L[L.length - 1][1];
     const iy = Math.max(surfY - e * .35, L[0][1] + e * .5);
     for (let i = 0; i < count; i++) {
-      const cube = new THREE.Mesh(new THREE.BoxGeometry(e, e, e), matIce);
+      const cube = new THREE.Mesh(shape(`ice|${e}`, () => new THREE.BoxGeometry(e, e, e)), matIce);
       cube.rotation.set(i * 1.1, i * .9 + .5, i * .7);
       cube.position.set(Math.cos(i * 2.1) * d.wall * .5, iy, Math.sin(i * 2.1) * d.wall * .5);
       g.add(cube);
@@ -323,7 +329,7 @@ function buildGrip(c: Pick<Beverage, 'glass'>, skin: string, palm: number, wrap:
   const rr = (y: number) => interpProfile(d.W, y) + 0.008;
   const mat = new THREE.MeshLambertMaterial({ color: skin, flatShading: true });
   const arc = (rad: number, tube: number, len: number, from: number, yy: number) => {
-    const geo = new THREE.TorusGeometry(rad, tube, 4, 6, len).rotateX(-Math.PI / 2).rotateY(from);
+    const geo = shape(`finger|${rad}|${tube}|${len}|${from}`, () => new THREE.TorusGeometry(rad, tube, 4, 6, len).rotateX(-Math.PI / 2).rotateY(from));
     const m = new THREE.Mesh(geo, mat); m.position.y = yy; return m;
   };
   ([2.3, 2.15, 1.95, 1.6] as const).forEach((len, i) => {
@@ -331,7 +337,7 @@ function buildGrip(c: Pick<Beverage, 'glass'>, skin: string, palm: number, wrap:
     g.add(arc(rr(yy), 0.0085 - i * 0.0007, len, wrap > 0 ? palm + 0.15 : palm - 0.15 - len, yy));
   });
   g.add(arc(rr(at + step * 2), 0.0095, 1.25, wrap > 0 ? palm - 1.4 : palm + 0.15, at + step * 2));
-  const palmBlock = new THREE.Mesh(new THREE.BoxGeometry(0.024, step * 4 + 0.03, 0.07), mat);
+  const palmBlock = new THREE.Mesh(shape(`palm|${step}`, () => new THREE.BoxGeometry(0.024, step * 4 + 0.03, 0.07)), mat);
   const dist = rr(at) + 0.012;
   palmBlock.position.set(Math.cos(palm) * dist, at, -Math.sin(palm) * dist);
   palmBlock.rotation.y = palm;
