@@ -80,18 +80,24 @@ export class Pet {
       for (let i = 0; i < hp.count; i++) if (Math.hypot(hp.getX(i) - px, hp.getZ(i) - pz) < 0.07) top = Math.max(top, hp.getY(i));
       if (Number.isFinite(top)) tops.push(top);
     }
-    hg.dispose();
+    const headPts = hp.array.slice(), bg = pack.asset(`${kind}:body`), bodyPts = bg.getAttribute('position').array.slice();
+    hg.dispose(); bg.dispose();
     const crown = tops.length ? (Math.min(...tops) + tops.reduce((a, b) => a + b, 0) / tops.length) / 2 : undefined;
-    for (const { geo, colour, bone } of petWearPieces({ body: front && box('body'), head: { min: head.min, size: head.size, crown } }, wear)) {
-      const base = pos.length / 3, n = geo.getAttribute('position').count, nrm = geo.getAttribute('normal');
+    // Knitted designs on the jumper and the scarf: every vertex before them is plain.
+    const wuv: number[] = [], wmotif: number[] = [], plain = (to: number) => { while (wmotif.length < to) { wuv.push(0, 0); wmotif.push(0); } };
+    for (const { geo, colour, bone, blend } of petWearPieces({ body: front && box('body'), head: { min: head.min, size: head.size, crown }, bodyPts, headPts }, wear)) {
+      const base = pos.length / 3, n = geo.getAttribute('position').count, nrm = geo.getAttribute('normal'), gu = geo.getAttribute('wearUv'), gm = geo.getAttribute('wearMotif');
       pos.push(...geo.getAttribute('position').array); nor.push(...nrm.array); tint.set(colour);
-      for (let i = 0; i < n; i++) { col.push(tint.r, tint.g, tint.b); joint.push(bone, 0, 0, 0); weight.push(1, 0, 0, 0); }
+      for (let i = 0; i < n; i++) { col.push(tint.r, tint.g, tint.b); if (blend) { joint.push(0, 1, 0, 0); weight.push(1 - blend, blend, 0, 0); } else { joint.push(bone, 0, 0, 0); weight.push(1, 0, 0, 0); } }
+      plain(base);
+      for (let i = 0; i < n; i++) { wuv.push(gu ? gu.getX(i) : 0, gu ? gu.getY(i) : 0); wmotif.push(gm ? gm.getX(i) : 0); }
       for (const i of geo.index ? geo.index.array : [...Array(n).keys()]) idx.push(i + base);
       geo.dispose();
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joint, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4)); g.setIndex(idx);
+    if (wmotif.some((m) => m > 0)) { plain(pos.length / 3); g.setAttribute('wearUv', new THREE.Float32BufferAttribute(wuv, 2)); g.setAttribute('wearMotif', new THREE.Float32BufferAttribute(wmotif, 1)); }
     this.mesh = new THREE.SkinnedMesh(g, personMaterial);
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.3, 0), 0.8);
     this.group.updateMatrixWorld(true);
