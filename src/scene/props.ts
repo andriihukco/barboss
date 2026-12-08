@@ -22,23 +22,55 @@ export function cigarette(): THREE.Group {
 }
 export const snowball = (): THREE.Mesh => new THREE.Mesh(snow.ball, snow.white);
 
-/** The tobacco heater with a stick in it, and the vape: both held like a cigarette, the mouth end at the origin, the body along +z. */
+/**
+ * The tobacco heater with a stick in it, and the pod vape: both held like a cigarette, the mouth end at the origin, the body along +z.
+ * Shaped after the real things: the heater a slim rounded holder with a cap ring and a light on its side, the stick's filter showing;
+ * the vape a flat rounded pod with a tapered mouthpiece, a window onto the liquid and a light at its end.
+ */
+const bar = (w: number, h: number, r: number, len: number, z0: number) => new THREE.ExtrudeGeometry(rounded(w, h, r), { depth: len, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, z0);
 const kit = {
-  stick: new THREE.CylinderGeometry(CIG.r, CIG.r, 0.014, 8).rotateX(Math.PI / 2).translate(0, 0, 0.007),
-  heater: new THREE.CylinderGeometry(0.0075, 0.0075, 0.084, 8).rotateX(Math.PI / 2).translate(0, 0, 0.014 + 0.042),
-  led: new THREE.CylinderGeometry(0.0077, 0.0077, 0.004, 8).rotateX(Math.PI / 2).translate(0, 0, 0.03),
-  mouth: new THREE.CylinderGeometry(0.0045, 0.0065, 0.014, 6).rotateX(Math.PI / 2).translate(0, 0, 0.007),
-  pen: new THREE.BoxGeometry(0.016, 0.009, 0.074).translate(0, 0, 0.014 + 0.037),
-  white: new THREE.MeshLambertMaterial({ color: '#e9e7e2' }), dark: new THREE.MeshLambertMaterial({ color: '#2a2c33' }),
-  teal: new THREE.MeshLambertMaterial({ color: '#2e8f8a' }), blue: new THREE.MeshBasicMaterial({ color: '#7fd4ff' }),
+  stick: new THREE.CylinderGeometry(CIG.r * 0.95, CIG.r * 0.95, 0.016, 10).rotateX(Math.PI / 2).translate(0, 0, 0.008),
+  holder: bar(0.015, 0.012, 0.0055, 0.082, 0.026),
+  cap: bar(0.0152, 0.0122, 0.0056, 0.012, 0.014),
+  led: new THREE.CircleGeometry(0.0013, 8).translate(0, 0, 0).rotateX(-Math.PI / 2).translate(0, 0.0062, 0.052),
+  mouth: bar(0.014, 0.0065, 0.003, 0.016, 0),
+  pen: bar(0.021, 0.012, 0.005, 0.07, 0.016),
+  window: new THREE.BoxGeometry(0.011, 0.0124, 0.026).translate(0, 0, 0.04),
+  white: new THREE.MeshLambertMaterial({ color: '#f1efea' }), dark: new THREE.MeshLambertMaterial({ color: '#17191e' }),
+  holderCol: new THREE.MeshLambertMaterial({ color: '#cfd3d8' }), capCol: new THREE.MeshLambertMaterial({ color: '#7f858d' }),
+  gun: new THREE.MeshLambertMaterial({ color: '#3b414d' }), liquid: new THREE.MeshLambertMaterial({ color: '#e0577f', transparent: true, opacity: 0.75 }),
+  blue: new THREE.MeshBasicMaterial({ color: '#7fd4ff' }),
 };
 for (const o of Object.values(kit)) o.userData.shared = true;
-/** What is held between the fingers while smoking. Only a cigarette has a glowing tip (its last mesh). */
+/** What is held between the fingers while smoking. Only a cigarette has a glowing tip (its last mesh); the devices have a light (basic material). */
 export function smokable(kind: 'cig' | 'stick' | 'vape'): THREE.Group {
   if (kind === 'cig') return cigarette();
   const g = new THREE.Group();
-  if (kind === 'stick') g.add(new THREE.Mesh(kit.stick, cig.tan), new THREE.Mesh(kit.heater, kit.white), new THREE.Mesh(kit.led, kit.blue));
-  else g.add(new THREE.Mesh(kit.mouth, kit.dark), new THREE.Mesh(kit.pen, kit.teal));
+  if (kind === 'stick') g.add(new THREE.Mesh(kit.stick, kit.white), new THREE.Mesh(kit.cap, kit.capCol), new THREE.Mesh(kit.holder, kit.holderCol), new THREE.Mesh(kit.led, kit.blue));
+  else { const led = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.0015).translate(0, 0, 0.0865), kit.blue); g.add(new THREE.Mesh(kit.mouth, kit.dark), new THREE.Mesh(kit.pen, kit.gun), new THREE.Mesh(kit.window, kit.liquid), led); }
+  return g;
+}
+
+/**
+ * A pack of cigarettes, upright: its front faces +z, the top (+y) with the flip lid on a hinge at the back, open. Filters show in the
+ * opening; `take` hides one, the one in the player's fingers now. A made-up pack: white with a red band, no brand.
+ */
+export const PACK = { w: 0.054, h: 0.086, d: 0.022 };
+export function cigPack(): THREE.Group {
+  const g = new THREE.Group(), m = (c: string) => new THREE.MeshLambertMaterial({ color: c });
+  const { w, h, d } = PACK, lidH = 0.022;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h - lidH, d).translate(0, (h - lidH) / 2, 0), m('#f3f1ec'));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.0006, 0.02, d + 0.0006).translate(0, h - lidH - 0.016, 0), m('#c4252f'));
+  const label = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 0.018, 0.0008).translate(0, 0.03, d / 2 + 0.0004), m('#2b2f38'));
+  // The lid, open: hinged at the back of the top, tipped back.
+  const lid = new THREE.Group(); lid.name = 'lid'; lid.position.set(0, h - lidH, -d / 2);
+  lid.add(new THREE.Mesh(new THREE.BoxGeometry(w, lidH, d).translate(0, lidH / 2, d / 2), m('#c4252f')));
+  lid.rotation.x = -1.9;
+  // Filters in the opening: two rows of tan ends.
+  const filters = new THREE.Group(); filters.name = 'filters';
+  const f = new THREE.CylinderGeometry(CIG.r, CIG.r, 0.014, 8);
+  for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(f, m('#c98a48')); c.position.set(-w / 2 + 0.0065 + i * 0.0068, h - lidH + 0.004 + (i === 3 ? 0.006 : 0), (i % 2 ? -0.004 : 0.004)); c.name = i === 3 ? 'next' : ''; filters.add(c); }
+  g.add(body, band, label, lid, filters);
   return g;
 }
 

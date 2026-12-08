@@ -20,7 +20,7 @@ test('the inventory lists only what the player has, with a number for the bag bu
   assert.equal(list.find((c) => c.id === 'coffee')!.gives, STOCK_EFFECT.coffee);
 });
 
-test('smoking gear shows in the inventory without a button, sticks and liquid with one', () => {
+test('smoking gear shows in the inventory: a device is smoked, a lighter picked; sticks and liquid are lit', () => {
   const list = carried({ ...none, bag: { heater: 1, 'heat-sticks': 20, vape: 1, 'vape-liquid': 3, 'lighter-clip': 1 } });
-  assert.deepEqual(list.map((c) => [c.id, c.kind, c.verb]), [['heat-sticks', 'smoke', 'Закурити'], ['vape-liquid', 'smoke', 'Подимити'], ['heater', 'gear', ''], ['vape', 'gear', ''], ['lighter-clip', 'gear', '']]);
+  assert.deepEqual(list.map((c) => [c.id, c.kind, c.verb]), [['heat-sticks', 'smoke', 'Закурити'], ['vape-liquid', 'smoke', 'Подимити'], ['heater', 'gear', 'Закурити'], ['vape', 'gear', 'Подимити'], ['lighter-clip', 'gear', 'Взяти']]);
 });

@@ -8,7 +8,7 @@ import { COCKTAILS } from '../game/content';
 import type { Lighter, Smokable } from '../game/smoking';
 import type { Pose } from '../models/Animator';
 import { DEFAULT_APPEARANCE } from '../models/look';
-import type { CigState } from '../scene/cigarette';
+import type { CigState, Stage } from '../scene/cigarette';
 import { DrinkerHand } from '../scene/drinkHand';
 import { SmokerHand, VIEW } from '../scene/hand';
 import { lightSeconds } from '../game/smoking';
@@ -24,9 +24,10 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect 
 addEventListener('resize', resize); resize();
 
 let smoker: SmokerHand | null = null, drinker: DrinkerHand | null = null;
-interface Opts { kind?: Smokable | null; lighter?: Lighter; glass?: 'rocks' | 'highball' | 'coupe' | null; pose?: Pose; t?: number; skin?: string }
+interface Opts { kind?: Smokable | null; lighter?: Lighter; glass?: 'rocks' | 'highball' | 'coupe' | null; pose?: Pose; t?: number; skin?: string; stage?: Stage; drawing?: boolean }
 const lab = {
-  view: VIEW, last: {} as Opts,
+  view: VIEW, last: {} as Opts, three: THREE,
+  render(): void { renderer.render(scene, camera); },
   again(): void { this.set(this.last); },
   set(o: Opts = {}): void {
     this.last = o;
@@ -37,9 +38,9 @@ const lab = {
     const L = kind ? lightSeconds(kind, o.lighter ?? 'matches') : 1;
     // Run the clock up to `t` in small steps, as the game does.
     for (let s = 0; s <= t; s += 1 / 60) {
-      const cig: CigState | null = kind ? { kind, lighter: o.lighter ?? 'matches', lit: pose === 'light' ? Math.min(1, s / L) : 1, left: 0.8, ash: 0.1, busy: false, aim: false, target: null } : null;
+      const stage: Stage = pose === 'light' ? 'lighting' : o.stage ?? 'lit', cig: CigState | null = kind ? { kind, lighter: o.lighter ?? 'matches', stage, lit: pose === 'light' ? Math.min(1, s / L) : stage === 'lit' ? 1 : 0, left: 0.8, ash: 0.1, busy: false, aim: false, target: null, drawing: !!o.drawing, held: s, cough: pose === 'cough' } : null;
       smoker?.update(1 / 60, camera, true, pose === 'sip' ? 'cig' : pose, cig, false);
-      drinker?.update(1 / 60, camera, true, pose === 'sip' ? 'sip' : 'idle', s, 0.8, false, pose === 'light' && kind === 'cig');
+      drinker?.update(1 / 60, camera, true, pose === 'sip' ? 'sip' : 'idle', s, 0.8, false, kind === 'cig' && (stage === 'fire' || stage === 'lighting'));
     }
     (this as unknown as { smoker: unknown }).smoker = smoker; renderer.render(scene, camera);
   },

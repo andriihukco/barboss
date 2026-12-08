@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HAND, buildHand, handIndex, plainWrist, type HandBody, type HandShape } from '../models/hands';
+import { HAND, NAIL, buildHand, handDetail, handIndex, plainWrist, type HandBody, type HandShape } from '../models/hands';
 import type { Appearance } from '../models/look';
 
 /**
@@ -19,6 +19,9 @@ const LEN = 0.2;
 const BODY: HandBody = { len: LEN, wrist: plainWrist(0.38 * LEN, 0.33 * LEN), fit: 1 };
 const BLEND = 0.14;
 const m4 = new THREE.Matrix4(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), o = new THREE.Vector3();
+const na = new THREE.Vector3(), nb = new THREE.Vector3(), nc = new THREE.Vector3();
+/** A nail: a low dome over the back of the fingertip (+y), its length along z. */
+const NAIL_GEO = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).rotateY(Math.PI / 2); NAIL_GEO.userData.shared = true;
 export const ease = (k: number) => { const t = Math.min(1, Math.max(0, k)); return t * t * (3 - 2 * t); };
 
 export class ViewHand {
@@ -30,6 +33,11 @@ export class ViewHand {
   private to: Float32Array = new Float32Array(HAND.verts * 6);
   private k = 1;
   private mirror: number;
+  private nails: THREE.Mesh[] = [];
+  private nailFrom = new Float32Array(5 * NAIL);
+  private nailTo: Float32Array = new Float32Array(5 * NAIL);
+  private skin: THREE.Color;
+  private palmSkin: THREE.Color;
 
   constructor(readonly side: Side, look: Appearance, shape: HandShape) {
     this.mirror = side === 'Right' ? -1 : 1;
@@ -39,8 +47,13 @@ export class ViewHand {
     this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
     this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HAND.verts * 3), 3));
     this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(HAND.verts * 3), 3));
-    this.shapeNow = shape; this.to = buildHand(BODY, shape); this.write(this.to, null, 1);
-    const skin = new THREE.MeshLambertMaterial({ color: look.skin || '#eab38c' });
+    this.geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(HAND.verts * 3), 3));
+    // The back of the hand in the skin's colour, the palm lighter and a little pinker: that, and the nails, tell a palm from a back.
+    this.skin = new THREE.Color(look.skin || '#eab38c'); this.palmSkin = this.skin.clone().lerp(new THREE.Color('#ffd2c4'), 0.45);
+    const nail = new THREE.MeshLambertMaterial({ color: this.skin.clone().lerp(new THREE.Color('#fff1ec'), 0.6) });
+    for (let i = 0; i < 5; i++) { const n = new THREE.Mesh(NAIL_GEO, nail); this.nails.push(n); this.bone.add(n); }
+    this.shapeNow = shape; this.to = buildHand(BODY, shape); this.nailTo = handDetail(BODY, shape).nails; this.nailFrom.set(this.nailTo); this.tone(shape); this.write(this.to, null, 1);
+    const skin = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
     const hand = new THREE.Mesh(this.geo, skin);
     // The forearm, back from the wrist towards the elbow (canonical -a), a little wider at the elbow, in its sleeve.
     const sleeveCol = look.outer ? look.outerColor || '#4a4b52' : look.topColor || '#56677a';
@@ -55,7 +68,16 @@ export class ViewHand {
     if (s === this.shapeNow) return;
     const P = this.geo.getAttribute('position').array as Float32Array, N = this.geo.getAttribute('normal').array as Float32Array;
     for (let i = 0; i < HAND.verts * 3; i += 3) { this.from[i] = P[i] * this.mirror; this.from[i + 1] = -P[i + 1]; this.from[i + 2] = P[i + 2]; const r = HAND.verts * 3 + i; this.from[r] = N[i] * this.mirror; this.from[r + 1] = -N[i + 1]; this.from[r + 2] = N[i + 2]; }
-    this.shapeNow = s; this.to = buildHand(BODY, s); this.k = 0;
+    this.nailFrom.set(this.nailNow()); this.shapeNow = s; this.to = buildHand(BODY, s); this.nailTo = handDetail(BODY, s).nails; this.tone(s); this.k = 0;
+  }
+
+  private nailK = 1;
+  private nailNow(): Float32Array { const out = new Float32Array(5 * NAIL), k = this.nailK; for (let i = 0; i < out.length; i++) out[i] = this.nailFrom[i] + (this.nailTo[i] - this.nailFrom[i]) * k; return out; }
+  /** Palm or back, per corner: the colours blend at once, the shape follows. */
+  private tone(s: HandShape): void {
+    const t = handDetail(BODY, s).tone, C = this.geo.getAttribute('color') as THREE.BufferAttribute, c = new THREE.Color();
+    for (let i = 0; i < HAND.verts; i++) { c.copy(this.skin).lerp(this.palmSkin, t[i]); C.setXYZ(i, c.r, c.g, c.b); }
+    C.needsUpdate = true;
   }
 
   update(dt: number): void {
@@ -86,6 +108,17 @@ export class ViewHand {
     }
     P.needsUpdate = true; N.needsUpdate = true;
     this.geo.computeBoundingSphere();
+    // The nails ride on the fingertips: centre, finger direction and back, mirrored like the hand.
+    this.nailK = k;
+    const nl = this.nailNow();
+    this.nails.forEach((n, i) => {
+      const b = i * NAIL;
+      n.position.set(nl[b] * this.mirror, -nl[b + 1], nl[b + 2]);
+      nc.set(nl[b + 3] * this.mirror, -nl[b + 4], nl[b + 5]).normalize(); nb.set(nl[b + 6] * this.mirror, -nl[b + 7], nl[b + 8]).normalize();
+      na.crossVectors(nb, nc).normalize(); nb.crossVectors(nc, na);
+      n.quaternion.setFromRotationMatrix(m4.makeBasis(na, nb, nc));
+      n.scale.set(nl[b + 9], nl[b + 9] * 0.32, nl[b + 10] / 2);
+    });
   }
 
   dispose(): void {
