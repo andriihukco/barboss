@@ -62,7 +62,11 @@ export class Person {
     let top = Infinity;
     for (let i = 0; i < bodyCols.length; i++) if (upper.has(bodyCols[i]) && bodyPos[i * 3 + 1] > this.hip - 0.25) top = Math.min(top, bodyPos[i * 3 + 1]);
     // Outerwear and scarves are measured on the outfit under them, in its rest pose, before the body is scaled.
-    const coat = outerMesh(look, (n) => h.bones.indexOf(n), { pos: bodyPos, top: Number.isFinite(top) ? top : undefined, ji: pack.u8(body.j!), wi: pack.u8(body.w!), count: body.c[1], idx: pack.u16(body.i), key: body, at: (n) => list[h.bones.indexOf(n)].getWorldPosition(new THREE.Vector3()).divideScalar(this.fit) });
+    // The top of the trousers or skirt: a shirt below it lies over them, so it can be hidden under a closed garment without leaving a hole.
+    const lower = new Set(body.pal.flatMap(([, part], k) => (part === 5 ? [k] : [])));
+    let waist = -Infinity;
+    for (let i = 0; i < bodyCols.length; i++) if (lower.has(bodyCols[i])) waist = Math.max(waist, bodyPos[i * 3 + 1]);
+    const coat = outerMesh(look, (n) => h.bones.indexOf(n), { pos: bodyPos, top: Number.isFinite(top) ? top : undefined, ji: pack.u8(body.j!), wi: pack.u8(body.w!), count: body.c[1], idx: pack.u16(body.i), upper: Uint8Array.from(bodyCols, (c, i) => (upper.has(c) && bodyPos[i * 3 + 1] < waist - 0.01 ? 1 : 0)), key: body, at: (n) => list[h.bones.indexOf(n)].getWorldPosition(new THREE.Vector3()).divideScalar(this.fit) });
     const verts = parts.reduce((s, [p]) => s + p.c[1], 0) + (coat ? coat.col.length / 3 : 0), tris = parts.reduce((s, [p]) => s + p.i[1], 0) + (coat ? coat.idx.length : 0);
     const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), ji = new Uint8Array(verts * 4), wi = new Uint8Array(verts * 4), idx = new Uint16Array(tris);
     let v0 = 0, t0 = 0;
@@ -75,6 +79,8 @@ export class Person {
         if (J && W) { ji[q] = J[i * 2]; ji[q + 1] = J[i * 2 + 1]; wi[q] = W[i]; wi[q + 1] = 255 - W[i]; } else { ji[q] = H; wi[q] = 255; }
       }
       for (let i = 0; i < I.length; i++) idx[t0 + i] = I[i] + v0;
+      // The outfit under a closed garment is never seen: its triangles collapse to a point, so it cannot poke through the cloth.
+      if (own && coat?.hidden) for (let i = 0; i < I.length; i += 3) if (coat.hidden[I[i]] && coat.hidden[I[i + 1]] && coat.hidden[I[i + 2]]) idx[t0 + i + 1] = idx[t0 + i + 2] = idx[t0 + i];
       v0 += C.length; t0 += I.length;
     }
     if (coat) {

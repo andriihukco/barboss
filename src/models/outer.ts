@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Appearance } from './look';
 import { motifCode, type Motif } from './patterns';
+import { wrapBody, type Part } from './wrap';
 
 /**
  * Outerwear and scarves are drawn by the game, not taken from the model pack: tubes round the torso, the arms and the neck. Each ring
@@ -8,9 +9,9 @@ import { motifCode, type Motif } from './patterns';
  * lapels, a long skirt), and every point takes the bones and weights of the nearest body vertex of its own part, so it bends, sits and
  * breathes with the body.
  */
-export interface OuterMesh { pos: Float32Array; nor: Float32Array; col: Float32Array; ji: Uint8Array; wi: Uint8Array; idx: Uint16Array; uv: Float32Array; motif: Float32Array }
+export interface OuterMesh { pos: Float32Array; nor: Float32Array; col: Float32Array; ji: Uint8Array; wi: Uint8Array; idx: Uint16Array; uv: Float32Array; motif: Float32Array; /** Body vertices under a closed garment: the outfit there is not drawn. */ hidden?: Uint8Array }
 /** The outfit a garment is fitted to, in its rest pose: vertex positions, two bones and the first one's weight per vertex, and the world position of a bone. */
-export interface BodyShape { pos: Float32Array; ji: Uint8Array; wi: Uint8Array; count: number; /** Its triangles, to measure between the vertices too. */ idx?: Uint16Array; /** Lowest point of the outfit's upper garments (shirt, jacket), so a short garment can reach over it. */ top?: number; /** The same object for the same outfit: what it measures and what is made for it is kept. */ key?: object; at: (bone: string) => THREE.Vector3 }
+export interface BodyShape { pos: Float32Array; ji: Uint8Array; wi: Uint8Array; count: number; /** Its triangles, to measure between the vertices too. */ idx?: Uint16Array; /** 1 for the vertices of the shirt or jacket. */ upper?: Uint8Array; /** Lowest point of the outfit's upper garments (shirt, jacket), so a short garment can reach over it. */ top?: number; /** The same object for the same outfit: what it measures and what is made for it is kept. */ key?: object; at: (bone: string) => THREE.Vector3 }
 
 /** 0 the main colour, 1 the trim (fur, rib, belt), 2 the accent (a stripe of the second colour). */
 type Kind = 0 | 1 | 2;
@@ -108,8 +109,8 @@ const SEGS = 20;
 /** Room between the cloth and the outfit: more in front and behind, where a seated or bending body pushes out. */
 const PAD_SIDE = 0.016, PAD_FRONT = 0.024, PAD_ARM = 0.012;
 
-interface Point { /** A hair's width from the point before it in the tube: it moves exactly as that one does. */ twin?: boolean; p: THREE.Vector3; c: THREE.Color; uv: [number, number]; motif: number; part: 'torso' | 'left' | 'right'; w: number; j: [number, number] }
-interface Tube { v: Point[]; i: number[] }
+interface Point { /** Exact skin (four bones and weights), when the point was cut from the body. */ skin?: [number[], number[]]; /** A hair's width from the point before it in the tube: it moves exactly as that one does. */ twin?: boolean; p: THREE.Vector3; c: THREE.Color; uv: [number, number]; motif: number; part: 'torso' | 'left' | 'right'; w: number; j: [number, number] }
+interface Tube { v: Point[]; i: number[]; /** Normals, when they are known better than the faces can tell (a cut-out surface). */ n?: THREE.Vector3[] }
 
 /** A tube through rings of SEGS + 1 points (the last repeats the first, so a design wraps without a seam); faces look outwards. */
 function tube(rings: Point[][], centre: THREE.Vector3): Tube {
@@ -181,11 +182,12 @@ function reach(pts: number[], q: number): number {
 }
 const ellipse = (rx: number, rz: number, q: number) => (rx * rz) / Math.hypot(rz * Math.cos(q), rx * Math.sin(q));
 
-/** The rings of one garment, measured on `body`. Points keep the part they belong to, for skinning. */
+/** One garment, measured on `body`: the cloth cut from the body's surface, rings for the trims (hem, cuffs, collar, belt) and the skirt of a long coat. Without a body (tests), all rings. */
 function build(style: Style, look: Appearance, body: BodyShape | undefined, bone: (name: string) => number): Tube[] {
   const f = frame(body), recolour = look.outerColor && !style.fixedTrim;
   const colour = { 0: new THREE.Color(look.outerColor || style.main), 1: recolour ? darker(look.outerColor, 0.62) : new THREE.Color(style.trim), 2: new THREE.Color(style.accent ?? style.trim) };
   const ys = (y: number) => f.hip + ((y - REF.hip) * (f.neck - f.hip)) / (REF.neck - REF.hip), xs = (x: number) => f.arm + ((x - REF.arm) * (f.hand - f.arm)) / (REF.hand - REF.arm);
+  const unY = (y: number) => REF.hip + ((y - f.hip) * (REF.neck - REF.hip)) / (f.neck - f.hip), unX = (x: number) => REF.arm + ((x - f.arm) * (REF.hand - REF.arm)) / (f.hand - f.arm);
   const ids = (names: string[]) => new Set(names.map(bone).filter((b) => b >= 0)), d = style.design, loft = style.loft ?? 0, out: Tube[] = [];
   const motif = (kind: Kind, onArm: boolean) => (kind === 0 && d && (!onArm || d.sleeves !== false) ? motifCode(d.motif, d.band && !onArm) : 0);
   /** Two rings where the colour changes, a hair's width apart, so the edge is crisp instead of a smear across the next band. */
@@ -197,20 +199,20 @@ function build(style: Style, look: Appearance, body: BodyShape | undefined, bone
     const t = Object.assign([...r], { [at]: r[at] + (n[at] - r[at]) * 0.04, [kindAt]: n[kindAt] ?? 0 }) as R;
     twins.add(t); return [r, t];
   });
+  /** A band of one ring is drawn as two, a little apart. */
+  const thick = <R extends Ring | ArmRing>(rings: R[], dy: number): R[] => (rings.length > 1 ? rings : [Object.assign([...rings[0]], { 0: rings[0][0] - dy }) as R, Object.assign([...rings[0]], { 0: rings[0][0] + dy }) as R]);
+  /** Runs of rings of the same colour that is not the main one: hems, cuffs, collars, belts. */
+  const bands = <R extends Ring | ArmRing>(rings: R[], kindAt: 3 | 2): R[][] => rings.reduce<R[][]>((all, r, k) => { if ((r[kindAt] ?? 0) !== 0) { if (k && (rings[k - 1][kindAt] ?? 0) === (r[kindAt] ?? 0) && all.length) all[all.length - 1].push(r); else all.push([r]); } return all; }, []);
 
-  if (style.torso.length) {
-    // A short garment over a longer jacket: its hem comes down to cover the jacket, but never much below the hips.
-    let torso = style.torso;
-    const hem = torso[0][0], waist = 0.92, want = body?.top === undefined ? hem : REF.hip + ((Math.max(body.top - 0.02, f.hip - 0.09) - f.hip) * (REF.neck - REF.hip)) / (f.neck - f.hip);
-    if (want < hem && hem < waist) torso = torso.map((r): Ring => (r[0] < waist ? [waist - ((waist - r[0]) * (waist - want)) / (waist - hem), r[1], r[2], r[3], r[4]] : r));
-    const rings = crisp(torso, 0, 3), y = rings.map(([r]) => ys(r)), pr: Point[][] = [];
+  const torsoTube = (list: Ring[]) => {
+    const rings = crisp(list, 0, 3), y = rings.map(([r]) => ys(r)), pr: Point[][] = [];
     rings.forEach((ring, k) => {
       const [ry, rx, rz, kind = 0, back = 0] = ring, twin = twins.has(ring);
       // The slab reaches the rings on both sides, and at least 4 cm: a low-poly outfit has its edge loops far apart, and a thin slab between two loops would find nothing.
       const at = y[k], lo = Math.min(k ? y[k - 1] : at, at - 0.04), hi = Math.max(k + 1 < y.length ? y[k + 1] : at, at + 0.04);
       // The skirt of a long coat covers the thighs, the collar covers the neck.
       const pick = ids([...TORSO, ...(ry < 0.93 ? LEGS : []), ...(ry > 1.24 ? NECK : [])]), cz = 0.005 - back;
-      const puff = style.puff && kind === 0 && k % 2 === 0 ? style.puff : 0, ref = ry;
+      const puff = style.puff && kind === 0 && k % 2 === 0 ? style.puff : 0;
       // A twin ring is measured as the ring it doubles, so the colour edge is a clean line, not a step.
       const pts = twin ? last : body ? slab(body, pick, 1, lo, hi, [0, cz], 0) : [];
       last = pts;
@@ -218,34 +220,73 @@ function build(style: Style, look: Appearance, body: BodyShape | undefined, bone
         const q = (a / SEGS) * Math.PI * 2, front = Math.abs(Math.sin(q));
         let r = ellipse(rx, rz, q);
         if (pts.length) { const m = reach(pts, q); if (Number.isFinite(m)) r = Math.max(r * 0.9, m + PAD_SIDE + (PAD_FRONT - PAD_SIDE) * front); }
-        r += loft + puff + (kind === 1 ? 0.004 : 0);
-        const v = d ? (ref - d.from) / (d.to - d.from) : 0;
+        r += loft + puff + (kind === 1 ? 0.004 : kind === 2 ? 0.003 : 0);
+        const v = d ? (ry - d.from) / (d.to - d.from) : 0;
         return { twin, p: new THREE.Vector3(Math.cos(q) * r, at, cz + Math.sin(q) * r), c: colour[kind], uv: [((SEGS - a) / SEGS) * (d?.around ?? 1), v], motif: motif(kind, false), part: 'torso', w: Math.round(255 * (1 - smooth(f.hip - 0.04, f.neck - 0.06, at))), j: [bone('Hips'), bone('Spine2')] };
       }));
     });
     out.push(tube(pr, new THREE.Vector3(0, y[0], 0.005)));
+  };
+  const armTubes = (list: ArmRing[]) => {
+    for (const s of [1, -1] as const) {
+      const side = s > 0 ? 'Left' : 'Right', rings = crisp(list, 0, 2), x = rings.map(([r]) => xs(r)), pr: Point[][] = [];
+      rings.forEach((ring, k) => {
+        const [rx, r0, kind = 0] = ring, twin = twins.has(ring);
+        const at = x[k], lo = Math.min(k ? x[k - 1] : at, at - 0.04), hi = Math.max(k + 1 < x.length ? x[k + 1] : at, at + 0.04);
+        // Measured on the left arm; the right one is its mirror image.
+        const pick = ids([...ARM('Left'), ...(rx < 0.2 ? ['LeftShoulder'] : [])]), puff = style.puff && kind === 0 && k % 2 === 1 ? style.puff * 0.7 : 0;
+        const pts = twin ? last : body ? slab(body, pick, 0, lo, hi, [f.armY, f.armZ], 1) : [];
+        last = pts;
+        pr.push(Array.from({ length: SEGS + 1 }, (_, a) => {
+          const q = (a / SEGS) * Math.PI * 2;
+          let r = r0;
+          if (pts.length) { const m = reach(pts, q); if (Number.isFinite(m)) r = Math.max(r0 * 0.85, m + PAD_ARM + (rx < 0.2 ? 0.012 : 0)); }
+          r += loft * 0.6 + puff + (kind === 1 ? 0.003 : 0);
+          const v = d ? (rx - 0.12) / Math.max(0.05, (d.to - d.from) * 1.2) : 0;
+          return { twin, p: new THREE.Vector3(s * at, f.armY + Math.cos(q) * r, f.armZ + Math.sin(q) * r), c: colour[kind], uv: [(a / SEGS) * Math.max(1, Math.round((d?.around ?? 2) / 3)), v], motif: motif(kind, true), part: s > 0 ? 'left' : 'right', w: Math.round(255 * (1 - smooth(f.arm + 0.17, f.arm + 0.29, at))), j: [bone(`${side}Arm`), bone(`${side}ForeArm`)] };
+        }));
+      });
+      out.push(tube(pr, new THREE.Vector3(s * x[0], f.armY, f.armZ)));
+    }
+  };
+
+  // A short garment over a longer jacket: its hem comes down to cover the jacket, but never much below the hips.
+  let torso = style.torso;
+  if (torso.length) {
+    const hem = torso[0][0], waist = 0.92, want = body?.top === undefined ? hem : REF.hip + ((Math.max(body.top - 0.02, f.hip - 0.09) - f.hip) * (REF.neck - REF.hip)) / (f.neck - f.hip);
+    if (want < hem && hem < waist) torso = torso.map((r): Ring => (r[0] < waist ? [waist - ((waist - r[0]) * (waist - want)) / (waist - hem), r[1], r[2], r[3], r[4]] : r));
   }
-  // Sleeves, one for each side, to the wrist.
-  if (style.arm.length) for (const s of [1, -1] as const) {
-    const side = s > 0 ? 'Left' : 'Right', rings = crisp(style.arm, 0, 2), x = rings.map(([r]) => xs(r)), pr: Point[][] = [];
-    rings.forEach((ring, k) => {
-      const [rx, r0, kind = 0] = ring, twin = twins.has(ring);
-      const at = x[k], lo = Math.min(k ? x[k - 1] : at, at - 0.04), hi = Math.max(k + 1 < x.length ? x[k + 1] : at, at + 0.04);
-      // Measured on the left arm; the right one is its mirror image.
-      const pick = ids([...ARM('Left'), ...(rx < 0.2 ? ['LeftShoulder'] : [])]), puff = style.puff && kind === 0 && k % 2 === 1 ? style.puff * 0.7 : 0;
-      const pts = twin ? last : body ? slab(body, pick, 0, lo, hi, [f.armY, f.armZ], 1) : [];
-      last = pts;
-      pr.push(Array.from({ length: SEGS + 1 }, (_, a) => {
-        const q = (a / SEGS) * Math.PI * 2;
-        let r = r0;
-        if (pts.length) { const m = reach(pts, q); if (Number.isFinite(m)) r = Math.max(r0 * 0.85, m + PAD_ARM + (rx < 0.2 ? 0.012 : 0)); }
-        r += loft * 0.6 + puff + (kind === 1 ? 0.003 : 0);
-        const v = d ? (rx - 0.12) / Math.max(0.05, (d.to - d.from) * 1.2) : 0;
-        return { twin, p: new THREE.Vector3(s * at, f.armY + Math.cos(q) * r, f.armZ + Math.sin(q) * r), c: colour[kind], uv: [(a / SEGS) * Math.max(1, Math.round((d?.around ?? 2) / 3)), v], motif: motif(kind, true), part: s > 0 ? 'left' : 'right', w: Math.round(255 * (1 - smooth(f.arm + 0.17, f.arm + 0.29, at))), j: [bone(`${side}Arm`), bone(`${side}ForeArm`)] };
-      }));
-    });
-    out.push(tube(pr, new THREE.Vector3(s * x[0], f.armY, f.armZ)));
+  if (!body?.idx) { if (torso.length) torsoTube(torso); if (style.arm.length) armTubes(style.arm); return out; }
+
+  // Where the cut-out cloth starts and ends: above the hem band, below the collar band, short of the cuffs. Below the hips a long coat hangs free as a skirt of rings.
+  let h = 0;
+  while (h + 1 < torso.length && (torso[h][3] ?? 0) !== 0) h++;
+  const hemTop = h ? torso[h - 1][0] : torso[0][0], cut = torso[0][0] < 0.75 ? Math.max(hemTop, 0.84) : hemTop, collar = torso.find((r) => r[0] > 1.2 && (r[3] ?? 0) !== 0)?.[0] ?? torso[torso.length - 1][0];
+  const cuffs = style.arm.filter((r) => r[0] > 0.4 && (r[2] ?? 0) !== 0), cuff = style.arm.length ? (cuffs[0]?.[0] ?? style.arm[style.arm.length - 1][0]) : 0;
+  // The skirt reaches 2 cm up under the cut cloth, so no gap opens between them.
+  const above = torso.find((r) => r[0] > cut), skirt: Ring[] = [...torso.filter((r) => r[0] <= cut), ...(above ? [[cut + 0.02, above[1], above[2], 0, above[4]] as Ring] : [])];
+  if (torso[0][0] < cut - 0.02 && skirt.length > 1) torsoTube(skirt);
+  for (const b of bands(torso, 3)) if (b[0][0] >= cut - 0.001 || torso[0][0] >= cut - 0.02) torsoTube(thick(b, 0.012));
+  for (const b of bands(style.arm, 2)) armTubes(thick(b, 0.012));
+
+  const parts = { torso: ids([...TORSO, ...NECK, ...LEGS]), left: ids(ARM('Left')), right: ids(ARM('Right')) };
+  const w = wrapBody(body as BodyShape & { idx: Uint16Array }, {
+    part: (b) => (parts.torso.has(b) ? 'torso' : parts.left.has(b) ? 'left' : parts.right.has(b) ? 'right' : null),
+    hem: ys(cut) - 0.006, collar: ys(collar) + 0.012, cuff: cuff ? xs(cuff) + 0.012 : 0, pad: 0.009 + loft, armPad: 0.008 + loft * 0.6, puff: style.puff,
+  });
+  // The design follows the body round (u) and up (v), as on the rings; a triangle across the back seam takes its u from one side.
+  const v: Point[] = [], n: THREE.Vector3[] = [];
+  const uvOf = (p: THREE.Vector3, part: Part): [number, number] => {
+    if (part === 'torso') { const q = (Math.atan2(p.z - 0.005, p.x) + Math.PI * 2) % (Math.PI * 2); return [(1 - q / (Math.PI * 2)) * (d?.around ?? 1), d ? (unY(p.y) - d.from) / (d.to - d.from) : 0]; }
+    const q = (Math.atan2(p.z - f.armZ, p.y - f.armY) + Math.PI * 2) % (Math.PI * 2);
+    return [(q / (Math.PI * 2)) * Math.max(1, Math.round((d?.around ?? 2) / 3)), d ? (unX(Math.abs(p.x)) - 0.12) / Math.max(0.05, (d.to - d.from) * 1.2) : 0];
+  };
+  for (const t of w.tris) {
+    const uv = t.map((c) => uvOf(c.p, t[0].part)), span = d?.around ?? 1;
+    if (Math.max(...uv.map((u) => u[0])) - Math.min(...uv.map((u) => u[0])) > span / 2) for (const u of uv) if (u[0] < span / 2) u[0] += span;
+    t.forEach((c, k) => { v.push({ p: c.p, c: colour[0], uv: uv[k], motif: motif(0, t[0].part !== 'torso'), part: c.part, w: 255, j: [0, 0], skin: c.skin }); n.push(c.n); });
   }
+  if (v.length) out.push(Object.assign({ v, i: v.map((_, k) => k), n }, { hidden: w.hidden }));
   return out;
 }
 
@@ -328,13 +369,14 @@ function make(look: Appearance, coat: Style | undefined, wrap: Style | undefined
   };
   let v0 = 0, t0 = 0;
   const geo = new THREE.BufferGeometry();
-  for (const { v, i } of tubes) {
+  for (const { v, i, n: given } of tubes) {
     const pos = new Float32Array(v.length * 3);
     v.forEach((q, k) => q.p.toArray(pos, k * 3));
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(i); geo.computeVertexNormals();
+    if (given) geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(given.flatMap((g) => [g.x, g.y, g.z])), 3));
+    else { geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(i); geo.computeVertexNormals(); }
     const nor = geo.getAttribute('normal') as THREE.BufferAttribute;
     // The first and last point of a ring are the same place: give both the same normal, so the seam does not show.
-    for (let k = 0; k < v.length; k += SEGS + 1) {
+    if (!given) for (let k = 0; k < v.length; k += SEGS + 1) {
       const a = k, b = k + SEGS, n = new THREE.Vector3(nor.getX(a) + nor.getX(b), nor.getY(a) + nor.getY(b), nor.getZ(a) + nor.getZ(b)).normalize();
       nor.setXYZ(a, n.x, n.y, n.z); nor.setXYZ(b, n.x, n.y, n.z);
     }
@@ -342,6 +384,7 @@ function make(look: Appearance, coat: Style | undefined, wrap: Style | undefined
       const o = (v0 + k) * 3, w = (v0 + k) * 4;
       q.p.toArray(out.pos, o); q.c.toArray(out.col, o); out.nor[o] = nor.getX(k); out.nor[o + 1] = nor.getY(k); out.nor[o + 2] = nor.getZ(k);
       out.uv[(v0 + k) * 2] = q.uv[0]; out.uv[(v0 + k) * 2 + 1] = q.uv[1]; out.motif[v0 + k] = q.motif;
+      if (q.skin) { for (let n = 0; n < 4; n++) { out.ji[w + n] = q.skin[0][n]; out.wi[w + n] = q.skin[1][n]; } return; }
       if (q.twin && k > SEGS) { const from = (v0 + k - SEGS - 1) * 4; for (let n = 0; n < 4; n++) { out.ji[w + n] = out.ji[from + n]; out.wi[w + n] = out.wi[from + n]; } return; }
       if (parts) {
         const best = nearest(body, parts[q.part], q.p);
@@ -353,5 +396,7 @@ function make(look: Appearance, coat: Style | undefined, wrap: Style | undefined
     v0 += v.length; t0 += i.length;
   }
   geo.dispose();
+  const hidden = tubes.find((t) => (t as Tube & { hidden?: Uint8Array }).hidden) as (Tube & { hidden?: Uint8Array }) | undefined;
+  if (hidden?.hidden) out.hidden = hidden.hidden;
   return out;
 }
