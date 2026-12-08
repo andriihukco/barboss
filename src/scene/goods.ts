@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COCKTAILS, type Cocktail } from '../game/content';
+import { COCKTAILS, SECRETS, type Cocktail } from '../game/content';
 import { lighterMesh } from './props';
 
 type Opts = THREE.MeshPhysicalMaterialParameters;
@@ -185,5 +185,5 @@ export const GOODS: Record<string, () => THREE.Group> = {
   lighter: () => lighterMesh('lighter'),
   'lighter-clip': () => lighterMesh('lighter-clip'),
   'lighter-petrol': () => { const g = lighterMesh('lighter-petrol'), lid = g.getObjectByName('lid'); if (lid) lid.rotation.z = -2.1; return g; },
-  ...Object.fromEntries(COCKTAILS.map((c) => [c.id, () => cocktail(c)])),
+  ...Object.fromEntries([...COCKTAILS, ...SECRETS].map((c) => [c.id, () => cocktail(c)])),
 };

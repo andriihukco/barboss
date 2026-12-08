@@ -1,4 +1,4 @@
-import { MEDICINE, SHOP } from './content';
+import { MEDICINE, SECRETS, SHOP } from './content';
 import type { Needs } from './logic';
 
 /** What a player carries: the three pocket stocks, pet food, and the bag of drinks, snacks and medicine. */
@@ -18,6 +18,7 @@ const DRINKS = new Set(['red-bull', 'zhyvchyk', 'kvas', 'soda']);
 export const KEPT: { id: string; name: string; note: string; verb: string; gives: Partial<Needs> }[] = [
   ...SHOP.filter((s) => !s.stock && s.gives).map((s) => ({ id: s.id, name: s.name, note: s.note, verb: DRINKS.has(s.id) ? 'Випити' : 'З’їсти', gives: s.gives! })),
   ...MEDICINE.map((m) => ({ id: m.id, name: m.name, note: m.note, verb: 'Прийняти', gives: m.gives })),
+  ...SECRETS.map((s) => ({ id: s.id, name: s.name, note: s.note, verb: 'Випити', gives: s.gives })),
 ];
 
 /** The things in the player's hands, only those they have, in a steady order. */

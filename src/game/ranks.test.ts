@@ -39,3 +39,13 @@ test('has both gains and losses', () => {
     assert.equal(Object.values(AURA).every((r) => r.cap > 0), true);
   });
 
+test('counts Задзеркалля: rooms, finds, the chest and a full pantry', () => {
+    const acts = { maze_room: 12, maze_find: 25, find_chest: 1, 'find_star-cherry': 3, 'find_silver-mint': 1, 'find_night-lime': 1, 'find_fire-pepper': 1 };
+    let got = new Set(achievements({ ...EMPTY_STATS, acts }).filter((a) => a.got).map((a) => a.id));
+    assert.equal(got.has('maze_10'), true);
+    assert.equal(got.has('finds_25'), true);
+    assert.equal(got.has('chest'), true);
+    assert.equal(got.has('pantry'), false);
+    got = new Set(achievements({ ...EMPTY_STATS, acts: { ...acts, 'find_gold-honey': 1 } }).filter((a) => a.got).map((a) => a.id));
+    assert.equal(got.has('pantry'), true);
+  });

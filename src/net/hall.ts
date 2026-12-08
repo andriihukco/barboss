@@ -14,9 +14,13 @@ export type DuelGame = 'rps' | 'arm' | 'quick';
 export interface DuelMessage { from: string; to: string; kind: 'ask' | 'yes' | 'no' | 'value'; game: DuelGame; round?: number; value?: number }
 export interface Karaoke { id: string; on: boolean; title: string; artist: string; url: string; off: number; sec: number; ago?: number; /** Seconds of count-in before the song starts (sent by the singer). */ lead?: number }
 export type LineMove = 'join' | 'leave' | 'confirm' | 'decline' | 'done';
-export interface Hall { /** A line for the chat of the whole bar. */ chat: (text: string) => void; /** What this player just said aloud, for the hall to see above their head. */ say: (text: string, final: boolean) => void; /** A song played for pay starts (its id) or stops (null); the server follows the notes and pays at the end. */ piano: (song: string | null) => void; line: (move: LineMove, song?: string, ok?: boolean) => void; /** A computer guest's drink is served: the server judges the mix against the order it handed out and pays. */ serve: (order: string, mix: { base: string | null; mixer: string | null; garnish: string | null }) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; av: (mic: boolean, ear: boolean) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; /** A piano key went down or up. */ note: (midi: number, velocity: number, on: boolean) => void; /** Go into a player's room (with the key of a private one), or back to the main bar with `main`. */ go: (room: string, token?: string) => void; leave: () => void }
+/** The server's answer to a find picked up in Задзеркалля (event `bb-maze-find`). */
+export interface MazeFound { id: string; kind?: string; state: 'ok' | 'no' | 'limit'; stars?: number; finds?: Record<string, number>; got?: number; /** Today's finds and stars, after this one. */ today?: number; todayStars?: number }
+/** Somebody else in the maze, room by room (event `bb-maze-marks`, every 2 s). */
+export interface MazeMark { id: string; name: string; i: number; j: number }
+export interface Hall { /** A line for the chat of the whole bar. */ chat: (text: string) => void; /** Next to a friend in Задзеркалля; the server checks the friendship. */ mazeGo: (to: string) => void; /** What this player just said aloud, for the hall to see above their head. */ say: (text: string, final: boolean) => void; /** A song played for pay starts (its id) or stops (null); the server follows the notes and pays at the end. */ piano: (song: string | null) => void; line: (move: LineMove, song?: string, ok?: boolean) => void; /** A computer guest's drink is served: the server judges the mix against the order it handed out and pays. */ serve: (order: string, mix: { base: string | null; mixer: string | null; garnish: string | null }) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; av: (mic: boolean, ear: boolean) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; /** A piano key went down or up. */ note: (midi: number, velocity: number, on: boolean) => void; /** Go into a player's room (with the key of a private one), or back to the main bar with `main`. */ go: (room: string, token?: string) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
-type Message = ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: 'say'; id: string; text: string; final: boolean } | { t: 'room'; room: RoomView } | { t: 'go'; error: string } | { t: 'hall'; room?: RoomView; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | { t: 'o'; sim: string; id: string } | { t: 'sp'; id: string; pay: number; grade: string } | { t: 'kr'; pay: number } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number; delta?: number } | { t: 'friend'; from: string; state: 'in' | 'yes' } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage | PartyMessage;
+type Message = ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: 'say'; id: string; text: string; final: boolean } | { t: 'room'; room: RoomView } | { t: 'go'; error: string } | { t: 'hall'; maze?: { seed: number; gone: string[] }; room?: RoomView; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'ms'; seed: number } | ({ t: 'mf' } & MazeFound) | { t: 'mg'; id: string } | { t: 'mine'; ids: string[] } | { t: 'mm'; list: { id: string; i: number; j: number }[] } | { t: 'mgo'; x?: number; z?: number; error?: string } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | { t: 'o'; sim: string; id: string } | { t: 'sp'; id: string; pay: number; grade: string } | { t: 'kr'; pay: number } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number; delta?: number } | { t: 'friend'; from: string; state: 'in' | 'yes' } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage | PartyMessage;
 
 /** At least this long between two messages of one player; nothing is sent while they do nothing new. */
 const PAUSE = 300;
@@ -38,6 +42,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
       send({ t: 'av', ...mine });
       me = m.me; m.bikes?.forEach(bike);
       engine.enterRoom(m.room ?? null); heard = true;
+      if (m.maze) { engine.mazeSeed(m.maze.seed); for (const id of m.maze.gone) engine.mazeGone(id); }
       // This device holds the hero now: coming back after a lost connection takes the place back from its own stale socket.
       take = true;
       if (pendingGo) { send({ t: 'go', ...pendingGo }); pendingGo = null; }
@@ -60,6 +65,12 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     // The admin changed the plan of the hall: the furniture is built once, so the page reloads (spread out, so not everybody reloads at the same second).
     else if (m.t === 'plan' || m.t === 'theme') setTimeout(() => location.reload(), 3000 + Math.random() * 7000);
     else if (m.t === 'sb') engine.snowball(m);
+    else if (m.t === 'ms') engine.mazeSeed(m.seed);
+    else if (m.t === 'mf') { engine.mazeAnswer(m.id, m.state); dispatchEvent(new CustomEvent<MazeFound>('bb-maze-find', { detail: m })); }
+    else if (m.t === 'mg') engine.mazeGone(m.id);
+    else if (m.t === 'mine') for (const id of m.ids) engine.mazeGone(id);
+    else if (m.t === 'mm') dispatchEvent(new CustomEvent<MazeMark[]>('bb-maze-marks', { detail: m.list.map((k) => ({ ...k, name: looks.get(k.id)?.name ?? '' })) }));
+    else if (m.t === 'mgo') { if (typeof m.x === 'number' && typeof m.z === 'number') engine.mazeJump(m.x, m.z); else dispatchEvent(new CustomEvent<string>('bb-maze-go', { detail: m.error ?? 'not_here' })); }
     else if (m.t === 'o') engine.orderId(m.sim, m.id);
     else if (m.t === 'sp' || m.t === 'kr') dispatchEvent(new CustomEvent('bb-paid', { detail: { pay: m.pay } }));
     else if (m.t === 'pr') dispatchEvent(new CustomEvent('bb-piano-pay', { detail: { pay: m.pay, grade: m.grade } }));
@@ -86,15 +97,15 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
       if (e.code < 4000) again = window.setTimeout(open, Math.min(15000, 600 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
     };
   };
-  open(); match.link = send; party.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m }); engine.askOrder = (m) => send({ t: 'o', ...m });
+  open(); match.link = send; party.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m }); engine.askOrder = (m) => send({ t: 'o', ...m }); engine.askFind = (id) => send({ t: 'mf', id });
   const timer = setInterval(() => {
     const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.floor},${s.tx},${s.tz},${s.pose},${s.h},${s.st ?? ''}`;
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
   }, 100);
   return {
     go: (room, token) => { if (heard) send({ t: 'go', room, ...(token ? { token } : {}) }); else pendingGo = { room, ...(token ? { token } : {}) }; },
-    chat: (text) => send({ t: 'c', text }), say: (text, final) => send({ t: 'say', text, final }),
+    chat: (text) => send({ t: 'c', text }), mazeGo: (to) => send({ t: 'mgo', to }), say: (text, final) => send({ t: 'say', text, final }),
     piano: (song) => send(song ? { t: 'ps', song } : { t: 'pe' }), line: (move, song, ok) => send({ t: 'q', do: move, ...(song ? { song } : {}), ...(ok ? { ok: true } : {}) }), serve: (id, mix) => send({ t: 'os', id, ...mix }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), av: (mic, ear) => { mine = { mic, ear }; send({ t: 'av', mic, ear }); }, voice: (m) => send({ t: 'v', ...m }), note: (midi, v, on) => send({ t: 'n', m: midi, v: Math.round(v * 100) / 100, on }),
-    leave: () => { gone = true; match.leave(); match.link = null; party.leave(); party.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; engine.askOrder = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
+    leave: () => { gone = true; match.leave(); match.link = null; party.leave(); party.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; engine.askOrder = () => undefined; engine.askFind = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
   };
 }

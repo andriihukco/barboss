@@ -49,7 +49,8 @@ export const SCARVES: Options = [['', 'Немає'], ['red', 'Червоний']
 export const NEW_YEAR = new Set(['extra:santa-hat', 'extra:antlers', 'extra:snowflake', 'outer:santa', 'outer:xmas-trees', 'outer:xmas-snow', 'outer:xmas-deer', 'outer:xmas-candles', 'scarf:stripe', 'petHat:santa', 'petScarf:stripe', 'petCoat:xmas', 'petCoat:snow']);
 export const SKIN = ['#f0c8a6', '#eab38c', '#d9a07a', '#c58c64', '#96623e', '#6e4630'];
 export const HAIR_COLORS = ['#1e1612', '#3a2a20', '#5a3a22', '#8a5a30', '#b07a3c', '#d8b46a', '#8a2a1e', '#b8b2a8', '#c94f7c', '#2f5fa8'];
-export const CLOTHES = ['#f4f0e6', '#24262b', '#b3123d', '#2f5f86', '#3f7d5a', '#e0a93b', '#6a4a8a', '#d8705a', '#7a8088', '#b8a27a', '#f28ab8', '#5a3a2a'];
+/** The last three are bought with stars from Задзеркалля (game/wear STAR_COLOURS). */
+export const CLOTHES = ['#f4f0e6', '#24262b', '#b3123d', '#2f5f86', '#3f7d5a', '#e0a93b', '#6a4a8a', '#d8705a', '#7a8088', '#b8a27a', '#f28ab8', '#5a3a2a', '#ffcf3f', '#5ff2c8', '#7b5cff'];
 
 export const DEFAULT_APPEARANCE: Appearance = { name: 'Оксана', gender: 'female', outfit: 'suburban-mom', hair: 'suburban-mom', hat: '', glasses: '', beard: '', extra: '', outer: '', scarf: '', skin: SKIN[1], hairColor: HAIR_COLORS[3], topColor: '', layerColor: '', bottomColor: '', shoeColor: '', outerColor: '', pet: '', petHat: '', petScarf: '', petCoat: '' };
 export const LAYERED = new Set(['student-f', 'van-cruiser-f', 'shop-clerk-f', 'commuter-f', 'session-player-f', 'power-suit-f', 'saloon-hostess', 'villager-f', 'metalhead-f', 'apres-guest-f', 'barista', 'van-cruiser', 'student-m', 'jazz-elder', 'professor', 'commuter', 'metalhead', 'apres-guest', 'luthier']);

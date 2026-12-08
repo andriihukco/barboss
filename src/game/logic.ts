@@ -43,14 +43,15 @@ export interface Point { x: number; z: number }
 const C = 0.25;
 export class NavGrid {
   readonly nx: number; readonly nz: number; private blocked: Uint8Array;
-  constructor(private x0: number, private x1: number, private z0: number, private z1: number, rects: Rect[], pad = 0.2) {
+  /** `wall`, when given, says what else is blocked (the maze's walls, worked out from its seed); `pockets` false keeps every free area. */
+  constructor(private x0: number, private x1: number, private z0: number, private z1: number, rects: Rect[], pad = 0.2, opts: { wall?: (x: number, z: number) => boolean; pockets?: boolean } = {}) {
     this.nx = Math.round((x1 - x0) / C); this.nz = Math.round((z1 - z0) / C);
     this.blocked = new Uint8Array(this.nx * this.nz);
     for (let i = 0; i < this.blocked.length; i++) {
       const p = this.center(i);
-      if (p.x < x0 + 0.3 || p.x > x1 - 0.3 || p.z < z0 + 0.3 || p.z > z1 - 0.3 || rects.some((r) => Math.abs(p.x - r.x) < r.w / 2 + pad && Math.abs(p.z - r.z) < r.d / 2 + pad)) this.blocked[i] = 1;
+      if (p.x < x0 + 0.3 || p.x > x1 - 0.3 || p.z < z0 + 0.3 || p.z > z1 - 0.3 || rects.some((r) => Math.abs(p.x - r.x) < r.w / 2 + pad && Math.abs(p.z - r.z) < r.d / 2 + pad) || opts.wall?.(p.x, p.z)) this.blocked[i] = 1;
     }
-    this.closePockets();
+    if (opts.pockets !== false) this.closePockets();
   }
   /** Keeps only the largest connected area, so nobody is sent into a gap between tables. */
   private closePockets(): void {

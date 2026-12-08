@@ -8,6 +8,7 @@ import { SONG_LIMIT } from '../src/game/queue';
 import { SONGS as PIANO_SONGS, songLength, type Song as PianoSong } from '../src/game/piano';
 import { COCKTAILS } from '../src/game/content';
 import { judgeMix } from '../src/game/logic';
+import { FIND, PICK_SLACK, cellAt, depthOf, findById, mazeDay, mazePianoNear, mazeSeed, nearRooms, roomKind, type Cell } from '../src/game/maze';
 import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
 import { mayEnter, viewOf, type RoomView, type StoredRoom } from './rooms';
@@ -31,7 +32,9 @@ export const clothe = (look: unknown, c: Card) => {
 };
 /** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
 export interface Order { drink: string; at: number }
-export interface Member { /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+/** What the server keeps of somebody in Задзеркалля: the room they are in, the rooms they have been to today and their deepest. */
+export interface MazeTrail { cell: Cell; seen: Set<string>; deepest: number; flips: Set<string>; seed: number }
+export interface Member { /** In the maze: see MazeTrail. */ maze?: MazeTrail; /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
@@ -47,7 +50,9 @@ type Place = { x: number; z: number; yaw: number; tx: number; tz: number; floor:
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 /** Centimetres are all anybody can see, and every digit less is a digit less to send to everyone in the hall. */
 const cm = (v: number) => Math.round(v * 100) / 100;
-const floor = (v: unknown): InteriorFloor => v === 'upper' || v === 'basement' ? v : 'ground';
+const floor = (v: unknown): InteriorFloor => v === 'upper' || v === 'basement' || v === 'maze' ? v : 'ground';
+/** The maze has no edge; its rooms reach far, so a place there is allowed much further out than in the bar. */
+const FAR_OUT = 100_000;
 
 /** The street is the same in every hall, however large its room is. */
 const street = createNav(0);
@@ -73,6 +78,16 @@ export class Halls {
   servePay: (uid: string, kind: 'serve_perfect' | 'serve_ok') => Promise<number> = () => Promise.resolve(0);
   /** Something a player did that the server saw itself: a move to another floor, a flood of chat lines. */
   onAct: (uid: string, kind: string) => void = () => undefined;
+  /** Pays a find picked up in the maze (game/maze); answers 'ok', 'have' (picked up before), 'limit' (the day's limit) or 'no'. */
+  mazePay: (uid: string, day: number, id: string, kind: string, stars: number) => Promise<{ state: string; stars?: number; finds?: Record<string, number>; got?: number; today?: number; today_stars?: number }> = () => Promise.resolve({ state: 'no' });
+  /** Keeps a new deepest room; whether two players are friends (only friends may join each other in the maze). The app sets both. */
+  mazeDepth: (uid: string, depth: number) => void = () => undefined;
+  areFriends: (a: string, b: string) => Promise<boolean> = () => Promise.resolve(false);
+  /** The finds a player has already picked up today, so they do not come back after a reload. */
+  mazeMine: (uid: string, day: number) => Promise<string[]> = () => Promise.resolve([]);
+  /** Today's maze, and the rare finds already taken in each hall (they are one for the hall). */
+  private seed = mazeSeed();
+  private taken = new Map<number, Set<string>>();
   /** Messages delivered and received so far, and what the once-a-second tick has cost; the load test reads them. */
   sent = 0; received = 0; ticks = 0; tickMs = 0; tickMax = 0;
   /** The last lines of the bar's chat: every hall shares one chat, and a newcomer reads what was said before. */
@@ -142,6 +157,16 @@ export class Halls {
     const began = performance.now();
     this.flushComings(at);
     this.radio.tick(at);
+    // A new day, a new maze: everybody in it goes back up, and every hall's rare finds are back.
+    const seed = mazeSeed(at);
+    if (seed !== this.seed) { this.seed = seed; this.taken.clear(); this.broadcast({ t: 'ms', seed }); }
+    // Every other second: where everybody in the maze is, room by room, for the markers of friends (each browser keeps its own friends).
+    if (Math.floor(at / 1000) % 2 === 0) for (const list of this.halls.values()) {
+      const inside = [...list.values()].filter((m) => m.maze);
+      if (inside.length < 2) continue;
+      const marks = inside.map((m) => ({ id: m.id, i: m.maze!.cell.i, j: m.maze!.cell.j }));
+      for (const m of inside) m.send(JSON.stringify({ t: 'mm', list: marks.filter((k) => k.id !== m.id) }));
+    }
     for (const [h, room] of this.rooms) {
       const singer = room.sing.singer?.id, moved = room.sing.tick(at), played = room.play.tick(at);
       if (moved) this.mute(h, singer, room);
@@ -192,8 +217,9 @@ export class Halls {
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
-    m.send(JSON.stringify({ t: 'hall', hall: best, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
+    m.send(JSON.stringify({ t: 'hall', hall: best, maze: { seed: this.seed, gone: [...(this.taken.get(best) ?? [])] }, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
+    void this.mazeMine(m.uid, mazeDay()).then((ids) => { if (ids.length) m.send(JSON.stringify({ t: 'mine', ids })); }, () => undefined);
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     m.send(JSON.stringify({ t: 'ch', lines: this.log }));
@@ -208,7 +234,10 @@ export class Halls {
     this.tell(m, { t: 'out', id: m.id, people: list.size });
     if (!quiet) this.come('out', m.card.nick ?? 'Гість');
     const room = this.rooms.get(m.hall);
+    if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest);
+    m.maze = undefined;
     if (!list.size) {
+      this.taken.delete(m.hall);
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
       this.halls.delete(m.hall); this.rooms.delete(m.hall); this.bikes.delete(m.hall);
       const open = this.roomAt.get(m.hall); if (open) { this.byRoom.delete(open.id); this.roomAt.delete(m.hall); }
@@ -288,8 +317,9 @@ export class Halls {
       const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
       // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
       if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
-      m.last = { x: cm(num(p.x, 60)), z: cm(num(p.z, 30)), tx: cm(num(p.tx, 60)), tz: cm(num(p.tz, 30)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: floor(p.floor), pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 48), ...(typeof p.st === 'number' ? { st: cm(num(p.st, 3.8)) } : {}) };
-      this.tell(m, { t: 's', id: m.id, ...m.last });
+      const deep = to === 'maze', wx = deep ? FAR_OUT : 60, wz = deep ? FAR_OUT : 30;
+      m.last = { x: cm(num(p.x, wx)), z: cm(num(p.z, wz)), tx: cm(num(p.tx, wx)), tz: cm(num(p.tz, wz)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: to, pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 48), ...(typeof p.st === 'number' ? { st: cm(num(p.st, 3.8)) } : {}) };
+      if (deep) this.walked(m, was === 'maze', now); else { if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest); m.maze = undefined; this.tell(m, { t: 's', id: m.id, ...m.last }); }
     } else if (p?.t === 'go') {
       this.go(m, p.room, p.token, now);
     } else if (p?.t === 'av') {
@@ -341,8 +371,11 @@ export class Halls {
     } else if (p?.t === 'n') {
       // A piano note: heard by the hall only from somebody who stands at a piano.
       const at = m.last as { x: number; z: number; floor?: string } | null, midi = p.m;
-      if (!at || (at.floor ?? 'ground') !== 'ground' || typeof midi !== 'number' || !Number.isInteger(midi) || midi < 36 || midi > 96) return;
-      if (!STATIONS.some((s) => s.id.startsWith('piano') && s.stage < 99 && Math.hypot(at.x - s.box[0], at.z - s.box[2]) < 3.2)) return;
+      if (!at || typeof midi !== 'number' || !Number.isInteger(midi) || midi < 36 || midi > 96) return;
+      // At a piano of the bar, or at the piano of a maze room (where the seed put one).
+      const inMaze = at.floor === 'maze';
+      if (inMaze ? !mazePianoNear(this.seed, at.x, at.z) : (at.floor ?? 'ground') !== 'ground' || !STATIONS.some((s) => s.id.startsWith('piano') && s.stage < 99 && Math.hypot(at.x - s.box[0], at.z - s.box[2]) < 3.2)) return;
+      if (inMaze) { this.tellNear(m, { t: 'n', id: m.id, m: midi, v: Math.max(0, Math.min(1, Math.abs(num(p.v, 1)))), on: p.on === true }, false); if (p.on === true && m.piano) this.graded(m, midi, now); return; }
       this.tell(m, { t: 'n', id: m.id, m: midi, v: Math.max(0, Math.min(1, Math.abs(num(p.v, 1)))), on: p.on === true });
       if (p.on === true && m.piano) this.graded(m, midi, now);
     } else if (p?.t === 'ps') {
@@ -383,10 +416,64 @@ export class Halls {
       const cocktail = COCKTAILS.find((c) => c.id === order.drink)!, kind = now - order.at < ORDER_MIN_AGE || now - order.at > ORDER_TTL ? null : judgeMix(cocktail, { base: String(p.base), mixer: String(p.mixer), garnish: String(p.garnish) });
       if (kind !== 'serve_perfect' && kind !== 'serve_ok') return void m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay: 0, grade: 'none' }));
       void this.servePay(m.uid, kind).then((pay) => m.send(JSON.stringify({ t: 'sp', id: String(p.id), pay, grade: kind })), () => undefined);
+    } else if (p?.t === 'mf') {
+      this.pick(m, String(p.id ?? '').slice(0, 24));
+    } else if (p?.t === 'mgo') {
+      // To a friend in the maze: both in this hall, both in the maze, and friends in the database.
+      const to = this.halls.get(m.hall)?.get(String(p.to)), at = to?.last as Place | null | undefined;
+      if (!m.maze || !to || to === m || !to.maze || !at) return void m.send(JSON.stringify({ t: 'mgo', error: 'not_here' }));
+      void this.areFriends(m.uid, to.uid).then((yes) => m.send(JSON.stringify(yes ? { t: 'mgo', x: at.x, z: at.z } : { t: 'mgo', error: 'not_friend' })), () => undefined);
     } else if (p?.t === 'd') {
       const to = this.halls.get(m.hall)?.get(String(p.to));
       if (!to || to === m || !['ask', 'yes', 'no', 'value'].includes(String(p.kind)) || !['rps', 'arm', 'quick'].includes(String(p.game))) return;
       to.send(JSON.stringify({ t: 'd', from: m.id, to: to.id, kind: p.kind, game: p.game, round: num(p.round, 9), value: num(p.value, 10000) })); this.sent++;
+    }
+  }
+
+  /** A move in the maze. Only those within NEAR_ROOMS see it (and everybody on the first move down, so the figure leaves their floor);
+   * a new room shows the newcomer whoever stands near it now, and counts once a day: rooms walked, the deepest one, a flipped room. */
+  private walked(m: Member, already: boolean, now: number): void {
+    const at = m.last as Place, c = cellAt(at.x, at.z), day = mazeDay(now);
+    if (!m.maze || m.maze.seed !== this.seed) m.maze = { cell: c, seen: new Set(), deepest: 0, flips: new Set(), seed: this.seed };
+    const t = m.maze, was = t.cell, moved = was.i !== c.i || was.j !== c.j;
+    t.cell = c;
+    this.tellNear(m, { t: 's', id: m.id, ...m.last }, !already);
+    if (!already || moved) for (const o of this.halls.get(m.hall)?.values() ?? []) {
+      // Somebody standing still near the new room is shown now, not at their next move.
+      if (o === m || !o.maze || !nearRooms(o.maze.cell, c) || (already && nearRooms(o.maze.cell, was))) continue;
+      m.send(JSON.stringify({ t: 's', id: o.id, ...o.last }));
+    }
+    const key = `${c.i},${c.j}`;
+    if (!t.seen.has(key) && t.seen.size < 5000) { t.seen.add(key); if (moved) this.onAct(m.uid, 'maze_room'); }
+    const d = depthOf(c);
+    if (d > t.deepest) { t.deepest = d; if (d % 5 === 0) this.mazeDepth(m.uid, d); }
+    if (moved && roomKind(this.seed, c) === 'flip' && !t.flips.has(`${day}`)) { t.flips.add(`${day}`); this.onAct(m.uid, 'maze_flip'); }
+  }
+  /** Sends to whoever in the maze is near the sender; `everyone` sends to the whole hall instead. */
+  private tellNear(from: Member, what: Message, everyone: boolean): void {
+    const text = JSON.stringify(what), c = from.maze?.cell;
+    for (const o of this.halls.get(from.hall)?.values() ?? []) {
+      if (o === from) continue;
+      if (everyone || (c && o.maze && nearRooms(o.maze.cell, c))) { o.send(text); this.sent++; }
+    }
+  }
+  /** A find picked up in the maze: it must be the seed's own and the player must stand at it. A common find is the player's own;
+   * a rare one is the hall's, once, and pays everybody standing in its room. */
+  private pick(m: Member, id: string): void {
+    const at = m.last as Place | null, f = findById(this.seed, id), no = () => m.send(JSON.stringify({ t: 'mf', id, state: 'no' }));
+    if (!m.maze || !at || !f) return no();
+    if (Math.min(Math.hypot(at.x - f.x, at.z - f.z), Math.hypot(at.tx - f.x, at.tz - f.z)) > PICK_SLACK) return no();
+    const info = FIND[f.kind], day = mazeDay(), pay = (o: Member) => void this.mazePay(o.uid, day, id, f.kind, info.stars).then((r) => {
+      o.send(JSON.stringify({ t: 'mf', id, kind: f.kind, state: r.state === 'have' ? 'ok' : r.state, today: r.today, todayStars: r.today_stars, ...(r.state === 'ok' ? { stars: r.stars, finds: r.finds, got: r.got } : {}) }));
+      if (r.state === 'ok') { this.onAct(o.uid, 'maze_find'); this.onAct(o.uid, `find_${f.kind}`); }
+    }, () => o.send(JSON.stringify({ t: 'mf', id, state: 'no' })));
+    if (!info.shared) return pay(m);
+    const gone = this.taken.get(m.hall) ?? new Set<string>();
+    if (gone.has(id)) return void m.send(JSON.stringify({ t: 'mg', id }));
+    gone.add(id); this.taken.set(m.hall, gone);
+    for (const o of this.halls.get(m.hall)?.values() ?? []) {
+      if (o !== m) o.send(JSON.stringify({ t: 'mg', id }));
+      if (o === m || (o.maze && o.maze.cell.i === f.cell.i && o.maze.cell.j === f.cell.j)) pay(o);
     }
   }
 
