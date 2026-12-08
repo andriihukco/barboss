@@ -91,3 +91,20 @@
 
 /* Four cards in a narrow tile. */
 .shot-cards .pcard { zoom: 0.82; }
+
+/* Company games on a tile. */
+.shot-mini { width: 100%; height: 100%; padding: 6px; background: var(--color-cream); color: var(--color-wood); font-size: 10px; }
+.shot-mini .company-grid { height: 100%; gap: 3px; }
+.shot-mini .company-grid li > * { min-height: 0; border-width: 1px; border-radius: 6px; padding: 1px; }
+.shot-rows { display: grid; width: 100%; height: 100%; align-content: center; gap: 3px; padding: 4px 10px; overflow: hidden; background: var(--color-cream); color: var(--color-wood); text-align: center; font-size: 10px; font-weight: 800; line-height: 1.25; }
+.shot-rows span { padding: 1px 6px; border: 1px solid var(--color-wood); border-radius: 6px; background: #fff; }
+.shot-rows span[data-on='true'] { background: var(--color-gold); }
+.shot-hand { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.shot-hand span { display: grid; width: 40px; height: 62px; place-content: center; justify-items: center; border: 2px solid var(--color-wood); border-radius: 8px; background: #fff; color: var(--color-wood); font-size: 18px; transform: rotate(-6deg); }
+.shot-hand span:nth-child(even) { transform: rotate(5deg); }
+.shot-hand b { font-size: 12px; }
+.shot-hand span[data-tone='red'] { color: #b3123d; }
+.shot-hand span[data-tone='fred'] { background: #ffd0d9; }
+.shot-hand span[data-tone='yellow'] { background: #ffe9a3; }
+.shot-hand span[data-tone='green'] { background: #cdeccb; }
+.shot-hand span[data-tone='blue'] { background: #cfe1f5; }

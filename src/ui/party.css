@@ -134,3 +134,14 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
   .words-input > .btn { width: auto; }
   .words-bad { width: 100%; }
 }
+
+/* What the host chooses before the start, on the cream lobby. */
+.party-settings { display: grid; gap: 8px; }
+.party-settings legend { margin-bottom: 4px; font-size: 13px; font-weight: 900; }
+.party-settings .setting > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.party-settings .setting button { flex: 1 1 auto; min-height: 44px; padding: 6px 10px; border: 2px solid #d6cdbf; border-radius: 10px; background: #fff; color: var(--color-wood); font: inherit; font-weight: 800; cursor: pointer; }
+.party-settings .setting button:hover { border-color: var(--color-wood); }
+.party-settings .setting button:active { transform: translateY(1px); }
+.party-settings .setting button:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
+.party-settings .setting button[aria-checked='true'] { border-color: var(--color-wood); background: var(--color-gold); }
+.party-settings .setting button[aria-checked='true']::before { content: '✓ '; }
