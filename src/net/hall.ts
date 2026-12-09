@@ -3,6 +3,7 @@ import { POSES, type Pose } from '../models/Animator';
 import { sanitizeAppearance, type Appearance } from '../models/look';
 import { match, type MatchMessage } from './match';
 import { party, type PartyMessage } from './party';
+import { puzzle, type PuzzleMessage } from './puzzle';
 import type { BikeState } from '../game/layout';
 import type { VoiceMessage } from './voice';
 import type { JukeboxState, LineState } from '../game/queue';
@@ -26,7 +27,7 @@ export interface MazeFound { id: string; kind?: string; state: 'ok' | 'no' | 'li
 export interface MazeMark { id: string; name: string; i: number; j: number }
 export interface Hall { /** A line for the chat of the whole bar. */ chat: (text: string) => void; /** Next to a friend in Задзеркалля; the server checks the friendship. */ mazeGo: (to: string) => void; /** What this player just said aloud, for the hall to see above their head. */ say: (text: string, final: boolean) => void; /** A song played for pay starts (its id) or stops (null); the server follows the notes and pays at the end. */ piano: (song: string | null) => void; line: (move: LineMove, song?: string, ok?: boolean) => void; /** Stands behind the first counter to take the others' orders, or steps away. */ tend: (on: boolean) => void; /** Takes the order to mend the beer pump (the parts and the lift are used in the scene). */ pump: (m: PumpMove) => void; /** Orders from whoever is behind the counter; false when there is no connection to carry it. */ order: (drink: string) => boolean; unorder: () => void; /** The drink for a player in the line is mixed. */ mixed: (order: string, mix: { base: string | null; mixer: string | null; garnish: string | null }) => void; /** A computer guest's drink is served: the server judges the mix against the order it handed out and pays. */ serve: (order: string, mix: { base: string | null; mixer: string | null; garnish: string | null }) => void; sing: (k: Omit<Karaoke, 'id'>) => void; duel: (m: Omit<DuelMessage, 'from'>) => void; look: (a: Appearance) => void; av: (mic: boolean, ear: boolean) => void; voice: (m: Omit<VoiceMessage, 'from'> & { to: string }) => void; /** A piano key went down or up. */ note: (midi: number, velocity: number, on: boolean) => void; /** Go into a player's room (with the key of a private one), or back to the main bar with `main`. */ go: (room: string, token?: string) => void; leave: () => void }
 type Move = Omit<PlayerState, 'a'>;
-type Message = ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: 'say'; id: string; text: string; final: boolean } | { t: 'room'; room: RoomView } | { t: 'go'; error: string } | { t: 'hall'; maze?: { seed: number; gone: string[] }; room?: RoomView; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'ms'; seed: number } | ({ t: 'mf' } & MazeFound) | { t: 'mg'; id: string } | { t: 'mine'; ids: string[] } | { t: 'mm'; list: { id: string; i: number; j: number }[] } | { t: 'mgo'; x?: number; z?: number; error?: string } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | ({ t: 'pp' } & PumpView & { end?: PumpEnd; names?: string[] }) | { t: 'pw'; pay: number } | { t: 'o'; sim: string; id: string } | ({ t: 'bq' | 'bo' | 'bs' } & Record<string, unknown>) | { t: 'sp'; id: string; pay: number; grade: string } | { t: 'kr'; pay: number } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number; delta?: number } | { t: 'friend'; from: string; state: 'in' | 'yes' } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage | PartyMessage;
+type Message = PuzzleMessage | ({ t: 'c' } & ChatLine) | { t: 'ch'; lines: ChatLine[] } | { t: 'say'; id: string; text: string; final: boolean } | { t: 'room'; room: RoomView } | { t: 'go'; error: string } | { t: 'hall'; maze?: { seed: number; gone: string[] }; room?: RoomView; me: string; people: number; bikes?: BikeState[]; others: ({ id: string; a: unknown; av?: { mic: boolean; ear: boolean } } & Partial<Move>)[] } | { t: 'ms'; seed: number } | ({ t: 'mf' } & MazeFound) | { t: 'mg'; id: string } | { t: 'mine'; ids: string[] } | { t: 'mm'; list: { id: string; i: number; j: number }[] } | { t: 'mgo'; x?: number; z?: number; error?: string } | { t: 'plan' } | { t: 'theme' } | { t: 'pr'; pay: number; grade: string } | ({ t: 'pp' } & PumpView & { end?: PumpEnd; names?: string[] }) | { t: 'pw'; pay: number } | { t: 'o'; sim: string; id: string } | ({ t: 'bq' | 'bo' | 'bs' } & Record<string, unknown>) | { t: 'sp'; id: string; pay: number; grade: string } | { t: 'kr'; pay: number } | { t: 'av'; id: string; mic: boolean; ear: boolean } | { t: 'n'; id: string; m: number; v: number; on: boolean } | { t: 'sb'; x: number; z: number; tx: number; tz: number; ty: number } | ({ t: 's' } & Move) | ({ t: 'b' } & BikeState) | { t: 'in'; id: string; a: unknown; people: number } | { t: 'out'; id: string; people: number } | { t: 'look'; id: string; a: unknown } | ({ t: 'd' } & DuelMessage) | ({ t: 'v' } & VoiceMessage) | { t: 'aura'; aura: number; delta?: number } | { t: 'friend'; from: string; state: 'in' | 'yes' } | { t: 'interior'; config: unknown } | ({ t: 'k' } & Karaoke) | JukeboxState | LineState | MatchMessage | PartyMessage;
 
 /** At least this long between two messages of one player; nothing is sent while they do nothing new. */
 const PAUSE = 300;
@@ -91,6 +92,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     else if (m.t === 'q') onLine(m);
     else if (m.t === 'g') match.receive(m);
     else if (m.t === 'p') party.receive(m);
+    else if (m.t === 'z') puzzle.receive(m);
   };
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -98,7 +100,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     ws.onmessage = (e) => read(JSON.parse(e.data as string) as Message);
     ws.onclose = (e) => {
       if (gone) return;
-      match.lost(); party.lost();
+      match.lost(); party.lost(); puzzle.lost();
       dispatchEvent(new CustomEvent<BarEvent>('bb-bar', { detail: { t: 'reset', back: false } }));
       engine.setPump(null); dispatchEvent(new CustomEvent<PumpEvent>('bb-pump', { detail: { t: 'reset' } }));
       for (const id of looks.keys()) engine.leave(id);
@@ -110,7 +112,7 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
       if (e.code < 4000) again = window.setTimeout(open, Math.min(15000, 600 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
     };
   };
-  open(); match.link = send; party.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m }); engine.askOrder = (m) => send({ t: 'o', ...m }); engine.askFind = (id) => send({ t: 'mf', id }); engine.askPump = (m) => send({ t: 'pm', ...m });
+  open(); match.link = send; party.link = send; puzzle.link = send; engine.askBike = (m) => send({ t: 'b', ...m }); engine.askSnow = (m) => send({ t: 'sb', ...m }); engine.askOrder = (m) => send({ t: 'o', ...m }); engine.askFind = (id) => send({ t: 'mf', id }); engine.askPump = (m) => send({ t: 'pm', ...m });
   const timer = setInterval(() => {
     const now = Date.now(), { id: _, ...s } = engine.state(''), key = `${s.floor},${s.tx},${s.tz},${s.pose},${s.h},${s.st ?? ''}`;
     if (((key !== last && now - sentAt > PAUSE) || now - sentAt > 12000) && ws.readyState === WebSocket.OPEN) { last = key; sentAt = now; send({ t: 's', ...s }); }
@@ -119,6 +121,6 @@ export function enterHall(engine: Engine, look: () => Appearance, onDuel: (m: Du
     go: (room, token) => { if (heard) send({ t: 'go', room, ...(token ? { token } : {}) }); else pendingGo = { room, ...(token ? { token } : {}) }; },
     chat: (text) => send({ t: 'c', text }), mazeGo: (to) => send({ t: 'mgo', to }), say: (text, final) => send({ t: 'say', text, final }),
     pump: (m) => send({ t: 'pm', ...m }), piano: (song) => send(song ? { t: 'ps', song } : { t: 'pe' }), line: (move, song, ok) => send({ t: 'q', do: move, ...(song ? { song } : {}), ...(ok ? { ok: true } : {}) }), serve: (id, mix) => send({ t: 'os', id, ...mix }), tend: (on) => send({ t: 'bw', on }), order: (drink) => { if (!heard || ws.readyState !== WebSocket.OPEN) return false; send({ t: 'bo', drink }); return true; }, unorder: () => send({ t: 'bx' }), mixed: (id, mix) => send({ t: 'bs', id, ...mix }), sing: (k) => send({ t: 'k', ...k }), duel: (m) => send({ t: 'd', ...m }), look: (a) => send({ t: 'look', a }), av: (mic, ear) => { mine = { mic, ear }; send({ t: 'av', mic, ear }); }, voice: (m) => send({ t: 'v', ...m }), note: (midi, v, on) => send({ t: 'n', m: midi, v: Math.round(v * 100) / 100, on }),
-    leave: () => { gone = true; match.leave(); match.link = null; party.leave(); party.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; engine.askOrder = () => undefined; engine.askFind = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
+    leave: () => { gone = true; match.leave(); match.link = null; party.leave(); party.link = null; puzzle.stop(); puzzle.link = null; engine.askBike = () => undefined; engine.askSnow = () => undefined; engine.askOrder = () => undefined; engine.askFind = () => undefined; engine.askPump = () => undefined; clearInterval(timer); clearTimeout(again); ws.close(); for (const id of looks.keys()) engine.leave(id); },
   };
 }

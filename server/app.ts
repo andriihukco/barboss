@@ -15,9 +15,11 @@ import { Matches } from './matches';
 import type { MatchGame } from '../src/game/games';
 import type { PartyGame } from '../src/game/party';
 import { Parties } from './party';
+import { Puzzles } from './puzzles';
 import { card, iceServers, prepare } from './social';
 import { createTgLink, type TgLink, type TgLinkOptions } from './telegram-link';
 import { nickProblem } from '../src/game/names';
+import { cleanLinks } from '../src/game/tv';
 import { AURA } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
@@ -128,6 +130,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   halls.areFriends = async (a, b) => (await db.query('select 1 from public.friends where accepted_at is not null and ((asker = $1 and target = $2) or (asker = $2 and target = $1))', [a, b])).rows.length > 0;
   matches.ended = (uids, real, leaver) => { if (real) for (const uid of uids) void act(uid, 'match_played', ''); if (leaver) void aura(leaver, 'match_left'); };
   parties.left = (uid) => void aura(uid, 'table_left');
+  const puzzles = new Puzzles(async (uid, game, score, win, day) => { const n = await db.call<number>({ uid }, 'puzzle_done', { game, score, win, day }); if (n > 0) await act(uid, 'game_won', game); return n; }, salt);
   halls.start();
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
@@ -355,6 +358,17 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!rows.length) throw new Error('interior settings are missing');
       // Settings saved before the floor plans were part of them are read as the built-in plans.
       try { return sanitizeInteriorConfig(rows[0].config); } catch { return DEFAULT_INTERIOR_CONFIG; }
+    }
+    if (path === '/api/tv' || path === '/api/admin/tv') {
+      // The lounge television. Anybody reads the links; only the admin changes them, and only YouTube addresses are kept.
+      const admin = path === '/api/admin/tv';
+      if (admin && !(await who(req, true))) throw new Refuse(403, 'not_admin');
+      if (admin && req.method === 'POST') {
+        const v = JSON.parse((await body(req, 40_000)).toString() || '{}') as Record<string, unknown>;
+        await db.query('update public.bar_tv set enabled = $1, links = $2, updated_at = now() where one', [v.enabled === true, cleanLinks(v.links)]);
+      } else if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const { rows } = await db.query('select enabled, links from public.bar_tv where one');
+      return { enabled: !!rows[0]?.enabled, links: (rows[0]?.links as string[] | undefined) ?? [] };
     }
     if (path === '/api/theme') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
@@ -779,11 +793,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     void visited(req, me.uid).catch((e: Error) => console.error('visit', e.message));
     ws.on('message', (d) => {
       const text = String(d);
-      const game = text.startsWith('{"t":"g"') ? matches : text.startsWith('{"t":"p"') ? parties : null;
+      const game = text.startsWith('{"t":"g"') ? matches : text.startsWith('{"t":"p"') ? parties : text.startsWith('{"t":"z"') ? puzzles : null;
       if (!game) return halls.receive(m, text);
       try { game.receive(m, JSON.parse(text) as Record<string, unknown>); } catch { /* not a message of ours */ }
     });
-    ws.on('close', () => { void playTime(me.uid!, joined).catch((e: Error) => console.error('time', e.message)); sockets.delete(m); matches.leave(m); parties.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
+    ws.on('close', () => { void playTime(me.uid!, joined).catch((e: Error) => console.error('time', e.message)); sockets.delete(m); matches.leave(m); parties.leave(m); puzzles.leave(m); halls.leave(m); void keepSpot(m).catch((e: Error) => console.error('spot', e.message)); });
   }
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!alive.has(ws)) { ws.terminate(); continue; } alive.delete(ws); ws.ping(); }
@@ -826,6 +840,6 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     },
     tableLink(code) { const l = linkOf(code); if (!l) return null; const { uid: _, ...shown } = l; return shown; },
     tableCard(code) { const c = tableCards.get(code); return c && c.until > Date.now() && linkOf(code) ? c.png : null; },
-    close() { tg?.close(); clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); parties.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { tg?.close(); clearInterval(beat); clearInterval(grow); halls.stop(); matches.close(); parties.close(); puzzles.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

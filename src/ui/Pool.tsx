@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { B, L, POCKETS, R, aim, canPlace, step, strike, trace, type Ball, type PoolState, type Shot, type Trace } from '../game/pool';
+import { B, L, POCKETS, R, aim, canPlace, rack, step, strike, trace, type Ball, type PoolState, type Shot, type Trace } from '../game/pool';
 import { paintBall, roll, still, type Turn } from './ball';
 import { disc, painted, useTable, wood } from './canvas';
 import { clack } from './sound';
@@ -21,6 +21,16 @@ function table(c: CanvasRenderingContext2D, k: number): void {
   for (const [x, y, r] of POCKETS) { disc(c, x, y, r + 1.5, '#b88a4a'); disc(c, x, y, r + 0.7, '#2a1712'); const p = c.createRadialGradient(x, y, 0, x, y, r); p.addColorStop(0, '#000'); p.addColorStop(1, '#141010'); disc(c, x, y, r, p); }
   void k;
 }
+
+/** The racked table as one still picture, for the launcher. */
+export const poolStill = Object.assign((c: CanvasRenderingContext2D, k: number) => {
+  table(c, k); c.translate(EDGE, EDGE);
+  for (const b of rack().balls) {
+    const el = document.createElement('canvas');
+    paintBall(el, Math.max(6, Math.round(R * 2 * k)), b.n, still(b.n), -0.38, -0.42);
+    c.drawImage(el, b.x - R, b.y - R, R * 2, R * 2);
+  }
+}, { size: { w: W, h: H } });
 
 /**
  * The billiards table. Drag on the cloth to aim, pull the cue beside the table and let go to shoot.

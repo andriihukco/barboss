@@ -127,8 +127,8 @@ export const PET_FOOD: PetFood[] = [
 /** Amounts the cash machine offers, in hryvnias. */
 export const TOP_UPS = [200, 500, 1000];
 
-export type Reward = 'serve_perfect' | 'serve_ok' | 'tend_perfect' | 'tend_ok' | 'dishes' | 'ttt_win' | 'four_win' | 'pool_win' | 'hockey_win' | 'dice_win' | 'duel_win' | 'durak_win' | 'words_win' | 'arcade' | 'karaoke' | 'piano_ok' | 'piano_good' | 'piano_perfect' | 'pump_fix';
-export const REWARDS: Record<Reward, number> = { serve_perfect: 110, serve_ok: 45, tend_perfect: 110, tend_ok: 45, dishes: 40, ttt_win: 30, four_win: 40, pool_win: 60, hockey_win: 45, dice_win: 25, duel_win: 35, durak_win: 40, words_win: 30, arcade: 35, karaoke: 70, piano_ok: 12, piano_good: 25, piano_perfect: 40, pump_fix: 120 };
+export type Reward = 'serve_perfect' | 'serve_ok' | 'tend_perfect' | 'tend_ok' | 'dishes' | 'ttt_win' | 'four_win' | 'pool_win' | 'hockey_win' | 'dice_win' | 'chess_win' | 'checkers_win' | 'reversi_win' | 'gomoku_win' | 'sea_win' | 'kalah_win' | 'hex_win' | 'duel_win' | 'durak_win' | 'words_win' | 'codes_win' | 'quiz_win' | 'cities_win' | 'spy_win' | 'hang_win' | 'who_win' | 'jest_win' | 'bluff_win' | 'shed_win' | 'puzzle' | 'arcade' | 'karaoke' | 'piano_ok' | 'piano_good' | 'piano_perfect' | 'pump_fix';
+export const REWARDS: Record<Reward, number> = { chess_win: 60, checkers_win: 50, reversi_win: 40, gomoku_win: 40, sea_win: 40, kalah_win: 35, hex_win: 35, serve_perfect: 110, serve_ok: 45, tend_perfect: 110, tend_ok: 45, dishes: 40, ttt_win: 30, four_win: 40, pool_win: 60, hockey_win: 45, dice_win: 25, duel_win: 35, durak_win: 40, words_win: 30, codes_win: 35, quiz_win: 35, cities_win: 30, spy_win: 35, hang_win: 25, who_win: 25, jest_win: 30, bluff_win: 35, shed_win: 35, puzzle: 30, arcade: 35, karaoke: 70, piano_ok: 12, piano_good: 25, piano_perfect: 40, pump_fix: 120 };
 
 export const NPC_NAMES = { female: ['Соломія', 'Катря', 'Дарина', 'Леся', 'Мар’яна', 'Зоряна', 'Юля'], male: ['Тарас', 'Богдан', 'Остап', 'Назар', 'Андрій', 'Левко', 'Максим'] };
 

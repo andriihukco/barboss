@@ -1,0 +1,88 @@
+/* The newer company games: a head with the clock, the shared thing in the middle, your controls pinned below. */
+.company { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border-radius: 18px; background: linear-gradient(#fffaf2, var(--color-cream)); color: var(--color-wood); }
+.company-head { display: flex; align-items: center; gap: 10px; }
+.company-head p { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.company-head b { font-weight: 900; }
+.company-head span[role='status'] { font-size: 14px; font-weight: 700; }
+.company-clock { min-width: 52px; padding: 6px 8px; border: 2px solid var(--color-wood); border-radius: 12px; text-align: center; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.company-clock[data-low='true'] { border-style: dashed; border-color: var(--color-cherry); color: var(--color-cherry); }
+.company-score { display: flex; justify-content: center; gap: 8px; font-weight: 900; }
+.company-score span { padding: 4px 12px; border-radius: 999px; color: #fff; }
+.company-score span[data-team='0'] { background: var(--color-cherry); }
+.company-score span[data-team='1'] { background: #2f5f86; }
+.company-card { display: grid; justify-items: center; gap: 4px; padding: 14px; border: 2px solid #d6cdbf; border-radius: 16px; background: #fff; text-align: center; }
+.company-card b { font-size: clamp(24px, 7vw, 34px); font-weight: 900; overflow-wrap: anywhere; }
+.company-card b[data-long='true'] { font-size: clamp(17px, 4.6vw, 22px); }
+.company-card small { font-size: 13px; font-weight: 800; }
+
+.company-grid { display: grid; gap: 5px; }
+.company-grid li > * { display: flex; width: 100%; height: 100%; min-height: 48px; flex-direction: column; align-items: center; justify-content: center; padding: 4px 2px; border: 2px solid #d6cdbf; border-radius: 10px; background: #fff; color: var(--color-wood); text-align: center; font: inherit; font-weight: 800; overflow-wrap: anywhere; }
+.company-grid[data-cols='5'] { font-size: clamp(10px, 2.9vw, 15px); }
+.company-grid[data-cols='7'] li > * { min-height: 44px; font-size: 18px; }
+.company-grid small { font-size: 10px; font-weight: 900; }
+.company-grid button { cursor: pointer; border-color: var(--color-wood); }
+.company-grid button:hover { background: var(--color-cream-2); }
+.company-grid button:active { transform: translateY(1px); }
+.company-grid li[data-tone='a'] > * { border-color: var(--color-cherry); background: #fbe6eb; }
+.company-grid li[data-tone='b'] > * { border-color: #2f5f86; background: #e3edf6; }
+.company-grid li[data-tone='plain'] > * { background: var(--color-cream-2); }
+.company-grid li[data-tone='trap'] > * { border-color: #111; background: #2a1c17; color: #fff; }
+/* An opened card is filled and crossed; a captain's knowledge is only a border and a word. */
+.company-grid li[data-open='true'] > * { border-style: dashed; opacity: 0.7; }
+.company-grid li[data-open='true'] span { text-decoration: line-through; }
+
+.company-choices { display: grid; gap: 6px; }
+.company-choices button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 2px solid var(--color-wood); border-radius: 12px; background: #fff; color: var(--color-wood); text-align: left; font: inherit; font-weight: 800; cursor: pointer; overflow-wrap: anywhere; }
+.company-choices button:hover:not(:disabled) { background: var(--color-cream-2); }
+.company-choices button:active:not(:disabled) { transform: translateY(1px); }
+.company-choices button:disabled { border-color: #d6cdbf; cursor: default; }
+.company-choices button[aria-pressed='true'] { border-color: var(--color-wood); background: var(--color-gold); }
+.company-choices button[aria-pressed='true'] span::before { content: '✓ '; }
+.company-choices small { flex: none; font-size: 12px; font-weight: 900; }
+
+.company-feed { display: grid; max-height: 130px; gap: 3px; overflow-y: auto; font-size: 14px; }
+.company-feed li:first-child { font-weight: 800; }
+
+.company-foot { position: sticky; bottom: 0; display: grid; gap: 8px; margin-top: auto; padding-top: 4px; background: var(--color-cream); }
+.company-hand { display: flex; gap: 6px; padding: 12px 2px 4px; overflow-x: auto; }
+.company-hand button { display: flex; width: 58px; min-height: 80px; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 2px solid var(--color-wood); border-radius: 10px; background: #fff; color: var(--color-wood); font: inherit; cursor: pointer; transition: transform 0.1s; }
+.company-hand button b { font-size: 15px; font-weight: 900; }
+.company-hand button b { line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+.company-hand button span { font-size: 20px; }
+.company-hand button:disabled { opacity: 0.55; cursor: default; }
+.company-hand button[aria-pressed='true'] { transform: translateY(-9px); box-shadow: 0 6px 0 var(--color-gold); }
+.company-hand button[data-tone='red'] { color: #b3123d; }
+.company-hand button[data-tone='rose'] { background: #ffd0d9; }
+.company-hand button[data-tone='yellow'] { background: #ffe9a3; }
+.company-hand button[data-tone='green'] { background: #cdeccb; }
+.company-hand button[data-tone='blue'] { background: #cfe1f5; }
+.company-hand button[data-tone='any'] { background: #2a1c17; color: #fff; }
+.company-none { font-weight: 800; }
+.company-input { display: flex; flex-wrap: wrap; gap: 6px; }
+.company-input input { min-width: 0; flex: 1 1 160px; min-height: 48px; padding: 8px 12px; border: 2px solid var(--color-wood); border-radius: 12px; background: #fff; color: var(--color-wood); font: inherit; font-size: 16px; }
+.company-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.company-actions .btn { flex: 1 1 130px; }
+.company-actions[data-many='true'] .btn { flex-basis: 56px; padding-inline: 6px; }
+.company button:focus-visible, .company input:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .company-hand button { transition: none; } }
+
+/* Puzzle boards: square cells, as big as the screen allows. */
+.company-grid[data-square='true'] { gap: 3px; width: min(100%, 460px); margin-inline: auto; font-size: clamp(14px, 4.6vw, 22px); }
+.company-grid[data-square='true'] li { aspect-ratio: 1; min-width: 0; }
+.company-grid[data-square='true'] li > * { min-height: 0; padding: 0; border-radius: 7px; line-height: 1.05; }
+.company-grid[data-square='true'] small { font-size: 9px; }
+.company-grid[data-square='true'][data-cols='9'] li > *, .company-grid[data-square='true'][data-cols='10'] li > *, .company-grid[data-square='true'][data-cols='11'] li > * { border-width: 1px; border-radius: 4px; }
+.company-grid[data-square='true'][data-cols='9'], .company-grid[data-square='true'][data-cols='10'], .company-grid[data-square='true'][data-cols='11'] { gap: 2px; font-size: clamp(12px, 3.8vw, 20px); }
+.company-grid[data-boxes='true'] li:nth-child(9n + 3), .company-grid[data-boxes='true'] li:nth-child(9n + 6) { box-shadow: 2px 0 0 var(--color-wood); }
+.company-grid[data-boxes='true'] li:nth-child(n + 19):nth-child(-n + 27), .company-grid[data-boxes='true'] li:nth-child(n + 46):nth-child(-n + 54) { padding-bottom: 2px; border-bottom: 2px solid var(--color-wood); }
+.company-grid[data-swipe='true'] { touch-action: none; }
+.company-grid li[data-tone='sel'] > * { border-color: var(--color-wood); background: var(--color-gold); }
+.company-grid li[data-tone='given'] > * { background: var(--color-cream-2); font-weight: 900; }
+.company-grid li[data-tone='on'] > * { border-color: var(--color-wood); background: var(--color-wood); }
+.company-grid li[data-tone='clue'] > * { border-color: transparent; background: transparent; font-size: 0.65em; }
+.company-grid li[data-tone='hit'] > * { border-color: #2f7a3f; background: #bfe6b4; }
+.company-grid li[data-tone='near'] > * { border-style: dashed; border-color: #8a6100; background: #ffe08a; }
+.company-grid li[data-tone='miss'] > * { background: #d9d2c8; }
+.company-choices[data-row='true'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.company-choices[data-row='true'] button { justify-content: center; padding-inline: 4px; }
+.company-choices[data-row='true'] button { padding-inline: 0; overflow-wrap: normal; font-size: 15px; }

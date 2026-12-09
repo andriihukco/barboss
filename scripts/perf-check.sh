@@ -1,6 +1,7 @@
 #!/bin/bash
 # Measures the built game in a real browser, on a phone-sized screen with a slow CPU and on a desktop one, and fails when draws, triangles,
 # CPU per frame, the longest task while loading or the first-screen JavaScript are worse than scripts/perf.json (20 %; CPU time 50 %, it is the noisiest).
+# When the load average is above the number of cores, CPU and load times are not compared (a warning says so); draws, triangles and JavaScript still are.
 #   scripts/perf-check.sh            check
 #   scripts/perf-check.sh --update   measure again and store the numbers as the new baseline (after a change that is meant to move them)
 # It needs the licensed public/models.pack (git-ignored: only the main checkout has it), so CI cannot run it; scripts/ship.sh preview does.

@@ -78,10 +78,10 @@
 /* Small boards stand on the table and take all the room there is. */
 .board-fit { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; }
 .ttt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5%; width: min(94cqw, 94cqh); aspect-ratio: 1; padding: min(5cqw, 5cqh); }
-.ttt button { display: grid; place-items: center; border-radius: 12%; background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.55); }
+.ttt > * { display: grid; place-items: center; border-radius: 12%; background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.55); }
 .ttt button:enabled:hover { background: rgba(255, 220, 170, 0.14); }
 .four { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1.6%; width: min(96cqw, 112cqh); aspect-ratio: 7 / 6; padding: 2.4%; border-radius: 24px; background: linear-gradient(#3f7cb0, #244d72); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), 0 16px 34px rgba(0, 0, 0, 0.5); }
-.four button { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 99px; background: #14293c; box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.7); }
+.four > * { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 99px; background: #14293c; box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.7); }
 .four button:enabled:hover { background: #1d3a55; }
 .dice-full { position: absolute; inset: 0; }
 /* On a small screen the seven columns take every pixel, so each stays a finger wide. */
@@ -99,3 +99,7 @@
 /* The last move stays in view for a moment before the result covers it. */
 .game-over.late { animation: late 0.3s 1.1s both; }
 @keyframes late { from { opacity: 0; visibility: hidden; } }
+
+/* A board game: the board with its own note under it. */
+.game-table > .bp { position: absolute; inset: 0; }
+.bp-wait { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; }

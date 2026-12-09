@@ -1,6 +1,6 @@
 import type { Decorator } from '@storybook/react-vite';
-import { DEFAULT_APPEARANCE } from '../src/models/look';
-import { GameContext, type GameLink } from '../src/ui/gameLink';
+import { DEFAULT_APPEARANCE } from '../../models/look';
+import { GameContext, type GameLink } from '../gameLink';
 
 const no = () => undefined;
 /** The bar as a game screen sees it, without a hall or a microphone: voice keys and the player's own face. */

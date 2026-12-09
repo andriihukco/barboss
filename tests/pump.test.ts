@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Halls, type Member } from '../server/halls';
 import { openDb } from '../server/db';
-import { SERVER_PAID, prepare } from '../server/social';
+import { BROWSER_PAID, prepare } from '../server/social';
 import { KEEPER } from '../src/game/layout';
 import { LIFT, PUMP, partSpot } from '../src/game/pump';
 
@@ -77,7 +77,7 @@ test('the shop refuses beer while the pump is broken, and the browser cannot cla
   const halls = { dry: () => true } as unknown as Halls, db = null as never, me = { uid: 'u' } as never;
   await assert.rejects(prepare(db, halls, me, 'buy_item', { item: 'beer-dark' }), /no_beer/);
   await prepare(db, halls, me, 'buy_item', { item: 'try-vyshni' });
-  assert.ok(SERVER_PAID.has('pump_fix'));
+  assert.ok(!BROWSER_PAID.has('pump_fix'));
 });
 
 test('the database pays the repair once in a while, 120', async () => {

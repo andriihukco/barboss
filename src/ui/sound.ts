@@ -296,3 +296,23 @@ export function cough(): void {
     s.connect(band).connect(g).connect(fx); s.start(at); s.stop(at + 0.3);
   });
 }
+
+/** Water running over hands. */
+export function splash(): void {
+  if (!ctx) return;
+  const c = ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+  s.buffer = noiseBuffer(c, 1.4); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.7;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+  s.connect(f); f.connect(g); g.connect(channel('fx')); s.start(t);
+}
+
+/** The noise of a worn tape under the television: hiss, mains hum and now and then a crackle. @returns how to stop it. */
+export function tapeHiss(): () => void {
+  const c = audioContext(); void c.resume();
+  const out = c.createGain(), s = c.createBufferSource(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), hiss = c.createGain(), hum = c.createOscillator(), low = c.createGain();
+  s.buffer = noiseBuffer(c, 3); s.loop = true; hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 6500; hiss.gain.value = 0.035;
+  hum.frequency.value = 50; low.gain.value = 0.018;
+  s.connect(hp); hp.connect(lp); lp.connect(hiss); hiss.connect(out); hum.connect(low); low.connect(out); out.connect(channel('fx')); s.start(); hum.start();
+  const crackle = setInterval(() => { if (Math.random() < 0.5) pluck(60 + Math.random() * 900, c.currentTime, 0.05, 0.04, out); }, 420);
+  return () => { clearInterval(crackle); s.stop(); hum.stop(); out.disconnect(); };
+}

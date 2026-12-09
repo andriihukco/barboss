@@ -1,8 +1,9 @@
-import { useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { COLS, drop, emptyFour, fourMove, fourWinner, type Disc } from '../game/boards';
 import { REWARDS } from '../game/content';
-import { MATCHES, type MatchGame, type SoloGame } from '../game/games';
+import { isBoard, MATCHES, settingsOf, type MatchGame, type SoloGame } from '../game/games';
 import type { PartyGame } from '../game/party';
+import type { PuzzleGame } from '../game/puzzles';
 import { npcMove, winner, type Cell } from '../game/logic';
 import { pcShot, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import { Four, TicTacToe } from './Boards';
@@ -13,7 +14,9 @@ import { Pool } from './Pool';
 import { GameContext } from './gameLink';
 import { ballGroup } from './Match';
 import { Seat, Seats, type SeatInfo } from './Seat';
-import type { Player } from '../net/match';
+import { match, type Player } from '../net/match';
+
+const BoardVsComputer = lazy(() => import('./BoardPlay').then((m) => ({ default: m.BoardVsComputer })));
 
 export type TableKind = MatchGame;
 type Level = 0 | 1 | 2;
@@ -22,6 +25,18 @@ const LEVELS: [Level, string, string][] = [[0, 'Легко', 'Для розми�
 const TONES = { pc: ['#6b5a4a', '#4a3d31'], guests: ['#b3123d', '#7d0b2a'], link: ['#2f5f86', '#1f4262'] } as const;
 function Mode({ tone, title, note, disabled, onGo, focus }: { tone: keyof typeof TONES; title: string; note: string; disabled?: boolean; onGo: () => void; focus?: boolean }) {
   return <button className="mode" autoFocus={focus} disabled={disabled} style={{ '--a': TONES[tone][0], '--b': TONES[tone][1] } as React.CSSProperties} onClick={onGo}><b>{title}</b><span>{note}</span></button>;
+}
+
+/** The choices of a game, made before anybody is called. */
+function Settings({ game }: { game: TableKind }) {
+  const [opts, setOpts] = useState(() => settingsOf(game, match.wanted(game)));
+  const pick = (id: string, v: string) => { const next = { ...opts, [id]: v }; setOpts(next); match.choose(game, next); };
+  return <>{MATCHES[game].settings?.map((s) => (
+    <div key={s.id} className="setting" role="radiogroup" aria-label={s.title}>
+      <b>{s.title}</b>
+      <div>{s.values.map(([v, label]) => <button key={v} role="radio" aria-checked={opts[s.id] === v} onClick={() => pick(s.id, v)}>{label}</button>)}</div>
+    </div>
+  ))}</>;
 }
 
 /** What to do at a table game: call guests from the hall, send a link to a friend, or play the computer. */
@@ -33,6 +48,7 @@ export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onCl
         <div className="modes-list">
           <p className="launch-sub">{info.help}. Як будемо грати?</p>
           {note && <p className="launch-note" role="alert">{note}</p>}
+          <Settings key={game} game={game} />
           <Mode tone="guests" focus title="Покликати гравців" note={`Оберіть, кого запросити, або покличте всіх. Приз за перемогу ${REWARDS[info.reward]} ₴`} disabled={busy} onGo={onGuests} />
           <Mode tone="link" title="Посилання для друга" note="Друг відкриє його й сяде проти вас" disabled={busy} onGo={onLink} />
           {game === 'dice' ? <Mode tone="pc" title="Проти бару" note="Ставка 10, 25 або 50 ₴. Більша сума забирає ставку" disabled={busy} onGo={onComputer} />
@@ -75,7 +91,7 @@ export function PlayerPicker({ game, people, onInvite, onAll, onRetry, onLink, o
 }
 
 /** The start screen of the games: every game in the bar at a games machine, the table games at a bar table. */
-export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onClose: () => void; at?: 'machine' | 'table'; first?: SoloGame }) { return <Launcher {...props} />; }
+export function GamePicker(props: { onSolo: (g: SoloGame) => void; onTable: (g: TableKind) => void; onParty?: (g: PartyGame) => void; onPuzzle?: (g: PuzzleGame) => void; onClose: () => void; at?: 'machine' | 'table'; first?: SoloGame }) { return <Launcher {...props} />; }
 
 /** The result of a game against the computer; null while it goes on. */
 export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: readonly Disc[]): 'won' | 'lost' | 'draw' | null => {
@@ -87,6 +103,7 @@ export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: rea
 /** A game at the table against the computer. It is played in the browser and pays nothing: prizes are only for games between people. */
 export function VsComputer({ game, onClose }: { game: TableKind; onClose: () => void }) {
   const [level, setLevel] = useState<Level | null>(null);
+  if (isBoard(game)) return <Suspense fallback={null}><BoardVsComputer game={game} opts={match.wanted(game)} onClose={onClose} /></Suspense>;
   if (game === 'ttt' || game === 'four') return <BoardVs game={game} onClose={onClose} />;
   if (level === null) return (
     <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} voice={[]} onClose={onClose}>

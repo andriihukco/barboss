@@ -212,6 +212,7 @@ export class InteriorWorld {
       child.traverse((object) => {
         if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return;
         object.geometry.dispose();
+        if (object instanceof THREE.InstancedMesh) object.dispose();
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         for (const material of materials) if (material !== solidMaterial && material !== glowMaterial && material !== this.plaqueMaterial && material !== this.padMaterial && material !== this.rimMaterial && material !== this.padWarmMaterial && material !== this.rimWarmMaterial && !(object.userData.keepMaterial)) material.dispose();
       });
