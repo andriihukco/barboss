@@ -32,6 +32,7 @@ import { Puffs } from './puff';
 import { heldOf } from './held';
 import { Barrier } from './barrier';
 import { Cigarette, type ButtPlace, type CigState } from './cigarette';
+import type { Gear } from '../game/upgrades';
 import { DRAW, coughAt, drawHurt, type Lighter, type Smokable } from '../game/smoking';
 import { Drink, SIPS, type DrinkState, type GlassPlace } from './drink';
 import type { DrinkerHand } from './drinkHand';
@@ -1148,7 +1149,7 @@ export class Engine {
     this.eyesOn();
     // The first-person hands load the first time they are needed, so they cost the first screen nothing.
     const c = this.cig;
-    void import('./hand').then(({ SmokerHand: H }) => { if (this.cig !== c) return; this.hand?.dispose(); this.hand = new H(this.player.appearance, kind, lighter); this.scene.add(this.hand.group); });
+    void import('./hand').then(({ SmokerHand: H }) => { if (this.cig !== c) return; this.hand?.dispose(); this.hand = new H(this.player.appearance, kind, lighter, this.player.gear); this.scene.add(this.hand.group); });
   }
   /** Something is already lit: a second one waits. */
   get smoking(): boolean { return !!this.cig; }
@@ -1158,6 +1159,8 @@ export class Engine {
   putOut(): void { const c = this.cig; if (!c) return; c.toss(null); this.cig = null; this.aimArc.hide(); this.hand?.dispose(); this.hand = null; this.pushHud(); }
   /** One cigarette out of the pack into the fingers: the server has counted it. */
   takeCig(): void { if (this.cig?.take()) this.pushHud(); }
+  /** The hero's upgraded things: a device already in the hand is redrawn at once. */
+  setGear(gear: Gear): void { const p = this.player; if (!p) return; p.ownGear = gear; if (p.holding) p.hold(p.holding); }
   /** The lighter or the matches into the other hand. */
   takeLighter(): void { if (this.cig?.fire()) this.pushHud(); }
   /** The flame to the tip. */

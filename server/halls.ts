@@ -1,6 +1,7 @@
 import { BIKES, STATIONS, createNav, parkAt, type BikeState } from '../src/game/layout';
 import type { InteriorFloor } from '../src/game/interior';
 import { dress } from '../src/game/wear';
+import { sanitizeGear, type Gear } from '../src/game/upgrades';
 import { sanitizeAppearance } from '../src/models/look';
 import { isRude } from '../src/game/names';
 import { CHAT_HISTORY, cleanChat, type ChatLine } from '../src/game/chat';
@@ -25,13 +26,13 @@ export const HALL_TARGET = 10;
 /** Milliseconds between two notices of who came in (or went out): more arrivals in between are told in one line. */
 export const COMING_GAP = 2000;
 /** What the database knows about a player and others may see. */
-export interface Card { nick: string | null; aura: number; owned: string[]; admin?: boolean; /** A VIP player: a gem by the name. */ vip?: boolean }
+export interface Card { nick: string | null; aura: number; owned: string[]; /** Levels of upgraded smoking things (game/upgrades). */ gear?: Gear; admin?: boolean; /** A VIP player: a gem by the name. */ vip?: boolean }
 /** The name, the rating and paid clothes come from the server, whatever the browser says. */
 export const clothe = (look: unknown, c: Card) => {
   const l = dress(sanitizeAppearance(look), c.owned);
   // The pet's name is held to the same rule against rude words as a nickname.
   if (l.petName && isRude(l.petName)) delete l.petName;
-  return { ...l, name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined, vip: c.vip ? true : undefined };
+  return { ...l, name: c.nick ?? 'Гість', aura: c.aura, admin: c.admin ? true : undefined, vip: c.vip ? true : undefined, gear: sanitizeGear(c.gear) };
 };
 /** An order the server handed out for a computer guest's drink: it can be served once, and not at the very moment it was made. */
 export interface Order { drink: string; at: number }

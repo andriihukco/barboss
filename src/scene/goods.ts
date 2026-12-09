@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COCKTAILS, DRINKS, SECRETS, type Beverage, type Vessel } from '../game/content';
 import { VESSEL_DATA } from './glass';
-import { lighterMesh } from './props';
+import { cigPack, lighterMesh } from './props';
+import { ornament, skinOf } from './skins';
 
 type Opts = THREE.MeshPhysicalMaterialParameters;
 /** Every material is flat-shaded: the models are drawn with few, visible facets, like the rest of the game. */
@@ -168,6 +169,29 @@ const bottle = (drink: string, cap: string, draw: Draw): THREE.Group => {
 const label = (text: string, back: string, ink: string, size = 150): Draw => (c, w, h) => { fill(c, back, 0, 0, w, h); fill(c, ink, 0, h * 0.05, w, h * 0.03); fill(c, ink, 0, h * 0.92, w, h * 0.03); words(c, text, w / 2, h / 2, w * 0.25, size, ink); };
 
 /** Everything that can be bought, as small studio models. */
+/** The two devices, plain or in an upgraded design (skins.ts). */
+const upgraded = (level: number, color: string, o: Opts) => { const k = skinOf(level); return k ? mat(k.body, { roughness: 0.25, clearcoat: 0.8, metalness: level === 3 ? 0.55 : 0.3, emissive: k.shine }) : mat(color, o); };
+const markAt = (level: number, y: number, z: number) => { const o = ornament(level, 0.13); o.position.set(0, y, z); return o; };
+const heater = (level = 0) => { const k = skinOf(level); return group(
+  mesh(RBox(0.36, 1.25, 0.22, 3, 0.08), upgraded(level, '#e9e7e2', { roughness: 0.3, clearcoat: 0.6 })),
+  mesh(cyl(0.07, 0.07, 0.04), mat(k?.light ?? '#7fd4ff', { emissive: k?.light ?? '#3aa0d8' }), 0, 0.15, 0.115),
+  at(mesh(cyl(0.06, 0.06, 0.28), mat('#c98a48')), 0, 0.72, 0), at(mesh(cyl(0.06, 0.06, 0.06), mat('#f4efe4')), 0, 0.89, 0),
+  markAt(level, -0.2, 0.125),
+) as THREE.Group; };
+const vape = (level = 0) => { const k = skinOf(level); return group(
+  mesh(RBox(0.3, 1.0, 0.16, 3, 0.07), upgraded(level, '#2e8f8a', { roughness: 0.25, clearcoat: 0.8, metalness: 0.3 })),
+  mesh(cyl(0.05, 0.08, 0.22), mat(k?.trim ?? '#2a2c33'), 0, 0.6, 0),
+  mesh(RBox(0.2, 0.08, 0.02, 1, 0.02), mat(k?.light ?? '#7fd4ff', { emissive: k?.light ?? '#2c8fc0' }), 0, -0.2, 0.085),
+  markAt(level, 0.16, 0.09),
+) as THREE.Group; };
+const openLid = (g: THREE.Group) => { const lid = g.getObjectByName('lid'); if (lid) lid.rotation.z = -2.1; return g; };
+/** Things with upgraded designs: asked for as "<id>@<level>". */
+const UPGRADED: Record<string, (level: number) => THREE.Group> = {
+  heater, vape, cigcase: (n) => cigPack(n), lighter: (n) => lighterMesh('lighter', n), 'lighter-clip': (n) => lighterMesh('lighter-clip', n), 'lighter-petrol': (n) => openLid(lighterMesh('lighter-petrol', n)),
+};
+/** The model of a product, by its id or "<id>@<level>". */
+export function model(key: string): THREE.Group { const [id, level] = key.split('@'); return level === undefined ? GOODS[id]() : UPGRADED[id](Number(level)); }
+
 export const GOODS: Record<string, () => THREE.Group> = {
   'cigs-step': () => cigarettes('СТЕПОВІ', '#24374f', '#e8d9a8', 7),
   'cigs-nich': () => cigarettes('ТИХА НІЧ', '#7d1a2f', '#f0e6d2', 5),
@@ -224,13 +248,9 @@ export const GOODS: Record<string, () => THREE.Group> = {
   },
   'pet-food-small': () => petFood(0.7, 0.92, '#e8903a', '#a8521b', 'СМАКОЛИК', 'для котів і собак'),
   'pet-food-big': () => petFood(0.95, 1.2, '#3b8fb8', '#1d4f6e', 'МУРЧИК', 'великий мішок'),
-  heater: () => group(
-    mesh(RBox(0.36, 1.25, 0.22, 3, 0.08), mat('#e9e7e2', { roughness: 0.3, clearcoat: 0.6 })),
-    mesh(cyl(0.07, 0.07, 0.04), mat('#7fd4ff', { emissive: '#3aa0d8' }), 0, 0.15, 0.115),
-    at(mesh(cyl(0.06, 0.06, 0.28), mat('#c98a48')), 0, 0.72, 0), at(mesh(cyl(0.06, 0.06, 0.06), mat('#f4efe4')), 0, 0.89, 0),
-  ),
+  heater: () => heater(),
   'heat-sticks': () => cigarettes('ЖАР', '#b4561d', '#fbe3c0', 7),
-  vape: () => group(mesh(RBox(0.3, 1.0, 0.16, 3, 0.07), mat('#2e8f8a', { roughness: 0.25, clearcoat: 0.8, metalness: 0.3 })), mesh(cyl(0.05, 0.08, 0.22), mat('#2a2c33'), 0, 0.6, 0), mesh(RBox(0.2, 0.08, 0.02, 1, 0.02), mat('#7fd4ff', { emissive: '#2c8fc0' }), 0, -0.2, 0.085)),
+  vape: () => vape(),
   'vape-liquid': () => group(
     mesh(cyl(0.22, 0.22, 0.72), mat('#bfe8e4', { transparent: true, opacity: 0.75, roughness: 0.1, clearcoat: 1 })),
     at(wrap(0.224, 0.224, 0.42, (c, w, h) => { fill(c, '#1d5f5b', 0, 0, w, h); words(c, 'ХМАРА', w / 2, h * 0.42, w * 0.24, 110, '#ffffff'); words(c, 'рідина', w / 2, h * 0.75, w * 0.2, 50, '#bfe8e4'); }), 0, -0.04, 0),

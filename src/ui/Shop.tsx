@@ -75,22 +75,23 @@ export function useCart(goods: ShopGood[], profile: Profile, busy: boolean, onPa
 }
 
 /** `limit`: how many of a thing may go in the cart (a device is bought once); `lock`: why it cannot be bought yet, given the cart. */
-export interface Cabinet { title: string; theme: 'vend' | 'pharma'; brand: string; status: string; tag: string; foot: string; empty: string; have: (id: string) => number; limit?: (id: string) => number; lock?: (id: string, cart: Cart) => string | null }
+export interface Cabinet { title: string; theme: 'vend' | 'pharma'; brand: string; status: string; tag: string; foot: string; empty: string; have: (id: string) => number; limit?: (id: string) => number; lock?: (id: string, cart: Cart) => string | null; /** The picture of a thing, when it is not simply its id. */ shot?: (id: string) => string; /** Tabs under the sign; `panel`, when set, takes the place of the shelf and the cart (which is kept). */ tabs?: ReactNode; panel?: ReactNode }
 
 /** The full-screen shop, one frame for the vending machine and the pharmacy: a cabinet of slots with a price tag and plus and minus each, the cart beside it (a bar fixed under it on a narrow or low screen), and a tray where the purchase drops. */
 export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab: Cabinet; goods: ShopGood[]; profile: Profile; busy: boolean; onBuy: (cart: Cart) => Promise<boolean>; onClose: () => void }) {
   const { cart, set, pay, clear, bought } = useCart(goods, profile, busy, onBuy);
   return (
-    <Modal screen bare max={1040} title={cab.title} onClose={onClose} footer={<PayBar goods={goods} cart={cart} wallet={profile.wallet} busy={busy} bought={!!bought} onPay={pay} onClear={clear} />}>
+    <Modal screen bare max={1040} title={cab.title} onClose={onClose} footer={cab.panel ? undefined : <PayBar goods={goods} cart={cart} wallet={profile.wallet} busy={busy} bought={!!bought} onPay={pay} onClear={clear} />}>
       <div className={`vend ${cab.theme === 'pharma' ? 'pharma' : ''}`}>
         <div className="vend-top"><b>{cab.brand}</b><span className="vend-wallet">{cab.status}</span></div>
-        <div className="vend-body">
+        {cab.tabs}
+        {cab.panel ?? <div className="vend-body">
           <div>
             <div className={`vend-shelf grid grid-cols-2 gap-x-3 gap-y-2 p-3 ${goods.length % 4 === 0 ? 'xl:grid-cols-4' : 'md:grid-cols-3 xl:grid-cols-4'}`}>
               {goods.map((g, i) => { const max = cab.limit?.(g.id) ?? MAX_EACH, lock = cab.lock?.(g.id, cart) ?? null; return (
                 <div key={g.id} className="vend-slot" data-on={!!cart[g.id]}>
                   <button className="group w-full" aria-label={`Додати ${g.name}, ${g.price} ₴`} disabled={busy || !!lock || (cart[g.id] ?? 0) >= max} onClick={() => set(g.id, (cart[g.id] ?? 0) + 1)}>
-                    <Shot of={{ goods: g.id }} className="h-24 w-full transition-transform group-hover:scale-105 group-active:translate-y-1 md:h-28" />
+                    <Shot of={{ goods: cab.shot?.(g.id) ?? g.id }} className="h-24 w-full transition-transform group-hover:scale-105 group-active:translate-y-1 md:h-28" />
                   </button>
                   <span className="vend-tag"><span>{cab.tag}{i + 1}</span><span>{g.price} ₴</span></span>
                   <b className="mt-1 text-[13px] leading-tight">{g.name}</b><span className="text-xs opacity-80">{g.note}</span>
@@ -102,7 +103,7 @@ export function ShopCabinet({ cab, goods, profile, busy, onBuy, onClose }: { cab
             <div className="vend-tray" aria-live="polite">{bought ? <span key={bought.n} className="drop flex gap-1">{bought.ids.slice(0, 4).map((id) => <Shot key={id} of={{ goods: id }} className="size-16" />)}</span> : <span className="text-xs font-bold opacity-70">{cab.empty}</span>}</div>
           </div>
           <PayPanel goods={goods} cart={cart} wallet={profile.wallet} busy={busy} onPay={pay} onClear={clear} />
-        </div>
+        </div>}
       </div>
       <p className="vend-note">{cab.foot}</p>
     </Modal>
