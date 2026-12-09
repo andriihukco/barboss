@@ -8,11 +8,12 @@ import { COP_SIGHT, copAt } from '../src/game/patrol';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
+import { isBeer } from '../src/game/pump';
 import { LIB_BASE, asHit } from './library';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, admin: !!is_admin, vip: !!vip }; };
 /** Everything the browser may not claim by itself: the server has seen the act (a match, a duel, an order served, a song sung, a tune played) and pays it. */
-export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'durak_win', 'words_win', 'duel_win', 'serve_perfect', 'serve_ok', 'tend_perfect', 'tend_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect']);
+export const SERVER_PAID = new Set(['ttt_win', 'four_win', 'pool_win', 'hockey_win', 'durak_win', 'words_win', 'duel_win', 'serve_perfect', 'serve_ok', 'tend_perfect', 'tend_ok', 'karaoke', 'arcade', 'piano_ok', 'piano_good', 'piano_perfect', 'pump_fix']);
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
 
@@ -26,6 +27,9 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     const cart = args.cart, kinds = Number((await db.query('select count(*)::int n from public.catalog')).rows[0]?.n ?? 0);
     if (!cart || typeof cart !== 'object' || Array.isArray(cart) || Object.keys(cart).length > kinds) throw refuse('no_item');
   }
+  // A broken pump pours no beer (game/pump).
+  const wanted = fn === 'buy_item' ? [args.item] : fn === 'buy_cart' ? Object.keys(args.cart as object) : [];
+  if (wanted.some(isBeer) && halls.dry(me.uid!)) throw refuse('no_beer');
   if (fn === 'buy_wear') {
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');

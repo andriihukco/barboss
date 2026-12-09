@@ -29,7 +29,7 @@ const Item = ({ id, name, price, on, disabled, onPick, children }: { id: string;
  * The bar's menu as a full-screen printed card. A drink is chosen in the list and ordered from the bar fixed at the bottom, so one thumb does both.
  * With `guests`, a switch pays one for everybody sitting nearby: a round, the way friends do it.
  */
-export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, onBrew, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; onBuy: (c: Beverage) => void; onRound?: (c: Beverage, n: number) => void; onBrew?: (s: Secret) => void; onClose: () => void }) {
+export function DrinkMenu({ profile, busy, title, guests = 0, dry = false, onBuy, onRound, onBrew, onClose }: { profile: Profile; busy: boolean; title: string; guests?: number; /** The beer pump is broken: beer cannot be ordered. */ dry?: boolean; onBuy: (c: Beverage) => void; onRound?: (c: Beverage, n: number) => void; onBrew?: (s: Secret) => void; onClose: () => void }) {
   const [round, setRound] = useState(false), [pick, setPick] = useState<string | null>(null);
   const canRound = guests > 0 && !!onRound, n = canRound && round ? guests + 1 : 1;
   const stars = profile.stars ?? 0, finds = profile.finds ?? {}, bag = profile.bag ?? {};
@@ -100,9 +100,10 @@ export function DrinkMenu({ profile, busy, title, guests = 0, onBuy, onRound, on
             <h3>{name}</h3>
             <ul>
               {MENU.filter((d) => kinds.includes(d.kind)).map((d) => (
-                <Item key={d.id} id={d.id} name={d.name} price={uah(d.price * n)} on={pick === d.id} disabled={busy} onPick={() => setPick(d.id)}>
+                <Item key={d.id} id={d.id} name={d.name} price={uah(d.price * n)} on={pick === d.id} disabled={busy || (dry && d.kind === 'beer')} onPick={() => setPick(d.id)}>
                   {isCocktail(d) && <span className="dm-recipe">{about(d)}</span>}
                   <span className="dm-note">{effects(d)}</span>
+                  {dry && d.kind === 'beer' && <span className="dm-lack">Пиво скінчилось: зламався насос</span>}
                   {d.price * n > profile.wallet && <span className="dm-lack">Бракує {uah(d.price * n - profile.wallet)}</span>}
                 </Item>
               ))}

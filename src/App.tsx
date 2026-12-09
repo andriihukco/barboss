@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
 import { COCKTAILS, HOUSE_ADS, MENU, WATER_EFFECT, type Ad, type Beverage, type Reward, type Secret } from './game/content';
 import { adStore } from './net/ads';
-import { enterHall, type DuelMessage, type BarEvent, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
+import { enterHall, type DuelMessage, type BarEvent, type PumpEvent, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
@@ -53,6 +53,8 @@ import { CallCard, Match } from './ui/Match';
 import { Karaoke } from './ui/Karaoke';
 import { Modal } from './ui/Modals';
 import { OrderTicket } from './ui/OrderTicket';
+import { PumpTask } from './ui/PumpTask';
+import type { PumpView } from './game/pump';
 import type { BarOrder, BarTicket } from './game/barorders';
 import { judgeMix } from './game/logic';
 import { feedRefusal } from './game/feeding';
@@ -573,6 +575,23 @@ export default function App() {
     }
   };
   useEffect(() => { const f = (e: Event) => barNews.current((e as CustomEvent<BarEvent>).detail); addEventListener('bb-bar', f); return () => removeEventListener('bb-bar', f); }, []);
+  // The beer pump: broken or not, who mended it, and the pay for those who carried a part.
+  const [pump, setPump] = useState<PumpView | null>(null), [pumpBusy, setPumpBusy] = useState(false);
+  useEffect(() => {
+    let was = false;
+    const f = (e: Event) => {
+      const d = (e as CustomEvent<PumpEvent>).detail;
+      if (d.t === 'reset') { was = false; setPump(null); setPumpBusy(false); return; }
+      if (d.t === 'pw') { if (d.pay > 0) { ding(); track.earn(d.pay); say(`Насос працює · +${d.pay} ₴`); reload(); } return; }
+      setPumpBusy(false); setPump(d.view.broken ? d.view : null);
+      if (d.end === 'fixed') say(`Насос працює. Полагодили: ${(d.names ?? []).join(', ')}`);
+      else if (d.end === 'self') say('Бармен полагодив насос');
+      else if (d.end === 'failed') say('Час вийшов. Деталі лишились унизу');
+      else if (d.view.broken && !was) say('Зламався насос. Пива немає');
+      was = d.view.broken;
+    };
+    addEventListener('bb-pump', f); return () => removeEventListener('bb-pump', f);
+  }, [say, reload]);
 
   return (
     <GameContext value={gameLink}>
@@ -613,7 +632,7 @@ export default function App() {
       {office && <AdminRoom onExit={() => { setOffice(false); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
       {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
-      {profile && open && (open.type === 'order' || open.type === 'treat') && <Suspense fallback={null}><DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} /></Suspense>}
+      {profile && open && (open.type === 'order' || open.type === 'treat') && <Suspense fallback={null}><DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} dry={!!pump} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} /></Suspense>}
       {profile && open?.type === 'shop' && <Suspense fallback={null}><Vending profile={profile} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} /></Suspense>}
       {profile && open?.type === 'petfood' && <Suspense fallback={null}><Zoo profile={profile} onClose={close} onBuy={(f) => store.buy(f.id).then((p) => { setProfile(p); ding(); track.buy(f.id); engine.current?.press(); })} /></Suspense>}
       {profile && hud && open?.type === 'medicine' && <Suspense fallback={null}><Pharmacy profile={profile} health={hud.needs.health} busy={busy} onClose={close} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('Ліки в інвентарі') } return !!p; }); }} /></Suspense>}
@@ -630,6 +649,7 @@ export default function App() {
           if (!judgeMix(npc.drink, mix)) say('Гість не заплатив: замовляли інше');
         }} /></Suspense>}
       {playing && !bare && !office && !open && !inGame && ticket && (() => { const d = MENU.find((x) => x.id === ticket.drink); return d && <OrderTicket drink={d.name} price={d.price} place={ticket.place} by={ticket.by} onCancel={() => { hall.current?.unorder(); barSeen.current.waiting = false; setTicket(null); say('Замовлення скасовано'); }} />; })()}
+      {playing && !bare && !office && !open && !inGame && pump && <PumpTask view={pump} busy={pumpBusy} stacked={!!ticket} onTake={() => { setPumpBusy(true); setTimeout(() => setPumpBusy(false), 3000); hall.current?.pump({ do: 'take' }); }} />}
       {open?.type === 'till' && <Till onClose={close} onWash={() => { close(); engine.current?.washUp(); }} />}
       {profile && open?.type === 'dice' && <Dice profile={profile} busy={busy} onClose={close} roll={(n) => run(() => store.dice(n))} />}
       {open?.type === 'dishwash' && <Suspense fallback={null}><Dishwash onClose={() => { close(); engine.current?.finishWash(false); }} onDone={() => { close(); engine.current?.finishWash(true); }} /></Suspense>}
