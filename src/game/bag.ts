@@ -1,8 +1,9 @@
 import { MEDICINE, SECRETS, SHOP } from './content';
 import type { Needs } from './logic';
+import { DESIGNS, levelOf, type Gear } from './upgrades';
 
 /** What a player carries: the three pocket stocks, pet food, and the bag of drinks, snacks and medicine. */
-export interface Carrying { cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number> }
+export interface Carrying { cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; gear?: Gear }
 /** `smoke`: heater sticks or vape liquid, lit like cigarettes; `gear`: devices and lighters, kept and never used up (a device is smoked, a lighter picked). */
 export type CarriedKind = 'cigarettes' | 'smoke' | 'gear' | 'stock' | 'bag' | 'pet';
 export interface Carried { id: string; shot: string; name: string; note: string; count: number; kind: CarriedKind; verb: string; gives?: Partial<Needs> }
@@ -24,10 +25,13 @@ export const KEPT: { id: string; name: string; note: string; verb: string; gives
 /** The things in the player's hands, only those they have, in a steady order. */
 export function carried(p: Carrying): Carried[] {
   const list: Carried[] = [
-    { id: 'cigarettes', shot: 'cigs-step', name: 'Цигарки', note: 'Шкодять легеням. Курити можна надворі.', count: p.cigarettes, kind: 'cigarettes', verb: 'Закурити' },
+    { id: 'cigarettes', shot: levelOf(p.gear, 'cigcase') ? `cigcase@${levelOf(p.gear, 'cigcase')}` : 'cigs-step', name: 'Цигарки', note: 'Шкодять легеням. Курити можна надворі.', count: p.cigarettes, kind: 'cigarettes', verb: 'Закурити' },
     { id: 'heat-sticks', shot: 'heat-sticks', name: 'Стіки «Жар»', note: 'Для нагрівача. Шкодять легеням. Курити можна надворі.', count: p.bag['heat-sticks'] ?? 0, kind: 'smoke', verb: 'Закурити' },
     { id: 'vape-liquid', shot: 'vape-liquid', name: 'Рідина «Хмара»', note: 'Для вейпа. Шкодить легеням. Курити можна надворі.', count: p.bag['vape-liquid'] ?? 0, kind: 'smoke', verb: 'Подимити' },
-    ...GEAR.map((g): Carried => ({ id: g.id, shot: g.id, name: g.name, note: g.note, count: p.bag[g.id] ?? 0, kind: 'gear', verb: g.id === 'heater' ? 'Закурити' : g.id === 'vape' ? 'Подимити' : 'Взяти' })),
+    ...GEAR.map((g): Carried => {
+      const level = levelOf(p.gear, g.id);
+      return { id: g.id, shot: level ? `${g.id}@${level}` : g.id, name: g.name, note: level ? `Дизайн «${DESIGNS[level]}», рівень ${level}` : g.note, count: p.bag[g.id] ?? 0, kind: 'gear', verb: g.id === 'heater' ? 'Закурити' : g.id === 'vape' ? 'Подимити' : 'Взяти' };
+    }),
     { id: 'snack', shot: 'snack', name: 'Грінки', note: 'Трохи сил і настрою.', count: p.snack, kind: 'stock', verb: 'З’їсти', gives: STOCK_EFFECT.snack },
     { id: 'coffee', shot: 'coffee', name: 'Кава', note: 'Бадьорить.', count: p.coffee, kind: 'stock', verb: 'Випити', gives: STOCK_EFFECT.coffee },
     { id: 'pet_food', shot: 'pet-food-small', name: 'Корм', note: 'Для тварин: натисніть на кота чи свого друга.', count: p.pet_food, kind: 'pet', verb: '' },

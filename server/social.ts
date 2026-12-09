@@ -10,7 +10,7 @@ import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 import { LIB_BASE, asHit } from './library';
 
-export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, admin: !!is_admin, vip: !!vip }; };
+export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip, gear } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, gear, admin: !!is_admin, vip: !!vip }; };
 /** The only reward a browser may claim by itself. Everything else the server pays when it has seen the act, so a new
  *  game's prize is refused here without anybody having to remember to list it. */
 export const BROWSER_PAID = new Set<unknown>(['dishes']);
@@ -75,7 +75,7 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
   if (fn === 'friend_answer') args.yes = args.yes === true;
   if (fn === 'save_appearance' && args.look && typeof args.look === 'object') {
     const c = card(await db.call(me, 'my_profile', {}));
-    const { aura: _, ...look } = dress(sanitizeAppearance(args.look), c.owned);
+    const { aura: _, gear: __, ...look } = dress(sanitizeAppearance(args.look), c.owned);
     args.look = { ...look, name: c.nick ?? 'Гість' };
   }
 }
