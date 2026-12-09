@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Launcher } from './Launcher';
 
 const no = () => undefined;
-const meta = { title: 'Ігри/Вибір гри', component: Launcher, parameters: { layout: 'fullscreen' }, args: { onSolo: no, onTable: no, onParty: no, onClose: no }, decorators: [(Story) => <div style={{ position: 'fixed', inset: 0 }}><Story /></div>] } satisfies Meta<typeof Launcher>;
+const meta = { title: 'Ігри/Вибір гри', component: Launcher, parameters: { layout: 'fullscreen' }, args: { onSolo: no, onTable: no, onParty: no, onPuzzle: no, onClose: no }, decorators: [(Story) => <div style={{ position: 'fixed', inset: 0 }}><Story /></div>] } satisfies Meta<typeof Launcher>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

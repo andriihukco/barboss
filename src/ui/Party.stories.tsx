@@ -1,7 +1,7 @@
 import { inBar } from './testing/inBar';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { PARTY_EMPTY, type PartyState, type TableInfo } from '../net/party';
-import { Party, TableCall } from './Party';
+import { Party } from './Party';
 
 const no = () => undefined;
 const table: TableInfo = { id: 't1', game: 'words', phase: 'lobby', host: 'a', code: 'pabc12345', opts: {}, seats: [], result: null, people: [{ id: 'a', name: 'Оксана', team: 0, seat: -1 }, { id: 'b', name: 'Тарас', team: 1, seat: -1 }, { id: 'c', name: 'Іра', team: 0, seat: -1 }] };
@@ -20,7 +20,6 @@ export const Error: Story = { args: { state: { ...lobby, no: 'teams' } } };
 export const Empty: Story = { args: { state: { ...PARTY_EMPTY, phase: 'pick', game: 'words', list: [] } } };
 /** Дурак is over: the result, the prize, and the way to play again. */
 export const Won: Story = { args: { state: { ...PARTY_EMPTY, phase: 'table', game: 'durak', me: 'a', view: { loser: 1 }, table: { ...table, game: 'durak', phase: 'end', seats: [{ id: 'a', name: 'Оксана' }, { id: 'b', name: 'Тарас' }], result: { winners: ['a'], prize: { a: 40 } } } } } };
-export const Invitation: StoryObj<typeof TableCall> = { render: () => <TableCall call={{ id: 't1', game: 'durak', name: 'Тарас' }} onYes={no} onNo={no} /> };
 export const Phone: Story = { parameters: { viewport: { defaultViewport: 'mobile1' } } };
 const seats = [{ id: 'a', name: 'Оксана' }, { id: 'b', name: 'Тарас' }, { id: 'c', name: 'Іра' }, { id: 'd', name: 'Олег' }];
 const going = (game: 'durak' | 'words', view: Record<string, unknown>): PartyState => ({ ...lobby, game, seat: 0, view, table: { ...table, game, phase: 'play', seats, people: seats.map((x, i) => ({ ...x, team: i % 2, seat: i })) } });
