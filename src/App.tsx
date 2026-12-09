@@ -42,7 +42,7 @@ import { catchInvite, catchTable, claimInvite, inviterOf, takeTable, waitingInvi
 import { BusRide } from './ui/BusRide';
 import { useMaze } from './ui/useMaze';
 import { BusSchedule } from './ui/BusSchedule';
-import { Party, TableCall } from './ui/Party';
+import { TableCall } from './ui/TableCall';
 import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { MATCHES, isMatch, isSolo, type MatchGame, type SoloGame } from './game/games';
@@ -84,6 +84,7 @@ import './ui/volume.css';
 // The maze panel loads with the maze (it is never on the first screen).
 // The piano opens only at the piano.
 const PuzzleScreen = lazy(() => import('./ui/PuzzlePlay'));
+const Party = lazy(() => import('./ui/Party').then((m) => ({ default: m.Party })));
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Cameras = lazy(() => import('./ui/Cameras').then((m) => ({ default: m.Cameras })));
 const Telly = lazy(() => import('./ui/Telly').then((m) => ({ default: m.Telly })));
@@ -651,7 +652,7 @@ export default function App() {
       {open && isSolo(open.type) && <Arcade key={open.type} kind={open.type} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} />}
       {open?.type === 'puzzle' && <Suspense fallback={null}><PuzzleScreen game={open.game} onClose={close} onPrize={prize} onMenu={() => setOpen({ type: 'menu' })} /></Suspense>}
       {open?.type === 'menu' && <GamePicker at={open.at ?? 'machine'} first={open.first} onClose={close} onSolo={(g) => { track.game(g); setOpen({ type: g }); }} onTable={(g) => setOpen({ type: 'table', game: g })} onPuzzle={(g) => { track.game(g); setOpen({ type: 'puzzle', game: g }); }} onParty={(g) => { track.game(g); setOpen(null); party.pick(g); }} />}
-      {atTable.phase !== 'idle' && <Party state={atTable} look={look} nick={profile?.nick ?? look.name} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onSet={(id, v) => party.choose(id, v)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} />}
+      {atTable.phase !== 'idle' && <Suspense fallback={null}><Party state={atTable} look={look} nick={profile?.nick ?? look.name} onOpen={() => party.open(atTable.game)} onSit={(id) => party.sit(id)} onRefresh={() => party.refresh()} onTeam={(t) => party.team(t)} onSet={(id, v) => party.choose(id, v)} onMix={() => party.mix()} onStart={() => party.start()} onAgain={() => party.again()} onMove={(m) => party.move(m)} onClose={quitTable} /></Suspense>}
       {playing && tableCall && atTable.phase === 'idle' && game.phase !== 'play' && <TableCall call={tableCall} onYes={() => party.accept()} onNo={() => party.decline()} />}
       {game.phase !== 'idle' && <Match state={game} me={profile?.nick ?? ''} look={look} puck={puck} onMove={(m) => match.move(m)} onSeek={(g) => match.seek(g)} onAgain={() => game.rival && match.ask(game.game, game.rival.id, game.rival.name)} onClose={quitGame} />}
       {playing && invite && game.phase !== 'play' && <CallCard call={invite} onYes={() => match.accept()} onNo={() => match.decline()} />}

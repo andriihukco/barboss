@@ -4,11 +4,14 @@
 // Every number is the median of the frames over a few seconds. Frames per second are not reported: the browser decides how often it asks for a frame.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism, loadavg } from 'node:os';
 import { chromium } from 'playwright';
 
 const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
 const CPU = Number(arg('cpu', 1)), GUESTS = arg('guests', '0,24,80').split(',').map(Number), CYCLES = Number(arg('cycles', 0)), PORT = Number(arg('port', 3195)), SECONDS = Number(arg('seconds', 6));
 const URL = `http://127.0.0.1:${PORT}`;
+// Other work on this computer makes every timing several times slower; draws, triangles and bytes stay the same.
+const CORES = availableParallelism(), loadBefore = loadavg()[0];
 if (!existsSync('build/server.js') || !existsSync('dist/models.pack')) { console.error('Build first (VITE_APP_ENV=staging npm run build) and copy public/models.pack to dist/'); process.exit(2); }
 
 const server = spawn('node', ['build/server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: '', APP_ENV: '', RAILWAY_ENVIRONMENT_ID: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -72,6 +75,8 @@ try {
   result.firstScreenJs = Math.round(bundle / 1000);
 } finally { await browser.close(); stop(); }
 
+const load = Math.max(loadBefore, loadavg()[0]), busy = load > CORES;
+if (busy) console.error(`The computer is busy (load ${load.toFixed(1)} on ${CORES} cores): CPU and load times are not reliable${arg('check') ? ' and are not compared' : ''}.`);
 console.log(JSON.stringify(result, null, 2));
 if (arg('json')) writeFileSync(arg('json'), JSON.stringify(result, null, 2));
 const stored = arg('check');
@@ -80,7 +85,7 @@ if (stored && existsSync(stored)) {
   // Worse by more than the slack AND by more than `floor`: a 3 ms frame that takes 3.5 ms is noise, not a regression.
   const worse = (label, now, was, slack = 1.2, floor = 0) => { if (was && now > was * slack && now - was > floor) bad.push(`${label}: ${now} is more than ${Math.round((slack - 1) * 100)}% above ${was}`); };
   worse('first-screen JS (kB)', result.firstScreenJs, base.firstScreenJs, 1.05);
-  worse('longest load task (ms)', result.load.longest, base.longest, 1.2, 100);
-  for (const n of GUESTS) { const b = base.guests?.[n], r = result.guests[n]; if (b && r) { worse(`${n} guests: draws`, r.draws, b.draws); worse(`${n} guests: triangles (k)`, r.triangles, b.triangles); worse(`${n} guests: CPU p50 (ms)`, r.cpuP50, b.cpuP50, 1.5, 2); } }
+  if (!busy) worse('longest load task (ms)', result.load.longest, base.longest, 1.2, 100);
+  for (const n of GUESTS) { const b = base.guests?.[n], r = result.guests[n]; if (b && r) { worse(`${n} guests: draws`, r.draws, b.draws); worse(`${n} guests: triangles (k)`, r.triangles, b.triangles); if (!busy) worse(`${n} guests: CPU p50 (ms)`, r.cpuP50, b.cpuP50, 1.5, 2); } }
   if (bad.length) { console.error(`Worse than ${stored}:\n- ${bad.join('\n- ')}`); process.exit(1); }
 }
