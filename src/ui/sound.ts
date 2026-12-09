@@ -202,6 +202,15 @@ export function doorbell(): void { if (ctx) { pluck(1568, ctx.currentTime, 0.08,
 export function glassStep(into: boolean): void { if (ctx) { const t = ctx.currentTime, fx = channel('fx'), notes = [1568, 1976, 2349, 3136]; (into ? notes : [...notes].reverse()).forEach((f, i) => pluck(f, t + i * 0.07, 0.06, 1.4, fx)); } }
 /** A find in Задзеркалля: a soft rising pair, and a third bright note for a rare one. Its visual twin is the find's toast on the maze panel. */
 export function sparkle(rare: boolean): void { if (ctx) { const t = ctx.currentTime, fx = channel('fx'); pluck(1318, t, 0.07, 0.6, fx); pluck(1760, t + 0.07, 0.07, 0.7, fx); if (rare) pluck(2637, t + 0.15, 0.08, 1.2, fx); } }
+/** The pump's story: a part picked up (a metal tap), the lift (a low hum under two clicks), the pump working again (a rising run), the time out (two low notes). Visual twins: the crate disappears, the lift doors slide, the panel's message. */
+export function pumpSound(kind: 'part' | 'lift' | 'fixed' | 'failed'): void {
+  if (!ctx) return;
+  const t = ctx.currentTime, fx = channel('fx');
+  if (kind === 'part') { pluck(1480, t, 0.08, 0.35, fx); pluck(990, t + 0.05, 0.06, 0.3, fx); }
+  else if (kind === 'lift') { pluck(110, t, 0.12, 1.3, fx); pluck(165, t + 0.1, 0.08, 1.1, fx); pluck(880, t + 0.05, 0.05, 0.15, fx); pluck(880, t + 1.3, 0.05, 0.15, fx); }
+  else if (kind === 'fixed') [523, 659, 784, 1046].forEach((f, i) => pluck(f, t + i * 0.1, 0.1, 0.6, fx));
+  else { pluck(220, t, 0.1, 0.6, fx); pluck(165, t + 0.18, 0.1, 0.8, fx); }
+}
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }
 

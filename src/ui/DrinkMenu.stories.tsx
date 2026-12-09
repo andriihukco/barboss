@@ -36,5 +36,7 @@ export const Treat: Story = { args: { title: 'Чим пригостити?', gue
 export const SecretReady: Story = { play: tap('Таємні', 'Зоряна ніч') };
 /** A secret cocktail one star short. */
 export const SecretShort: Story = { args: { profile: { ...profile, stars: 2 } }, play: tap('Таємні', 'Срібний туман') };
+/** The pump is broken: every beer is greyed out and says why; the rest of the card works as before. */
+export const NoBeer: Story = { args: { dry: true }, play: tap('Пиво') };
 /** Nothing found in Задзеркалля yet: the secret section stays hidden. */
 export const Empty: Story = { args: { profile: { ...profile, finds: {}, bag: {} } } };

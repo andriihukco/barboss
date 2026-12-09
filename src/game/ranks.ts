@@ -91,6 +91,7 @@ const SINGLES: { id: string; title: string; text: string; got: (s: PlayerStats) 
   { id: 'stash', title: 'Слідами кота', text: 'Знайти схованку кота в Задзеркаллі', got: (s) => !!s.acts.find_stash },
   { id: 'flip', title: 'Догори дриґом', text: 'Зайти в перевернуту кімнату Задзеркалля', got: (s) => !!s.acts.maze_flip },
   { id: 'pantry', title: 'Повна комора', text: 'Знайти всі п’ять інгредієнтів Задзеркалля', got: (s) => ['star-cherry', 'silver-mint', 'night-lime', 'fire-pepper', 'gold-honey'].every((k) => !!s.acts[`find_${k}`]) },
+  { id: 'plumber', title: 'Сантехнік', text: 'Принести з підвалу деталь і полагодити пивний насос', got: (s) => !!s.acts.pump_fixed },
   { id: 'all_round', title: 'На всі руки', text: 'Співати, грати на піаніно, мити посуд і подавати коктейлі', got: (s) => ['song_sung', 'piano_played', 'dishes_washed', 'served'].every((k) => (s.acts[k] ?? 0) > 0) },
 ];
 
