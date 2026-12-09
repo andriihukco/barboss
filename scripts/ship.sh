@@ -24,6 +24,10 @@ wait_deploy() { # wait_deploy <environment> <id before the upload>: block until 
     sleep 10
   done; echo "No new successful deployment appeared: the upload probably failed." >&2; return 1
 }
+check_settings() { # check_settings <environment>: a deploy does not read .railway/railway.ts, so say when Railway differs. Never applies.
+  local out rc=0; out=$(npx -y @railway/cli@5.77.1 config plan --environment "$1" --detailed-exit-code 2>&1) || rc=$?
+  [ "$rc" = 0 ] || { echo "$out"; echo "WARNING [$1]: Railway settings differ from .railway/railway.ts, or could not be checked (see DEPLOY.md)." >&2; }
+}
 need_clean() { [ -z "$(git status --porcelain)" ] || { echo "Uncommitted changes: commit them first." >&2; exit 1; }; }
 feature_branch() { case "$BRANCH" in feat/*|fix/*|art/*|docs/*|refactor/*|chore/*) ;; *) echo "Run this from a feat/*, fix/*, art/*, docs/*, refactor/* or chore/* branch (now: $BRANCH)." >&2; exit 1;; esac; }
 merge_pr() { # merge_pr <head> <base> <title>
@@ -39,6 +43,7 @@ preview)
   npm run typecheck && npm run lint && npm run test:ci && scripts/perf-check.sh || { echo "Checks failed: nothing pushed." >&2; exit 1; }
   git push -u origin "HEAD:refs/heads/$BRANCH"
   BEFORE=$(latest_deploy staging | cut -d' ' -f1)
+  check_settings staging
   scripts/deploy.sh staging --detach
   wait_deploy staging "$BEFORE"
   echo "PREVIEW READY: $STAGING_URL  (login: STAGING_AUTH from Railway staging variables)"
@@ -50,6 +55,7 @@ live)
   git push -u origin "HEAD:refs/heads/$BRANCH"
   merge_pr "$BRANCH" staging "Release: $BRANCH"
   merge_pr staging main "Release staging to main"
+  check_settings production
   git fetch origin main
   TMP=$(mktemp -d); trap 'git worktree remove --force "$TMP" 2>/dev/null || true' EXIT
   git worktree add --detach "$TMP" origin/main >/dev/null

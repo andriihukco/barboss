@@ -7,7 +7,7 @@ One server, one database, one host.
 | Client | React 19 + Three.js, built with Vite 7, Tailwind 4 | `src/` |
 | Server | Node 22, plain `http` + `ws` WebSocket, bundled by esbuild | `server/` |
 | Database | PostgreSQL via `pg`; embedded PGlite when `DATABASE_URL` is empty | `server/db.ts`, `server/migrations/` |
-| Hosting | **Railway**, two environments: `production` (www.barboss.bar) and `staging` (barboss-staging.up.railway.app) | `railway.toml` |
+| Hosting | **Railway**, two environments: `production` (www.barboss.bar) and `staging` (barboss-staging.up.railway.app) | `.railway/railway.ts` |
 | UI workshop | Storybook 11, own Railway service on staging | `railway.storybook.toml` |
 | CI | GitHub Actions: typecheck, lint, tests, build, stories check | `.github/workflows/ci.yml` |
 
