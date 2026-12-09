@@ -29,3 +29,4 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-09 | [FEAT] | [SCOPE: SMALL] | Release: v1.7.0 | Cut v1.7.0 for production | CHANGELOG.md, package.json
 2026-12-09 | [FIX] | [SCOPE: SMALL] | Release: unreleased | perf check skips CPU and load-time comparisons when load average is above the core count | scripts/perf.mjs, scripts/perf-check.sh
 2026-12-09 | [FIX] | [SCOPE: SMALL] | Release: v1.7.0 | CI size limit: the company table screen now loads when first opened; invitation card in its own file | src/App.tsx, src/ui/TableCall.tsx
+2026-12-09 | [FIX] | [SCOPE: SMALL] | Release: v1.6.1 | Cut v1.6.1 for production | CHANGELOG.md, package.json
