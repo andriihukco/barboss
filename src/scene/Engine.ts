@@ -19,6 +19,9 @@ import { InteriorWorld } from './InteriorWorld';
 import type { MazeWorld } from './mazeworld';
 import { sign } from './sign';
 import type { Mirror } from './mirror';
+import { LIFT_STAND, type PumpView } from '../game/pump';
+import { cellAt as cellarAt } from '../game/floor-layout';
+import type { PumpWorld } from './pump';
 import { CELL as MAZE_CELL, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
@@ -41,7 +44,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, pumpSound, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -238,7 +241,7 @@ export class Engine {
     this.back = new Backrooms(this.pack); this.scene.add(this.back.root); this.scene.add(this.snow.root, this.aimArc.root); this.snow.onLand = (at) => this.splat(at);
     await breathe();
     this.interior = new InteriorWorld(this.pack, interiorConfig); this.scene.add(this.interior.root, this.lighter.light, this.lighter.flame); this.lighter.flame.visible = false; this.stage.setMood(this.currentFloor); this.doors = buildDoors(currentPlanConfig().doors); this.scene.add(this.doors.root); this.interior.setFloor(this.currentFloor);
-    this.buildMirrors();
+    this.buildMirrors(); this.buildPump();
     await breathe();
     this.office = buildOffice(this.pack); this.office.visible = false; this.scene.add(this.office);
     this.guard = buildSecurity(this.pack, this.cctv.screens); this.guard.visible = false; this.scene.add(this.guard);
@@ -404,6 +407,7 @@ export class Engine {
     if (d.wall) return;
     if (this.armed && THEME.christmas && out && !this.riding) { this.throwAt(hit.point, d.sim !== undefined || d.pet !== undefined); return; }
     if (d.floorPortal) { if (this.inRoom) this.useStairs(menu); else this.toStairs(d.floorPortal as InteriorFloor); }
+    else if (d.pump) this.pumpMenu(d.pump as string, Number(d.part ?? 0), menu);
     else if (d.mirror) this.mirrorMenu(menu);
     else if (d.mazeProp) this.mazeMachine(d.mazeProp as MazeProp, menu);
     else if (d.door) this.go(out ? { x: d.entry, z: 3.2 } : { x: d.entry, z: 6.9 });
@@ -476,6 +480,7 @@ export class Engine {
     this.currentFloor = floor; this.nav = navForFloor(floor, this.stage.room.stage);
     this.interior.setFloor(floor); this.stage.setMood(floor); this.mazeView(floor === 'maze');
     for (const [f, m] of this.mirrors) m.mirror.root.visible = f === floor && !(f === 'upper' && this.inRoom);
+    if (this.pumpWorld) this.pumpWorld.root.visible = floor === 'basement';
     if (place) { this.player.setFloor(floor); this.player.place(landingFor(floor), this.player.yaw); } else { this.player.floor = floor; this.player.pos.y = FLOOR_HEIGHT[floor]; }
     this.marker.visible = false; this.stage.snap = place; this.stage.shadowDirty = true;
     if (floor === 'maze') this.player.yaw = MAZE_START.yaw;
@@ -513,6 +518,40 @@ export class Engine {
   private veil: HTMLDivElement | null = null;
   /** Sends a pickup to the server; the hall sets it. */
   askFind: (id: string) => void = () => undefined;
+  /** The beer pump (game/pump): what to do in the cellar goes to the server; what it says comes back through `setPump`. */
+  askPump: (m: { do: 'take' } | { do: 'pick'; part: number } | { do: 'load' }) => void = () => undefined;
+  private pumpWorld: PumpWorld | null = null;
+  private pumpView: PumpView | null = null;
+  /** The hall's pump as the server describes it; null when it works. The lift and the crates load after the first screen. */
+  setPump(view: PumpView | null): void {
+    const was = this.pumpView?.parts.filter((p) => p.state === 'mine').length ?? 0, now = view?.parts.filter((p) => p.state === 'mine').length ?? 0;
+    this.pumpView = view; this.pumpWorld?.set(view, (c, r) => this.partSpot(c, r));
+    if (now > was) pumpSound('part');
+    if (view?.end === 'fixed') pumpSound('fixed'); else if (view?.end === 'failed') pumpSound('failed');
+  }
+  /** The nearest free place to the middle of a cellar cell, within the cell. */
+  private partSpot(col: number, row: number): { x: number; z: number } {
+    const at = cellarAt(col, row), nav = navForFloor('basement');
+    for (const r of [0, 0.45, 0.9, 1.3]) for (let k = 0; k < (r ? 8 : 1); k++) {
+      const x = at.x + Math.cos((k * Math.PI) / 4) * r, z = at.z + Math.sin((k * Math.PI) / 4) * r;
+      if (nav.isFree(x, z)) return { x, z };
+    }
+    return at;
+  }
+  private pumpMenu(what: string, part: number, menu: (title: string, actions: [string, string][], run: (id: string) => void) => void): void {
+    const v = this.pumpView;
+    if (!v?.broken) return;
+    const carried = v.parts.some((p) => p.state === 'mine');
+    if (!v.joined) return menu(what === 'lift' ? 'Вантажний ліфт' : 'Деталь насоса', [['take', 'Взяти замовлення']], () => this.askPump({ do: 'take' }));
+    if (what === 'lift' && carried) menu('Вантажний ліфт', [['load', 'Відправити ліфтом']], () => this.go(LIFT_STAND, () => { this.askPump({ do: 'load' }); pumpSound('lift'); }));
+    else if (what === 'part') { const at = this.pumpWorld?.at(part); if (at) menu('Деталь насоса', [['pick', 'Взяти деталь']], () => this.go(at, () => this.askPump({ do: 'pick', part }))); }
+  }
+  private buildPump(): void {
+    void import('./pump').then(({ PumpWorld }) => {
+      const w = new PumpWorld(); this.pumpWorld = w; this.scene.add(w.root); this.clickables.push(...w.pickers);
+      w.root.visible = this.currentFloor === 'basement'; w.set(this.pumpView, (c, r) => this.partSpot(c, r));
+    });
+  }
   get inMaze(): boolean { return this.currentFloor === 'maze'; }
   /** Today's maze, as the server says (it changes at 06:00 Kyiv for everybody). */
   mazeSeed(seed: number): void {
@@ -1580,7 +1619,8 @@ export class Engine {
     // `onGround` still holds whoever the doors just saw. The knock is heard only by a player standing by the bar's half-door.
     if (this.stage.room.gate.update(dt, this.onGround, CALM()) && Math.hypot(this.player.pos.x - BAR_GATE.x, this.player.pos.z - BAR_GATE.z1) < 2.5) knock();
     if (this.inMaze) this.mazeFrame(dt, t / 1000); // seconds: the finds bob and the cat trots on it
-    else { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
+    else if (this.pumpWorld?.root.visible && this.pumpWorld.update(dt, CALM())) pumpSound('lift');
+    if (!this.inMaze) { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
     this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;

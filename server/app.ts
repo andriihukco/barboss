@@ -120,6 +120,10 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     await act(uid, COCKTAILS.has(drink) ? 'cocktail' : 'purchase', drink); return null;
   };
   halls.tendPay = async (uid, kind, drink) => { const n = await db.call<number>({ uid }, 'tend_pay', { kind, drink }); if (n > 0 && kind === 'tend_perfect') await act(uid, 'served', kind); return n; };
+  // For trying the pump without waiting: how soon a new hall's pump first breaks (milliseconds).
+  halls.pumpOn = process.env.PUMP_ON === '1';
+  if (Number(process.env.PUMP_FIRST_MS) > 0) halls.pumpFirst = Number(process.env.PUMP_FIRST_MS);
+  halls.pumpPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'pump_fix' });
   halls.onAct = (uid, kind) => void (AURA[kind] ? aura(uid, kind) : act(uid, kind, ''));
   halls.mazePay = (uid, day, id, kind, stars) => db.call({ uid }, 'maze_pick', { day, find: id, kind, stars });
   halls.mazeDepth = (uid, depth) => void db.call({ uid }, 'maze_depth', { depth }).catch((e: Error) => console.error('maze_depth', e.message));

@@ -11,6 +11,7 @@ import { MENU } from '../src/game/content';
 import { judgeMix } from '../src/game/logic';
 import { BAR_LINE, BAR_WAIT, type BarOrder, type BarResult, type BarTicket } from '../src/game/barorders';
 import { behindCounter } from '../src/game/barman';
+import { PUMP, dropPlayer, isBeer, loadLift, openPump, pickPart, pumpView, takePump, tickPump, type Pump, type PumpEnd } from '../src/game/pump';
 import { FIND, PICK_SLACK, cellAt, depthOf, findById, mazeDay, mazePianoNear, mazeSeed, nearRooms, roomKind, type Cell } from '../src/game/maze';
 import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
@@ -85,6 +86,12 @@ export class Halls {
   sell: (uid: string, drink: string) => Promise<string | null> = () => Promise.resolve('no_item');
   tendPay: (uid: string, kind: 'tend_perfect' | 'tend_ok', drink: string) => Promise<number> = () => Promise.resolve(0);
   private bars = new Map<number, Bar>();
+  /** The beer pump of each hall of the main bar (game/pump), how soon a new one first breaks, and what mending it pays (0 when refused). */
+  private pumps = new Map<number, Pump>();
+  pumpFirst = PUMP.first;
+  /** The beer pump breaks only when this is on (env PUMP_ON=1 in server/app.ts); off, the bar works as before. */
+  pumpOn = false;
+  pumpPay: (uid: string) => Promise<number> = () => Promise.resolve(0);
   /** Something a player did that the server saw itself: a move to another floor, a flood of chat lines. */
   onAct: (uid: string, kind: string) => void = () => undefined;
   /** Pays a find picked up in the maze (game/maze); answers 'ok', 'have' (picked up before), 'limit' (the day's limit) or 'no'. */
@@ -176,6 +183,13 @@ export class Halls {
       const marks = inside.map((m) => ({ id: m.id, i: m.maze!.cell.i, j: m.maze!.cell.j }));
       for (const m of inside) m.send(JSON.stringify({ t: 'mm', list: marks.filter((k) => k.id !== m.id) }));
     }
+    // Before the bar line, so beer waiting there is refused rather than sent to be bought.
+    for (const [h, pump] of this.pumps) {
+      const what = tickPump(pump, at);
+      if (!what) continue;
+      if (what === 'broke') this.dryCounter(h);
+      this.pumped(h, at, what === 'broke' ? undefined : what);
+    }
     for (const [h, bar] of this.bars) {
       const late = bar.orders.filter((o) => at - o.at >= BAR_WAIT);
       for (const o of late) this.ticket(h, o.guest, { state: 'self', drink: o.drink });
@@ -189,6 +203,37 @@ export class Halls {
       if (played) this.music(h, at);
     }
     const took = performance.now() - began; this.ticks++; this.tickMs += took; this.tickMax = Math.max(this.tickMax, took);
+  }
+  /** Whether this player stands in a bar whose pump is broken: no beer is sold to them. */
+  dry(uid: string): boolean { return this.of(uid).some((m) => this.pumps.get(m.hall)?.broken); }
+  /** The pump changed: every player of the hall is told their own view of it. */
+  private pumped(h: number, at: number, end?: PumpEnd, names?: string[]): void {
+    const pump = this.pumps.get(h);
+    if (pump) for (const m of this.halls.get(h)?.values() ?? []) m.send(JSON.stringify({ t: 'pp', ...pumpView(pump, m.id, at), end, names }));
+  }
+  /** Beer already waiting in the line cannot be poured any more. */
+  private dryCounter(h: number): void {
+    const bar = this.bars.get(h);
+    if (!bar?.orders.some((o) => isBeer(o.drink))) return;
+    for (const o of bar.orders) if (isBeer(o.drink)) this.ticket(h, o.guest, { state: 'no', drink: o.drink, error: 'no_beer' });
+    bar.orders = bar.orders.filter((o) => !isBeer(o.drink));
+    this.counter(h);
+  }
+  /** A move in the cellar: checked against where the player last said they are. */
+  private mend(m: Member, p: Message, now: number): void {
+    const pump = this.pumps.get(m.hall), at = m.last as Place | null;
+    if (!pump?.broken || !at) return;
+    if (p.do === 'take') {
+      if (takePump(pump, m.id, now)) this.pumped(m.hall, now); else m.send(JSON.stringify({ t: 'pp', ...pumpView(pump, m.id, now) }));
+    } else if (p.do === 'pick') {
+      if (pickPart(pump, m.id, Number(p.part), at, now)) this.pumped(m.hall, now);
+    } else if (p.do === 'load') {
+      const { loaded, paid } = loadLift(pump, m.id, at, now);
+      if (!loaded) return;
+      const team = (paid ?? []).map((id) => this.halls.get(m.hall)?.get(id)).filter((o): o is Member => !!o);
+      this.pumped(m.hall, now, paid && 'fixed', paid && team.map((o) => o.card.nick ?? 'Гість'));
+      for (const o of team) void this.pumpPay(o.uid).then((pay) => { o.send(JSON.stringify({ t: 'pw', pay })); this.onAct(o.uid, 'pump_fixed'); }).catch((e: Error) => console.error('pump', e.message));
+    }
   }
   /** The player who takes the orders now: the first who stood behind the counter and still does. */
   private keeper(h: number): Member | undefined {
@@ -276,12 +321,17 @@ export class Halls {
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
+    // A player's room has no pump.
+    if (this.pumpOn && best < ROOM_BASE && !this.pumps.has(best)) this.pumps.set(best, openPump(Date.now(), this.pumpFirst));
     m.send(JSON.stringify({ t: 'hall', hall: best, maze: { seed: this.seed, gone: [...(this.taken.get(best) ?? [])] }, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     void this.mazeMine(m.uid, mazeDay()).then((ids) => { if (ids.length) m.send(JSON.stringify({ t: 'mine', ids })); }, () => undefined);
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
     // Whoever is singing right now: the newcomer joins the song where it has got to.
     m.send(JSON.stringify({ t: 'ch', lines: this.log }));
+    // The browser starts each hall with a working pump, so only a broken one is news.
+    const pump = this.pumps.get(best);
+    if (pump?.broken) m.send(JSON.stringify({ t: 'pp', ...pumpView(pump, m.id, Date.now()) }));
     if (!quiet) this.come('in', m.card.nick ?? 'Гість');
     for (const o of list.values()) if (o !== m && o.song && Date.now() - o.song.since < (Math.max(30, o.song.sec) + 1) * 1000) m.send(JSON.stringify({ t: 'k', id: o.id, on: true, ...o.song, since: undefined, ago: (Date.now() - o.song.since) / 1000 }));
   }
@@ -289,6 +339,8 @@ export class Halls {
     const list = this.halls.get(m.hall);
     if (!list?.delete(m.id)) return;
     this.unbar(m);
+    const pump = this.pumps.get(m.hall);
+    if (pump && dropPlayer(pump, m.id)) this.pumped(m.hall, Date.now());
     m.song = null; this.tell(m, { t: 'k', id: m.id, on: false });
     const b = this.bikes.get(m.hall)?.find((o) => o.by === m.id); if (b) this.park(m, b, m.last as Place | null);
     this.tell(m, { t: 'out', id: m.id, people: list.size });
@@ -297,7 +349,7 @@ export class Halls {
     if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest);
     m.maze = undefined;
     if (!list.size) {
-      this.taken.delete(m.hall); this.bars.delete(m.hall);
+      this.taken.delete(m.hall); this.bars.delete(m.hall); this.pumps.delete(m.hall);
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
       this.halls.delete(m.hall); this.rooms.delete(m.hall); this.bikes.delete(m.hall);
       const open = this.roomAt.get(m.hall); if (open) { this.byRoom.delete(open.id); this.roomAt.delete(m.hall); }
@@ -489,6 +541,7 @@ export class Halls {
     } else if (p?.t === 'bo') {
       const drink = MENU.find((c) => c.id === p.drink)?.id;
       if (!drink) return;
+      if (isBeer(drink) && this.pumps.get(m.hall)?.broken) return this.ticket(m.hall, m.id, { state: 'no', drink, error: 'no_beer' });
       const bar = this.bars.get(m.hall), keeper = this.keeper(m.hall);
       if (bar?.orders.some((o) => o.guest === m.id)) return this.ticket(m.hall, m.id, { state: 'no', drink, error: 'one_order' });
       // Nobody to ask (or only oneself, or the line is full): the usual way.
@@ -500,6 +553,8 @@ export class Halls {
       if (bar) { bar.orders = bar.orders.filter((o) => o.guest !== m.id); this.counter(m.hall); }
     } else if (p?.t === 'bs') {
       this.tended(m, p, now);
+    } else if (p?.t === 'pm') {
+      this.mend(m, p, now);
     } else if (p?.t === 'mf') {
       this.pick(m, String(p.id ?? '').slice(0, 24));
     } else if (p?.t === 'mgo') {

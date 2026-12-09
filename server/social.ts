@@ -8,6 +8,7 @@ import { COP_SIGHT, copAt } from '../src/game/patrol';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
+import { isBeer } from '../src/game/pump';
 import { LIB_BASE, asHit } from './library';
 
 export const card = (profile: unknown): Card => { const { nick, aura, owned, is_admin, vip, gear } = profile as Card & { is_admin?: boolean; vip?: boolean }; return { nick, aura, owned, gear, admin: !!is_admin, vip: !!vip }; };
@@ -26,6 +27,9 @@ export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: R
     const cart = args.cart, kinds = Number((await db.query('select count(*)::int n from public.catalog')).rows[0]?.n ?? 0);
     if (!cart || typeof cart !== 'object' || Array.isArray(cart) || Object.keys(cart).length > kinds) throw refuse('no_item');
   }
+  // A broken pump pours no beer (game/pump).
+  const wanted = fn === 'buy_item' ? [args.item] : fn === 'buy_cart' ? Object.keys(args.cart as object) : [];
+  if (wanted.some(isBeer) && halls.dry(me.uid!)) throw refuse('no_beer');
   if (fn === 'buy_wear') {
     const item = String(args.item);
     if (!Object.hasOwn(WEAR, item)) throw refuse('no_item');
