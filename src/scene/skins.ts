@@ -19,7 +19,8 @@ export function paint(color: string, shine = '#000000'): THREE.MeshLambertMateri
   return m;
 }
 const shared = <T extends THREE.BufferGeometry>(g: T): T => { g.userData.shared = true; return g; };
-const GEM = shared(new THREE.OctahedronGeometry(1)), LINE = shared(new THREE.BoxGeometry(1, 1, 1));
+let parts: { GEM: THREE.BufferGeometry; LINE: THREE.BufferGeometry } | undefined;
+const shapes = () => (parts ??= { GEM: shared(new THREE.OctahedronGeometry(1)), LINE: shared(new THREE.BoxGeometry(1, 1, 1)) });
 
 /**
  * The mark of a level, flat in the xy plane and facing +z, `s` its half height: copper veins, stars, or a ruby between two gold lines.
@@ -28,6 +29,7 @@ const GEM = shared(new THREE.OctahedronGeometry(1)), LINE = shared(new THREE.Box
 export function ornament(level: number, s: number): THREE.Group {
   const g = new THREE.Group(), k = skinOf(level);
   if (!k) return g;
+  const { GEM, LINE } = shapes();
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, sx: number, sy: number, turn = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x * s, y * s, 0); o.scale.set(sx * s, sy * s, s * 0.12); o.rotation.z = turn; g.add(o); };
   if (level === 1) for (const [y, len, turn] of [[0.55, 0.9, 0.7], [0, 1.2, 0.55], [-0.6, 0.8, 0.8]] as const) add(LINE, paint(k.mark), 0, y, len, 0.14, turn);
   else if (level === 2) for (const [x, y, r] of [[-0.3, 0.65, 0.2], [0.35, 0.3, 0.14], [-0.05, -0.1, 0.26], [0.32, -0.55, 0.16], [-0.35, -0.7, 0.12]] as const) add(GEM, paint(k.mark, '#555a70'), x, y, r, r);

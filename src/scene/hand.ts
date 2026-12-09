@@ -3,6 +3,7 @@ import type { Pose } from '../models/Animator';
 import { HELD } from '../models/gesture';
 import type { Appearance } from '../models/look';
 import { CIG, PACK, cigPack, lighterMesh, smokable } from './props';
+import { ornament } from './skins';
 import { levelOf, type Gear } from '../game/upgrades';
 import { lightSeconds, type Lighter, type Smokable } from '../game/smoking';
 import type { CigState, Stage } from './cigarette';
@@ -78,7 +79,9 @@ export class SmokerHand {
       const tip = new THREE.Mesh(new THREE.CylinderGeometry(CIG.r * 0.98, CIG.r * 0.85, 0.005, 8).rotateX(Math.PI / 2), this.ember); tip.name = 'tip';
       this.stick.add(filter, this.paper, this.ash, tip);
     } else {
-      const s = smokable(kind, levelOf(gear, kind === 'stick' ? 'heater' : 'vape'));
+      const level = levelOf(gear, kind === 'stick' ? 'heater' : 'vape'), s = smokable(kind, level);
+      // The mark lies on the upper face of the device, towards its far end: seen only close, so only the first-person hand draws it.
+      if (level) { const o = ornament(level, 0.007); o.rotation.x = -Math.PI / 2; o.position.set(0, 0.0063, kind === 'stick' ? 0.083 : 0.07); s.add(o); }
       // The device's light is its own: the heater's pulses while the stick heats up, the vape's glows on a drag.
       s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial) { this.led = m.material.clone(); this.led.userData.shared = false; m.material = this.led; } });
       this.stick.add(s);

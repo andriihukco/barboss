@@ -55,8 +55,6 @@ export function smokable(kind: 'cig' | 'stick' | 'vape', level = 0): THREE.Group
   const k = skinOf(level), body = k && paint(k.body, k.shine), trim = k && paint(k.trim, k.shine), light = k ? lightOf(k.light) : kit.blue;
   if (kind === 'stick') g.add(new THREE.Mesh(kit.stick, kit.white), new THREE.Mesh(kit.cap, trim ?? kit.capCol), new THREE.Mesh(kit.holder, body ?? kit.holderCol), new THREE.Mesh(kit.led, light));
   else { const led = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.0015).translate(0, 0, 0.0865), light); g.add(new THREE.Mesh(kit.mouth, trim ?? kit.dark), new THREE.Mesh(kit.pen, body ?? kit.gun), new THREE.Mesh(kit.window, kit.liquid), led); }
-  // The mark lies on the upper face of the device, towards its far end.
-  if (k) { const o = ornament(level, 0.007); o.rotation.x = -Math.PI / 2; o.position.set(0, 0.0063, kind === 'stick' ? 0.083 : 0.07); g.add(o); }
   return g;
 }
 
