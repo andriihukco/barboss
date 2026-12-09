@@ -121,6 +121,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   };
   halls.tendPay = async (uid, kind, drink) => { const n = await db.call<number>({ uid }, 'tend_pay', { kind, drink }); if (n > 0 && kind === 'tend_perfect') await act(uid, 'served', kind); return n; };
   // For trying the pump without waiting: how soon a new hall's pump first breaks (milliseconds).
+  halls.pumpOn = process.env.PUMP_ON === '1';
   if (Number(process.env.PUMP_FIRST_MS) > 0) halls.pumpFirst = Number(process.env.PUMP_FIRST_MS);
   halls.pumpPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'pump_fix' });
   halls.onAct = (uid, kind) => void (AURA[kind] ? aura(uid, kind) : act(uid, kind, ''));

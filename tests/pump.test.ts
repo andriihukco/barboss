@@ -11,6 +11,7 @@ const settle = () => new Promise((r) => setImmediate(r));
 
 function bar() {
   const halls = new Halls(), paid: string[] = [], acts: string[] = [];
+  halls.pumpOn = true;
   halls.pumpPay = async (uid) => { paid.push(uid); return 120; };
   halls.onAct = (uid, kind) => { acts.push(`${uid} ${kind}`); };
   let now = Date.now();
@@ -85,4 +86,10 @@ test('the database pays the repair once in a while, 120', async () => {
   const reward = (await db.query(`select amount, daily from public.rewards where kind = 'pump_fix'`)).rows[0];
   assert.deepEqual([Number(reward.amount), Number(reward.daily)], [120, 3]);
   await db.close();
+});
+
+test('with the switch off the pump never breaks and beer is sold', async () => {
+  const halls = new Halls();
+  assert.equal(halls.pumpOn, false);
+  assert.equal(halls.dry('nobody'), false);
 });

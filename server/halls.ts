@@ -88,6 +88,8 @@ export class Halls {
   /** The beer pump of each hall of the main bar (game/pump), how soon a new one first breaks, and what mending it pays (0 when refused). */
   private pumps = new Map<number, Pump>();
   pumpFirst = PUMP.first;
+  /** The beer pump breaks only when this is on (env PUMP_ON=1 in server/app.ts); off, the bar works as before. */
+  pumpOn = false;
   pumpPay: (uid: string) => Promise<number> = () => Promise.resolve(0);
   /** Something a player did that the server saw itself: a move to another floor, a flood of chat lines. */
   onAct: (uid: string, kind: string) => void = () => undefined;
@@ -319,7 +321,7 @@ export class Halls {
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
     if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
     // A player's room has no pump.
-    if (best < ROOM_BASE && !this.pumps.has(best)) this.pumps.set(best, openPump(Date.now(), this.pumpFirst));
+    if (this.pumpOn && best < ROOM_BASE && !this.pumps.has(best)) this.pumps.set(best, openPump(Date.now(), this.pumpFirst));
     m.send(JSON.stringify({ t: 'hall', hall: best, maze: { seed: this.seed, gone: [...(this.taken.get(best) ?? [])] }, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     void this.mazeMine(m.uid, mazeDay()).then((ids) => { if (ids.length) m.send(JSON.stringify({ t: 'mine', ids })); }, () => undefined);
