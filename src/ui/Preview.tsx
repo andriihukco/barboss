@@ -6,6 +6,7 @@ import type { Base } from '../game/board/types';
 import { emptyFour, drop } from '../game/boards';
 import { isBoard, isSolo, settingsOf, type BoardGame, type MatchGame, type SoloGame } from '../game/games';
 import type { PartyGame } from '../game/party';
+import type { PuzzleGame } from '../game/puzzles';
 import { BoardPlay } from './BoardPlay';
 import { Four, TicTacToe } from './Boards';
 import { Card } from './Durak';
@@ -13,7 +14,7 @@ import { hockeyStill } from './Hockey';
 import { poolStill } from './Pool';
 import './company.css';
 
-export type PreviewGame = SoloGame | MatchGame | PartyGame;
+export type PreviewGame = SoloGame | MatchGame | PartyGame | PuzzleGame;
 
 const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** A few moves into a game, always the same ones. */
@@ -60,7 +61,7 @@ const FOUR = [3, 3, 2, 4, 4, 2, 5, 3].reduce((b, col, i) => drop(b, col, i % 2 ?
 const no = () => undefined;
 
 /* The company games, drawn with their own pieces. Fixed words only: the real decks stay on the server. */
-const Grid = ({ cols, cells }: { cols: number; cells: [string, string?, boolean?][] }) => <ul className="company-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{cells.map(([text, tone, open], i) => <li key={i} data-tone={tone} data-open={open}><div>{text}</div></li>)}</ul>;
+const Grid = ({ cols, cells }: { cols: number; cells: (string | boolean | undefined)[][] }) => <ul className="company-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{cells.map(([text, tone, open], i) => <li key={i} data-tone={tone || undefined} data-open={open || undefined}><div>{text}</div></li>)}</ul>;
 const Big = ({ label, big }: { label: string; big: string }) => <div className="shot-paper"><small>{label}</small><b>{big}</b></div>;
 const Rows = ({ ask, rows, on }: { ask: string; rows: string[]; on: number }) => <div className="shot-rows"><b>{ask}</b>{rows.map((r, i) => <span key={r} data-on={i === on}>{r}</span>)}</div>;
 const Hand = ({ cards }: { cards: [string, string, string][] }) => <div className="shot-felt shot-hand">{cards.map(([text, sign, tone], i) => <span key={i} data-tone={tone}><b>{text}</b>{sign}</span>)}</div>;
@@ -75,6 +76,14 @@ function Picture({ game }: { game: PreviewGame }) {
     case 'hockey': return <Frame {...hockeyStill.size} paint={hockeyStill} />;
     case 'dice': return <div className="shot-felt"><Die n={5} red /><Die n={6} red /><Die n={2} /><Die n={3} /></div>;
     case 'durak': return <div className="shot-felt shot-cards"><Card c={8} small /><Card c={17} small /><Card c={26} small /><Card c={35} small /></div>;
+    case 'daily': return <div className="shot-mini"><Grid cols={5} cells={[['К', 'hit'], ['Е', 'miss'], ['Л', 'near'], ['И', 'miss'], ['Х', 'miss'], ['К', 'hit'], ['У', 'hit'], ['Х', 'miss'], ['О', 'near'], ['Л', 'near'], ['К', 'hit'], ['У', 'hit'], ['Л', 'hit'], ['О', 'hit'], ['Н', 'hit']]} /></div>;
+    case 'sudoku': return <div className="shot-mini shot-board"><Grid cols={6} cells={['5', '', '', '8', '', '2', '', '7', '2', '', '', '9', '4', '', '', '1', '', '', '', '', '6', '', '3', '', '8', '', '', '5', '', '7', '', '3', '', '', '6', ''].map((t) => [t, t ? 'given' : undefined])} /></div>;
+    case 'mines': return <div className="shot-mini shot-board"><Grid cols={6} cells={['·', '1', '', '', '', '', '·', '1', '2', '', '⚑', '', '·', '·', '1', '2', '', '', '1', '1', '·', '1', '1', '', '', '1', '·', '·', '1', '', '', '1', '·', '·', '1', ''].map((t) => [t, t && t !== '⚑' ? 'plain' : undefined])} /></div>;
+    case 'merge': return <div className="shot-mini shot-board"><Grid cols={4} cells={[['2', 'plain'], [''], [''], ['4', 'plain'], [''], ['8', 'plain'], ['16', 'plain'], [''], ['4', 'plain'], ['64', 'near'], ['128', 'near'], ['8', 'plain'], ['32', 'plain'], ['256', 'near'], ['512', 'hit'], ['2', 'plain']]} /></div>;
+    case 'nono': return <div className="shot-mini shot-board"><Grid cols={5} cells={'01010 11111 11111 01110 00100'.replace(/ /g, '').split('').map((v) => ['', v === '1' ? 'on' : undefined])} /></div>;
+    case 'fifteen': return <div className="shot-mini shot-board"><Grid cols={4} cells={['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '', '11', '13', '14', '15', '12'].map((t) => [t, t ? undefined : 'clue'])} /></div>;
+    case 'anagram': return <Big label="Літери" big="Х И Л Е К" />;
+    case 'sprint': return <Big label="Скільки буде" big="17 × 6" />;
     case 'codes': return <div className="shot-mini"><Grid cols={3} cells={[['МАЯК', 'a'], ['КІТ'], ['МІСТ', 'b', true], ['ЛІС'], ['КЛЮЧ', 'trap'], ['ПАРК', 'a', true], ['РІКА', 'b'], ['СІЛЬ'], ['ДИМ']]} /></div>;
     case 'quiz': return <Rows ask="Найвища вершина України?" rows={['Петрос', 'Говерла', 'Роман-Кош']} on={1} />;
     case 'cities': return <Big label="Київ, Варшава" big="А" />;

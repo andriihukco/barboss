@@ -65,3 +65,24 @@
 .company-actions[data-many='true'] .btn { flex-basis: 56px; padding-inline: 6px; }
 .company button:focus-visible, .company input:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .company-hand button { transition: none; } }
+
+/* Puzzle boards: square cells, as big as the screen allows. */
+.company-grid[data-square='true'] { gap: 3px; width: min(100%, 460px); margin-inline: auto; font-size: clamp(14px, 4.6vw, 22px); }
+.company-grid[data-square='true'] li { aspect-ratio: 1; min-width: 0; }
+.company-grid[data-square='true'] li > * { min-height: 0; padding: 0; border-radius: 7px; line-height: 1.05; }
+.company-grid[data-square='true'] small { font-size: 9px; }
+.company-grid[data-square='true'][data-cols='9'] li > *, .company-grid[data-square='true'][data-cols='10'] li > *, .company-grid[data-square='true'][data-cols='11'] li > * { border-width: 1px; border-radius: 4px; }
+.company-grid[data-square='true'][data-cols='9'], .company-grid[data-square='true'][data-cols='10'], .company-grid[data-square='true'][data-cols='11'] { gap: 2px; font-size: clamp(12px, 3.8vw, 20px); }
+.company-grid[data-boxes='true'] li:nth-child(9n + 3), .company-grid[data-boxes='true'] li:nth-child(9n + 6) { box-shadow: 2px 0 0 var(--color-wood); }
+.company-grid[data-boxes='true'] li:nth-child(n + 19):nth-child(-n + 27), .company-grid[data-boxes='true'] li:nth-child(n + 46):nth-child(-n + 54) { padding-bottom: 2px; border-bottom: 2px solid var(--color-wood); }
+.company-grid[data-swipe='true'] { touch-action: none; }
+.company-grid li[data-tone='sel'] > * { border-color: var(--color-wood); background: var(--color-gold); }
+.company-grid li[data-tone='given'] > * { background: var(--color-cream-2); font-weight: 900; }
+.company-grid li[data-tone='on'] > * { border-color: var(--color-wood); background: var(--color-wood); }
+.company-grid li[data-tone='clue'] > * { border-color: transparent; background: transparent; font-size: 0.65em; }
+.company-grid li[data-tone='hit'] > * { border-color: #2f7a3f; background: #bfe6b4; }
+.company-grid li[data-tone='near'] > * { border-style: dashed; border-color: #8a6100; background: #ffe08a; }
+.company-grid li[data-tone='miss'] > * { background: #d9d2c8; }
+.company-choices[data-row='true'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.company-choices[data-row='true'] button { justify-content: center; padding-inline: 4px; }
+.company-choices[data-row='true'] button { padding-inline: 0; overflow-wrap: normal; font-size: 15px; }

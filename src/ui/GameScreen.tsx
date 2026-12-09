@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import type { MatchGame, SoloGame } from '../game/games';
+import type { PuzzleGame } from '../game/puzzles';
 import { rpc } from '../net/api';
 import { outcome } from './sound';
 import { GameContext, type VoicePerson } from './gameLink';
@@ -44,7 +45,7 @@ export function GameEnd({ outcome: o, note, children }: { outcome: Outcome; note
 
 interface Row { nick: string; best: number; me: boolean; place: number }
 /** The best players of one game. `fresh` changes when there is a new result to show. */
-export function Leaders({ game, fresh = 0, wins }: { game: MatchGame | SoloGame; fresh?: number; wins?: boolean }) {
+export function Leaders({ game, fresh = 0, wins }: { game: MatchGame | SoloGame | PuzzleGame; fresh?: number; wins?: boolean }) {
   const [rows, setRows] = useState<Row[] | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => { let on = true; void rpc<Row[]>('leaderboard', { game }).then((r) => { if (on) { setRows(r); setFailed(false); } }, () => on && setFailed(true)); return () => { on = false; }; }, [game, fresh]);
   return (

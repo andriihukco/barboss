@@ -2,13 +2,15 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type Ref }
 import { REWARDS } from '../game/content';
 import { BOARD_GAMES, isBoard, MATCHES, SOLO, type MatchGame, type SoloGame } from '../game/games';
 import { PARTY, type PartyGame } from '../game/party';
+import { PUZZLES, type PuzzleGame } from '../game/puzzles';
 import './launcher.css';
 
 /** The boards of the games and their rules arrive when the launcher is first opened. */
 const Preview = lazy(() => import('./Preview'));
-type Key = SoloGame | MatchGame | PartyGame;
+type Key = SoloGame | MatchGame | PartyGame | PuzzleGame;
 /** At a bar table only the games that are played at a table: no machines, no billiards or air hockey, which have tables of their own. */
 const AT_TABLE: MatchGame[] = [...BOARD_GAMES, 'ttt', 'four', 'dice'];
+const PUZZLE_COLORS: Record<PuzzleGame, [string, string]> = { daily: ['#3f7d5a', '#2a563e'], sudoku: ['#35618e', '#234263'], mines: ['#5b5b68', '#3b3b45'], merge: ['#c47a1e', '#8a5412'], nono: ['#7a4a8f', '#533161'], fifteen: ['#a04a3a', '#6e3127'], anagram: ['#2d7d86', '#1e555c'], sprint: ['#8f2f5e', '#621f40'] };
 const PARTY_COLORS: Record<PartyGame, [string, string]> = { durak: ['#b3123d', '#7d0b2a'], words: ['#2f5f86', '#1f4262'], phone: ['#a0673a', '#6e4424'], codes: ['#7a2f52', '#521e37'], quiz: ['#2f4f9a', '#1f356a'], cities: ['#2f7a63', '#1f5243'], spy: ['#44444f', '#2a2a33'], hang: ['#8a5a2b', '#5e3c1c'], who: ['#6b3fa0', '#48296d'], jest: ['#b3541e', '#7a3812'], bluff: ['#8f1d2f', '#601320'], shed: ['#1f6f8b', '#134a5e'] };
 const SOLO_COLORS: Record<SoloGame, [string, string]> = { pinball: ['#e0a52f', '#b97c14'], catch: ['#e0425f', '#a81f3c'], snake: ['#58a85a', '#367a3a'] };
 const MATCH_COLORS: Record<MatchGame, [string, string]> = { chess: ['#7a5638', '#553a24'], checkers: ['#9a4f3a', '#6c3426'], reversi: ['#2f7d58', '#1f563c'], gomoku: ['#a87b3c', '#7a5726'], sea: ['#2f6f96', '#1f4a68'], kalah: ['#8a5a32', '#613d20'], hex: ['#7a4a86', '#55325e'], ttt: ['#5c8fc4', '#3b6794'], four: ['#e0a52f', '#b97c14'], pool: ['#3f9a6c', '#276c48'], hockey: ['#8a6fc0', '#604a98'], dice: ['#6b5a4a', '#4a3d31'] };
@@ -60,7 +62,7 @@ function neighbour(tiles: HTMLElement[], at: number, key: string): number {
 }
 
 /** The start screen of the games, as a full-screen launcher: every game is a low-poly tile. Arrows move between tiles, Enter starts one. A games machine offers every game; a bar table only its own. */
-export function Launcher({ onSolo, onTable, onParty, onClose, starting = null, note, at = 'machine', first }: { onSolo: (g: SoloGame) => void; onTable: (g: MatchGame) => void; /** Games for a company at one table. */ onParty?: (g: PartyGame) => void; onClose: () => void; /** The game that is starting (its tile waits and the others are held). */ starting?: Key | null; /** A message when something went wrong, shown above the tiles. */ note?: string; /** A games machine shows every game; a bar table only the games played at a table. */ at?: 'machine' | 'table'; /** The game of the machine the player walked up to: it has the focus. */ first?: SoloGame }) {
+export function Launcher({ onSolo, onTable, onParty, onPuzzle, onClose, starting = null, note, at = 'machine', first }: { onSolo: (g: SoloGame) => void; onTable: (g: MatchGame) => void; /** Games for a company at one table. */ onParty?: (g: PartyGame) => void; /** Puzzles solved alone. */ onPuzzle?: (g: PuzzleGame) => void; onClose: () => void; /** The game that is starting (its tile waits and the others are held). */ starting?: Key | null; /** A message when something went wrong, shown above the tiles. */ note?: string; /** A games machine shows every game; a bar table only the games played at a table. */ at?: 'machine' | 'table'; /** The game of the machine the player walked up to: it has the focus. */ first?: SoloGame }) {
   const [go, setGo] = useState<Key | null>(starting), root = useRef<HTMLElement>(null), table = at === 'table';
   const solo = table ? [] : Object.keys(SOLO) as SoloGame[], matches = table ? AT_TABLE : Object.keys(MATCHES) as MatchGame[], party = Object.keys(PARTY) as PartyGame[];
   useEffect(() => { setGo(starting); }, [starting]);
@@ -78,6 +80,9 @@ export function Launcher({ onSolo, onTable, onParty, onClose, starting = null, n
       {note && <p role="alert" className="launch-note">{note}</p>}
       {solo.length > 0 && <Shelf title="Самому, за рекорд" count="1 гравець" note={`Наберіть ціль і отримайте ${REWARDS.arcade} ₴`}>
         {solo.map((g) => <Tile key={g} id={g} mark={first === g} title={SOLO[g].title} note={`Ціль ${SOLO[g].goal.toLocaleString('uk-UA')}`} tone={SOLO_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onSolo(g); }} />)}
+      </Shelf>}
+      {onPuzzle && !table && <Shelf title="Головоломки, за рекорд" count="1 гравець" note={`Розв’яжіть і отримайте ${REWARDS.puzzle} ₴, до 5 разів на день`}>
+        {(Object.keys(PUZZLES) as PuzzleGame[]).map((g) => <Tile key={g} id={g} title={PUZZLES[g].title} note={`Приз за: ${PUZZLES[g].goal}`} tone={PUZZLE_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onPuzzle(g); }} />)}
       </Shelf>}
       {([['Дошки на двох', 'chess checkers reversi gomoku sea kalah hex ttt four', true], ['Спритність і удача на двох', 'pool hockey dice', false]] as const).map(([title, list, boards]) => {
         const here = (list.split(' ') as MatchGame[]).filter((g) => matches.includes(g));

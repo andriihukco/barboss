@@ -4,7 +4,7 @@ import type { Screen } from '../game/company/screen';
 import type { Appearance } from '../models/look';
 import { saveTableCard, tableUrl } from '../net/invite';
 import { drawGameCard } from './inviteArt';
-import type { Call, PartyState, Why } from '../net/party';
+import type { PartyState, Why } from '../net/party';
 import { Durak, durakSeat, type DurakView } from './Durak';
 import { GameContext } from './gameLink';
 import { Seat, Seats, type SeatInfo } from './Seat';
@@ -136,15 +136,4 @@ function ShareLink({ code, title, players, nick, look }: { code: string; title: 
   useEffect(() => { if (!done) return; const k = setTimeout(() => setDone(false), 2000); return () => clearTimeout(k); }, [done]);
   const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text: `Зіграємо в «${title}» у BarBoss?`, url }).catch(() => undefined); else void navigator.clipboard.writeText(url).then(() => setDone(true), () => undefined); };
   return <button className="btn btn-ghost w-full" onClick={share}>{done ? 'Посилання скопійовано' : 'Покликати друга за посиланням'}</button>;
-}
-
-/** Somebody in the hall is gathering a table. It does not cover the bar and goes away by itself. */
-export function TableCall({ call, onYes, onNo }: { call: Call; onYes: () => void; onNo: () => void }) {
-  useEffect(() => { const t = setTimeout(onNo, 20000); return () => clearTimeout(t); }, [call]); // eslint-disable-line
-  return (
-    <div role="alertdialog" aria-label="Запрошення до столу" className="panel absolute left-1/2 top-20 z-40 w-[min(360px,94vw)] -translate-x-1/2 p-4 text-center">
-      <p className="mb-3 font-bold">{call.name} збирає стіл: {PARTY[call.game].title}</p>
-      <div className="grid grid-cols-2 gap-2"><button className="btn btn-primary" onClick={onYes}>Сісти</button><button className="btn btn-ghost" onClick={onNo}>Не зараз</button></div>
-    </div>
-  );
 }
