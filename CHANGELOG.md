@@ -2,6 +2,11 @@
 
 Versions follow SemVer. Entries come from `docs/releases/NEXT_RELEASE.md` via `/cut-release`.
 
+## v1.6.1 - 2026-12-09
+
+### [FIX]
+- Railway service settings moved from the deprecated `railway.toml` to `.railway/railway.ts`; the pre-deploy environment check is now uploaded with the game
+
 ## v1.6.0 - 2026-12-09
 
 ### [GAME]

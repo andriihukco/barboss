@@ -5,7 +5,6 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [FEAT]
 
 ## [FIX]
-- Railway service settings moved from the deprecated `railway.toml` to `.railway/railway.ts`; the pre-deploy environment check is now uploaded with the game
 
 ## [GAME]
 
