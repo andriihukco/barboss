@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ornament, paint, skinOf } from './skins';
 
 /** Small things a person holds. Their geometry and materials are made once and shared by every hand, so letting go of one frees nothing and leaks nothing. */
 
@@ -42,12 +43,18 @@ const kit = {
   blue: new THREE.MeshBasicMaterial({ color: '#7fd4ff' }),
 };
 for (const o of Object.values(kit)) o.userData.shared = true;
-/** What is held between the fingers while smoking. Only a cigarette has a glowing tip (its last mesh); the devices have a light (basic material). */
-export function smokable(kind: 'cig' | 'stick' | 'vape'): THREE.Group {
+const lights = new Map<string, THREE.MeshBasicMaterial>();
+const lightOf = (c: string) => { let m = lights.get(c); if (!m) { m = new THREE.MeshBasicMaterial({ color: c }); m.userData.shared = true; lights.set(c, m); } return m; };
+/**
+ * What is held between the fingers while smoking. Only a cigarette has a glowing tip (its last mesh); the devices have a light (basic material).
+ * `level`: the upgraded design of a device.
+ */
+export function smokable(kind: 'cig' | 'stick' | 'vape', level = 0): THREE.Group {
   if (kind === 'cig') return cigarette();
   const g = new THREE.Group();
-  if (kind === 'stick') g.add(new THREE.Mesh(kit.stick, kit.white), new THREE.Mesh(kit.cap, kit.capCol), new THREE.Mesh(kit.holder, kit.holderCol), new THREE.Mesh(kit.led, kit.blue));
-  else { const led = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.0015).translate(0, 0, 0.0865), kit.blue); g.add(new THREE.Mesh(kit.mouth, kit.dark), new THREE.Mesh(kit.pen, kit.gun), new THREE.Mesh(kit.window, kit.liquid), led); }
+  const k = skinOf(level), body = k && paint(k.body, k.shine), trim = k && paint(k.trim, k.shine), light = k ? lightOf(k.light) : kit.blue;
+  if (kind === 'stick') g.add(new THREE.Mesh(kit.stick, kit.white), new THREE.Mesh(kit.cap, trim ?? kit.capCol), new THREE.Mesh(kit.holder, body ?? kit.holderCol), new THREE.Mesh(kit.led, light));
+  else { const led = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.0015).translate(0, 0, 0.0865), light); g.add(new THREE.Mesh(kit.mouth, trim ?? kit.dark), new THREE.Mesh(kit.pen, body ?? kit.gun), new THREE.Mesh(kit.window, kit.liquid), led); }
   return g;
 }
 
@@ -56,15 +63,17 @@ export function smokable(kind: 'cig' | 'stick' | 'vape'): THREE.Group {
  * opening; `take` hides one, the one in the player's fingers now. A made-up pack: white with a red band, no brand.
  */
 export const PACK = { w: 0.054, h: 0.086, d: 0.022 };
-export function cigPack(): THREE.Group {
-  const g = new THREE.Group(), m = (c: string) => new THREE.MeshLambertMaterial({ color: c });
+export function cigPack(level = 0): THREE.Group {
+  const g = new THREE.Group(), m = (c: string) => new THREE.MeshLambertMaterial({ color: c }), k = skinOf(level);
+  const base = k?.body ?? '#f3f1ec', stripe = k?.trim ?? '#c4252f';
   const { w, h, d } = PACK, lidH = 0.022;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h - lidH, d).translate(0, (h - lidH) / 2, 0), m('#f3f1ec'));
-  const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.0006, 0.02, d + 0.0006).translate(0, h - lidH - 0.016, 0), m('#c4252f'));
-  const label = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 0.018, 0.0008).translate(0, 0.03, d / 2 + 0.0004), m('#2b2f38'));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h - lidH, d).translate(0, (h - lidH) / 2, 0), m(base));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.0006, 0.02, d + 0.0006).translate(0, h - lidH - 0.016, 0), m(stripe));
+  const label = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 0.018, 0.0008).translate(0, 0.03, d / 2 + 0.0004), m(k ? base : '#2b2f38'));
+  if (k) { const o = ornament(level, 0.016); o.position.set(0, 0.03, d / 2 + 0.0012); g.add(o); }
   // The lid, open: hinged at the back of the top, tipped back.
   const lid = new THREE.Group(); lid.name = 'lid'; lid.position.set(0, h - lidH, -d / 2);
-  lid.add(new THREE.Mesh(new THREE.BoxGeometry(w, lidH, d).translate(0, lidH / 2, d / 2), m('#c4252f')));
+  lid.add(new THREE.Mesh(new THREE.BoxGeometry(w, lidH, d).translate(0, lidH / 2, d / 2), m(stripe)));
   lid.rotation.x = -1.9;
   // Filters in the opening: two rows of tan ends.
   const filters = new THREE.Group(); filters.name = 'filters';
@@ -75,9 +84,10 @@ export function cigPack(): THREE.Group {
 }
 
 /** Lighters, the match and their flame, in metres: the flame comes out of the top (+y). Made per use, so the lid and flame can move. */
-export function lighterMesh(kind: 'matches' | 'lighter' | 'lighter-clip' | 'lighter-petrol'): THREE.Group {
+export function lighterMesh(kind: 'matches' | 'lighter' | 'lighter-clip' | 'lighter-petrol', level = 0): THREE.Group {
+  const k = kind === 'matches' ? undefined : skinOf(level);
   const g = new THREE.Group(), m = (c: string, metal = false) => new THREE.MeshLambertMaterial({ color: c, ...(metal ? { emissive: '#222' } : {}) });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.026, 6).translate(0, 0.013, 0), new THREE.MeshBasicMaterial({ color: '#ffb23f', transparent: true, opacity: 0.9 }));
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.026, 6).translate(0, 0.013, 0), new THREE.MeshBasicMaterial({ color: k?.flame ?? '#ffb23f', transparent: true, opacity: 0.9 }));
   flame.name = 'flame'; flame.visible = false;
   if (kind === 'matches') {
     // One match, held by its end: a thin stick with a red head.
@@ -86,18 +96,19 @@ export function lighterMesh(kind: 'matches' | 'lighter' | 'lighter-clip' | 'ligh
     flame.position.y = 0.046; g.add(stick, head, flame);
   } else if (kind === 'lighter-petrol') {
     // A metal box with a lid on a hinge at the side: the lid flips open, the wheel strikes.
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.036, 0.013).translate(0, 0.018, 0), m('#b9bcc2', true));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.036, 0.013).translate(0, 0.018, 0), m(k?.body ?? '#b9bcc2', true));
     const lid = new THREE.Group(); lid.name = 'lid'; lid.position.set(0.019, 0.036, 0);
-    lid.add(new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.018, 0.013).translate(-0.019, 0.009, 0), m('#c9ccd2', true)));
+    lid.add(new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.018, 0.013).translate(-0.019, 0.009, 0), m(k?.trim ?? '#c9ccd2', true)));
     const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.011).translate(-0.006, 0.042, 0), m('#8d9096', true));
     flame.position.set(-0.006, 0.046, 0); g.add(body, lid, chimney, flame);
   } else {
     // A plastic lighter: the body, the metal top with its wheel. The refillable one is rounder and wider.
-    const clip = kind === 'lighter-clip', col = clip ? '#d23a2a' : '#2f6fc0';
+    const clip = kind === 'lighter-clip', col = k?.body ?? (clip ? '#d23a2a' : '#2f6fc0');
     const body = new THREE.Mesh(clip ? new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8).scale(1, 1, 0.55).translate(0, 0.03, 0) : new THREE.BoxGeometry(0.022, 0.06, 0.011).translate(0, 0.03, 0), m(col));
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.01, 0.01).translate(0, 0.065, 0), m('#b0b3b8', true));
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.01, 0.01).translate(0, 0.065, 0), m(k?.trim ?? '#b0b3b8', true));
     flame.position.y = 0.07; g.add(body, top, flame);
   }
+  if (k) { const petrol = kind === 'lighter-petrol', o = ornament(level, petrol ? 0.012 : 0.009); o.position.set(0, petrol ? 0.018 : 0.03, kind === 'lighter' ? 0.0062 : 0.0072); g.add(o); }
   return g;
 }
 

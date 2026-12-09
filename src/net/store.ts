@@ -1,3 +1,4 @@
+import type { Gear, Upgradable } from '../game/upgrades';
 import { sanitizeAppearance, type Appearance } from '../models/look';
 import { normalizePassport, normalizeProfileDetails, type Passport, type ProfileDetails } from '../models/profile';
 import type { Reward } from '../game/content';
@@ -5,7 +6,7 @@ import type { Book, Scale } from '../game/guestbook';
 import { EMPTY_STATS, type PlayerStats } from '../game/ranks';
 import { ApiError, post, rpc as call } from './api';
 
-export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; /** A VIP player: a gem by the name. */ vip?: boolean; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; /** Задзеркалля: stars (never money), the ingredients found there, and the deepest room reached. */ stars?: number; finds?: Record<string, number>; maze_best?: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
+export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; /** A VIP player: a gem by the name. */ vip?: boolean; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; /** Upgraded smoking things: item -> level. */ gear?: Gear; /** Задзеркалля: stars (never money), the ingredients found there, and the deepest room reached. */ stars?: number; finds?: Record<string, number>; maze_best?: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
 export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; goals: ProfileDetails['goals']; socials: ProfileDetails['socials']; /** How the viewer and this player stand: friends, a request either way, or nothing. */ friend?: FriendState; /** What the server counts, for the level, badges and achievements. */ stats: PlayerStats; /** The viewer's own card. */ me?: boolean }
 /** One guest on one day of the last 30, from the guest list. */
 export interface PastGuest { day: string; nick: string; aura: number; vip: boolean; at: string; look: Appearance }
@@ -71,6 +72,8 @@ export const store = {
   dice: (stake: number) => rpc<{ mine: number; house: number }>('play_dice', { stake }),
   setNick: (nick: string) => rpc('set_nick', { nick }),
   buyWear: (item: string) => rpc('buy_wear', { item }),
+  /** One level up for a smoking thing; `level` is the one shown on the button, so a second press buys nothing. */
+  upgradeGear: (item: Upgradable, level: number) => rpc('upgrade_gear', { item, level }),
   saveProfileDetails: (details: ProfileDetails) => rpc('save_profile_details', details),
   savePassport: (p: Passport) => rpc('save_passport', p),
   /** Whether this server has a login bot (otherwise Telegram buttons are hidden). */

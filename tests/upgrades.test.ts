@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
+import { createApp, type App } from '../server/app';
+import { openDb, type Db } from '../server/db';
+import { SHOP } from '../src/game/content';
+import { CIGCASE_BASE, MAX_LEVEL, UPGRADABLE, sanitizeGear, upgradePrice } from '../src/game/upgrades';
+
+type Any = any; // eslint-disable-line
+let app: App, db: Db, server: Server, base = '';
+before(async () => {
+  db = await openDb(''); app = createApp(db, { limits: false });
+  server = createServer((q, r) => void app.http(q, r)); server.on('upgrade', (q, s, h) => { app.upgrade(q, s, h); });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(async () => { app.close(); server.closeAllConnections(); server.close(); await db.close(); });
+
+async function player(nick: string) {
+  let cookie = '';
+  const post = async (path: string, data: object = {}): Promise<Any> => {
+    const r = await fetch(`http://${base}/api/${path}`, { method: 'POST', headers: { cookie }, body: JSON.stringify(data) });
+    cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+    const j = await r.json() as Any; if (!r.ok) throw new Error(j.error); return j;
+  };
+  const rpc = (fn: string, args = {}) => post(`rpc/${fn}`, args);
+  await post('session'); const id = (await rpc('my_profile')).user_id as string;
+  await rpc('set_nick', { nick });
+  const enter = async (a: object) => {
+    const ws = new WebSocket(`ws://${base}/ws`, { headers: { cookie } }), got: Any[] = [];
+    ws.on('message', (d) => got.push(JSON.parse(String(d)))); await new Promise((ok) => ws.once('open', ok));
+    ws.send(JSON.stringify({ a }));
+    const wait = async (f: (m: Any) => boolean) => { for (let i = 0; i < 300; i++) { const m = got.find(f); if (m) return m; await new Promise((r) => setTimeout(r, 10)); } throw new Error('nothing came'); };
+    return { ws, got, wait, me: (await wait((m) => m.t === 'hall')).me as string };
+  };
+  const rich = (wallet: number) => db.query('update profiles set wallet = $2 where user_id = $1', [id, wallet]);
+  return { id, rpc, enter, rich };
+}
+
+test('every upgradable thing costs in the database what the button says', async () => {
+  const a = await player('maister');
+  await a.rich(100000);
+  for (const item of UPGRADABLE) {
+    const price = item === 'cigcase' ? CIGCASE_BASE : SHOP.find((s) => s.id === item)!.price;
+    if (item !== 'cigcase') await a.rpc('buy_item', { item });
+    for (let level = 1; level <= MAX_LEVEL; level++) {
+      const before = (await a.rpc('my_profile')).wallet as number, after = await a.rpc('upgrade_gear', { item, level });
+      assert.deepEqual([before - after.wallet, after.gear[item]], [upgradePrice(price, level), level], `${item} ${level}`);
+    }
+  }
+});
+
+test('a level is bought once, in order, with the thing in the pocket and money for it', async () => {
+  const a = await player('pokupets');
+  await a.rich(100);
+  await assert.rejects(a.rpc('upgrade_gear', { item: 'vape', level: 1 }), /no_device/);
+  await assert.rejects(a.rpc('upgrade_gear', { item: 'snack', level: 1 }), /no_item/);
+  await assert.rejects(a.rpc('upgrade_gear', { item: 'cigcase', level: 2 }), /have_it/, 'no skipping');
+  await assert.rejects(a.rpc('upgrade_gear', { item: 'cigcase', level: 0 }), /have_it/);
+  assert.equal((await a.rpc('upgrade_gear', { item: 'cigcase', level: 1 })).wallet, 40);
+  await assert.rejects(a.rpc('upgrade_gear', { item: 'cigcase', level: 1 }), /have_it/, 'a second press buys nothing');
+  await assert.rejects(a.rpc('upgrade_gear', { item: 'cigcase', level: 2 }), /no_money/);
+  assert.equal((await a.rpc('my_profile')).wallet, 40);
+});
+
+test('others see the level the server knows, whatever the browser claims', async () => {
+  const a = await player('kurets'), b = await player('susid'), claim = { gear: { vape: 3, heater: 3 } };
+  const B = await b.enter({}), A = await a.enter(claim), seen = await B.wait((m) => m.t === 'in' && m.id === A.me);
+  assert.equal(seen.a.gear, undefined);
+  assert.equal((await a.rpc('save_appearance', { look: claim })).appearance.gear, undefined);
+  await a.rich(5000); await a.rpc('buy_item', { item: 'vape' }); await a.rpc('upgrade_gear', { item: 'vape', level: 1 });
+  assert.deepEqual((await B.wait((m) => m.t === 'look' && m.id === A.me && m.a.gear)).a.gear, { vape: 1 });
+  A.ws.close(); B.ws.close();
+});
+
+test('levels from outside are checked one by one', () => {
+  assert.deepEqual(sanitizeGear({ vape: 2, heater: 9, lighter: '1', crown: 1 }), { vape: 2 });
+  assert.equal(sanitizeGear({}), undefined);
+  assert.equal(sanitizeGear('vape'), undefined);
+});

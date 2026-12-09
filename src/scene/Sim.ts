@@ -13,6 +13,7 @@ import { Person, personMaterial, personOutside } from '../models/Person';
 import { GLASS_SCALE, glassMesh, glassSize, gripAt, offSaucer, vesselTilt, vesselShape } from './glass';
 import { PHONE, SNOW, phoneMesh, smokable, snowball } from './props';
 import type { Smokable } from '../game/smoking';
+import { levelOf, type Gear } from '../game/upgrades';
 import type { HandShape } from '../models/hands';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
@@ -184,6 +185,9 @@ export class Sim {
   extend(dt: number): void { if (this.timer > 0) { this.timer += dt; this.animator.hold(dt); } }
   act(pose: Pose, seconds: number, done?: () => void): void { this.animator.pose = pose; this.timer = seconds; this.done = done ?? null; this.smoking = isSmoking(pose); }
 
+  /** The hero's own upgrades, told by the app. Others' come with their look, filled in by the server. */
+  ownGear: Gear | null = null;
+  get gear(): Gear { return this.ownGear ?? this.appearance.gear ?? {}; }
   /** What is in the right hand now. */
   holding: Smokable | 'snow' | 'phone' | null = null;
   /** The glass in the left hand, so the right one stays free to smoke. */
@@ -197,7 +201,7 @@ export class Sim {
     const f = 1 / this.person.fit;
  if (what === 'cig' || what === 'stick' || what === 'vape') {
       // Through the fingers from the palm side, the filter (or the mouthpiece) out in front of the palm.
-      this.prop = smokable(what); this.prop.position.set(-HELD.cig.along * f, -HELD.cig.palm * f, HELD.cig.across * f); this.prop.rotation.set(-Math.PI / 2, 0, 0); this.gripInfo = { kind: 'cig' };
+      this.prop = smokable(what, levelOf(this.gear, what === 'stick' ? 'heater' : 'vape')); this.prop.position.set(-HELD.cig.along * f, -HELD.cig.palm * f, HELD.cig.across * f); this.prop.rotation.set(-Math.PI / 2, 0, 0); this.gripInfo = { kind: 'cig' };
     } else if (what === 'snow') { this.prop = snowball(); this.prop.position.set(-HELD.snow.along * f, -(HELD.snow.palm * f + SNOW.r), 0); this.gripInfo = { kind: 'snow' }; }
     else if (what === 'phone') {
       // Upright in the palm, its top towards the thumb, the screen away from the palm; the fingers curl round its far edge.

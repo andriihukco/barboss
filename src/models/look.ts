@@ -1,3 +1,4 @@
+import { sanitizeGear, type Gear } from '../game/upgrades';
 import { PET_COATS, PET_HATS, PET_SCARVES, isPet } from './pets';
 
 export type Gender = 'female' | 'male';
@@ -23,6 +24,8 @@ export interface Appearance {
   admin?: boolean;
   /** Set by the server for VIP players; shows a gold gem by the name. */
   vip?: boolean;
+  /** Levels of upgraded smoking things; the server fills it in, so others see the same designs. */
+  gear?: Gear;
   /** Bar staff: the BB print on the chest. Only the game's own people wear it; a player's look never carries it (fromRaw drops it). */
   uniform?: boolean;
 }
@@ -91,6 +94,7 @@ export function sanitizeAppearance(raw: unknown): Appearance {
     topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), outerColor: hex('outerColor'), pet: isPet(r.pet) ? r.pet : '', ...petNameOf(r), petHat: one('petHat', PET_HATS, ''), petScarf: one('petScarf', PET_SCARVES, ''), petCoat: one('petCoat', PET_COATS, ''),
     ...(r.admin === true ? { admin: true } : {}),
     ...(r.vip === true ? { vip: true } : {}),
+    ...(sanitizeGear(r.gear) ? { gear: sanitizeGear(r.gear) } : {}),
     ...(Number.isInteger(r.aura) && (r.aura as number) > 0 ? { aura: r.aura as number } : {}),
   };
 }

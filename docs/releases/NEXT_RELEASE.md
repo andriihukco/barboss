@@ -8,6 +8,8 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 
 ## [GAME]
 
+- Автомат: нагрівач, вейп, запальнички та пачку цигарок можна покращити тричі (дизайни «Малахіт», «Нічне небо», «Золото»); лише вигляд.
+
 ## [UI]
 
 ## [3D]

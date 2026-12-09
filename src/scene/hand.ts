@@ -3,6 +3,8 @@ import type { Pose } from '../models/Animator';
 import { HELD } from '../models/gesture';
 import type { Appearance } from '../models/look';
 import { CIG, PACK, cigPack, lighterMesh, smokable } from './props';
+import { ornament } from './skins';
+import { levelOf, type Gear } from '../game/upgrades';
 import { lightSeconds, type Lighter, type Smokable } from '../game/smoking';
 import type { CigState, Stage } from './cigarette';
 import { ViewHand, ease, place, type Place } from './viewhand';
@@ -65,7 +67,7 @@ export class SmokerHand {
   private t = 0;
   private bob = 0;
 
-  constructor(look: Appearance, readonly kind: Smokable = 'cig', readonly fire: Lighter = 'matches') {
+  constructor(look: Appearance, readonly kind: Smokable = 'cig', readonly fire: Lighter = 'matches', gear: Gear = {}) {
     this.right = new ViewHand('Right', look, 'cig');
     if (kind === 'cig') {
       // The cigarette's own meshes (not the shared ones the others' hands use): its paper burns down and its tip lights up.
@@ -77,7 +79,9 @@ export class SmokerHand {
       const tip = new THREE.Mesh(new THREE.CylinderGeometry(CIG.r * 0.98, CIG.r * 0.85, 0.005, 8).rotateX(Math.PI / 2), this.ember); tip.name = 'tip';
       this.stick.add(filter, this.paper, this.ash, tip);
     } else {
-      const s = smokable(kind);
+      const level = levelOf(gear, kind === 'stick' ? 'heater' : 'vape'), s = smokable(kind, level);
+      // The mark lies on the upper face of the device, towards its far end: seen only close, so only the first-person hand draws it.
+      if (level) { const o = ornament(level, 0.007); o.rotation.x = -Math.PI / 2; o.position.set(0, 0.0063, kind === 'stick' ? 0.083 : 0.07); s.add(o); }
       // The device's light is its own: the heater's pulses while the stick heats up, the vape's glows on a drag.
       s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial) { this.led = m.material.clone(); this.led.userData.shared = false; m.material = this.led; } });
       this.stick.add(s);
@@ -89,7 +93,7 @@ export class SmokerHand {
     // Only what is lit with a flame brings the other hand up.
     if (kind === 'cig') {
       this.left = new ViewHand('Left', look, 'fist');
-      this.lighter = lighterMesh(fire);
+      this.lighter = lighterMesh(fire, levelOf(gear, fire));
       this.flame = this.lighter.getObjectByName('flame') ?? null; this.lid = this.lighter.getObjectByName('lid') ?? null;
       // Upright in the fist: its top along the thumb (+z of the left hand's frame), the flame at the thumb.
       this.lighter.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)));
@@ -98,7 +102,7 @@ export class SmokerHand {
       this.left.bone.add(this.lighter);
       this.group.add(this.left.bone);
       // The pack: upright in the palm like a phone, across the hand, its top towards the thumb and its front out of the palm.
-      this.pack = cigPack();
+      this.pack = cigPack(levelOf(gear, 'cigcase'));
       this.pack.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)));
       this.pack.position.copy(this.packAt).add(new THREE.Vector3(0, 0, -PACK.h / 2));
       this.right.bone.add(this.pack);
