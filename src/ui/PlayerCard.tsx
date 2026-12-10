@@ -1,5 +1,5 @@
 import { Ranks } from './Achievements';
-import { GOALS, SOCIAL_PLATFORMS, TRAITS } from '../models/profile';
+import { GOALS, SOCIAL_PLATFORMS, TRAITS, isCustomHobby } from '../models/profile';
 import { Gem } from '../admin/Gem';
 import { PETS } from '../models/pets';
 import type { FriendState, PublicProfile } from '../net/store';
@@ -66,7 +66,7 @@ export function PlayerCard({ profile, loading = false, error = '', friend, sound
               </div></section>}
             {profile.bio && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Про мене</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{profile.bio}</p></section>}
             {!!profile.goals.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Шукаю в барі</h3><div className="mt-2 flex flex-wrap gap-2">{profile.goals.map((id) => <span key={id} className="rounded-full border border-wood/15 bg-gold/20 px-3 py-1.5 text-sm font-bold">{GOALS.find(([g]) => g === id)?.[1] ?? id}</span>)}</div></section>}
-            {!!profile.hobbies.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Захоплення</h3><div className="mt-2 flex flex-wrap gap-2">{profile.hobbies.map((id) => <span key={id} className="rounded-full border border-cherry/15 bg-cherry/5 px-3 py-1.5 text-sm font-bold">{HOBBY_LABEL[id] ?? id}</span>)}</div></section>}
+            {!!profile.hobbies.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Захоплення</h3><div className="mt-2 flex flex-wrap gap-2">{profile.hobbies.map((id) => <span key={id} className="rounded-full border border-cherry/15 bg-cherry/5 px-3 py-1.5 text-sm font-bold">{isCustomHobby(id) ? id.slice(1) : HOBBY_LABEL[id] ?? id}</span>)}</div></section>}
             {!!profile.socials.length && <section><h3 className="text-xs font-black uppercase tracking-[0.16em] text-wood/55">Мої мережі</h3><div className="mt-2 grid gap-2">{profile.socials.map((link) => {
               const label = SOCIAL_PLATFORMS.find(([id]) => id === link.platform)?.[1] ?? 'Посилання';
               return <a key={link.platform} className="btn btn-ghost justify-between" href={link.url} target="_blank" rel="noopener noreferrer nofollow"><span>{label}</span><span aria-hidden>↗</span></a>;
