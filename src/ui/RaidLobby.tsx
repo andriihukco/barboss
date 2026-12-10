@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { RaidLobbyMsg, RaidMate } from '../game/raid/net';
-import { BENCH_COST, BENCH_ITEMS, BENCH_MAX, BENCH_NAME, BENCH_TEXT, type BenchItem, type RaidGear } from '../game/raid/bench';
+import { BENCH_COST, BENCH_ITEMS, BENCH_MAX, BENCH_NAME, BENCH_TEXT, BENCH_TIER, type BenchItem, type RaidGear } from '../game/raid/bench';
 import type { Appearance } from '../models/look';
 import { Screen } from './Modals';
 import { EmptyCard, PlayerCard } from './RaidCards';
@@ -103,21 +103,26 @@ export interface BenchProps {
   /** null while the numbers are on their way. */ bank: { scrap: number; gear: RaidGear } | null;
   /** The item being bought now. */ busy: BenchItem | null; error: string | null; onBuy: (item: BenchItem, level: number) => void;
 }
-/** The workbench: scrap kept from raids you left alive buys levels of the pistol, the armour and the reload. */
+const GEAR_ICON = { pistol: 'pistol', armor: 'shield', reload: 'ammo' } as const;
+/** The workbench: scrap kept from raids you left alive buys levels of the pistol, the armour and the reload. Each item is a card whose frame and name show how far it is (common, rare, epic). */
 export function RaidBench({ bank, busy, error, onBuy }: BenchProps) {
-  if (!bank) return <p role="status" className="raid-note">Верстат: завантажуємо…</p>;
+  if (!bank) return <p role="status" className="raid-hint"><span className="rk-spin" aria-hidden="true" />Верстат: завантажуємо…</p>;
   return (
     <div className="raid-bench" role="group" aria-label="Верстат">
-      <h3>Верстат <small>Уламки: {bank.scrap}</small></h3>
-      {error && <p className="raid-note" role="alert">{error}</p>}
-      <ul>
+      <h3>Верстат <small><RaidIcon name="scrap" size={18} />Уламки: {bank.scrap}</small></h3>
+      {error && <p className="raid-note" role="alert"><RaidIcon name="skull" size={20} />{error}</p>}
+      <ul className="rk-gear">
         {BENCH_ITEMS.map((it) => {
-          const have = bank.gear[it], next = have + 1, cost = have < BENCH_MAX ? BENCH_COST[it][have] : 0, short = have < BENCH_MAX && bank.scrap < cost;
+          const have = bank.gear[it], cost = have < BENCH_MAX ? BENCH_COST[it][have] : 0, short = have < BENCH_MAX && bank.scrap < cost, max = have >= BENCH_MAX, working = busy === it;
           return (
-            <li key={it}>
-              <span>{BENCH_NAME[it]} <small>рівень {have} з {BENCH_MAX}: {BENCH_TEXT[it]}</small></span>
-              {have >= BENCH_MAX ? <b>Повний</b>
-                : <button className="btn" disabled={short || busy !== null} onClick={() => onBuy(it, next)} aria-label={`Покращити: ${BENCH_NAME[it]}, ${cost} уламків${short ? ', не вистачає' : ''}`}>{busy === it ? '…' : `${cost} ум.`}</button>}
+            <li key={it} className={`rk-item${max ? ' is-max' : ''}`} data-tier={have}>
+              <RaidIcon name={GEAR_ICON[it]} size={36} />
+              <b>{BENCH_NAME[it]}</b>
+              <span className="rk-tier">{BENCH_TIER[have]}</span>
+              <span className="rk-pips" role="img" aria-label={`Рівень ${have} з ${BENCH_MAX}`}>{Array.from({ length: BENCH_MAX }, (_, i) => <i key={i} className={i < have ? 'on' : ''} />)}</span>
+              <small>{BENCH_TEXT[it]}</small>
+              {max ? <span className="rk-full"><RaidIcon name="check" size={20} />Повний</span>
+                : <button type="button" className="btn btn-primary" disabled={short || busy !== null} aria-busy={working || undefined} onClick={() => onBuy(it, have + 1)} aria-label={`Покращити: ${BENCH_NAME[it]}, ${cost} уламків${short ? ', не вистачає' : ''}`}><RaidIcon name="scrap" size={20} />{working ? 'Куємо…' : cost}</button>}
             </li>
           );
         })}

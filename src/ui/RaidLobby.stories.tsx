@@ -48,4 +48,7 @@ export const Bench: Story = { args: { bench: { bank, busy: null, error: null, on
 export const BenchLoading: Story = { args: { bench: { bank: null, busy: null, error: null, onBuy: no } } };
 export const BenchBuying: Story = { args: { bench: { bank, busy: 'armor', error: null, onBuy: no } } };
 export const BenchError: Story = { args: { bench: { bank, busy: null, error: 'Не вистачає уламків', onBuy: no } } };
-export const BenchBroke: Story = { render: () => <div style={{ background: '#6d7480', padding: 12, width: 340 }}><RaidBench bank={{ scrap: 0, gear: { pistol: 0, armor: 0, reload: 0 } }} busy={null} error={null} onBuy={no} /></div> };
+export const BenchBroke: Story = { render: () => <div style={{ background: '#6d7480', padding: 12, width: 440 }}><RaidBench bank={{ scrap: 0, gear: { pistol: 0, armor: 0, reload: 0 } }} busy={null} error={null} onBuy={no} /></div> };
+
+/** Everything bought: epic frames and «Повний». */
+export const BenchMaxed: Story = { render: () => <div style={{ background: '#6d7480', padding: 12, width: 440 }}><RaidBench bank={{ scrap: 500, gear: { pistol: 3, armor: 3, reload: 3 } }} busy={null} error={null} onBuy={no} /></div> };

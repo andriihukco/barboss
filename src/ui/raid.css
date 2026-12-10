@@ -1,5 +1,5 @@
 :root {
-  --raid-ink: #3a2a20; --raid-edge-soft: #d6cdbf; --raid-hp: #3f9d4a; --raid-hp-low: #c8283f; --raid-armor: #5b8fd8; --raid-warn: #ffd27a; --raid-win: #e2a93b; --raid-loss: #b3123d;
+  --raid-ink: #3a2a20; --raid-edge-soft: #d6cdbf; --raid-hp: #3f9d4a; --raid-hp-low: #c8283f; --raid-armor: #5b8fd8; --raid-warn: #ffd27a; --raid-win: #e2a93b; --raid-loss: #b3123d; --raid-common: #8f877a; --raid-rare: #2f6fc4; --raid-epic: #8a4fc4;
   --layer-scene: 0; --layer-hud: 10; --layer-popover: 20; --layer-modal: 30; --layer-alert: 40; --layer-curtain: 50;
 }
 .raid-edge { position: absolute; inset: 0; z-index: 15; pointer-events: none; box-shadow: inset 0 0 90px 24px rgba(200, 20, 40, .55); opacity: 0; transition: opacity .12s ease-out; }
@@ -8,12 +8,24 @@
 .hud-key.hall-profile { right: auto; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-key.hall-profile:disabled { opacity: .7; }
 
-.raid-bench { margin-top: 12px; border-top: 2px solid var(--raid-edge-soft); padding-top: 8px; display: grid; gap: 6px; }
-.raid-bench h3 { font-size: 15px; font-weight: 800; display: flex; justify-content: space-between; }
-.raid-bench ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.raid-bench li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.raid-bench li small { display: block; opacity: .75; }
-.raid-bench .btn { min-height: 44px; min-width: 64px; }
+.raid-bench { margin-top: 12px; border-top: 2px solid var(--raid-edge-soft); padding-top: 8px; display: grid; gap: 8px; }
+.raid-bench h3 { font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; margin: 0; }
+.raid-bench h3 small { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.rk-gear { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 420px) { .rk-gear { grid-template-columns: 1fr; } }
+.rk-item { --c: 10px; --tier: var(--raid-edge-soft); display: grid; grid-template-rows: auto auto auto 1fr auto; justify-items: center; gap: 4px; padding: 10px 8px 8px; text-align: center; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); background: linear-gradient(135deg, #ffffff 0 50%, #f3eee6 50%); box-shadow: inset 0 0 0 3px var(--tier), inset 0 -4px 0 var(--tier); color: var(--color-wood); }
+.rk-item[data-tier='1'] { --tier: var(--raid-common); }
+.rk-item[data-tier='2'] { --tier: var(--raid-rare); }
+.rk-item[data-tier='3'] { --tier: var(--raid-epic); }
+.rk-item.is-max .rk-tier { color: var(--tier); }
+.rk-item b { font-size: 15px; font-weight: 800; }
+.rk-tier { font-size: 12px; font-weight: 800; opacity: .8; }
+.rk-pips { display: flex; gap: 4px; }
+.rk-pips i { width: 14px; height: 8px; background: var(--raid-edge-soft); clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
+.rk-pips i.on { background: var(--tier); }
+.rk-item small { font-size: 12px; font-weight: 600; opacity: .75; }
+.rk-item .btn { width: 100%; min-height: 44px; min-width: 64px; gap: 6px; }
+.rk-full { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; font-weight: 800; color: var(--tier); }
 
 /* Raid pieces in the menu skin (lowpoly.css): cream facets, cut corners, a dark brown outline, cherry for the main action. */
 .rk-bar, .rk-chip, .rk-tile, .rk-badge { --c: 8px; border-radius: 0; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
