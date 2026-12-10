@@ -1,7 +1,7 @@
 import { NavGrid, type Point } from './logic';
 import { createNav } from './layout';
 import { THEME } from './theme';
-import { FLIGHTS, flightFrom, type Flight } from './flights';
+import { FLIGHTS, flightFrom, flightAt, flightLength, type Flight } from './flights';
 import { Z0, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
 import { DEFAULT_LAYOUTS } from './floor-designs';
 import { MAZE_START, MAZE_Y } from './maze';
@@ -17,7 +17,7 @@ export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3
 export const STAIR_LANDING: Point = { x: 0, z: -12.1 };
 /** Where the player stands on arriving by the stairs: in the corridor on the ground floor, in the stairwell's front on the floors above and below. */
 export const landingFor = (floor: InteriorFloor): Point => (floor === 'maze' ? MAZE_START : room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
-export { FLIGHTS, FLIGHT_WIDTH, flightFrom, type Flight } from './flights';
+export { FLIGHTS, FLIGHT_WIDTH, flightFrom, flightAt, flightLength, coilAxis, type Flight } from './flights';
 /** The flight a player at `p` stands in front of, if any. */
 export function stairAt(p: Point, floor: InteriorFloor): Flight | null {
   if (room && floor === 'upper') return null;
@@ -30,14 +30,19 @@ export function nearStairs(p: Point, floor: InteriorFloor): boolean {
 }
 export interface StairPoint { x: number; y: number; z: number }
 /** The point `k` of the way up a flight: 0 at its first step, 1 where the picture fades. */
-export const stairPoint = (f: Flight, k: number): StairPoint => ({ x: f.x, y: FLOOR_HEIGHT[f.floor] + f.rise * k, z: f.foot - f.run * k });
+export const stairPoint = (f: Flight, k: number): StairPoint => { const { x, y, z } = flightAt(f, k * flightLength(f)); return { x, y, z }; };
+/** The same way as points close enough together for the hero to follow a coil: from `a` to `b` of the way. */
+export function stairWay(f: Flight, a: number, b: number): StairPoint[] {
+  const n = f.coil ? Math.max(1, Math.ceil((Math.abs(b - a) * flightLength(f)) / 0.3)) : 1;
+  return Array.from({ length: n + 1 }, (_, i) => stairPoint(f, a + ((b - a) * i) / n));
+}
 /** The way from one floor to the next: `first` is walked, the picture fades, the hero is put at `jump` and walks `then` off the other
  *  floor's flight to its landing. Null when no stairs join the two (upstairs and the cellar are joined only through the ground floor). */
 export function stairTrip(from: InteriorFloor, to: InteriorFloor): { first: StairPoint[]; jump: StairPoint; then: StairPoint[] } | null {
   const out = flightFrom(from, to), back = flightFrom(to, from);
   if (!out || !back) return null;
   const land = landingFor(to);
-  return { first: [stairPoint(out, 0), stairPoint(out, 1)], jump: stairPoint(back, 1), then: [stairPoint(back, 0), { x: land.x, y: FLOOR_HEIGHT[to], z: land.z }] };
+  return { first: stairWay(out, 0, 1), jump: stairPoint(back, 1), then: [...stairWay(back, 1, 0), { x: land.x, y: FLOOR_HEIGHT[to], z: land.z }] };
 }
 /** The floor a hero at `p` walks to by pushing towards (dx, dz): only from right in front of a flight and mostly northwards, so walking
  *  along the corridor past the stairs does not take them. */

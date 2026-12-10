@@ -27,6 +27,8 @@ export class Builder {
     (glow ? this.glows : this.parts).push(g);
   }
   box(color: string, w: number, h: number, d: number, x: number, y: number, z: number, glow = false): void { this.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color, glow); }
+  /** A box turned about the vertical axis by `yaw`. */
+  plank(color: string, w: number, h: number, d: number, x: number, y: number, z: number, yaw: number, glow = false): void { this.add(new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y, z), color, glow); }
   cyl(color: string, r1: number, r2: number, h: number, x: number, y: number, z: number, n = 10): void { this.add(new THREE.CylinderGeometry(r1, r2, h, n).translate(x, y, z), color); }
   rod(color: string, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number): void {
     const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r, r, d.length(), 6);

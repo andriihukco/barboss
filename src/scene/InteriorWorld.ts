@@ -353,7 +353,7 @@ export class InteriorWorld {
   private buildStaircase(): void {
     for (const g of [this.lower, this.upper, this.foot]) this.clear(g);
     this.creep = null;
-    const lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack), c = LOOP.corridor;
+    const lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack), face = LOOP.corridor.z0 + 0.05;
     const half = FLIGHT_WIDTH / 2, side = half + 0.1;
     const flight = (floor: InteriorFloor, to: InteriorFloor) => FLIGHTS.find((f) => f.floor === floor && f.to === to)!;
     const up = flight('ground', 'upper'), down = flight('ground', 'basement'), upper = flight('upper', 'ground'), cellar = flight('basement', 'ground');
@@ -376,55 +376,6 @@ export class InteriorWorld {
         for (const k of [0.02, 0.5, 0.98]) b.rod(color, [x, y + f.rise * k - 0.05, f.foot - f.run * k], [x, y + f.rise * k + 0.9, f.foot - f.run * k], 0.016);
       }
     };
-
-    // ---- ground floor, up: warm wood into a tall cream shaft with a sunny window at the top ----
-    const behind = c.z0 - 0.1, upEnd = up.foot - up.run - 0.15, face = c.z0 + 0.05;
-    steps(footB, up, -0.05, ['#d39a55', '#c0843f'], '#ffd98a');
-    rails(footB, up, '#ffd27a');
-    for (const x of [-1, 1]) block(footB, '#f2d9a6', up.x + x * side - 0.05, up.x + x * side + 0.05, 0, 4.4, upEnd, behind);
-    block(footB, '#f7e3b5', up.x - side, up.x + side, 0, 4.4, upEnd - 0.1, upEnd);
-    block(footB, '#fff1cf', up.x - side, up.x + side, 4.4, 4.5, upEnd, behind);
-    block(footB, '#f2d9a6', up.x - side, up.x + side, 2.72, 4.4, behind, behind + 0.08);
-    block(footB, '#fff3c4', up.x - 0.3, up.x + 0.3, 2.35, 3.8, upEnd, upEnd + 0.02, true);
-    block(footB, '#c79a4e', up.x - 0.02, up.x + 0.02, 2.35, 3.8, upEnd + 0.02, upEnd + 0.035);
-    block(footB, '#c79a4e', up.x - 0.3, up.x + 0.3, 3.05, 3.09, upEnd + 0.02, upEnd + 0.035);
-    for (const x of [-1, 1]) for (const y of [2.1, 3.3]) block(footB, '#ffd9a0', up.x + x * (half + 0.03) - 0.02, up.x + x * (half + 0.03) + 0.02, y, y + 0.22, behind - 0.7, behind - 0.55, true);
-    // Round the opening: sunny paint, a gold frame with bulbs, a potted plant on each side.
-    for (const x of [-1, 1]) {
-      const near = up.x + x * (half + 0.05), far = up.x + x * (half + 0.42);
-      block(footB, '#e8ad45', Math.min(near, far), Math.max(near, far), 0, 2.7, c.z0 + 0.04, face);
-      block(footB, '#ffd27a', near - 0.035, near + 0.035, 0, 2.3, face, face + 0.04);
-      for (let y = 0.25; y < 2.3; y += 0.3) block(footB, y % 0.6 < 0.3 ? '#fff6d8' : '#ffb65c', near - 0.03, near + 0.03, y, y + 0.06, face + 0.04, face + 0.09, true);
-      const px = up.x + x * (half + 0.24);
-      footB.cyl('#b5603c', 0.1, 0.075, 0.2, px, 0.1, c.z0 + 0.19, 8);
-      for (const [dy, r, color] of [[0.3, 0.13, '#4f9a45'], [0.44, 0.1, '#6cbb52'], [0.55, 0.06, '#8fd36a']] as const) footB.cyl(color, 0, r, 0.18, px, dy, c.z0 + 0.19, 7);
-      for (const [dx, dy] of [[-0.06, 0.4], [0.07, 0.34], [0.01, 0.52]]) block(footB, '#ffe066', px + dx - 0.02, px + dx + 0.02, dy, dy + 0.04, c.z0 + 0.27, c.z0 + 0.3, true);
-    }
-    block(footB, '#ffd27a', up.x - half - 0.08, up.x + half + 0.08, 2.3, 2.36, face, face + 0.04);
-
-    // ---- ground floor, down: cold dark steps into a stone pit and a black passage behind the wall ----
-    const dnEnd = down.foot - down.run - 0.15, deep = -2.8, rim = -0.045;
-    steps(footB, down, deep, ['#46414b', '#38343d'], '#625c68');
-    // A cold edge on each step, fainter the deeper it goes: the dark still reads as stairs.
-    for (let i = 0; i < 8; i++) block(footB, ['#6d7a8a', '#5c6776', '#4c5562', '#3f4651', '#343a43', '#2b3037', '#24282e', '#1e2126'][i], down.x - half + 0.03, down.x + half - 0.03, (down.rise * (i + 0.5)) / 10 + 0.012, (down.rise * (i + 0.5)) / 10 + 0.018, down.foot - (i * down.run) / 10 - 0.045, down.foot - (i * down.run) / 10, true);
-    for (const x of [-1, 1]) {
-      block(footB, '#1f1d24', down.x + x * side - 0.05, down.x + x * side + 0.05, deep, rim, dnEnd, down.foot);
-      block(footB, '#19171d', down.x + x * side - 0.05, down.x + x * side + 0.05, rim, 2.35, dnEnd, behind);
-    }
-    block(footB, '#1f1d24', down.x - side, down.x + side, deep, rim, down.foot, down.foot + 0.1);
-    block(footB, '#121116', down.x - side, down.x + side, deep, 2.35, dnEnd - 0.1, dnEnd);
-    block(footB, '#121116', down.x - side, down.x + side, 2.35, 2.45, dnEnd, behind);
-    block(footB, '#141318', down.x - side, down.x + side, deep - 0.1, deep, dnEnd, down.foot);
-    block(footB, '#6f9a72', down.x - 0.05, down.x + 0.05, 0.15, 0.27, dnEnd, dnEnd + 0.05, true);
-    for (const x of [-1, 1]) {
-      const near = down.x + x * (half + 0.05), far = down.x + x * (half + 0.42), post = down.x + x * (half + 0.07);
-      block(footB, '#221d29', Math.min(near, far), Math.max(near, far), 0, 2.7, c.z0 + 0.04, face);
-      // Old stone blocks round the opening, and an iron rail round the hole.
-      for (let y = 0, i = 0; y < 2.3; y += 0.33, i++) block(footB, i % 2 ? '#3a3640' : '#2d2a33', near - 0.05, near + 0.05, y, y + 0.31, face, face + 0.04);
-      footB.rod('#57525e', [post, 0.9, c.z0 + 0.12], [post, 0.9, down.foot - 0.04], 0.022);
-      for (let z = c.z0 + 0.14; z < down.foot; z += 0.39) footB.rod('#47434e', [post, 0, z], [post, 0.9, z], 0.016);
-    }
-    block(footB, '#3a3640', down.x - half - 0.1, down.x + half + 0.1, 2.3, 2.37, face, face + 0.04);
 
     // ---- upstairs: the flight down in a pit under the hole in the floor ----
     const y2 = FLOOR_HEIGHT.upper, pit = y2 - 1.8, lip = y2 - 0.045, top = upper.foot - upper.run - 0.1;
@@ -454,6 +405,7 @@ export class InteriorWorld {
     ]);
     // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
     const built = ++this.built;
+    void import('./stairshaft').then(({ groundStairs }) => { if (built === this.built) groundStairs(this.pack, this.foot); });
     void import('./stairdecor').then(({ stairDecor }) => {
       if (built !== this.built) return;
       const d = stairDecor();
