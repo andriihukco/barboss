@@ -9,6 +9,8 @@ import { ApiError, post, rpc as call } from './api';
 export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; /** A VIP player: a gem by the name. */ vip?: boolean; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; /** Upgraded smoking things: item -> level. */ gear?: Gear; /** Задзеркалля: stars (never money), the ingredients found there, and the deepest room reached. */ stars?: number; finds?: Record<string, number>; maze_best?: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
 export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; goals: ProfileDetails['goals']; socials: ProfileDetails['socials']; /** How the viewer and this player stand: friends, a request either way, or nothing. */ friend?: FriendState; /** What the server counts, for the level, badges and achievements. */ stats: PlayerStats; /** The viewer's own card. */ me?: boolean }
 /** One guest on one day of the last 30, from the guest list. */
+/** One of the best players of all time, as the walls of the stair hall show them. */
+export interface Legend { place: number; nick: string; aura: number; vip: boolean; look: Appearance; since: string; game: string | null; best: number | null }
 export interface PastGuest { day: string; nick: string; aura: number; vip: boolean; at: string; look: Appearance }
 /** 'yes' friends, 'out' I asked, 'in' they asked me. */
 export type FriendState = 'none' | 'out' | 'in' | 'yes';
@@ -101,6 +103,7 @@ export const store = {
     }
   },
   /** Who came in the last 30 days, a row per guest and day. */
+  hallOfFame: (): Promise<Legend[]> => fetch('/api/hall-of-fame', { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error('offline'); return r.json() as Promise<Legend[]>; }).then((rows) => rows.map((g) => ({ ...g, look: sanitizeAppearance(g.look) }))),
   guests: (): Promise<PastGuest[]> => fetch('/api/guests', { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error('Немає зв’язку з сервером'); return r.json() as Promise<PastGuest[]>; }).then((rows) => rows.map((g) => ({ ...g, look: sanitizeAppearance(g.look) }))),
   /** +1 to a player in the same hall. */
   /** The guest book: read it, write my entry (it replaces the earlier one), or take it out. */

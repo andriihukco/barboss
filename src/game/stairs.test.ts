@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, landingFor, navForFloor, nearStairs, stairAt, stairEntry, stairPoint, stairTrip, type InteriorFloor } from './interior';
+import { FLIGHTS, FLOOR_HEIGHT, landingFor, navForFloor, nearStairs, stairAt, stairEntry, stairPoint, stairTrip, type InteriorFloor } from './interior';
 
 const links: [InteriorFloor, InteriorFloor][] = [['ground', 'upper'], ['ground', 'basement'], ['upper', 'ground'], ['basement', 'ground']];
 
-test('two stairs on the ground floor, one only up and one only down, 1 to 2 m apart', () => {
+test('two stairs on the ground floor, one only up and one only down, opposite each other', () => {
   const [up, down, ...rest] = FLIGHTS.filter((f) => f.floor === 'ground');
   assert.equal(rest.length, 0);
   assert.ok(up.rise > 0 && up.to === 'upper');
   assert.ok(down.rise < 0 && down.to === 'basement');
-  const between = Math.abs(up.x - down.x) - FLIGHT_WIDTH;
-  assert.ok(between >= 1 && between <= 2, `${between} m between them`);
+  assert.ok(up.x < -2 && down.x > 2 && Math.abs(up.x + down.x) < 1e-9, 'they face each other across the hall');
   for (const floor of ['upper', 'basement'] as const) assert.deepEqual(FLIGHTS.filter((f) => f.floor === floor).map((f) => f.to), ['ground']);
 });
 
@@ -45,7 +44,7 @@ test('walking north into a flight takes it; walking past or away does not', () =
 
 test('nobody walks through a flight, its first step can be walked to, and the corridor still leads past both', () => {
   for (const f of FLIGHTS) {
-    const nav = navForFloor(f.floor), front = { x: f.x, z: f.foot + 0.3 }, middle = stairPoint(f, 0.4);
+    const nav = navForFloor(f.floor), front = { x: f.x, z: f.foot + 0.9 }, middle = stairPoint(f, 0.4);
     assert.ok(!nav.isFree(middle.x, middle.z), `${f.floor}→${f.to}: the flight is solid`);
     assert.ok(nav.isFree(front.x, front.z), `${f.floor}→${f.to}: its first step`);
     assert.ok(nav.path(landingFor(f.floor), front).length > 0, `${f.floor}→${f.to}: reached from the landing`);
@@ -54,10 +53,10 @@ test('nobody walks through a flight, its first step can be walked to, and the co
   assert.ok(Math.hypot(end.x - 5, end.z + 13.4) < 0.5, 'corridor west to east');
 });
 
-test('the corridor wall steps back into a bay in front of the stairs, and only there', () => {
+test('the corridor south wall is flat: nobody can stand south of it', () => {
   const ground = navForFloor('ground');
-  for (const [x, z] of [[-1.2, -11.5], [0, -11.5], [1.2, -11.5], [-1.2, -12.4], [1.2, -12.4]]) assert.ok(ground.isFree(x, z), `bay at ${x},${z}`);
-  for (const [x, z] of [[2.5, -12], [3, -11.5], [0, -9.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
+  for (const [x, z] of [[-1.2, -13], [1.2, -13], [-6, -13.7], [6, -13.7]]) assert.ok(ground.isFree(x, z), `corridor at ${x},${z}`);
+  for (const [x, z] of [[-1.2, -11.5], [0, -11.5], [1.2, -11.5], [2.5, -12], [3, -11.5], [0, -9.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
 });
 
 test('the ground stairs wind round a shaft: a long, even walk that never jumps', () => {
