@@ -46,6 +46,22 @@ export const CITY_CENTRES: Record<string, { lat: number; lon: number }> = {
 let cacheDir = '.data/osm';
 export function setCacheDir(dir: string): void { cacheDir = dir; }
 
+// --- Prebuilt directory (populated by scripts/build-osm-tiles.mjs) ---------------
+
+let prebuiltDir = process.env.OSM_PREBUILT_DIR ?? '.data/osm-prebuilt';
+export function setPrebuiltDir(dir: string): void { prebuiltDir = dir; }
+
+function prebuiltTilePath(city: string, tileZ: number, tileX: number): string {
+  const safe = city.replace(/[^\w-]/g, '_');
+  return join(prebuiltDir, safe, `${tileZ}_${tileX}.tile`);
+}
+
+/** Returns true when a prebuilt tile directory exists for this city. */
+function hasPrebuiltDir(city: string): boolean {
+  const safe = city.replace(/[^\w-]/g, '_');
+  return existsSync(join(prebuiltDir, safe));
+}
+
 // --- Module-level rate / concurrency / circuit state ----------------------------
 
 interface CircuitState { failures: number; openAt: number | null }
@@ -58,9 +74,14 @@ let   inFlight    = 0;
 let _fetch: typeof globalThis.fetch = globalThis.fetch;
 export function setFetch(f: typeof globalThis.fetch): void { _fetch = f; }
 
+// Overridable sleep (inject a no-op in tests to avoid real timeouts).
+let _sleep = (ms: number): Promise<void> => new Promise<void>((r) => setTimeout(r, ms));
+export function setSleep(fn: (ms: number) => Promise<void>): void { _sleep = fn; }
+
 /** Resets all runtime state.  Call this in test suites only. */
 export function _resetForTests(): void {
   circuits.clear(); lastFetch.clear(); pending.clear(); inFlight = 0;
+  _sleep = (ms) => new Promise<void>((r) => setTimeout(r, ms));
 }
 
 // --- Helpers -------------------------------------------------------------------
@@ -163,7 +184,7 @@ export function circuitOpen(city: string, now = Date.now()): boolean {
 
 // --- Overpass query & parse -----------------------------------------------------
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+// (sleep is now injectable via setSleep above)
 
 function buildQuery(south: number, west: number, north: number, east: number): string {
   const bbox = `${south.toFixed(6)},${west.toFixed(6)},${north.toFixed(6)},${east.toFixed(6)}`;
@@ -192,7 +213,7 @@ async function overpassFetch(query: string, retries = 3): Promise<OverpassRespon
     });
     if (!r.ok) {
       if ((r.status === 429 || r.status >= 500) && retries > 0) {
-        await sleep(1000 * Math.pow(2, 3 - retries)); // 1 s, 2 s, 4 s
+        await _sleep(1000 * Math.pow(2, 3 - retries)); // 1 s, 2 s, 4 s
         return overpassFetch(query, retries - 1);
       }
       throw new Error(`Overpass ${r.status}`);
@@ -343,9 +364,9 @@ async function acquireSlot(city: string): Promise<void> {
   // Rate: at most 1 request per 2 s per city.
   const last = lastFetch.get(city) ?? 0;
   const wait = RATE_MS - (Date.now() - last);
-  if (wait > 0) await sleep(wait);
+  if (wait > 0) await _sleep(wait);
   // Concurrency: at most CONCURRENCY simultaneous requests globally.
-  while (inFlight >= CONCURRENCY) await sleep(50);
+  while (inFlight >= CONCURRENCY) await _sleep(50);
   inFlight++;
   lastFetch.set(city, Date.now());
 }
@@ -398,6 +419,16 @@ export async function fetchTile(city: string, tileZ: number, tileX: number): Pro
   if (!withinRideRadius(tileZ, tileX)) return null;
 
   const resolved = resolveCityKey(city);
+
+  // --- Prebuilt path: served from disk, never evicted, never re-fetched -----------
+  if (hasPrebuiltDir(resolved)) {
+    const ppath = prebuiltTilePath(resolved, tileZ, tileX);
+    if (existsSync(ppath)) return readFileSync(ppath);
+    // City has a prebuilt directory but this tile is absent → empty cell, return null.
+    return null;
+  }
+
+  // --- Overpass path (only when no prebuilt directory exists for this city) ------
   const path     = tilePath(resolved, tileZ, tileX);
   const key      = `${resolved}/${tileZ}_${tileX}`;
   const now      = Date.now();

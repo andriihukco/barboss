@@ -1,6 +1,7 @@
 # Admin Log
 Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unreleased | Summary | Files touched
 2026-12-10 | [FEAT] | [SCOPE: BIG] | Release: unreleased | City-ride STEP 1: OSM tile encoder/decoder, Overpass fetcher, GET /api/osm/:z/:x | src/game/osmTile.ts, server/osm.ts, server/app.ts, tests/osm.test.ts, scripts/osm-probe.mjs
+2026-12-10 | [FEAT] | [SCOPE: BIG] | Release: unreleased | City-ride STEP 2: offline prebuilt tiles from PBF; 360 Kyiv tiles in .data/osm-prebuilt/; Overpass bypassed when prebuilt dir exists; setSleep injection for fast circuit-breaker tests | scripts/build-osm-tiles.mjs, server/osm.ts, tests/osm.test.ts, tests/osm-prebuilt.test.ts, docs/ARCHITECTURE.md
 
 2026-12-08 16:23 | [FEAT] | [SCOPE: SMALL] | Release: v1.0.1-unreleased | Claude workflow: one-task rules, release log, minigame and Telegram agents, .env hook | CLAUDE.md, AGENTS.md, .claude/, docs/releases/, CHANGELOG.md
 2026-12-08 | [3D] | [SCOPE: BIG] | Release: v1.0.1-unreleased | Four interior fixes: cellar stairs hole, glass doors, back-wall layout, bar counter ends | src/game/layout.ts, src/game/stairs.test.ts, src/scene/backrooms.ts, src/scene/doors.ts, src/scene/swingdoor.ts, src/scene/Engine.ts, src/scene/InteriorWorld.ts, src/scene/room.ts, src/scene/bargate.ts, src/game/bar.test.ts

@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { decodeTile, encodeTile } from '../src/game/osmTile';
 import {
   fetchTile, parseOsmElements, withinRideRadius, circuitOpen,
-  setCacheDir, setFetch, _resetForTests, CITY_CENTRES, DEFAULT_CITY,
+  setCacheDir, setFetch, setSleep, setPrebuiltDir, _resetForTests, CITY_CENTRES, DEFAULT_CITY,
 } from '../server/osm';
 
 // --- Canned Overpass response ---------------------------------------------------
@@ -71,6 +71,8 @@ let tmpDir: string;
 before(() => {
   tmpDir = mkdtempSync(join(tmpdir(), 'osm-test-'));
   setCacheDir(tmpDir);
+  // Point prebuilt dir at a non-existent path so these tests always go through Overpass.
+  setPrebuiltDir(join(tmpDir, 'no-prebuilt'));
   setFetch(mockFetch as typeof globalThis.fetch);
   _resetForTests();
 });
@@ -227,6 +229,9 @@ test('circuit breaker opens after 5 consecutive failures and blocks further requ
   _resetForTests();
   setCacheDir(tmpDir);
   setFetch(failingFetch as typeof globalThis.fetch);
+  // Inject a no-op sleep so the exponential-backoff retries in overpassFetch and
+  // the 2-second rate limiter in acquireSlot complete instantly.
+  setSleep(() => Promise.resolve());
 
   // Fire 5 unique tile requests (each within radius) to accumulate 5 consecutive failures.
   const requests: Array<Promise<Buffer | null>> = [];
@@ -243,7 +248,7 @@ test('circuit breaker opens after 5 consecutive failures and blocks further requ
   assert.equal(probeHit, false, 'no Overpass request while circuit is open');
 
   setFetch(mockFetch as typeof globalThis.fetch);
-  _resetForTests();
+  _resetForTests(); // also resets _sleep to default
 });
 
 test('concurrency limit: at most 2 simultaneous Overpass requests', async () => {
