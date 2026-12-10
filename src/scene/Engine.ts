@@ -119,7 +119,32 @@ export class Engine {
   /** A lighter in the hero's hand in the cellar: a small flame and a warm, flickering light round them. It is always in the scene at
    *  zero strength, so lighting it never makes the GPU rebuild its shaders. It goes out on leaving the cellar. */
   private lighter = { on: false, light: new THREE.PointLight('#ffb25e', 0, 7, 1.6), flame: new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 6), new THREE.MeshBasicMaterial({ color: '#ffd27a', fog: false })), t: 0 };
-  private toggleLighter(): void { this.lighter.on = !this.lighter.on; clack(0.4, this.lighter.on ? 2600 : 1400); this.hinted = '\u0000'; }
+  /** The lighter the player owns (bought: matches do not light the cellar), and the model of it held in the hero's hand once it is loaded. */
+  private lighterKind: Lighter | null = null;
+  private lighterLevel = 0;
+  private lighterModel: { kind: Lighter; group: THREE.Group; flame: THREE.Object3D | null; lid: THREE.Object3D | null } | null = null;
+  setCellarLighter(kind: Lighter | null, level = 0): void {
+    if (kind === this.lighterKind && level === this.lighterLevel) return;
+    this.lighterKind = kind; this.lighterLevel = level;
+    if (this.lighterModel) { this.lighterModel.group.removeFromParent(); this.lighterModel = null; }
+    if (!kind && this.lighter.on) this.toggleLighter();
+    this.hinted = '\u0000';
+  }
+  private toggleLighter(): void {
+    const kind = this.lighterKind;
+    if (!kind && !this.lighter.on) return;
+    this.lighter.on = !this.lighter.on; this.lighter.t = 0; clack(0.4, this.lighter.on ? 2600 : 1400); this.hinted = '\u0000';
+    if (this.lighter.on && kind && this.lighterModel?.kind !== kind) {
+      const level = this.lighterLevel;
+      void import('./props').then(({ lighterMesh }) => {
+        if (this.lighterKind !== kind) return;
+        this.lighterModel?.group.removeFromParent();
+        const group = lighterMesh(kind, level), flame = group.getObjectByName('flame') ?? null, lid = group.getObjectByName('lid') ?? null;
+        if (flame) flame.visible = true;
+        group.scale.setScalar(1.5); this.scene.add(group); this.lighterModel = { kind, group, flame, lid };
+      });
+    }
+  }
   private nav = createNav();
   private currentFloor: InteriorFloor = 'ground';
   private pack!: Pack;
@@ -472,7 +497,7 @@ export class Engine {
   private footsteps(): void {
     if (!this.climb) return;
     const y = this.player.pos.y;
-    if (Math.abs(y - this.stepHeard) >= 0.45) { this.stepHeard = y; knock(); }
+    if (Math.abs(y - this.stepHeard) >= 0.3) { this.stepHeard = y; knock(); }
   }
   /** `place` false keeps the hero where they stand (they walked there by the stairs). */
   private changeFloor(floor: InteriorFloor, force = false, place = true): void {
@@ -911,14 +936,23 @@ export class Engine {
   }
   /** The lighter's flame at the hero's right hand, its light a little above it, flickering; out when `here` is false. */
   private updateLighter(dt: number, here: boolean): void {
-    const l = this.lighter;
+    const l = this.lighter, m = this.lighterModel;
     if (!here && l.on) { l.on = false; this.hinted = '\u0000'; }
-    l.t += dt; l.flame.visible = l.on;
+    l.t += dt; l.flame.visible = l.on && !m;
+    if (m) m.group.visible = l.on;
     if (!l.on) { l.light.intensity = 0; return; }
     const p = this.player.pos, a = this.player.yaw, fx = p.x + Math.sin(a) * 0.3 - Math.cos(a) * 0.22, fz = p.z + Math.cos(a) * 0.3 + Math.sin(a) * 0.22;
+    // The flame catches on the strike: it grows over a third of a second, and a lid on a hinge swings open first.
+    const grow = Math.min(1, l.t / 0.35), flicker = CALM() ? 1 : 1 + Math.sin(l.t * 19) * 0.15;
+    if (m) {
+      const up = m.kind === 'lighter-petrol' ? 0.046 : 0.07;
+      m.group.position.set(fx, p.y + 1.18 - up * 1.5, fz); m.group.rotation.set(0, a, 0);
+      if (m.lid) m.lid.rotation.z = -2.1 * Math.min(1, l.t / 0.2);
+      if (m.flame) { m.flame.visible = l.t > 0.12; m.flame.scale.set(2.4 * grow, 2.4 * grow * flicker, 2.4 * grow); }
+    } else l.flame.scale.y = flicker;
     l.flame.position.set(fx, p.y + 1.18, fz); l.light.position.set(fx, p.y + 1.4, fz);
     // Reduced motion: a steady flame.
-    l.light.intensity = CALM() ? 5 : 5 + Math.sin(l.t * 23) * 0.6 + Math.sin(l.t * 7.3) * 0.9; l.flame.scale.y = CALM() ? 1 : 1 + Math.sin(l.t * 19) * 0.15;
+    l.light.intensity = (CALM() ? 5 : 5 + Math.sin(l.t * 23) * 0.6 + Math.sin(l.t * 7.3) * 0.9) * (0.3 + 0.7 * grow);
   }
   /** Fills `into` with what passes `keep`, reusing the array. */
   private pick<T>(into: T[], from: readonly T[], keep: (x: T) => boolean): T[] { into.length = 0; for (const x of from) if (keep(x)) into.push(x); return into; }
@@ -928,7 +962,7 @@ export class Engine {
     // In front of a flight, on any floor: the stairs are the thing to use, and the hint says where they lead.
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
-    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : 'Запалити запальничку') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     // The raid is entered in the cave at the foot of the cellar stairs only; the page shows its button while this is true.
     // Not only on the narrow pad of the flight: anywhere in the cave round its foot (the stairs themselves take over when somebody walks onto the pad).
     const pp = this.player.pos, atDoor = free && !this.riding && !this.climb && !this.passing && !this.raidOn && pp.x >= -0.3 && pp.x <= 3.2 && pp.z >= -14.6 && pp.z <= -11.0;

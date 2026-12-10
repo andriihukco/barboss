@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type Flight, type InteriorFloor } from '../game/interior';
+import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
 import { LOOP, STAIR_BAY } from '../game/layout';
 import { CELL, DOOR, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
@@ -353,97 +353,11 @@ export class InteriorWorld {
   private buildStaircase(): void {
     for (const g of [this.lower, this.upper, this.foot]) this.clear(g);
     this.creep = null;
-    const lowerB = new Builder(this.pack), upperB = new Builder(this.pack), footB = new Builder(this.pack), c = LOOP.corridor;
-    const half = FLIGHT_WIDTH / 2, side = half + 0.1;
     const flight = (floor: InteriorFloor, to: InteriorFloor) => FLIGHTS.find((f) => f.floor === floor && f.to === to)!;
     const up = flight('ground', 'upper'), down = flight('ground', 'basement'), upper = flight('upper', 'ground'), cellar = flight('basement', 'ground');
-    /** A box from its corners: easier to keep faces apart than centres and sizes. */
-    const block = (b: Builder, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, glow = false) => b.box(color, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, glow);
-    /** Solid steps standing on `bottom`; a step's top is at the height the hero walks over its middle. */
-    const steps = (b: Builder, f: Flight, bottom: number, tread: readonly [string, string], nosing: string) => {
-      const n = 10, deep = f.run / n, y = FLOOR_HEIGHT[f.floor];
-      for (let i = 0; i < n; i++) {
-        const top = y + (f.rise * (i + 0.5)) / n, z1 = f.foot - i * deep;
-        block(b, tread[i % 2], f.x - half, f.x + half, bottom, top, z1 - deep, z1);
-        block(b, nosing, f.x - half - 0.005, f.x + half + 0.005, top - 0.025, top + 0.012, z1 - 0.045, z1 + 0.008);
-      }
-    };
-    /** Handrails with posts on both sides of a flight that goes up. */
-    const rails = (b: Builder, f: Flight, color: string) => {
-      const y = FLOOR_HEIGHT[f.floor], end = f.foot - f.run;
-      for (const x of [f.x - half + 0.02, f.x + half - 0.02]) {
-        b.rod(color, [x, y + 0.9, f.foot], [x, y + f.rise + 0.9, end], 0.022);
-        for (const k of [0.02, 0.5, 0.98]) b.rod(color, [x, y + f.rise * k - 0.05, f.foot - f.run * k], [x, y + f.rise * k + 0.9, f.foot - f.run * k], 0.016);
-      }
-    };
-
-    // ---- ground floor, up: warm wood into a tall cream shaft with a sunny window at the top ----
-    const behind = c.z0 - 0.1, upEnd = up.foot - up.run - 0.15, face = c.z0 + 0.05;
-    steps(footB, up, -0.05, ['#d39a55', '#c0843f'], '#ffd98a');
-    rails(footB, up, '#ffd27a');
-    for (const x of [-1, 1]) block(footB, '#f2d9a6', up.x + x * side - 0.05, up.x + x * side + 0.05, 0, 4.4, upEnd, behind);
-    block(footB, '#f7e3b5', up.x - side, up.x + side, 0, 4.4, upEnd - 0.1, upEnd);
-    block(footB, '#fff1cf', up.x - side, up.x + side, 4.4, 4.5, upEnd, behind);
-    block(footB, '#f2d9a6', up.x - side, up.x + side, 2.72, 4.4, behind, behind + 0.08);
-    block(footB, '#fff3c4', up.x - 0.3, up.x + 0.3, 2.35, 3.8, upEnd, upEnd + 0.02, true);
-    block(footB, '#c79a4e', up.x - 0.02, up.x + 0.02, 2.35, 3.8, upEnd + 0.02, upEnd + 0.035);
-    block(footB, '#c79a4e', up.x - 0.3, up.x + 0.3, 3.05, 3.09, upEnd + 0.02, upEnd + 0.035);
-    for (const x of [-1, 1]) for (const y of [2.1, 3.3]) block(footB, '#ffd9a0', up.x + x * (half + 0.03) - 0.02, up.x + x * (half + 0.03) + 0.02, y, y + 0.22, behind - 0.7, behind - 0.55, true);
-    // Round the opening: sunny paint, a gold frame with bulbs, a potted plant on each side.
-    for (const x of [-1, 1]) {
-      const near = up.x + x * (half + 0.05), far = up.x + x * (half + 0.42);
-      block(footB, '#e8ad45', Math.min(near, far), Math.max(near, far), 0, 2.7, c.z0 + 0.04, face);
-      block(footB, '#ffd27a', near - 0.035, near + 0.035, 0, 2.3, face, face + 0.04);
-      for (let y = 0.25; y < 2.3; y += 0.3) block(footB, y % 0.6 < 0.3 ? '#fff6d8' : '#ffb65c', near - 0.03, near + 0.03, y, y + 0.06, face + 0.04, face + 0.09, true);
-      const px = up.x + x * (half + 0.24);
-      footB.cyl('#b5603c', 0.1, 0.075, 0.2, px, 0.1, c.z0 + 0.19, 8);
-      for (const [dy, r, color] of [[0.3, 0.13, '#4f9a45'], [0.44, 0.1, '#6cbb52'], [0.55, 0.06, '#8fd36a']] as const) footB.cyl(color, 0, r, 0.18, px, dy, c.z0 + 0.19, 7);
-      for (const [dx, dy] of [[-0.06, 0.4], [0.07, 0.34], [0.01, 0.52]]) block(footB, '#ffe066', px + dx - 0.02, px + dx + 0.02, dy, dy + 0.04, c.z0 + 0.27, c.z0 + 0.3, true);
-    }
-    block(footB, '#ffd27a', up.x - half - 0.08, up.x + half + 0.08, 2.3, 2.36, face, face + 0.04);
-
-    // ---- ground floor, down: cold dark steps into a stone pit and a black passage behind the wall ----
-    const dnEnd = down.foot - down.run - 0.15, deep = -2.8, rim = -0.045;
-    steps(footB, down, deep, ['#46414b', '#38343d'], '#625c68');
-    // A cold edge on each step, fainter the deeper it goes: the dark still reads as stairs.
-    for (let i = 0; i < 8; i++) block(footB, ['#6d7a8a', '#5c6776', '#4c5562', '#3f4651', '#343a43', '#2b3037', '#24282e', '#1e2126'][i], down.x - half + 0.03, down.x + half - 0.03, (down.rise * (i + 0.5)) / 10 + 0.012, (down.rise * (i + 0.5)) / 10 + 0.018, down.foot - (i * down.run) / 10 - 0.045, down.foot - (i * down.run) / 10, true);
-    for (const x of [-1, 1]) {
-      block(footB, '#1f1d24', down.x + x * side - 0.05, down.x + x * side + 0.05, deep, rim, dnEnd, down.foot);
-      block(footB, '#19171d', down.x + x * side - 0.05, down.x + x * side + 0.05, rim, 2.35, dnEnd, behind);
-    }
-    block(footB, '#1f1d24', down.x - side, down.x + side, deep, rim, down.foot, down.foot + 0.1);
-    block(footB, '#121116', down.x - side, down.x + side, deep, 2.35, dnEnd - 0.1, dnEnd);
-    block(footB, '#121116', down.x - side, down.x + side, 2.35, 2.45, dnEnd, behind);
-    block(footB, '#141318', down.x - side, down.x + side, deep - 0.1, deep, dnEnd, down.foot);
-    block(footB, '#6f9a72', down.x - 0.05, down.x + 0.05, 0.15, 0.27, dnEnd, dnEnd + 0.05, true);
-    for (const x of [-1, 1]) {
-      const near = down.x + x * (half + 0.05), far = down.x + x * (half + 0.42), post = down.x + x * (half + 0.07);
-      block(footB, '#221d29', Math.min(near, far), Math.max(near, far), 0, 2.7, c.z0 + 0.04, face);
-      // Old stone blocks round the opening, and an iron rail round the hole.
-      for (let y = 0, i = 0; y < 2.3; y += 0.33, i++) block(footB, i % 2 ? '#3a3640' : '#2d2a33', near - 0.05, near + 0.05, y, y + 0.31, face, face + 0.04);
-      footB.rod('#57525e', [post, 0.9, c.z0 + 0.12], [post, 0.9, down.foot - 0.04], 0.022);
-      for (let z = c.z0 + 0.14; z < down.foot; z += 0.39) footB.rod('#47434e', [post, 0, z], [post, 0.9, z], 0.016);
-    }
-    block(footB, '#3a3640', down.x - half - 0.1, down.x + half + 0.1, 2.3, 2.37, face, face + 0.04);
-
-    // ---- upstairs: the flight down in a pit under the hole in the floor ----
-    const y2 = FLOOR_HEIGHT.upper, pit = y2 - 1.8, lip = y2 - 0.045, top = upper.foot - upper.run - 0.1;
-    steps(upperB, upper, pit, ['#e2c79a', '#d3b583'], '#fff0c8');
-    for (const x of [-1, 1]) block(upperB, '#8d7358', upper.x + x * side - 0.05, upper.x + x * side + 0.05, pit, lip, top, upper.foot);
-    block(upperB, '#8d7358', upper.x - side, upper.x + side, pit, lip, top - 0.1, top);
-    block(upperB, '#8d7358', upper.x - side, upper.x + side, pit, lip, upper.foot, upper.foot + 0.1);
-    block(upperB, '#6f5943', upper.x - side, upper.x + side, pit - 0.1, pit, top, upper.foot);
-    block(upperB, '#ffd9a0', upper.x - 0.14, upper.x + 0.14, y2 - 0.5, y2 - 0.38, top, top + 0.03, true);
-
-    // ---- cellar: the flight up into a black doorway in the stairwell's end wall ----
-    const y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run;
-    steps(lowerB, cellar, y0 - 0.05, ['#4a4038', '#3d352e'], '#6b5a45');
-    rails(lowerB, cellar, '#57525e');
-    block(lowerB, '#050407', cellar.x - half - 0.05, cellar.x + half + 0.05, y0, y0 + 2.75, wall - 0.04, wall - 0.02);
-    block(lowerB, '#8a6a3a', cellar.x - 0.07, cellar.x + 0.07, y0 + 2.28, y0 + 2.38, wall - 0.02, wall + 0.02, true);
-    lowerB.cyl('#6f7d82', 0.04, 0.04, 2.8, STAIRWELL.x1 - 0.18, y0 + 1.4, STAIRWELL.z0 + 0.18, 6);
-
-    lowerB.build(this.lower, false); upperB.build(this.upper, false); footB.build(this.foot, false);
+    const y2 = FLOOR_HEIGHT.upper, y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run, face = LOOP.corridor.z0 + 0.05;
+    const built = ++this.built;
+    void import('./stairshaft').then(({ groundStairs, otherStairs }) => { if (built !== this.built) return; groundStairs(this.pack, this.foot); otherStairs(this.pack, this.lower, this.upper); });
     const atlas = this.atlas ?? plaqueAtlas(STAIR_LABELS), signs = (to: THREE.Group, list: Plaque[]) => to.add(new THREE.Mesh(plaquesGeometry(list, atlas), this.plaqueMaterial));
     signs(this.lower, [{ text: 'ПІДВАЛ', x: cellar.x, y: y0 + 2.55, z: wall + 0.03, w: 0.8, h: 0.24, facing: 1 }]);
     signs(this.upper, [{ text: '2 ПОВЕРХ', x: upper.x, y: y2 + 2.25, z: STAIRWELL.z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }]);
@@ -453,7 +367,6 @@ export class InteriorWorld {
       { text: 'ПІДВАЛ', x: down.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
     ]);
     // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
-    const built = ++this.built;
     void import('./stairdecor').then(({ stairDecor }) => {
       if (built !== this.built) return;
       const d = stairDecor();

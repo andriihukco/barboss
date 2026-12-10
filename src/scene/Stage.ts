@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY, WC } from '../game/layout';
-import { FLOOR_HEIGHT, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
+import { FLOOR_HEIGHT, coilAxis, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T, Z0 } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
 import { MAZE_H, MAZE_Y, cellAt, lensWalls } from '../game/maze';
@@ -92,6 +92,9 @@ export class Stage {
   fixed: { pos: THREE.Vector3; at: THREE.Vector3; full?: boolean; fov?: number } | null = null;
   /** The flight the hero is walking: the lens stands in front of it and watches them go, so it never passes through a wall or a floor. */
   stairs: Flight | null = null;
+  private stairShot = new THREE.Vector3();
+  private stairCam = new THREE.Vector3();
+  private stairsFresh = true;
   /** In Задзеркалля: the fog closes in and takes the colour of the room; the lens stops at the rooms' real walls. */
   maze: { fog: THREE.Color } | null = null;
   /** Behind the maze: space. Wherever the built rooms end, a doorway opens onto stars instead of black. */
@@ -309,7 +312,13 @@ export class Stage {
       if (this.mode === 'edit' || this.shot === 'sing' || this.shot === 'piano') this.camera.position.lerp(to, snap || damp(5, dt)); else this.camera.position.copy(to);
       // The stairs' own shot: from the bay (or the stairwell's door), watching the hero walk the flight.
       const f = this.stairs;
-      if (f) this.camera.position.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
+      if (f) {
+        // A coil leaves the bay behind the wall: from there the lens hangs by the axis, above the hero, and turns with them.
+        const ax = coilAxis(f), inside = !!ax && p.z < f.foot - 1.6;
+        const to = inside ? this.stairShot.set(ax.x - (p.z - ax.z) * 0.4, p.y + 1.1, ax.z + (p.x - ax.x) * 0.4) : this.stairShot.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
+        if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 5 : 20, dt));
+        this.camera.position.copy(this.stairCam);
+      } else this.stairsFresh = true;
       this.camera.lookAt(this.target);
     }
     this.snap = false;
