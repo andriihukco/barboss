@@ -34,7 +34,6 @@ import { ALL_GOALS, Guide, Rules, nextGoal, readGuide, readRules, saveGuide, sav
 import { LAST, firstGap, type Step } from './ui/onboardSteps';
 import { Welcome, type Beat } from './ui/Welcome';
 import { AdView, BidForm } from './ui/Ads';
-import { InfoBoard } from './ui/InfoBoard';
 import { Account } from './ui/Account';
 import { SignIn } from './ui/SignIn';
 import { MicGate } from './ui/MicGate';
@@ -95,6 +94,7 @@ import './ui/volume.css';
 // The piano opens only at the piano.
 const PuzzleScreen = lazy(() => import('./ui/PuzzlePlay'));
 const Onboard = lazy(() => import('./ui/Onboard').then((m) => ({ default: m.Onboard })));
+const InfoBoard = lazy(() => import('./ui/InfoBoard').then((m) => ({ default: m.InfoBoard })));
 const Party = lazy(() => import('./ui/Party').then((m) => ({ default: m.Party })));
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Cameras = lazy(() => import('./ui/Cameras').then((m) => ({ default: m.Cameras })));
@@ -801,7 +801,7 @@ export default function App() {
       {live && hud?.over?.done && <Summary cause={hud.over.cause} run={track.get()} onAgain={() => engine.current?.revive()} />}
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
-      {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} />}
+      {open?.type === 'plan' && <Suspense fallback={null}><InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} /></Suspense>}
       {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} email={email} onEmail={setEmail} telegram={{ ...tgRow, share: details.share_socials, onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && profile?.tg_id == null} />}
       {micGate && <div className="absolute inset-0 z-40"><MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} /></div>}
