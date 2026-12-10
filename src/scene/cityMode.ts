@@ -39,9 +39,14 @@ export class CityMode {
     this.ride.updateCamera(this.cam, dt);
   }
 
-  /** Draw the city using the Engine's shared renderer (never creates its own). */
+  /** Draw the city using the Engine's shared renderer (never creates its own).
+   *  Disables tone mapping for the duration: the city uses vertex colours with
+   *  Lambert shading and does not need HDR compression. */
   render(renderer: THREE.WebGLRenderer): void {
+    const savedToneMapping = renderer.toneMapping;
+    renderer.toneMapping = THREE.NoToneMapping;
     renderer.render(this.scene, this.cam);
+    renderer.toneMapping = savedToneMapping;
   }
 
   resize(w: number, h: number): void {

@@ -80,8 +80,8 @@ export class CityRide {
   // Camera
   private camX = -CAM_BACK; private camZ = 0;
 
-  // Rider visual
-  private readonly riderMesh: THREE.Mesh;
+  // Rider visual (procedural bike silhouette — no Pack dependency)
+  private readonly riderMesh: THREE.Group;
   private readonly groundMesh: THREE.Mesh;
 
   // Tile streaming
@@ -132,12 +132,36 @@ export class CityRide {
     this.groundMesh.receiveShadow = true;
     this.root.add(this.groundMesh);
 
-    // ---- rider placeholder (box, ~bike silhouette) --------------------------
-    this.riderMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.9, 1.8),
-      new THREE.MeshLambertMaterial({ color: color.cherry }),
-    );
-    this.riderMesh.position.y = 0.45;
+    // ---- rider: procedural bicycle silhouette (no Pack dependency) -----------
+    // Frame colour: near-black; rider colour: cherry. No shared materials needed.
+    const frameMat = new THREE.MeshLambertMaterial({ color: '#1a1a24' });
+    const riderMat = new THREE.MeshLambertMaterial({ color: color.cherry });
+    const wheelGeo = new THREE.TorusGeometry(0.33, 0.045, 7, 18);
+    const makeWheel = (): THREE.Mesh => {
+      const m = new THREE.Mesh(wheelGeo, frameMat);
+      m.rotation.x = Math.PI / 2; // stand upright
+      return m;
+    };
+    const wheelF = makeWheel(); wheelF.position.set(0, 0.33, 0.56);
+    const wheelR = makeWheel(); wheelR.position.set(0, 0.33, -0.56);
+    // Frame: thin tall box connecting the two axles
+    const frameFwd = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 1.12), frameMat);
+    frameFwd.position.set(0, 0.56, 0);
+    // Handlebar crossbar
+    const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.055, 0.055), frameMat);
+    handlebar.position.set(0, 0.94, 0.56);
+    // Saddle
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.28), frameMat);
+    saddle.position.set(0, 0.90, -0.14);
+    // Rider body (small rounded box above the saddle)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.46, 0.22), riderMat);
+    body.position.set(0, 1.22, -0.08);
+    // Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), riderMat);
+    head.position.set(0, 1.56, 0.06);
+
+    this.riderMesh = new THREE.Group();
+    this.riderMesh.add(wheelF, wheelR, frameFwd, handlebar, saddle, body, head);
     this.root.add(this.riderMesh);
 
     // ---- tile manager -------------------------------------------------------
@@ -278,8 +302,14 @@ export class CityRide {
   /** Free all GPU resources and clear the root group. */
   dispose(): void {
     this.mgr.dispose();
-    this.riderMesh.geometry.dispose();
-    (this.riderMesh.material as THREE.Material).dispose();
+    // Dispose every mesh inside the procedural rider group.
+    this.riderMesh.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        if (Array.isArray(o.material)) o.material.forEach((m: THREE.Material) => m.dispose());
+        else (o.material as THREE.Material).dispose();
+      }
+    });
     this.groundMesh.geometry.dispose();
     (this.groundMesh.material as THREE.Material).dispose();
     this.root.clear();
@@ -291,7 +321,7 @@ export class CityRide {
   private _rtx(): number { return Math.floor(this.px / TILE_SIZE_M); }
 
   private _syncRiderMesh(): void {
-    this.riderMesh.position.set(this.px, 0.45, this.pz);
+    this.riderMesh.position.set(this.px, 0, this.pz);
     this.riderMesh.rotation.y = this.yaw;
   }
 }

@@ -991,6 +991,8 @@ export class Engine {
   private async enterCity(): Promise<void> {
     if (this.cityEntering || this.cityMode) return;
     this.cityEntering = true;
+    // Clear any stale bar hint immediately (100 ms local response).
+    this.cb.onHint('');
     // Barrier ripple + sound first (100 ms response), then veil.
     this.bump(this.player.yaw);
     cityConfirm();
