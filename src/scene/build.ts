@@ -9,7 +9,7 @@ export const solidMaterial = new THREE.MeshLambertMaterial({ vertexColors: true 
 export const streetMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
 /** The high tier lifts shiny parts (chrome, brass, varnished tops) out of the merged mesh into real materials that catch the room's light. */
 export const metalMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.34 });
-export const varnishMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.3 });
+export const varnishMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.42 });
 /** Follow the day's tint of `solidMaterial`, so the shiny parts darken and warm with the rest. */
 export const tintShine = (): void => { metalMaterial.color.copy(solidMaterial.color); varnishMaterial.color.copy(solidMaterial.color); };
 const METAL = /^(metal|chrome|steel|brass|iron|pewter|gilt|tap)/, VARNISH = /^topMid$/;
