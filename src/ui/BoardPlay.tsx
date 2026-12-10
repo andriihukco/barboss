@@ -53,6 +53,22 @@ export function BoardPlay({ game, state, side, mine, onMove, still }: BoardPlayP
 }
 export default BoardPlay;
 
+/** On a board whose cells are smaller than a finger, a first press only aims and the second one plays, so a wrong cell is never one slip away. */
+function useAim(across: number, state: unknown) {
+  const [box, ref] = useState<HTMLDivElement | null>(null), [dense, setDense] = useState(false), [aim, setAim] = useState<number | null>(null);
+  useEffect(() => {
+    if (!box) return;
+    const look = () => setDense(Math.min(box.clientWidth, box.clientHeight) / across < 38);
+    const watch = new ResizeObserver(look); watch.observe(box); look();
+    return () => watch.disconnect();
+  }, [box, across]);
+  useEffect(() => { setAim(null); }, [state]);
+  /** What a press on `i` does: aim first when the cells are small, play when it is the aimed one. */
+  const press = (i: number, play: () => void) => (dense && aim !== i ? () => setAim(i) : () => { setAim(null); play(); });
+  return { ref, dense, aim, press };
+}
+const AIM = 'Торкніться, щоб прицілитися, ще раз — щоб піти. ';
+
 const Note = ({ still, children }: { still?: boolean; children: React.ReactNode }) => (still ? null : <p className="bp-note" role="status">{children}</p>);
 
 /** An 8×8 board seen from the player's own side. */
@@ -120,17 +136,17 @@ function Checkers({ s, side, mine, still, send, sent }: Props<CheckersState>) {
 }
 
 function Grid({ s, side, mine, still, send, sent, reversi }: Props<GridState> & { reversi: boolean }) {
-  const legal = reversi && mine ? reversiMoves(s, side) : [];
+  const a = useAim(s.n, s), legal = reversi && mine ? reversiMoves(s, side) : [];
   return (
     <>
-      <div className="bp-fit"><div className={reversi ? 'bp-grid bp-reversi' : 'bp-grid bp-gomoku'} style={{ gridTemplateColumns: `repeat(${s.n}, 1fr)` }}>{s.cells.map((v, i) => {
-        const piece = v ? <i className="bp-stone" data-white={v === 2} aria-hidden /> : null;
-        const press = mine && !v && (!reversi || legal.includes(i)) ? () => send({ at: i }, i) : undefined;
-        const data = { 'data-last': s.last.includes(i), 'data-target': reversi && !!press, 'data-wait': sent === i };
+      <div className="bp-fit" ref={a.ref}><div className={reversi ? 'bp-grid bp-reversi' : 'bp-grid bp-gomoku'} style={{ gridTemplateColumns: `repeat(${s.n}, 1fr)` }}>{s.cells.map((v, i) => {
+        const aimed = a.aim === i, piece = v ? <i className="bp-stone" data-white={v === 2} aria-hidden /> : aimed ? <i className="bp-stone" data-white={side === 1} data-ghost aria-hidden /> : null;
+        const press = mine && !v && (!reversi || legal.includes(i)) ? a.press(i, () => send({ at: i }, i)) : undefined;
+        const data = { 'data-last': s.last.includes(i), 'data-target': reversi && !!press, 'data-wait': sent === i, 'data-aim': aimed };
         return still ? <span key={i} className="bp-cell" {...data}>{piece}</span>
           : <button key={i} className="bp-cell" {...data} disabled={!press} onClick={press} aria-label={`Ряд ${Math.floor(i / s.n) + 1}, стовпець ${(i % s.n) + 1}${v ? `, ${v === 1 ? 'чорна' : 'біла'}` : ''}`}>{piece}</button>;
       })}</div></div>
-      <Note still={still}>Ваші фішки {side === 0 ? 'чорні' : 'білі'}{reversi ? `. Рахунок ${discs(s, side)}:${discs(s, side === 0 ? 1 : 0)}` : ''}</Note>
+      <Note still={still}>{mine && a.dense ? AIM : ''}Ваші фішки {side === 0 ? 'чорні' : 'білі'}{reversi ? `. Рахунок ${discs(s, side)}:${discs(s, side === 0 ? 1 : 0)}` : ''}</Note>
     </>
   );
 }
@@ -138,30 +154,30 @@ function Grid({ s, side, mine, still, send, sent, reversi }: Props<GridState> & 
 /** A hexagon of radius 10 standing on a corner. */
 const HEXAGON = '0,-10 8.66,-5 8.66,5 0,10 -8.66,5 -8.66,-5';
 function Hex({ s, side, mine, still, send, sent }: Props<GridState>) {
-  const n = s.n, x = (r: number, c: number) => 17.32 * (c + r / 2), y = (r: number) => 15 * r;
+  const n = s.n, a = useAim(n * 1.5, s), x = (r: number, c: number) => 17.32 * (c + r / 2), y = (r: number) => 15 * r;
   const edge = (pts: [number, number][]) => pts.map(([a, b]) => `${a},${b}`).join(' ');
   return (
     <>
-      <div className="bp-fit">
+      <div className="bp-fit" ref={a.ref}>
         <svg className="bp-hex" viewBox={`-16 -18 ${x(n - 1, n - 1) + 32} ${y(n - 1) + 36}`} role={still ? 'img' : 'group'} aria-label="Дошка гексу">
           <polyline className="bp-edge" data-side="0" points={edge([[x(0, 0) - 9, y(0) - 11], [x(0, n - 1) + 9, y(0) - 11]])} />
           <polyline className="bp-edge" data-side="0" points={edge([[x(n - 1, 0) - 9, y(n - 1) + 11], [x(n - 1, n - 1) + 9, y(n - 1) + 11]])} />
           <polyline className="bp-edge" data-side="1" points={edge([[x(0, 0) - 13, y(0)], [x(n - 1, 0) - 13, y(n - 1)]])} />
           <polyline className="bp-edge" data-side="1" points={edge([[x(0, n - 1) + 13, y(0)], [x(n - 1, n - 1) + 13, y(n - 1)]])} />
           {s.cells.map((v, i) => {
-            const r = Math.floor(i / n), c = i % n, can = mine && !v, press = () => can && send({ at: i }, i);
+            const r = Math.floor(i / n), c = i % n, can = mine && !v, press = a.press(i, () => send({ at: i }, i));
             return (
-              <g key={i} transform={`translate(${x(r, c)} ${y(r)})`} className="bp-hexcell" data-v={v} data-last={s.last.includes(i)} data-wait={sent === i}
+              <g key={i} transform={`translate(${x(r, c)} ${y(r)})`} className="bp-hexcell" data-v={v} data-last={s.last.includes(i)} data-wait={sent === i} data-aim={a.aim === i}
                 {...(can ? { role: 'button', tabIndex: 0, 'aria-label': `Ряд ${r + 1}, стовпець ${c + 1}`, onClick: press, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } } } : {})}>
                 <polygon points={HEXAGON} />
                 {/* The second player's hexes carry a ring, so colour is not the only sign. */}
-                {v === 2 && <circle r="3.6" />}
+                {(v === 2 || (a.aim === i && side === 1)) && <circle r="3.6" />}
               </g>
             );
           })}
         </svg>
       </div>
-      <Note still={still}>{side === 0 ? 'Ви з’єднуєте верх і низ (червоні)' : 'Ви з’єднуєте лівий і правий край (сині з кільцем)'}</Note>
+      <Note still={still}>{mine && a.dense ? AIM : ''}{side === 0 ? 'Ви з’єднуєте верх і низ (червоні)' : 'Ви з’єднуєте лівий і правий край (сині з кільцем)'}</Note>
     </>
   );
 }
@@ -188,13 +204,13 @@ function Kalah({ s, side, mine, still, send, sent }: Props<KalahState>) {
   );
 }
 
-function Waters({ s, owner, viewer, still, big, press, sent }: { s: SeaState; owner: Side; viewer: Side; still?: boolean; big?: boolean; press?: (at: number) => void; sent: number | null }) {
+function Waters({ s, owner, viewer, still, big, press, sent, aim }: { s: SeaState; owner: Side; viewer: Side; still?: boolean; big?: boolean; press?: (at: number) => void; sent: number | null; aim?: number | null }) {
   const shooter = owner === 0 ? 1 : 0, fired = s.shots[shooter], ships = s.ships[owner], own = owner === viewer;
   return (
     <div className="bp-waters" data-big={big} aria-label={own ? 'Ваш флот' : 'Води суперника'} role="group">
       {Array.from({ length: SEA * SEA }, (_, i) => {
         const ship = ships.find((x) => x.includes(i)), shot = fired.includes(i), state = shot ? (ship && sunk(ship, fired) ? 'sunk' : s.hits[shooter].includes(i) ? 'hit' : 'miss') : ship ? 'ship' : 'water';
-        const data = { className: 'bp-sea', 'data-at': state, 'data-last': s.last[0] === i && s.last[1] === shooter, 'data-wait': sent === i };
+        const data = { className: 'bp-sea', 'data-at': state, 'data-last': s.last[0] === i && s.last[1] === shooter, 'data-wait': sent === i, 'data-aim': aim === i };
         if (still || !big) return <span key={i} {...data} />;
         const can = !!press && !shot;
         return <button key={i} {...data} disabled={!can} onClick={() => press!(i)} aria-label={`${'АБВГДЕЖЗИК'[i % SEA]}${Math.floor(i / SEA) + 1}: ${{ water: 'не стріляли', ship: 'корабель', miss: 'мимо', hit: 'влучання', sunk: 'потоплено' }[state]}`} />;
@@ -204,7 +220,7 @@ function Waters({ s, owner, viewer, still, big, press, sent }: { s: SeaState; ow
 }
 
 function Sea({ s, side, mine, still, send, sent }: Props<SeaState>) {
-  const foe = (1 - side) as Side;
+  const foe = (1 - side) as Side, a = useAim(SEA, s);
   if (still) return <div className="bp-fit"><Waters s={s} owner={side} viewer={side} still big sent={null} /></div>;
   if (s.setup) return (
     <>
@@ -220,9 +236,9 @@ function Sea({ s, side, mine, still, send, sent }: Props<SeaState>) {
   const hit = s.hits.some((h) => h.includes(s.last[0]));
   return (
     <div className="bp-battle">
-      <div className="bp-fit"><Waters s={s} owner={foe} viewer={side} big press={myTurn ? (at) => send({ at }, at) : undefined} sent={sent} /></div>
+      <div className="bp-fit" ref={a.ref}><Waters s={s} owner={foe} viewer={side} big press={myTurn ? (at) => a.press(at, () => send({ at }, at))() : undefined} sent={sent} aim={a.aim} /></div>
       <div className="bp-own"><Waters s={s} owner={side} viewer={side} sent={null} /><small>Ваш флот</small></div>
-      <Note>{s.last.length ? (hit ? 'Влучання. ' : 'Мимо. ') : ''}{s.winner !== null ? '' : myTurn ? 'Стріляйте' : 'Стріляє суперник'}</Note>
+      <Note>{s.last.length ? (hit ? 'Влучання. ' : 'Мимо. ') : ''}{s.winner !== null ? '' : myTurn ? (a.dense ? 'Торкніться, щоб прицілитися, ще раз — щоб вистрілити' : 'Стріляйте') : 'Стріляє суперник'}</Note>
     </div>
   );
 }

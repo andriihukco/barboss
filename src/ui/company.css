@@ -86,3 +86,12 @@
 .company-choices[data-row='true'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .company-choices[data-row='true'] button { justify-content: center; padding-inline: 4px; }
 .company-choices[data-row='true'] button { padding-inline: 0; overflow-wrap: normal; font-size: 15px; }
+
+/* A lying phone: the letter keys spread over more columns, so the keyboard and the answer field fit together. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .company-grid[data-cols='7'] { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 4px; }
+  .company-grid[data-cols='7'] li > * { min-height: 44px; }
+  .company-card b { font-size: 24px; }
+  .company { gap: 6px; padding: 8px 12px; }
+  .company-card { padding: 8px; }
+}
