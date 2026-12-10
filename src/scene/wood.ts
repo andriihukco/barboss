@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { seededRandom } from '../models/look';
-import { planks } from './textures';
 
 /** One repeat is 2 m by 2 m. */
 const SIZE = 1024, ROWS = 10, ROW = SIZE / ROWS;
@@ -73,20 +72,6 @@ const tex = (el: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
   return t;
 };
 
-/** Runs `fn` when the browser has nothing else to do (or soon after, where it has no idle time to report). */
-const later = (fn: () => void): void => { if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 600); };
-
-/**
- * Oak boards with grain, knots and gaps, and a varnish. Made once, on the high tier only.
- * It starts as the plain boards with a flat normal map, so the first picture does not wait for the grain; the grain is painted
- * in two idle slices and swapped in. Both stages use the same textures slots, so the shader does not change and nothing recompiles.
- */
-export function oakFloor(): THREE.MeshStandardMaterial {
-  const flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); flat.needsUpdate = true;
-  const m = new THREE.MeshStandardMaterial({ map: planks(), normalMap: flat, roughness: 0.6, metalness: 0 });
-  later(() => {
-    const old = m.map; m.map = tex(paint('colour'), true); old?.dispose();
-    later(() => { const t = tex(normals(paint('height'), 3.2), false); m.normalMap = t; flat.dispose(); });
-  });
-  return m;
-}
+/** The oak colour map and its normal map, painted here so that none of this code is in the first-screen download. */
+export const oakColour = (): THREE.CanvasTexture => tex(paint('colour'), true);
+export const oakNormal = (): THREE.CanvasTexture => tex(normals(paint('height'), 3.2), false);
