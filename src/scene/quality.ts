@@ -19,12 +19,15 @@ function guess(): Tier {
   return touch && Math.min(screen.width, screen.height) < 480 && (nav.hardwareConcurrency ?? 4) < 8 ? 'low' : 'high';
 }
 
+/** The tier a choice gives on this device (what `auto` would pick, or the forced one). */
+export const resolve = (p: Pref): Tier => (p === 'auto' ? guess() : p);
+
 let cached: Tier | null = null;
 /** The tier for this page load. It is read once, so every material of a load agrees; a change applies on the next load. */
 export function tier(): Tier {
   if (cached) return cached;
   const p = readPref();
-  return (cached = p === 'auto' ? guess() : p);
+  return (cached = resolve(p));
 }
 
 /** Soft room light for the materials that can use it (standard and physical ones): metal and varnish get something to reflect. */
