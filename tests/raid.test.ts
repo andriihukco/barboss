@@ -345,7 +345,7 @@ test('an invitation expires, and a full team takes nobody more', () => {
 
 test('a team that queues alone starts after the wait, together, in one raid; nobody starts early', () => {
   const b = bar(), a = b.person('a'), c = b.person('c'), z = b.person('z');
-  a.say({ t: 'rq', do: 'invite', to: 'c' }); c.say({ t: 'rq', do: 'yes' });
+  a.say({ t: 'rq', do: 'invite', to: 'c' }); c.say({ t: 'rq', do: 'yes' }); c.say({ t: 'rq', do: 'ready' });
   a.say({ t: 'rq', do: 'queue' });
   assert.equal(a.last('rt').team.queued, true);
   assert.ok(a.last('rt').team.wait > 44_000);
@@ -383,7 +383,7 @@ test('two teams that queue go in at different starts of the same raid; four team
 
 test('leaving: the lead passes to the next, an empty team ends, and a leaver who was alone in the queue stops it', () => {
   const b = bar(), a = b.person('a'), c = b.person('c');
-  a.say({ t: 'rq', do: 'invite', to: 'c' }); c.say({ t: 'rq', do: 'yes' });
+  a.say({ t: 'rq', do: 'invite', to: 'c' }); c.say({ t: 'rq', do: 'yes' }); c.say({ t: 'rq', do: 'ready' });
   a.say({ t: 'rq', do: 'queue' });
   a.say({ t: 'rq', do: 'leave' });
   assert.equal(a.last('rt').team, null);
@@ -399,6 +399,28 @@ test('leaving: the lead passes to the next, an empty team ends, and a leaver who
   x.say({ t: 'rq', do: 'invite', to: 'y' }); y.say({ t: 'rq', do: 'yes' });
   e.halls.leave(y.m);
   assert.deepEqual(x.last('rt').team.members.map((q: Any) => q.id), ['x']);
+});
+
+test('the ready check: the leader cannot queue until every member is ready; members show their faces and readiness; nothing changes once queued', () => {
+  const b = bar(), a = b.person('a'), c = b.person('c');
+  a.say({ t: 'rq', do: 'invite', to: 'c' }); c.say({ t: 'rq', do: 'yes' });
+  const mate = (who: Any, id: string) => who.last('rt').team.members.find((q: Any) => q.id === id);
+  assert.equal(mate(a, 'a').ready, true, 'the leader always counts as ready');
+  assert.equal(mate(a, 'c').ready, false); assert.ok('look' in mate(a, 'c'), 'the card needs a look to draw a face');
+  a.say({ t: 'rq', do: 'queue' });
+  assert.equal(a.last('rt').note, 'unready'); assert.equal(a.last('rt').team.queued, false);
+  c.say({ t: 'rq', do: 'ready' });
+  assert.equal(mate(a, 'c').ready, true);
+  c.say({ t: 'rq', do: 'unready' });
+  assert.equal(mate(a, 'c').ready, false);
+  c.say({ t: 'rq', do: 'ready' });
+  a.say({ t: 'rq', do: 'queue' });
+  assert.equal(a.last('rt').team.queued, true);
+  c.say({ t: 'rq', do: 'unready' });
+  assert.equal(mate(a, 'c').ready, true, 'a queued team keeps its ready check');
+  // The leader's own word is ignored, and a team of one needs nobody's.
+  a.say({ t: 'rq', do: 'unready' });
+  assert.equal(mate(a, 'a').ready, true);
 });
 
 test('somebody in a raid cannot make a team or queue', () => {

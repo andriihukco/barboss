@@ -1,27 +1,35 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { DEFAULT_APPEARANCE } from '../models/look';
 import { RaidBench, RaidDoor, RaidInvite, RaidLobby, type LobbyView } from './RaidLobby';
 
 const no = () => undefined;
 const base: LobbyView = { you: 'a', team: null, invite: null, near: null, note: null, until: 0 };
-const team = (over: object = {}) => ({ lead: 'a', members: [{ id: 'a', nick: 'Орест' }, { id: 'b', nick: 'Марта' }], queued: false, wait: 0, teams: 0, size: 4, ...over });
-const meta = { title: 'Задзеркалля/Лобі рейду', component: RaidLobby, decorators: [(S) => <div style={{ position: 'relative', height: 560, background: '#6d7480' }}><S /></div>], args: { v: base, onAct: no, onClose: no } } satisfies Meta<typeof RaidLobby>;
+const look = { ...DEFAULT_APPEARANCE };
+const who = (id: string, nick: string, ready = true) => ({ id, nick, look, ready });
+const team = (over: object = {}) => ({ lead: 'a', members: [who('a', 'Орест'), who('b', 'Марта', false)], queued: false, wait: 0, teams: 0, size: 4, ...over });
+const meta = { title: 'Задзеркалля/Лобі рейду', component: RaidLobby, decorators: [(S) => <div style={{ position: 'relative', width: 'min(480px, 100vw)', height: 640, background: '#6d7480' }}><S /></div>], args: { v: base, onAct: no, onClose: no } } satisfies Meta<typeof RaidLobby>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Nobody in a team yet: search alone, or gather a team. */
+/** Nobody in a team yet: the rules in three tiles, and the choice to search alone or gather a team. */
 export const Default: Story = {};
 export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
-/** The leader asked who is in the bar; the list is on its way. */
-export const Loading: Story = { args: { v: { ...base, team: team(), near: null } }, render: (a) => <RaidLobby {...a} v={{ ...a.v }} /> };
-/** A refusal: the team is full. */
-export const Error: Story = { args: { v: { ...base, team: team({ members: ['a', 'b', 'c', 'd'].map((id) => ({ id, nick: `Гравець ${id}` })) }), note: 'full' } } };
+/** The leader opened the list of people in the bar and it is on its way. */
+export const Loading: Story = { args: { asking: true, v: { ...base, team: team(), near: null } } };
+/** A refusal: not everybody is ready. */
+export const Error: Story = { args: { v: { ...base, team: team(), note: 'unready' } } };
 /** Nobody free in the bar to ask. */
-export const Empty: Story = { args: { v: { ...base, team: team(), near: [] } } };
+export const Empty: Story = { args: { asking: true, v: { ...base, team: team(), near: [] } } };
+/** The list of people to ask, one of them already asked. */
+export const Near: Story = { args: { asking: true, v: { ...base, team: team(), near: [{ id: 'x', nick: 'Яринка', look }, { id: 'y', nick: 'Тарас', look }] } } };
+/** The leader waits for Марта: the main button is off and says why. */
 export const TeamOfTwo: Story = { args: { v: { ...base, team: team() } } };
-export const Queued: Story = { args: { v: { ...base, team: team({ queued: true, wait: 31_000, teams: 2 }), until: Date.now() + 31_000 } } };
-/** A member sees who leads and waits. */
+export const AllReady: Story = { args: { v: { ...base, team: team({ members: [who('a', 'Орест'), who('b', 'Марта'), who('c', 'Яринка')] }) } } };
+export const Queued: Story = { args: { v: { ...base, team: team({ members: [who('a', 'Орест'), who('b', 'Марта')], queued: true, wait: 31_000, teams: 2 }), until: Date.now() + 31_000 } } };
+/** A member who is not ready: the main button is «Готовий». */
 export const Member: Story = { args: { v: { ...base, you: 'b', team: team() } } };
+export const MemberReady: Story = { args: { v: { ...base, you: 'b', team: team({ members: [who('a', 'Орест'), who('b', 'Марта')] }) } } };
 
 const AtDoor = ({ children }: { children: React.ReactNode }) => <div style={{ position: 'relative', height: 200, background: '#6d7480' }}>{children}</div>;
 /** The door in the bar: a door icon and a word. */

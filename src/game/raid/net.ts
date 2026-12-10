@@ -31,7 +31,8 @@ export const KIND_OF: Record<string, MonsterKind> = { c: 'crawler', s: 'spitter'
 export type { ItemKind };
 
 /** A person in a team. */
-export interface RaidMate { id: string; nick: string }
+/** A person in a team or in the bar. `look` draws their face; `ready` is the team's ready check (the leader always is). */
+export interface RaidMate { id: string; nick: string; look?: unknown; ready?: boolean }
 /**
  * The team of this player and the queue, as the server last said it. `wait` is the milliseconds until the raid starts once the team is queued
  * (the browser counts it down itself), `teams` how many teams are queued now. `near` is the people in the bar who can be asked, sent when it was asked for.
@@ -44,5 +45,5 @@ export interface RaidLobbyMsg {
   invite: { from: string; nick: string } | null;
   near?: RaidMate[];
   /** A short reason for something that did not happen (see the copy in the browser). */
-  note?: 'full' | 'gone' | 'busy' | 'late' | 'lead' | 'declined' | 'left';
+  note?: 'full' | 'gone' | 'busy' | 'late' | 'lead' | 'declined' | 'left' | 'unready';
 }

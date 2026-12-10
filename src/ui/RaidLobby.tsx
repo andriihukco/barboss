@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { RaidLobbyMsg, RaidMate } from '../game/raid/net';
 import { BENCH_COST, BENCH_ITEMS, BENCH_MAX, BENCH_NAME, BENCH_TEXT, type BenchItem, type RaidGear } from '../game/raid/bench';
+import type { Appearance } from '../models/look';
+import { Screen } from './Modals';
+import { EmptyCard, PlayerCard } from './RaidCards';
+import { IconButton } from './RaidKit';
 import { RaidIcon } from './RaidIcons';
+import { Shot } from './Shot';
 import './raid.css';
 
-export type LobbyAct = 'team' | 'who' | 'invite' | 'yes' | 'no' | 'queue' | 'unqueue' | 'leave' | 'kick';
+export type LobbyAct = 'team' | 'who' | 'invite' | 'yes' | 'no' | 'queue' | 'unqueue' | 'leave' | 'kick' | 'ready' | 'unready';
 /** What the lobby shows: the last `rt` from the server, with the moment the queue will start by this device's clock. */
 export interface LobbyView {
   you: string; team: RaidLobbyMsg['team']; invite: RaidLobbyMsg['invite'];
@@ -13,7 +18,7 @@ export interface LobbyView {
 }
 export const NOTES: Record<NonNullable<RaidLobbyMsg['note']>, string> = {
   full: 'Команда повна або вже шукає рейд', gone: 'Гравець уже пішов з бару', busy: 'Гравець уже в команді або має запрошення',
-  late: 'Запрошення вже не діє', lead: 'Запрошує лише ведучий', declined: 'Гравець відмовився', left: 'Вас прибрали з команди',
+  late: 'Запрошення вже не діє', unready: 'Не всі в команді готові', lead: 'Запрошує лише ведучий', declined: 'Гравець відмовився', left: 'Вас прибрали з команди',
 };
 const clock = (ms: number): string => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -27,49 +32,70 @@ function useWait(until: number, on: boolean): number {
 /** An invitation to a team: always on top, whatever else is open. */
 export function RaidInvite({ from, onYes, onNo }: { from: string; onYes: () => void; onNo: () => void }) {
   return (
-    <div className="raid-invite" role="alertdialog" aria-label={`${from} кличе в рейд`}>
-      <p><b>{from}</b> кличе в рейд</p>
-      <div><button className="btn btn-primary" onClick={onYes}>Прийняти</button><button className="btn" onClick={onNo}>Відхилити</button></div>
+    <div className="panel raid-invite" role="alertdialog" aria-label={`${from} кличе в рейд`}>
+      <p><RaidIcon name="door" size={28} /><span><b>{from}</b> кличе в рейд</span></p>
+      <div><IconButton icon="check" label="Прийняти" tone="primary" onClick={onYes} /><IconButton icon="close" label="Відхилити" onClick={onNo} /></div>
     </div>
   );
 }
 
-/** The raid lobby, a sheet over the bar: make or join a team, ask people, wait for the start. One primary action in each state. */
-export function RaidLobby({ v, onAct, onClose, bench }: { v: LobbyView; onAct: (a: LobbyAct, to?: string) => void; onClose: () => void; bench?: BenchProps }) {
-  const t = v.team, free = (v.near ?? []).filter((m) => !v.team?.members.some((x) => x.id === m.id)), lead = t?.lead === v.you, queued = !!t?.queued, wait = useWait(v.until, queued), [asking, setAsking] = useState(false);
+/**
+ * The raid lobby, a full screen like the menus: four places for the team with faces and a ready check, the people in the bar to ask,
+ * the workbench, and one main button at the bottom that changes with the state (search, ready, cancel).
+ */
+export function RaidLobby({ v, onAct, onClose, bench, asking: askingFirst = false }: { v: LobbyView; onAct: (a: LobbyAct, to?: string) => void; onClose: () => void; bench?: BenchProps; /** Starts with the list of people open (for the stories). */ asking?: boolean }) {
+  const t = v.team, free = (v.near ?? []).filter((m) => !t?.members.some((x) => x.id === m.id)), lead = t?.lead === v.you, queued = !!t?.queued, wait = useWait(v.until, queued);
+  const [asking, setAsking] = useState(askingFirst), [busy, setBusy] = useState<LobbyAct | null>(null), [sent, setSent] = useState<Set<string>>(new Set());
+  const size = t?.members.length ?? 0, may = lead && !queued, me = t?.members.find((m) => m.id === v.you), waiting = t ? t.members.filter((m) => !m.ready).length : 0;
+  // Every word from the server ends the wait for the press that caused it; a lost one ends it after three seconds.
+  useEffect(() => { setBusy(null); }, [v]);
+  useEffect(() => { if (!busy) return; const k = setTimeout(() => setBusy(null), 3000); return () => clearTimeout(k); }, [busy]);
+  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [onClose]);
   // The list of people to ask is fetched when it is opened and again whenever the team changes; with no team it closes.
-  const size = t?.members.length ?? 0, may = lead && !queued;
   useEffect(() => { if (!t) setAsking(false); else if (asking && may) onAct('who'); }, [asking, may, size, !t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const act = (a: LobbyAct, to?: string) => { setBusy(a); onAct(a, to); };
+  const footer = (
+    <div className="raid-bar">
+      {queued && <p role="status" className="raid-wait"><RaidIcon name="search" size={22} />Шукаємо рейд: старт через <b>{clock(wait)}</b> · команд у черзі {t?.teams}</p>}
+      {!t && <><IconButton icon="search" label="Шукати рейд" tone="primary" busy={busy === 'queue'} onClick={() => act('queue')} /><IconButton icon="plus" label="Зібрати команду" busy={busy === 'team'} onClick={() => act('team')} /></>}
+      {t && lead && !queued && <>
+        <IconButton icon="door" label="У рейд" tone="primary" busy={busy === 'queue'} disabled={waiting > 0} onClick={() => act('queue')} />
+        {waiting > 0 && <p role="status" className="raid-hint">Чекаємо готовності: {waiting}</p>}
+      </>}
+      {t && lead && queued && <IconButton icon="close" label="Скасувати пошук" busy={busy === 'unqueue'} onClick={() => act('unqueue')} />}
+      {t && !lead && !queued && (me?.ready
+        ? <IconButton icon="close" label="Не готовий" busy={busy === 'unready'} onClick={() => act('unready')} />
+        : <IconButton icon="check" label="Готовий" tone="primary" busy={busy === 'ready'} onClick={() => act('ready')} />)}
+      {t && !lead && queued && <p role="status" className="raid-hint">Ведучий шукає рейд: чекайте старту</p>}
+      {t && <IconButton icon="exit" label="Вийти з команди" tone="danger" busy={busy === 'leave'} onClick={() => act('leave')} />}
+    </div>
+  );
   return (
-    <section className="raid-lobby" role="dialog" aria-label="Рейд у Задзеркаллі">
-      <header><h2>Рейд у Задзеркаллі</h2><button className="raid-x" onClick={onClose} aria-label="Закрити">×</button></header>
-      {v.note && <p className="raid-note" role="alert">{NOTES[v.note]}</p>}
+    <Screen title="Рейд у Задзеркаллі" onClose={onClose} max={560} footer={footer}>
+      {v.note && <p className="raid-note" role="alert"><RaidIcon name="skull" size={20} />{NOTES[v.note]}</p>}
       {!t && <>
-        <p>До 4 людей у команді, 10 хвилин, вихід живим дає 80 ₴. Загинули — повертаєтесь у бар без уламків.</p>
-        <button className="btn btn-primary" onClick={() => onAct('queue')}>Шукати рейд</button>
-        <button className="btn" onClick={() => onAct('team')}>Зібрати команду</button>
+        <div className="raid-tiles" aria-label="Правила рейду">
+          <div className="rk-tile"><RaidIcon name="crown" size={24} /><b>4</b><small>людей у команді</small></div>
+          <div className="rk-tile"><RaidIcon name="clock" size={24} /><b>10</b><small>хвилин</small></div>
+          <div className="rk-tile"><RaidIcon name="coin" size={24} /><b>80 ₴</b><small>за вихід живим</small></div>
+        </div>
+        <p className="raid-rule">Загинули: повертаєтесь у бар без уламків.</p>
       </>}
-      {t && <>
-        <ul className="raid-team" aria-label="Команда">
-          {t.members.map((m) => (
-            <li key={m.id}><span>{m.nick}<small>{[m.id === t.lead && 'веде', m.id === v.you && 'ви'].filter(Boolean).map((x, i) => `${i ? ', ' : ' · '}${x}`).join('')}</small></span>
-              {lead && !queued && m.id !== v.you && <button className="raid-link" onClick={() => onAct('kick', m.id)} aria-label={`Прибрати: ${m.nick}`}>Прибрати</button>}</li>
-          ))}
-          {Array.from({ length: Math.max(0, t.size - t.members.length) }, (_, i) => <li key={`e${i}`} className="is-empty">Вільне місце</li>)}
-        </ul>
-        {queued ? <p role="status" className="raid-wait">Шукаємо рейд: старт через <b>{clock(wait)}</b>. Команд у черзі: {t.teams}</p> : null}
-        {!queued && lead && <button className="btn btn-primary" onClick={() => onAct('queue')}>У рейд</button>}
-        {queued && lead && <button className="btn" onClick={() => onAct('unqueue')}>Скасувати пошук</button>}
-        {!lead && <p role="status">{queued ? '' : `Чекаємо, поки ${t.members.find((m) => m.id === t.lead)?.nick ?? 'ведучий'} почне пошук`}</p>}
-        {lead && !queued && t.members.length < t.size && !asking && <button className="btn" onClick={() => setAsking(true)}>Запросити з бару</button>}
-        {asking && lead && !queued && (v.near === null
-          ? <p role="status">Шукаємо людей у барі…</p>
-          : free.length === 0 ? <p>У барі нікого вільного</p>
-          : <ul className="raid-near" aria-label="Люди в барі">{free.map((m) => <li key={m.id}>{m.nick}<button className="btn" onClick={() => onAct('invite', m.id)} aria-label={`Запросити: ${m.nick}`}>Запросити</button></li>)}</ul>)}
-        <button className="raid-link" onClick={() => onAct('leave')}>Вийти з команди</button>
-      </>}
+      {t && <ul className="raid-cards" aria-label="Команда">
+        {t.members.map((m) => <PlayerCard key={m.id} nick={m.nick} look={m.look} lead={m.id === t.lead} you={m.id === v.you} ready={!!m.ready} onKick={may && m.id !== v.you ? () => act('kick', m.id) : undefined} />)}
+        {Array.from({ length: Math.max(0, t.size - t.members.length) }, (_, i) => <EmptyCard key={`e${i}`} onAsk={may && !asking ? () => setAsking(true) : undefined} />)}
+      </ul>}
+      {asking && may && (v.near === null
+        ? <p role="status" className="raid-hint"><span className="rk-spin" aria-hidden="true" />Шукаємо людей у барі…</p>
+        : free.length === 0 ? <p className="raid-hint">У барі нікого вільного</p>
+        : <ul className="raid-near" aria-label="Люди в барі">{free.map((m) => (
+          <li key={m.id}>
+            <span className="rk-face is-small">{m.look ? <Shot of={{ look: m.look as Appearance, frame: 'face' }} className="face" /> : null}</span><b>{m.nick}</b>
+            {sent.has(m.id) ? <span className="raid-hint"><RaidIcon name="clock" size={18} />Запрошено</span>
+              : <IconButton icon="plus" label="Запросити" aria={`Запросити: ${m.nick}`} onClick={() => { setSent(new Set(sent).add(m.id)); onAct('invite', m.id); }} />}
+          </li>))}</ul>)}
       {bench && !queued && <RaidBench {...bench} />}
-    </section>
+    </Screen>
   );
 }
 
