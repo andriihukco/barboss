@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY, WC } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY, STAIR_HALL, WC } from '../game/layout';
 import { FLOOR_HEIGHT, coilAxis, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T, Z0 } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
@@ -239,6 +239,15 @@ export class Stage {
     // The rear corridor and the lounge: a plain box around the camera.
     // The stair bay off the corridor: the corridor and the bay together, the bay's back wall closing the south.
     if (t.z >= LOOP.corridor.z1 && t.z < STAIR_BAY.z1 && t.x > STAIR_BAY.x0 && t.x < STAIR_BAY.x1) return Math.max(0.25, Math.min(max, hit(t.x, d.x, STAIR_BAY.x0 + 0.2, STAIR_BAY.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, LOOP.corridor.z0 + 0.2, STAIR_BAY.z1 - 0.2)));
+    // The stair hall behind the corridor: its own box, with the doorway back into the corridor the only gap in its south wall.
+    if (t.z < STAIR_HALL.wallZ - 0.05 && t.x > STAIR_HALL.x0 && t.x < STAIR_HALL.x1) {
+      const H = STAIR_HALL, cross = d.z > 1e-4 ? (H.wallZ - t.z) / d.z : Infinity, cx = t.x + d.x * cross, cy = t.y + d.y * cross, through = cx > H.door[0] + 0.2 && cx < H.door[1] - 0.2 && cy < 2.3;
+      let q = Math.min(max, hit(t.x, d.x, H.x0 + 0.25, H.x1 - 0.25), hit(t.y, d.y, 0.25, 4.5), d.z < 0 ? (H.z0 + 0.25 - t.z) / d.z : Infinity);
+      if (d.z > 0) q = Math.min(q, through ? (LOOP.corridor.z1 - 0.2 - t.z) / d.z : (H.wallZ - 0.3 - t.z) / d.z);
+      // Out through the doorway the lens stays under the corridor's lower ceiling.
+      if (through && d.y > 1e-4) q = Math.min(q, (2.45 - t.y) / d.y);
+      return Math.max(0.25, q);
+    }
     const zone = t.z < LOOP.corridor.z1 ? LOOP.corridor : t.x > LOOP.lounge.x0 && t.z < LOOP.lounge.z1 ? LOOP.lounge : t.x > WC.x0 && t.x < WC.x1 && t.z < WC.z1 ? WC : null;
     if (zone) return Math.max(0.25, Math.min(max, hit(t.x, d.x, zone.x0 + 0.2, zone.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, zone.z0 + 0.2, zone.z1 - 0.2)));
     const back = BACKROOMS.find((b) => (t.z < -WALL ? t.x > b.x0 && t.x < b.x1 : t.z < -HALF_D + 0.4 && t.x > b.door[0] && t.x < b.door[1]));

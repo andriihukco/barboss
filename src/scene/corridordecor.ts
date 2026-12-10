@@ -2,8 +2,8 @@
  *  Flat generated shapes, no lights, a handful of draws; loaded after the first screen with the other stair decoration. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLIGHTS, FLIGHT_WIDTH } from '../game/flights';
-import { LOOP, STAIR_BAY } from '../game/layout';
+import { COIL_HALF, FLIGHTS, FLIGHT_WIDTH, coilAxis } from '../game/flights';
+import { LOOP, STAIR_BAY, STAIR_HALL } from '../game/layout';
 import { spiderShape } from './stairdecor';
 
 const C = LOOP.corridor, ground = FLIGHTS.filter((f) => f.floor === 'ground');
@@ -63,6 +63,23 @@ export const stairwell: Zone = {
   beams: () => [-0.9, 0.9],
   fly: (r) => ({ cx: (r() - 0.5) * 0.8, cz: -11.8 + r() * 1.2 }),
   clamp: (x, z) => [Math.min(WELL.x1 - 0.1, Math.max(WELL.x0 + 0.1, x)), Math.min(WELL.z1 - 0.1, Math.max(WELL.z0 + 0.3, z))],
+};
+/** The stair hall's floor: turf on the Haven (west) half and rubble on the Hell (east) half, kept off the pit of the way down. */
+const pit = (() => { const f = ground.find((g) => g.rise < 0)!, a = coilAxis(f)!, r = f.coil!.r + COIL_HALF + 0.15; return { x0: a.x - r, x1: a.x + r, z0: a.z - r, z1: a.z + r }; })();
+const HALL = { x0: STAIR_HALL.x0 + 0.3, x1: STAIR_HALL.x1 - 0.3, z0: STAIR_HALL.z0 + 0.3, z1: STAIR_HALL.wallZ - 0.3 };
+const hallOk = (x: number, z: number, pad = 0): boolean => x >= HALL.x0 + pad && x <= HALL.x1 - pad && z >= HALL.z0 + pad && z <= HALL.z1 - pad && !(x > pit.x0 - pad && x < pit.x1 + pad && z > pit.z0 - pad && z < pit.z1 + pad);
+export const hall: Zone = {
+  ok: hallOk,
+  at(side, r, wall) {
+    let x = side * (0.5 + r() * (HALL.x1 - 0.5)), z = HALL.z0 + r() * (HALL.z1 - HALL.z0);
+    if (wall > 0 && r() < wall) x = side * (HALL.x1 - r() * 0.7);
+    return hallOk(x, z) ? [x, z] : null;
+  },
+  sphere: (side) => new THREE.Sphere(new THREE.Vector3(side * 3.3, 1, -18.5), 5.4),
+  pool: (side) => [side * 3.6, side < 0 ? -17.2 : -15.9, 3.2, 1.2],
+  beams: (side) => (side < 0 ? [-1.5, -3.6, -5.4] : []),
+  fly: (r) => ({ cx: -1.2 - r() * 4.4, cz: -21 + r() * 4.5 }),
+  clamp: (x, z) => [Math.min(-0.5, Math.max(HALL.x0 + 0.1, x)), Math.min(HALL.z1 - 0.1, Math.max(HALL.z0 + 0.1, z))],
 };
 /** A random floor spot on `side`; thinner the farther from the stairs. */
 function spots(Z: Zone, side: 1 | -1, n: number, r: () => number, wall = 0): [number, number][] {
@@ -217,7 +234,7 @@ function cave(Z: Zone): { group: THREE.Group; update(time: number): void } {
     for (const b of bugs) {
       if (b.speed) {
         const nx = b.x + Math.sin(b.yaw) * b.speed * dt, nz = b.z + Math.cos(b.yaw) * b.speed * dt;
-        if (Z.ok(nx, nz, 0.05) && (Z === corridor ? nx > 0.2 : true)) { b.x = nx; b.z = nz; } else { b.run = 0; b.yaw = Math.atan2(Z.pool(1)[0] - b.x, Z.pool(1)[1] - b.z) + (r() - 0.5) * 1.4; }
+        if (Z.ok(nx, nz, 0.05) && (Z === stairwell || nx > 0.2)) { b.x = nx; b.z = nz; } else { b.run = 0; b.yaw = Math.atan2(Z.pool(1)[0] - b.x, Z.pool(1)[1] - b.z) + (r() - 0.5) * 1.4; }
         b.run -= dt; if (b.run <= 0) { b.speed = 0; b.wait = 0.3 + r() * 1.5; }
       } else { b.wait -= dt; if (b.wait <= 0) { b.speed = 1.2 + r() * 1.4; b.run = 0.4 + r() * 0.8; b.yaw += (r() - 0.5) * 2.2; } }
     }
@@ -228,9 +245,9 @@ function cave(Z: Zone): { group: THREE.Group; update(time: number): void } {
 
 export interface CorridorDecor { group: THREE.Group; /** Per frame, in seconds. Not called under reduced motion: everything then stands still. */ update(time: number): void }
 export function corridorDecor(): CorridorDecor {
-  const a = meadow(corridor), b = cave(corridor), group = new THREE.Group();
-  group.add(a.group, b.group);
-  return { group, update(time) { a.update(time); b.update(time); } };
+  const parts = [meadow(corridor), cave(corridor), meadow(hall), cave(hall)], group = new THREE.Group();
+  group.add(...parts.map((p) => p.group));
+  return { group, update(time) { for (const p of parts) p.update(time); } };
 }
 
 /** The stairwell upstairs turned into a patch of Haven (turf, flowers, light, butterflies) or in the cellar into a patch of Hell (rubble, cracks, spiders). */

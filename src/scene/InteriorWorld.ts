@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_HALL } from '../game/layout';
+import { STAIR_HALL } from '../game/layout';
 import { CELL, DOOR, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -338,7 +338,7 @@ export class InteriorWorld {
     const signs: Plaque[] = plan.names.map(({ col, row, text }) => { const cell = cellOf(col, row); return { text, x: cell.x, y: 2.55, z: cell.z - 1.4 + 0.08, w: 1.25, h: 0.375, facing: 1 }; });
     const door = STAIRWELL.z1 - WALL / 2 - 0.02;
     if (room) signs.push({ text: 'ВИХІД', x: room.x0 + (room.cols * CELL) / 2, y: 2.3, z: room.z0 + room.rows * CELL - 0.08, w: 1.25, h: 0.375, facing: -1 });
-    else signs.push({ text: 'СХОДИ', x: 0, y: 2.55, z: door, w: 1.25, h: 0.375, facing: -1 }, floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
+    else signs.push(floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
     group.add(new THREE.Mesh(plaquesGeometry(signs, atlas), this.plaqueMaterial));
 
     // Upstairs the light comes from the open sky; a room of a player keeps its ceiling lamp and pendants (a chandelier in the grand ones).
@@ -373,9 +373,8 @@ export class InteriorWorld {
     signs(this.lower, [{ text: 'HELL', x: cellar.x, y: y0 + 2.55, z: wall + 0.03, w: 0.8, h: 0.24, facing: 1 }]);
     signs(this.upper, [{ text: 'HAVEN', x: upper.x, y: y2 + 2.25, z: STAIRWELL.z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }]);
     signs(this.foot, [
-      { text: 'СХОДИ', x: 0, y: 2.42, z: LOOP.corridor.z0 - 0.12, w: 1.5, h: 0.42, facing: 1 },
-      { text: 'HAVEN', x: up.x, y: 3.6, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
-      { text: 'HELL', x: down.x, y: 3.6, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
+      { text: 'HAVEN', x: up.x, y: 2.2, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
+      { text: 'HELL', x: down.x, y: 2.2, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
     ]);
     // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
     void import('./stairdecor').then(({ stairDecor }) => {

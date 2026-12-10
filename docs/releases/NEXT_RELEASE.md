@@ -26,6 +26,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [UI]
 
 ## [3D]
+- Stair hall and corridor dressed: grass and rocks in the hall, runner, sconces and frames in the corridor, gates and soffits on the stairs, camera kept inside walls, no stairs sign
 
 ## [CHAR]
 
