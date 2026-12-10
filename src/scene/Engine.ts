@@ -1669,7 +1669,7 @@ export class Engine {
     if (this.inMaze) this.mazeFrame(dt, t / 1000); // seconds: the finds bob and the cat trots on it
     else if (this.pumpWorld?.root.visible && this.pumpWorld.update(dt, CALM())) pumpSound('lift');
     if (!this.inMaze) { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
-    this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible));
+    this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible), this.player.pos.z);
     if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;
     this.barrier.update(dt); this.bumpIn -= dt;

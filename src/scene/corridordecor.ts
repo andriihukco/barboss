@@ -34,7 +34,12 @@ function spots(side: 1 | -1, n: number, r: () => number, wall = 0): [number, num
   return out;
 }
 const dummy = new THREE.Object3D(), tint = new THREE.Color();
-const noCull = <T extends THREE.Object3D>(o: T): T => { o.frustumCulled = false; return o; };
+/** Everything animated here stays inside its zone, so the zone's own bounds are what the camera culls by: nothing is drawn while the corridor is out of view. */
+const bound = <T extends THREE.Object3D>(o: T, side: 1 | -1): T => {
+  const sphere = new THREE.Sphere(new THREE.Vector3(side * 3.4, 1, -12.8), 4.6);
+  if ((o as unknown as THREE.InstancedMesh).isInstancedMesh) (o as unknown as THREE.InstancedMesh).boundingSphere = sphere; else (o as unknown as THREE.Mesh).geometry.boundingSphere = sphere;
+  return o;
+};
 
 /** Round discs flat on the floor in a few colours: patches of turf, or of rubble. */
 function patches(list: [number, number][], colors: string[], rmin: number, rmax: number, r: () => number, y0: number): THREE.InstancedMesh {
@@ -43,13 +48,13 @@ function patches(list: [number, number][], colors: string[], rmin: number, rmax:
     dummy.position.set(x, y0 + i * 0.00025, z); dummy.rotation.set(0, r() * 6.28, 0); dummy.scale.set(rmin + r() * (rmax - rmin), 1, (rmin + r() * (rmax - rmin)) * 0.8); dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, tint.set(pick(colors, r)));
   });
-  return noCull(mesh);
+  return bound(mesh, (list[0]?.[0] ?? 1) < 0 ? -1 : 1);
 }
 /** Points that drift: pollen rising in the meadow, dust falling in the cave. */
 function motes(side: 1 | -1, n: number, color: string, rise: number, r: () => number): { points: THREE.Points; step(time: number): void } {
   const at = spots(side, n, r), pos = new Float32Array(at.length * 3), base = at.map(([x, z]) => [x, z, r() * 2.4, r() * 6.28] as const);
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const points = noCull(new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.016, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending })));
+  const points = bound(new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.016, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending })), side);
   const step = (time: number) => {
     base.forEach(([x, z, h, ph], i) => { const y = (((h + time * rise) % 2.4) + 2.4) % 2.4 + 0.1; pos[i * 3] = x + Math.sin(time * 0.6 + ph) * 0.15; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z + Math.cos(time * 0.5 + ph) * 0.1; });
     geo.attributes.position.needsUpdate = true;
@@ -72,15 +77,15 @@ function meadow(): { group: THREE.Group; update(time: number): void } {
     sh.uniforms.uTime = uTime;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.x += sin(uTime * 1.6 + instanceMatrix[3].x * 2.7 + instanceMatrix[3].z * 1.9) * 0.25 * position.y;\n#endif');
   };
-  const spotsG = spots(-1, 1100, r, 0.5), grass = noCull(new THREE.InstancedMesh(blade, grassMat, spotsG.length));
+  const spotsG = spots(-1, 1100, r, 0.5), grass = bound(new THREE.InstancedMesh(blade, grassMat, spotsG.length), -1);
   spotsG.forEach(([x, z], i) => {
     dummy.position.set(x, 0.01, z); dummy.rotation.set((r() - 0.5) * 0.4, r() * 6.28, (r() - 0.5) * 0.4); dummy.scale.setScalar(0.6 + r() * 0.9); dummy.updateMatrix();
     grass.setMatrixAt(i, dummy.matrix); grass.setColorAt(i, tint.setScalar(0.75 + r() * 0.4));
   });
   group.add(grass);
   // Flowers on thin stems.
-  const fl = spots(-1, 70, r, 0.35), heads = noCull(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.035, 0), new THREE.MeshBasicMaterial(), fl.length));
-  const stems = noCull(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 4).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#3d7d2f' }), fl.length));
+  const fl = spots(-1, 70, r, 0.35), heads = bound(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.035, 0), new THREE.MeshBasicMaterial(), fl.length), -1);
+  const stems = bound(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 4).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#3d7d2f' }), fl.length), -1);
   fl.forEach(([x, z], i) => {
     const h = 0.13 + r() * 0.1;
     dummy.position.set(x, h, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(0.8 + r() * 0.6); dummy.updateMatrix(); heads.setMatrixAt(i, dummy.matrix); heads.setColorAt(i, tint.set(pick(['#ffffff', '#ffd84a', '#ff8fb8', '#b69cff', '#ff9a5a'], r)));
@@ -97,7 +102,7 @@ function meadow(): { group: THREE.Group; update(time: number): void } {
   const pollen = motes(-1, 70, '#ffe9a8', 0.08, r); group.add(pollen.points);
   // Butterflies: two wings each, one wing shape, flapping and wandering on loops.
   const wing = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.01, 0.1, 0, 0.085, 0.09, 0, -0.005, 0, 0, -0.01, 0.07, 0, -0.012, 0.055, 0, -0.085], 3));
-  const N = 10, wings = noCull(new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N * 2));
+  const N = 10, wings = bound(new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N * 2), -1);
   const fly = Array.from({ length: N }, (_, i) => ({ cx: -0.8 - r() * 4.6, cz: -13.5 + r() * 1.3, ax: 0.6 + r() * 1.4, az: 0.35 + r() * 0.5, w: 0.25 + r() * 0.3, ph: r() * 6.28, h: 0.5 + r() * 1.0, beat: 11 + r() * 5, i }));
   fly.forEach((_, i) => { const c = pick(['#ffb13b', '#fff27a', '#7fd0ff', '#ffffff', '#ff8fb8'], r); wings.setColorAt(i * 2, tint.set(c)); wings.setColorAt(i * 2 + 1, tint.set(c)); });
   const place = (f: typeof fly[number], t: number): [number, number, number] => {
@@ -159,7 +164,7 @@ function cave(): { group: THREE.Group; update(time: number): void } {
   // Spiders on the floor: the stair spider laid flat, with eyes; each runs in bursts and stops, turns, runs again.
   const flat = spiderShape().rotateX(-Math.PI / 2), eyeParts = [-1, 1].map((k) => new THREE.BoxGeometry(0.01, 0.01, 0.01).translate(k * 0.012, -0.068, 0.025).rotateX(-Math.PI / 2)), eyes = mergeGeometries(eyeParts)!;
   eyeParts.forEach((g) => g.dispose());
-  const N = 12, bodies = noCull(new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ color: '#0b080d', side: THREE.DoubleSide }), N)), looks = noCull(new THREE.InstancedMesh(eyes, new THREE.MeshBasicMaterial({ color: '#ff3b30', fog: false }), N));
+  const N = 12, bodies = bound(new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ color: '#0b080d', side: THREE.DoubleSide }), N), 1), looks = bound(new THREE.InstancedMesh(eyes, new THREE.MeshBasicMaterial({ color: '#ff3b30', fog: false }), N), 1);
   const bugs = spots(1, N, r).map(([x, z]) => ({ x, z, yaw: r() * 6.28, speed: 0, wait: r() * 2, run: 0, size: 1.5 + r() * 1.1 }));
   let last = 0;
   const draw = (t: number) => {
