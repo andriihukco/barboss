@@ -3,7 +3,7 @@ import { RaidHud, RaidResult, type RaidResultView, type RaidView } from './RaidH
 
 const no = () => undefined;
 const base: RaidView = { hp: 100, left: 512_000, scrap: 8, weapon: 'pistol', mag: 12, size: 12, reserve: 24, medkits: 2, bombs: 1, shotgun: false, reloading: false, healing: false, out: false, exit: 0 };
-const meta = { title: 'Задзеркалля/Рейд', component: RaidHud, decorators: [(S) => <div style={{ position: 'relative', height: 640, background: '#6d7480' }}><S /></div>], args: { v: base, onAct: no } } satisfies Meta<typeof RaidHud>;
+const meta = { title: 'Задзеркалля/Рейд', component: RaidHud, decorators: [(S) => <div style={{ position: 'relative', width: 420, height: 640, background: '#6d7480' }}><S /></div>], args: { v: base, onAct: no } } satisfies Meta<typeof RaidHud>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

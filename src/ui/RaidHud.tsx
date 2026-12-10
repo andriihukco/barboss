@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { WEAPONS, type WeaponId } from '../game/raid/rules';
-import { IconButton } from './RaidKit';
+import { Bar, IconButton, Slot } from './RaidKit';
 import { RaidIcon, type RaidIconName } from './RaidIcons';
 import './raid.css';
 
@@ -28,22 +28,21 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
     <>
       <div className="raid-edge" data-on={hurt} aria-hidden="true" />
       <section className="raid-top" aria-label="Рейд">
-        <div className={`raid-hp${low ? ' is-low' : ''}`} role="meter" aria-label="Здоров’я" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.hp}>
-          <span className="bar" style={{ transform: `scaleX(${Math.max(0, Math.min(1, v.hp / 100))})` }} /><b>{v.hp}</b>
-        </div>
         <div className="raid-row"><span className="raid-time" aria-label="Лишилось часу">{clock(v.left)}</span><span>Уламки {v.scrap}</span></div>
         {v.out && <div className="raid-warn" role="alert">Шторм: ідіть до центру</div>}
         {low && !v.out && <div className="raid-warn" role="alert">Мало здоров’я</div>}
         {v.exit > 0 && <div className="raid-exit" role="progressbar" aria-label="Вихід" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v.exit * 100)}><span style={{ transform: `scaleX(${v.exit})` }} />Вихід {Math.round(v.exit * 100)}%</div>}
       </section>
-      <div className="raid-ammo" aria-label={`${w.name}: ${v.mag} з ${v.size}, запас ${v.reserve}`}>
-        {w.name} <b className={v.mag === 0 ? 'is-empty' : ''}>{v.mag}/{v.size}</b> +{v.reserve}{v.reloading && ' · перезарядка…'}{v.healing && ' · лікування…'}
-      </div>
-      <div className="raid-actions">
-        <button disabled={!canBomb} onClick={() => onAct('bomb')} aria-keyshortcuts="G" aria-label={`Бомба, лишилось ${v.bombs}`}>Бомба <i>{v.bombs}</i><kbd>G</kbd></button>
-        <button disabled={!canKit} onClick={() => onAct('medkit')} aria-keyshortcuts="Q" aria-label={`Аптечка, лишилось ${v.medkits}`}>Аптечка <i>{v.medkits}</i><kbd>Q</kbd></button>
-        <button className={v.mag === 0 && canReload ? 'is-needed' : ''} disabled={!canReload} onClick={() => onAct('reload')} aria-keyshortcuts="R">Перезарядити<kbd>R</kbd></button>
-        {v.shotgun && <button disabled={busy} onClick={() => onAct('switch')} aria-keyshortcuts="1 2">Зброя<kbd>{v.weapon === 'pistol' ? '2' : '1'}</kbd></button>}
+      <div className="raid-vitals"><Bar value={v.hp} max={100} icon="heart" label="Здоров’я" low={low} /></div>
+      <div className="raid-slots" role="group" aria-label="Спорядження">
+        <Slot icon={v.weapon} keyHint="R" onClick={() => { if (canReload) onAct('reload'); }} busy={v.reloading} needed={v.mag === 0 && canReload}
+          value={<>{v.mag}<small>/{v.size}</small></>} note={v.reloading ? 'Заряджаю' : v.reserve === 0 && v.mag === 0 ? 'Порожньо' : `+${v.reserve}`}
+          label={`${w.name}: ${v.mag} з ${v.size}, запас ${v.reserve}. ${v.reloading ? 'Перезарядка' : canReload ? 'Перезарядити' : v.reserve === 0 ? 'Немає набоїв' : 'Обойма повна'}`} />
+        {v.shotgun && <Slot icon={v.weapon === 'pistol' ? 'shotgun' : 'pistol'} keyHint={v.weapon === 'pistol' ? '2' : '1'} onClick={() => onAct('switch')} disabled={busy} note={WEAPONS[v.weapon === 'pistol' ? 'shotgun' : 'pistol'].name} label={`Перемкнути на: ${WEAPONS[v.weapon === 'pistol' ? 'shotgun' : 'pistol'].name}`} />}
+        <Slot icon="medkit" keyHint="Q" onClick={() => onAct('medkit')} busy={v.healing} disabled={!canKit && !v.healing} value={`×${v.medkits}`}
+          note={v.healing ? 'Лікування' : v.medkits === 0 ? 'Немає' : v.hp >= 100 ? 'Повне HP' : undefined}
+          label={`Аптечка, лишилось ${v.medkits}${v.healing ? '. Лікування' : v.medkits === 0 ? '. Немає' : v.hp >= 100 ? '. Здоров’я повне' : ''}`} />
+        <Slot icon="bomb" keyHint="G" onClick={() => onAct('bomb')} disabled={!canBomb} value={`×${v.bombs}`} note={v.bombs === 0 ? 'Немає' : undefined} label={`Бомба, лишилось ${v.bombs}`} />
       </div>
     </>
   );

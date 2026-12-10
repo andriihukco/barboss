@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Bar, Chip, IconButton } from './RaidKit';
+import { Bar, Chip, IconButton, Slot } from './RaidKit';
 
 const no = () => undefined;
 const Stage = ({ children }: { children: React.ReactNode }) => <div style={{ background: '#6d7480', padding: 24, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>{children}</div>;
@@ -21,3 +21,16 @@ export const IconOnly: Story = { args: { label: undefined, aria: 'Закрити
 
 export const Bars: StoryObj<typeof Bar> = { render: () => <Stage><Bar value={100} max={100} icon="heart" label="Здоров’я" /><Bar value={18} max={100} icon="heart" label="Здоров’я" low /><Bar value={40} max={100} icon="shield" label="Броня" tone="armor" /><Bar value={0} max={100} icon="heart" label="Здоров’я" /></Stage> };
 export const Chips: StoryObj<typeof Chip> = { render: () => <Stage><Chip icon="clock" label="Лишилось часу">9:12</Chip><Chip icon="scrap" label="Уламки">14</Chip><Chip icon="target" label="Вбито">3</Chip></Stage> };
+
+type SlotStory = StoryObj<typeof Slot>;
+const slot = (over: Partial<Parameters<typeof Slot>[0]> = {}) => <Slot icon="medkit" label="Аптечка, лишилось 2" value="×2" keyHint="Q" onClick={no} {...over} />;
+/** A slot of the bottom row: icon, count, key. */
+export const SlotDefault: SlotStory = { render: () => <Stage>{slot()}</Stage> };
+export const SlotHover: SlotStory = { parameters: { pseudo: { hover: true } }, render: () => <Stage>{slot()}</Stage> };
+export const SlotActive: SlotStory = { parameters: { pseudo: { active: true } }, render: () => <Stage>{slot()}</Stage> };
+/** Healing: the icon is a spinner and the note says so. */
+export const SlotBusy: SlotStory = { render: () => <Stage>{slot({ busy: true, note: 'Лікування' })}</Stage> };
+/** The magazine is empty and there is a spare: this is what to press now. */
+export const SlotNeeded: SlotStory = { render: () => <Stage>{slot({ icon: 'pistol', value: <>0<small>/12</small></>, note: '+24', keyHint: 'R', needed: true, label: 'Пістолет: 0 з 12, запас 24. Перезарядити' })}</Stage> };
+/** Nothing to use: greyed, and the note says what is missing. */
+export const SlotDisabled: SlotStory = { render: () => <Stage>{slot({ disabled: true, value: '×0', note: 'Немає', label: 'Аптечка, лишилось 0. Немає' })}</Stage> };

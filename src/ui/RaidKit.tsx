@@ -32,3 +32,18 @@ export function Bar({ value, max, icon, label, tone = 'hp', low }: { value: numb
 export function Chip({ icon, children, label }: { icon: RaidIconName; children: ReactNode; label: string }) {
   return <span className="rk-chip" role="group" aria-label={label}><RaidIcon name={icon} size={20} /><b>{children}</b></span>;
 }
+
+/** A slot on the bottom row of the raid HUD, like the menu's keys: an icon, a value, a short note, the key. Every state is written in words as well as shown: busy says why, disabled says what is missing. */
+export function Slot({ icon, label, value, note, keyHint, onClick, disabled, busy, needed }: {
+  icon: RaidIconName; /** The accessible name, with the count and the reason when disabled. */ label: string; value?: ReactNode; note?: string;
+  keyHint?: string; onClick: () => void; disabled?: boolean; busy?: boolean; /** The slot is what the player should press now (an empty magazine). */ needed?: boolean;
+}) {
+  return (
+    <button type="button" className={`hud-key rk-slot${needed ? ' is-needed' : ''}`} onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} aria-keyshortcuts={keyHint}>
+      {keyHint && <kbd aria-hidden="true">{keyHint}</kbd>}
+      {busy ? <span className="rk-spin" aria-hidden="true" /> : <RaidIcon name={icon} size={30} />}
+      {value !== undefined && <b>{value}</b>}
+      {note && <small>{note}</small>}
+    </button>
+  );
+}
