@@ -110,6 +110,8 @@ export function achievements(s: PlayerStats, now = Date.now()): Achievement[] {
   for (const x of SINGLES) { const got = x.got(s); out.push({ id: x.id, title: x.title, text: x.text, got, have: +got, need: 1, icon: x.id, tier: 0 }); }
   return out;
 }
+/** The achievements of the raid in Задзеркалля, for the filter on the achievements page. */
+export const RAID_ACHIEVEMENTS = ['raider', 'raid_veteran', 'duelist'];
 export const ACHIEVEMENT_COUNT = achievements(EMPTY_STATS).length;
 
 /** Experience: every achievement, every day in the bar and the aura count. */

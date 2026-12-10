@@ -17,6 +17,11 @@ export const LANES: [number, number, string][] = [[28, 25, 'Б'], [40, 25, 'А']
 const GATE: Seg = [90, 52, 97.5, 37], PIVOT: [number, number][] = [[27, 148], [65, 148]], LEN = 15.5, REST = 0.5, UP = -0.52;
 
 const line = (c: CanvasRenderingContext2D, s: Seg, w: number, color: string) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]); c.stroke(); };
+/** A round thing cut into `n` flat triangles: light on the upper half, dark on the lower. */
+const facet = (c: CanvasRenderingContext2D, x: number, y: number, r: number, n: number, light: string, dark: string) => {
+  const at = (k: number): [number, number] => [x + Math.cos(Math.PI / n + (k * Math.PI * 2) / n) * r, y + Math.sin(Math.PI / n + (k * Math.PI * 2) / n) * r];
+  for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1); c.fillStyle = a[1] + b[1] < 2 * y + 0.01 ? light : dark; c.beginPath(); c.moveTo(x, y); c.lineTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.closePath(); c.fill(); }
+};
 const disc = (c: CanvasRenderingContext2D, x: number, y: number, r: number, f: string | CanvasGradient) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
 
 export function pinball(): Machine {
@@ -85,17 +90,18 @@ export function pinball(): Machine {
       for (const l of [lit, kicked]) for (let k = 0; k < l.length; k++) l[k] -= dt;
     },
     draw(c: CanvasRenderingContext2D) {
-      c.lineCap = 'round'; c.lineJoin = 'round';
-      const g = c.createLinearGradient(0, 0, 0, PH); g.addColorStop(0, '#3a1030'); g.addColorStop(0.45, '#1c2350'); g.addColorStop(1, '#0c1226');
-      c.fillStyle = g; c.fillRect(0, 0, PW, PH);
+      c.lineCap = 'butt'; c.lineJoin = 'miter';
+      c.fillStyle = '#1c2350'; c.fillRect(0, 0, PW, PH);
+      // Flat facets in place of a soft gradient: warm at the top, deep blue below.
+      [['#3a1030', [[0, 0], [PW, 0], [PW, 46], [0, 62]]], ['#27193f', [[0, 62], [PW, 46], [PW, 96], [0, 110]]], ['#141a3c', [[0, 110], [PW, 96], [PW, PH], [0, PH]]]].forEach(([f, pts]) => { c.fillStyle = f as string; c.beginPath(); (pts as number[][]).forEach(([qx, qy], k) => (k ? c.lineTo(qx, qy) : c.moveTo(qx, qy))); c.closePath(); c.fill(); });
       // Painted playfield: rays from the bumpers and a pair of cherries.
       c.save(); c.globalAlpha = 0.16; c.translate(46, 58);
       for (let k = 0; k < 18; k += 2) { c.fillStyle = k % 4 ? '#ff5d86' : '#ffc45c'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 95, (k * Math.PI) / 9, ((k + 1) * Math.PI) / 9); c.fill(); }
       c.restore();
-      c.save(); c.globalAlpha = 0.5; disc(c, 40, 101, 6.5, '#b3123d'); disc(c, 53, 104, 6.5, '#d3224f'); line(c, [41, 95, 50, 86], 1, '#6ca34f'); line(c, [53, 98, 50, 86], 1, '#6ca34f'); c.restore();
+      c.save(); c.globalAlpha = 0.5; facet(c, 40, 101, 6.5, 6, '#d3224f', '#8f0f31'); facet(c, 53, 104, 6.5, 6, '#e8466d', '#a50f37'); line(c, [41, 95, 50, 86], 1, '#6ca34f'); line(c, [53, 98, 50, 86], 1, '#6ca34f'); c.restore();
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      LANES.forEach(([lx, ly, s], j) => { disc(c, lx, ly, 3, letters[j] ? '#ffe27a' : 'rgba(255,255,255,.14)'); c.fillStyle = letters[j] ? '#5a2500' : '#fff'; c.font = '800 4px "IBM Plex Sans", sans-serif'; c.fillText(s, lx, ly + 0.3); });
-      [1, 2, 3].forEach((k) => { disc(c, 34 + k * 6, 122, 2.4, mult >= k ? '#7af0a8' : 'rgba(255,255,255,.12)'); c.fillStyle = mult >= k ? '#063' : '#fff'; c.font = '800 2.6px "IBM Plex Sans", sans-serif'; c.fillText(`×${k}`, 34 + k * 6, 122.2); });
+      LANES.forEach(([lx, ly, s], j) => { facet(c, lx, ly, 3.2, 6, letters[j] ? '#fff0a8' : 'rgba(255,255,255,.2)', letters[j] ? '#ffc45c' : 'rgba(255,255,255,.1)'); c.fillStyle = letters[j] ? '#5a2500' : '#fff'; c.font = '800 4px "IBM Plex Sans", sans-serif'; c.fillText(s, lx, ly + 0.3); });
+      [1, 2, 3].forEach((k) => { facet(c, 34 + k * 6, 122, 2.6, 4, mult >= k ? '#a6f7c6' : 'rgba(255,255,255,.18)', mult >= k ? '#45c47c' : 'rgba(255,255,255,.08)'); c.fillStyle = mult >= k ? '#063' : '#fff'; c.font = '800 2.6px "IBM Plex Sans", sans-serif'; c.fillText(`×${k}`, 34 + k * 6, 122.2); });
       // The plunger and its spring.
       c.fillStyle = '#090d1c'; c.fillRect(90.5, 52, 7, PH - 52);
       const py = 163 + pull * 5; for (let k = 0; k < 6; k++) line(c, [92, py + 1 + k * (1.6 - pull * 0.8), 96, py + 1.8 + k * (1.6 - pull * 0.8)], 0.6, '#9aa4b8');
@@ -111,18 +117,18 @@ export function pinball(): Machine {
       TARGETS.forEach((s, j) => { if (down[j]) line(c, s, 0.7, 'rgba(255,255,255,.2)'); else { shade(s); line(c, s, 2.2, '#ffb02e'); line(c, s, 0.6, '#fff3c9'); } });
       BUMPERS.forEach(([bx, by, r], j) => {
         const on = lit[j] > 0;
-        disc(c, bx + 1, by + 2, r, 'rgba(0,0,0,.45)');
-        if (on) disc(c, bx, by, r + 2.5, 'rgba(255,226,122,.35)');
-        disc(c, bx, by, r, '#e9edf5'); const q = c.createRadialGradient(bx - 2, by - 2.4, 0.5, bx, by, r); q.addColorStop(0, on ? '#fff' : '#ff8fae'); q.addColorStop(1, on ? '#ffb02e' : '#a50f37'); disc(c, bx, by, r - 1.1, q);
+        facet(c, bx + 1, by + 2, r, 8, 'rgba(0,0,0,.45)', 'rgba(0,0,0,.45)');
+        if (on) facet(c, bx, by, r + 2.5, 8, 'rgba(255,226,122,.4)', 'rgba(255,226,122,.3)');
+        facet(c, bx, by, r, 8, '#f4f6fb', '#aeb6c8'); facet(c, bx, by, r - 1.2, 8, on ? '#fff0a8' : '#ff7a98', on ? '#ffb02e' : '#a50f37');
         c.fillStyle = on ? '#7d0b2a' : '#fff'; c.font = '800 3.6px "IBM Plex Sans", sans-serif'; c.fillText('100', bx, by + 0.2);
       });
       PIVOT.forEach(([px, py2], s) => {
         const dir = s ? -1 : 1, ex = px + Math.cos(flip[s]) * dir * LEN, ey = py2 + Math.sin(flip[s]) * LEN;
         line(c, [px + 0.8, py2 + 1.6, ex + 0.8, ey + 1.6], 4, 'rgba(0,0,0,.4)'); line(c, [px, py2, ex, ey], 3.9, '#b3123d'); line(c, [px, py2, ex, ey], 2.6, '#fff4e0'); disc(c, px, py2, 1.1, '#7d879c');
       });
-      disc(c, x + 0.8, y + 1.4, BALL, 'rgba(0,0,0,.45)');
-      const b = c.createRadialGradient(x - 0.9, y - 1, 0.2, x, y, BALL); b.addColorStop(0, '#fff'); b.addColorStop(0.45, '#c7cfdd'); b.addColorStop(0.8, '#69738a'); b.addColorStop(1, '#aab3c4'); disc(c, x, y, BALL, b);
-      for (let k = 0; k < balls - 1; k++) disc(c, 5 + k * 5, 166, 1.7, '#c7cfdd');
+      facet(c, x + 0.8, y + 1.4, BALL, 8, 'rgba(0,0,0,.45)', 'rgba(0,0,0,.45)');
+      facet(c, x, y, BALL, 8, '#f4f7fd', '#8a94aa');
+      for (let k = 0; k < balls - 1; k++) facet(c, 5 + k * 5, 166, 1.9, 6, '#f4f7fd', '#8a94aa');
       if (saver > 0 && !lane) { c.fillStyle = Math.sin(t * 10) > 0 ? '#7af0a8' : '#2d7a50'; c.font = '800 3px "IBM Plex Sans", sans-serif'; c.fillText('ЗАХИСТ КУЛІ', 46, 162); }
       if (noteIn > 0) { c.fillStyle = '#ffe27a'; c.font = '800 6px "IBM Plex Sans", sans-serif'; c.fillText(note, 46, 86); }
       if (lane && vy === 0 && !held && Math.sin(t * 5) > -0.3) { c.fillStyle = '#fff'; c.font = '700 3.6px "IBM Plex Sans", sans-serif'; c.fillText('Тримайте й відпустіть', 46, 86); }
