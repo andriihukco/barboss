@@ -1,8 +1,8 @@
 import type { RaidEnd, RaidLobbyMsg, RaidNote, RaidSnap } from './game/raid/net';
 import type { LobbyView } from './ui/RaidLobby';
-import { sanitizeRaidGear, type BenchItem, type RaidGear } from './game/raid/bench';
+import type { BenchItem, RaidGear } from './game/raid/bench';
+import { RAID_ITEM_NAMES } from './game/raid/names';
 import type { RaidResultView, RaidView } from './ui/RaidHud';
-import { ITEMS as RAID_ITEMS } from './game/raid/rules';
 import { syncClock } from './net/clock';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
@@ -120,7 +120,7 @@ const readView = () => { try { return localStorage.getItem('bb-view') === '1'; }
 const DRESSING_VOICE = 0.3;
 const TOUCH = matchMedia('(pointer: coarse)').matches, TEST = DEBUG && new URLSearchParams(location.search).has('test');
 
-const RAID_ITEM_NAMES: Record<string, string> = Object.fromEntries(Object.entries(RAID_ITEMS).map(([k, v]) => [k, v.name]));
+const gearOf = (raw: unknown): Promise<RaidGear> => import('./game/raid/bench').then((m) => m.sanitizeRaidGear(raw));
 
 export default function App() {
   const mount = useRef<HTMLDivElement>(null);
@@ -644,10 +644,10 @@ export default function App() {
   useEffect(() => { const on = (e: Event) => setAtRaidDoor((e as CustomEvent<boolean>).detail); addEventListener('bb-raid-door', on); return () => removeEventListener('bb-raid-door', on); }, []);
   // The workbench: asked for when the lobby opens; the server decides every purchase.
   const [bench, setBench] = useState<{ scrap: number; gear: RaidGear } | null>(null), [benchBusy, setBenchBusy] = useState<BenchItem | null>(null), [benchErr, setBenchErr] = useState<string | null>(null);
-  useEffect(() => { if (lobbyOpen) store.raidBench().then((r) => setBench({ scrap: r.scrap, gear: sanitizeRaidGear(r.gear) }), () => setBenchErr('Верстат недоступний')); }, [lobbyOpen]);
+  useEffect(() => { if (lobbyOpen) store.raidBench().then(async (r) => setBench({ scrap: r.scrap, gear: await gearOf(r.gear) }), () => setBenchErr('Верстат недоступний')); }, [lobbyOpen]);
   const buyBench = (item: BenchItem, level: number) => {
     setBenchBusy(item); setBenchErr(null);
-    store.raidUpgrade(item, level).then((r) => setBench({ scrap: r.scrap, gear: sanitizeRaidGear(r.gear) }), (e: Error) => setBenchErr(/no_scrap/.test(e.message) ? 'Не вистачає уламків' : 'Не вдалося покращити')).finally(() => setBenchBusy(null));
+    store.raidUpgrade(item, level).then(async (r) => setBench({ scrap: r.scrap, gear: await gearOf(r.gear) }), (e: Error) => setBenchErr(/no_scrap/.test(e.message) ? 'Не вистачає уламків' : 'Не вдалося покращити')).finally(() => setBenchBusy(null));
   };
   useEffect(() => {
     const f = (e: Event) => {

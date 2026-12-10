@@ -263,3 +263,8 @@ test('a hurt bot heals when nobody is in sight; an empty magazine is reloaded; l
   const late = newMind(hasLoot), l = think(seed, late, hasLoot, [], [{ id: 'l3', x: hasLoot.x + 3, z: hasLoot.z }], BOT.leave + 1, 0.2, fixed);
   assert.equal(late.goal, 'exit'); assert.ok(l.walk);
 });
+
+test('the item names on the first screen equal the ones in the rules', async () => {
+  const { RAID_ITEM_NAMES } = await import('./names'), { ITEMS } = await import('./rules');
+  assert.deepEqual(RAID_ITEM_NAMES, Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.name])));
+});
