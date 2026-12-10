@@ -8,6 +8,7 @@ import { cityOf, place } from './geo';
 import { CITY_FORM, cityUk } from '../src/models/profile';
 import * as lib from './library';
 import { classify } from './source';
+import { fetchTile, cleanOsmCache, DEFAULT_CITY } from './osm';
 
 /** A Christmas song ordered like a hit (numbers 101 and up): the same price, the same queue. */
 import { Halls, clothe, type Member } from './halls';
@@ -138,6 +139,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   parties.left = (uid) => void aura(uid, 'table_left');
   const puzzles = new Puzzles(async (uid, game, score, win, day) => { const n = await db.call<number>({ uid }, 'puzzle_done', { game, score, win, day }); if (n > 0) await act(uid, 'game_won', game); return n; }, salt);
   halls.start();
+  try { cleanOsmCache(); } catch (e) { console.error('osm cache clean', (e as Error).message); }
   void db.query('select christmas from public.site_settings where one').then(({ rows }) => { halls.winter = !!rows[0]?.christmas; }).catch((e: Error) => console.error('theme', e.message));
   // The hall as the admin left it, so a restart does not bring the old furniture back.
   // The plan is put together from the plan library: each room shows the plan chosen for it, and a room opens when enough players have registered.
@@ -832,6 +834,24 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         if (audio && (req.method === 'GET' || req.method === 'HEAD')) {
           if (!(await who(req)) && !(await who(req, true))) throw new Refuse(401, 'no_auth');
           await lib.stream(db, Number(audio[1]), req, res);
+          return true;
+        }
+        // OSM tile: GET /api/osm/:z/:x
+        // City comes from the player's profile row; it is never trusted from the URL.
+        const osmMatch = req.method === 'GET' ? /^\/api\/osm\/(-?\d+)\/(-?\d+)$/.exec(path) : null;
+        if (osmMatch) {
+          const me = await who(req);
+          if (!me?.uid) throw new Refuse(401, 'no_auth');
+          const tileZ = Number(osmMatch[1]), tileX = Number(osmMatch[2]);
+          const { rows: pr } = await db.query('select city from public.profiles where user_id = $1', [me.uid]);
+          const rawCity = String(pr[0]?.city ?? '');
+          const city = cityUk(rawCity) || DEFAULT_CITY;
+          const buf = await fetchTile(city, tileZ, tileX);
+          if (!buf) throw new Refuse(404, 'tile_not_found');
+          res.setHeader('content-type', 'application/octet-stream');
+          res.setHeader('cache-control', 'private, max-age=3600, stale-while-revalidate=86400');
+          res.setHeader('x-content-type-options', 'nosniff');
+          res.end(buf);
           return true;
         }
         const out = await answer(req, res, path);

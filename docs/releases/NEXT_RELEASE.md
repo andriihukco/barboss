@@ -3,6 +3,8 @@
 One line per finished task, under its type. `/cut-release` moves these into CHANGELOG.md.
 
 ## [FEAT]
+- Вільна їзда містом з OpenStreetMap: бриф готовий (docs/briefs/city-ride.md); сервер і сцена далі, по кроках.
+- Місто з OpenStreetMap, крок 1 (сервер): двійковий формат тайлів, завантаження з Overpass з кешем і захистом від збоїв, маршрут GET /api/osm/:z/:x (місто з профілю гравця, не з адреси).
 
 ## [FIX]
 

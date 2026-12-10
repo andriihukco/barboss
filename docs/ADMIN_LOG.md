@@ -1,5 +1,6 @@
 # Admin Log
 Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unreleased | Summary | Files touched
+2026-12-10 | [FEAT] | [SCOPE: BIG] | Release: unreleased | City-ride STEP 1: OSM tile encoder/decoder, Overpass fetcher, GET /api/osm/:z/:x | src/game/osmTile.ts, server/osm.ts, server/app.ts, tests/osm.test.ts, scripts/osm-probe.mjs
 
 2026-12-08 16:23 | [FEAT] | [SCOPE: SMALL] | Release: v1.0.1-unreleased | Claude workflow: one-task rules, release log, minigame and Telegram agents, .env hook | CLAUDE.md, AGENTS.md, .claude/, docs/releases/, CHANGELOG.md
 2026-12-08 | [3D] | [SCOPE: BIG] | Release: v1.0.1-unreleased | Four interior fixes: cellar stairs hole, glass doors, back-wall layout, bar counter ends | src/game/layout.ts, src/game/stairs.test.ts, src/scene/backrooms.ts, src/scene/doors.ts, src/scene/swingdoor.ts, src/scene/Engine.ts, src/scene/InteriorWorld.ts, src/scene/room.ts, src/scene/bargate.ts, src/game/bar.test.ts
@@ -49,3 +50,4 @@ Format: YYYY-MM-DD HH:MM | [TYPE] | [SCOPE: SMALL|BIG] | Release: vX.Y.Z-unrelea
 2026-12-10 | [3D] | [SCOPE: BIG] | Release: unreleased | First person step 5: the bomb throw in the player's hands (draw, pull pin, wind up, release), started by the raid bomb action | src/scene/bombHand.ts, src/scene/raid.ts, src/scene/Engine.ts, src/dev/handlab.ts
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | First person step 6: the raid seen through the hero's eyes (toggle V, sight, fire button, fire and bomb along the view), stories Eyes and EyesEmpty | src/scene/raid.ts, src/scene/Engine.ts, src/ui/RaidHud.tsx, src/ui/raid.css, src/ui/RaidHud.stories.tsx, src/App.tsx
 2026-12-10 | [CHAR] | [SCOPE: BIG] | Release: unreleased | First person step 7: raid weapons on the body in third person (aim pose, fist grip, recoil; others armed for 4 s after a shot) | src/models/Animator.ts, src/scene/Sim.ts, src/scene/Engine.ts, src/dev/poselab.ts
+2026-12-10 | [FEAT] | [SCOPE: BIG] | Release: unreleased | City ride step 0: game brief for solo free ride in an OpenStreetMap city behind the street barrier | docs/briefs/city-ride.md
