@@ -104,6 +104,20 @@ export function encodeTile(tile: OsmTile): ArrayBuffer {
   return buf;
 }
 
+/** Ride radius in metres around city centre (tile (0,0) NW corner = world origin). */
+export const RIDE_RADIUS_M = 2000;
+
+/**
+ * Returns true when any part of the tile overlaps the ride radius.
+ * Clamps the city-centre origin (0, 0) to the tile bounding box, then measures
+ * distance.  Matches the server implementation in server/osm.ts; keep in sync.
+ */
+export function withinRideRadius(tileZ: number, tileX: number, radiusM = RIDE_RADIUS_M): boolean {
+  const nearX = Math.max(tileX * TILE_SIZE_M, Math.min(0, (tileX + 1) * TILE_SIZE_M));
+  const nearZ = Math.max(tileZ * TILE_SIZE_M, Math.min(0, (tileZ + 1) * TILE_SIZE_M));
+  return nearX * nearX + nearZ * nearZ <= radiusM * radiusM;
+}
+
 export function decodeTile(buf: ArrayBuffer): OsmTile {
   const v = new DataView(buf);
   let o = 0;
