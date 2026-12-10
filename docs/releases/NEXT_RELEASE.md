@@ -33,6 +33,9 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Автомат: нагрівач, вейп, запальнички та пачку цигарок можна покращити тричі (дизайни «Малахіт», «Нічне небо», «Золото»); лише вигляд.
 
 ## [UI]
+- Company games and lobby: cut-corner cards and choices; the letter keyboard takes 12 columns on a lying phone
+- Board games: on Gomoku, Hex and Sea battle, where cells are smaller than a finger, the first tap aims and the second plays
+- Drawing and alias games: the drawing page and its colours sit beside each other on a lying phone and a wide screen, the way on («Готово», «Далі») stays in reach, low-poly cards
 - Arcade machines (Вишнепад, Змійка, Пінбол): the screen fills the phone or desk in one of two fixed shapes, low-poly redraw in a cabinet frame, start card as a bottom sheet, visible flipper zones and control hints
 
 ## [3D]

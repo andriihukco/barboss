@@ -176,3 +176,24 @@
 .cctv-text { padding: 6px 10px; border-radius: 8px; background: rgba(20, 16, 12, 0.72); color: #fff; font-size: 14px; font-weight: 800; }
 .cctv-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff4d5e; }
 @media (prefers-reduced-motion: reduce) { .telly-snow { animation: none; } }
+
+/* Game tables: the drawing page, its colours, and the alias cards take the same cut corners and two-tone faces. */
+.tel-canvas, .tel-prompt, .tel-film li, .tel-color, .tel-width, .tel-text, .words-card, .words-feed li, .words-score > div, .words-input input {
+  border-radius: 0;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+}
+.tel-canvas { --c: 14px; box-shadow: none; }
+.tel-prompt, .tel-film li, .words-card { --c: 16px; background: linear-gradient(135deg, #fffdf8 0 50%, #f7f1e7 50%); }
+.tel-color, .tel-width, .tel-text, .words-input input { --c: 8px; }
+.words-feed li, .words-score > div { --c: 8px; }
+.tel-color:focus-visible, .tel-width:focus-visible { outline: 3px solid var(--color-gold); outline-offset: -5px; }
+
+/* Company tables and the lobby: cut corners on the cards, the lists and the choices. */
+.party-pick, .party-lobby, .company, .party-end, .company-card, .company-grid li > *, .company-choices button, .company-clock, .party-list li, .party-teams section, .party-wait, .party-settings .setting button, .party-no, .words-score small {
+  border-radius: 0;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+}
+.party-pick, .party-lobby, .company, .party-end { --c: 18px; background: linear-gradient(135deg, #fffdf8 0 50%, #f7f1e7 50%); }
+.company-card, .party-teams section, .party-wait, .party-no { --c: 12px; }
+.company-grid li > *, .company-choices button, .company-clock, .party-list li, .party-settings .setting button { --c: 8px; }
+.company-choices button:focus-visible, .party-settings .setting button:focus-visible, .company-grid button:focus-visible { outline: 3px solid var(--color-gold); outline-offset: -5px; }
