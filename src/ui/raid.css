@@ -28,7 +28,7 @@
 .raid-result ul { display: flex; flex-direction: column; gap: 4px; font-size: 16px; }
 .raid-result .btn { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .raid-edge, .raid-hp .bar, .raid-exit span { transition: none; } .raid-actions button:active:not(:disabled) { transform: none; } }
-.raid-door { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 92px); z-index: 20; min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 22px; background: rgba(20, 16, 12, .8); color: #fff; border: 1px solid rgba(255, 243, 224, .3); font-weight: 800; font-size: 14px; }
+.raid-door { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 92px); z-index: 20; min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 22px; background: rgba(20, 16, 12, .8); color: #fff; border: 1px solid rgba(255, 243, 224, .3); font-weight: 800; font-size: 14px; }
 .raid-door:hover, .raid-door:focus-visible { background: rgba(60, 46, 30, .92); outline: 2px solid #ffe39a; outline-offset: 2px; }
 .raid-door:active { transform: scale(.96); }
 .raid-lobby { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 12px); transform: translateX(-50%); z-index: 45; width: min(360px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; padding: 16px; border-radius: 20px; background: #faf8f5; color: #1a1a1c; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, .4); }

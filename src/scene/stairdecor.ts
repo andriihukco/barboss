@@ -18,7 +18,7 @@ function corner(out: number[], [x, y, z]: P, sx: 1 | -1, sy: 1 | -1, r: number):
 }
 
 /** One spider, flat against the x-y plane: body, head and eight bent legs, merged into one shape shared by them all. */
-function spiderShape(): THREE.BufferGeometry {
+export function spiderShape(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [new THREE.IcosahedronGeometry(0.045, 0).scale(1, 1.2, 0.8), new THREE.IcosahedronGeometry(0.025, 0).translate(0, -0.062, 0)];
   for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
     const lift = 0.55 - i * 0.38;

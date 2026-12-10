@@ -449,10 +449,10 @@ export class InteriorWorld {
     ]);
     // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
     const built = ++this.built;
-    void import('./stairdecor').then(({ stairDecor }) => {
+    void Promise.all([import('./stairdecor'), import('./corridordecor')]).then(([{ stairDecor }, { corridorDecor }]) => {
       if (built !== this.built) return;
-      const d = stairDecor();
-      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = d.update;
+      const d = stairDecor(), z = corridorDecor();
+      this.foot.add(d.foot, z.group); this.lower.add(d.lower); this.creep = (time) => { d.update(time); z.update(time); };
     });
   }
 

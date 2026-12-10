@@ -640,7 +640,8 @@ export default function App() {
   // The raid's panel: the body as the server last said it, and how the raid ended (the card; the pay lands in the wallet).
   const [raidView, setRaidView] = useState<RaidView | null>(null), [raidEnd, setRaidEnd] = useState<RaidResultView | null>(null);
   // The raid lobby: the team and the queue as the server last said it (null while raids are off), and whether the sheet is open.
-  const [lobby, setLobby] = useState<LobbyView | null>(null), [lobbyOpen, setLobbyOpen] = useState(false);
+  const [lobby, setLobby] = useState<LobbyView | null>(null), [lobbyOpen, setLobbyOpen] = useState(false), [atRaidDoor, setAtRaidDoor] = useState(false);
+  useEffect(() => { const on = (e: Event) => setAtRaidDoor((e as CustomEvent<boolean>).detail); addEventListener('bb-raid-door', on); return () => removeEventListener('bb-raid-door', on); }, []);
   // The workbench: asked for when the lobby opens; the server decides every purchase.
   const [bench, setBench] = useState<{ scrap: number; gear: RaidGear } | null>(null), [benchBusy, setBenchBusy] = useState<BenchItem | null>(null), [benchErr, setBenchErr] = useState<string | null>(null);
   useEffect(() => { if (lobbyOpen) store.raidBench().then((r) => setBench({ scrap: r.scrap, gear: sanitizeRaidGear(r.gear) }), () => setBenchErr('Верстат недоступний')); }, [lobbyOpen]);
@@ -752,7 +753,7 @@ export default function App() {
           {lobby.invite && <RaidInvite from={lobby.invite.nick} onYes={() => { hall.current?.raid('yes'); setLobbyOpen(true); }} onNo={() => hall.current?.raid('no')} />}
           {lobbyOpen
             ? <RaidLobby v={lobby} onAct={(a, to) => hall.current?.raid(a, to)} onClose={() => setLobbyOpen(false)} bench={{ bank: bench, busy: benchBusy, error: benchErr, onBuy: buyBench }} />
-            : <RaidDoor queued={!!lobby.team?.queued} onOpen={() => { setLobbyOpen(true); }} />}
+            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} onOpen={() => { setLobbyOpen(true); }} /> : null}
         </Suspense>)}
       {raidView && playing && <Suspense fallback={null}><RaidHud v={raidView} onAct={(a) => engine.current?.raidAct(a)} /></Suspense>}
       {raidEnd && <Suspense fallback={null}><RaidResult r={raidEnd} onClose={() => setRaidEnd(null)} /></Suspense>}

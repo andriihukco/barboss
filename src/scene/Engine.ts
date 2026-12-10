@@ -558,6 +558,7 @@ export class Engine {
   get inMaze(): boolean { return this.currentFloor === 'maze'; }
   // ---- Рейд: the maze as a closed arena with a seed of its own ----
   private raidOn = false;
+  private raidDoor = false;
   get inRaid(): boolean { return this.raidOn; }
   /** Into a raid's arena at the place the server gave (no mirror: the server moved the hero). */
   async enterRaid(r: { seed: number; x: number; z: number; yaw: number }): Promise<void> {
@@ -928,6 +929,9 @@ export class Engine {
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
     const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : 'Запалити запальничку') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    // The raid is entered at the foot of the cellar stairs only; the page shows its button while this is true.
+    const atDoor = stairs && flight?.floor === 'ground' && flight.to === 'basement' && !this.raidOn;
+    if (atDoor !== this.raidDoor) { this.raidDoor = atDoor; dispatchEvent(new CustomEvent('bb-raid-door', { detail: atDoor })); }
     if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = dark ? this.spot.set(this.player.pos.x, this.player.pos.y + 2.1, this.player.pos.z) : mirror ? this.spot.set(mirror.at.x, FLOOR_HEIGHT[this.currentFloor] + 1.6, mirror.at.z) : stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(flight?.x ?? 0, FLOOR_HEIGHT[this.currentFloor] + 1.5, flight?.foot ?? 0)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
