@@ -19,3 +19,6 @@ export const Empty: Story = { args: { s: { ...EMPTY_STATS, since: new Date().toI
 export const Grid: Story = { render: () => <div className="w-[380px] bg-cream p-3 text-wood"><AchievementGrid list={achievements(stats).slice(0, 12)} /></div> };
 export const LevelSheet: Story = { render: () => { const [on, setOn] = useState(true); return on ? <LevelInfo stats={stats} onClose={() => setOn(false)} /> : <button className="btn" onClick={() => setOn(true)}>Відкрити</button>; } };
 export const AllPage: Story = { render: () => <AchievementsPage stats={stats} nick="Оксана_7" onClose={() => undefined} /> };
+
+/** The page with the filter «Рейд» pressed: only the three raid achievements. */
+export const RaidOnly: Story = { render: () => <AchievementsPage stats={{ ...stats, acts: { ...stats.acts, raid_exit: 1, raid_kill: 1 } }} nick="Оксана_7" onClose={() => undefined} />, play: async ({ canvasElement }) => { (canvasElement.querySelector('[aria-label="Показати"] button:last-child') as HTMLButtonElement | null)?.click(); } };

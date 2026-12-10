@@ -12,8 +12,8 @@ if [ "${1:-}" = --copy ]; then mkdir -p "$2"; pack "$2"; exit; fi
 ENV=${1:-}; case "$ENV" in staging|production) shift;; *) echo "Usage: $0 staging|production [railway up args]" >&2; exit 1;; esac
 DIR=$(mktemp -d); trap 'rm -rf "$DIR"' EXIT
 pack "$DIR"
-# Licensed assets are git-ignored and live only in the main checkout; a worktree or temporary checkout borrows them from there.
+# Licensed assets are git-ignored and live only in the main checkout; a worktree or temporary checkout borrows them from there. A worktree may hold symlinks to them (a folder of them too): those go first, so the real files are copied rather than written through the links.
 MAIN=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
-if [ "$MAIN" != "$PWD" ]; then for a in models.pack music; do [ -e "$MAIN/public/$a" ] && { mkdir -p "$DIR/public"; [ -L "$DIR/public/$a" ] && rm -f "$DIR/public/$a"; cp -Rn "$MAIN/public/$a" "$DIR/public/"; }; done; fi
+if [ "$MAIN" != "$PWD" ]; then for a in models.pack music; do [ -e "$MAIN/public/$a" ] && { mkdir -p "$DIR/public"; find "$DIR/public/$a" -type l -delete 2>/dev/null || true; cp -Rn "$MAIN/public/$a" "$DIR/public/"; }; done; fi
 # The project is named explicitly: a temporary checkout has no Railway link, and the CLI would then create a NEW project.
 npx -y @railway/cli@5.77.1 up "$DIR" --path-as-root --project "${RAILWAY_PROJECT:-1527d256-58c1-4e82-9047-ab102771224c}" --environment "$ENV" --service "${RAILWAY_SERVICE:-barboss}" "$@"
