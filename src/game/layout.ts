@@ -1,5 +1,5 @@
 import { NavGrid, type Point, type Rect } from './logic';
-import { FLIGHTS, flightRect } from './flights';
+import { FLIGHTS, flightSolid } from './flights';
 import { THEME } from './theme';
 import { CATALOG_BY_MODEL, DOOR_MATERIALS, EMPTY_PLAN, SEATS_OF, TABLE_MODELS, sameKind, type DoorMaterial, type PlanConfig } from './plan-types';
 
@@ -238,7 +238,9 @@ sofa(0, -11.6, -5.72, PI); roundTable(0, -3, -11, 2, PI / 2);
 put(0, 'music-box', -2.5, -12.2);
 export const GAMES_PROPS: Prop[] = [];
 /** The rear of the building: a service corridor behind all the rooms and a lounge at its east end. With the games room and the passage they close a loop, so the whole back of the bar can be walked round. */
-export const BACK_Z = -15;
+export const BACK_Z = -22.6;
+/** The stair hall behind the corridor's back wall: both ways, up and down, wind round their axes on its two sides, facing each other across the doorway. */
+export const STAIR_HALL = { x0: -6.5, x1: 6.5, z0: -22.2, door: [-1.7, 1.7] as [number, number], wallZ: -14.75 };
 export const LOOP = {
   /** Wall between the rooms and the corridor, at the back of the games room. */
   wallZ: -12.6,
@@ -259,7 +261,7 @@ export const LOUNGE_PROPS: Prop[] = [];
 /** The stairs fill the corridor's width, so its south wall steps back into a bay in front of them (under the stairwell of the floors above).
  *  The two flights themselves are in `flights`; they run on north through openings in the corridor's back wall. */
 export const STAIR_BAY = { x0: -1.8, x1: 1.8, z1: -10.0 };
-const STAIR_BLOCKS: Rect[] = FLIGHTS.filter((f) => f.floor === 'ground').map((f) => flightRect(f, BACK_Z));
+const STAIR_BLOCKS: Rect[] = FLIGHTS.filter((f) => f.floor === 'ground').flatMap((f) => flightSolid(f, BACK_Z));
 function walls(x0: number): Rect[] {
   const W = 0.12, hz = (a: number, b: number, z: number, d = W): Rect => ({ x: (a + b) / 2, z, w: b - a, d }), vz = (z0: number, z1: number, x: number): Rect => ({ x, z: (z0 + z1) / 2, w: W, d: z1 - z0 });
   const gap = (a: number, b: number, z: number, [g0, g1]: [number, number]) => [hz(a, g0, z), hz(g1, b, z)];
@@ -276,6 +278,10 @@ function walls(x0: number): Rect[] {
   out.push(...gap(BACKROOMS[0].x0, BACKROOMS[0].x1, BACKROOMS[0].z, LOOP.gamesBack), vz(WC.z0, WC.z1, WC.x0));
   // The lounge and the corridor behind everything.
   out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, STAIR_BAY.x0, LOOP.wallZ), hz(STAIR_BAY.x1, LOUNGE.x0, LOOP.wallZ), vz(LOOP.wallZ, STAIR_BAY.z1, STAIR_BAY.x0), vz(LOOP.wallZ, STAIR_BAY.z1, STAIR_BAY.x1), hz(STAIR_BAY.x0, STAIR_BAY.x1, STAIR_BAY.z1), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
+  // The stair hall: the corridor's back wall with one wide doorway, and the hall's three walls, with solid ground either side of it.
+  const H = STAIR_HALL, hw = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: H.wallZ, w: b - a, d: 0.12 });
+  out.push(hw(x0, H.door[0]), hw(H.door[1], 13), { x: H.x0, z: (H.z0 + H.wallZ) / 2, w: 0.12, d: H.wallZ - H.z0 }, { x: H.x1, z: (H.z0 + H.wallZ) / 2, w: 0.12, d: H.wallZ - H.z0 }, { x: 0, z: H.z0, w: H.x1 - H.x0, d: 0.12 },
+    { x: (x0 + H.x0) / 2, z: (BACK_Z + H.wallZ) / 2, w: H.x0 - x0, d: H.wallZ - BACK_Z }, { x: (13 + H.x1) / 2, z: (BACK_Z + H.wallZ) / 2, w: 13 - H.x1, d: H.wallZ - BACK_Z }, { x: 0, z: (BACK_Z + H.z0) / 2, w: H.x1 - H.x0, d: H.z0 - BACK_Z });
   return out;
 }
 /** The walls of the hall and the rooms behind it, as thin boxes, for the plan editor. */

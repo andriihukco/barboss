@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_BAY } from '../game/layout';
+import { LOOP, STAIR_HALL } from '../game/layout';
 import { CELL, DOOR, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -197,6 +197,8 @@ export class InteriorWorld {
   private meadow: THREE.Object3D | null = null;
   private nearBack = false;
   private meadowStep: ((time: number) => void) | null = null;
+  private frameStep: ((time: number) => void) | null = null;
+  private heroZ = 0;
   private meadowAsked = false;
   private time = 0;
   private glow = 0;
@@ -355,24 +357,26 @@ export class InteriorWorld {
     this.creep = null;
     const flight = (floor: InteriorFloor, to: InteriorFloor) => FLIGHTS.find((f) => f.floor === floor && f.to === to)!;
     const up = flight('ground', 'upper'), down = flight('ground', 'basement'), upper = flight('upper', 'ground'), cellar = flight('basement', 'ground');
-    const y2 = FLOOR_HEIGHT.upper, y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run, face = LOOP.corridor.z0 + 0.05;
+    const y2 = FLOOR_HEIGHT.upper, y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run;
     const built = ++this.built;
-    void import('./stairshaft').then(({ groundStairs, otherStairs }) => { if (built !== this.built) return; groundStairs(this.pack, this.foot); otherStairs(this.pack, this.lower, this.upper); });
+    void import('./stairshaft').then(({ groundStairs, otherStairs }) => { if (built !== this.built) return; groundStairs(this.pack, this.foot); otherStairs(this.pack, this.lower, this.upper);
+      void import('./hallframes').then(({ hallFrames }) => { if (built !== this.built) return; const fr = hallFrames(), at = new THREE.Vector3(); this.foot.add(fr.group); this.frameStep = (time) => fr.update(time, at.set(0, 0, this.heroZ)); });
+    });
     const atlas = this.atlas ?? plaqueAtlas(STAIR_LABELS), signs = (to: THREE.Group, list: Plaque[]) => to.add(new THREE.Mesh(plaquesGeometry(list, atlas), this.plaqueMaterial));
     signs(this.lower, [{ text: 'ПІДВАЛ', x: cellar.x, y: y0 + 2.55, z: wall + 0.03, w: 0.8, h: 0.24, facing: 1 }]);
     signs(this.upper, [{ text: '2 ПОВЕРХ', x: upper.x, y: y2 + 2.25, z: STAIRWELL.z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }]);
     signs(this.foot, [
-      { text: 'СХОДИ', x: 0, y: 2.3, z: STAIR_BAY.z1 - 0.03, w: 1.25, h: 0.375, facing: -1 },
-      { text: 'ВГОРУ', x: up.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
-      { text: 'ПІДВАЛ', x: down.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
+      { text: 'СХОДИ', x: 0, y: 2.42, z: LOOP.corridor.z0 - 0.12, w: 1.5, h: 0.42, facing: 1 },
+      { text: 'ВГОРУ', x: up.x, y: 3.6, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
+      { text: 'ПІДВАЛ', x: down.x, y: 3.6, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
     ]);
     // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
     void import('./stairdecor').then(({ stairDecor }) => {
       if (built !== this.built) return;
       const d = stairDecor();
-      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = (time) => { d.update(time); this.meadowStep?.(time); };
+      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = (time) => { d.update(time); this.meadowStep?.(time); this.frameStep?.(time); };
     });
-    this.meadow = null; this.meadowStep = null; this.meadowAsked = false;
+    this.meadow = null; this.meadowStep = null; this.frameStep = null; this.meadowAsked = false;
   }
 
   setFloor(floor: InteriorFloor): void {
@@ -386,7 +390,7 @@ export class InteriorWorld {
   /** Per frame: the pad in front of the stairs glows, and the doors of the floor the player is on swing for whoever holds a handle. */
   update(dt: number, floor: InteriorFloor, near: boolean, people: Sim[], z = 0): void {
     this.time += dt;
-    this.nearBack = z < -8.5;
+    this.nearBack = z < -8.5; this.heroZ = z;
     // Built the first time somebody comes near, not while the first screen loads.
     if (this.nearBack && !this.meadowAsked && this.built) {
       this.meadowAsked = true;

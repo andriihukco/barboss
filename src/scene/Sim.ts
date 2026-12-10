@@ -99,7 +99,9 @@ export class Sim {
   get busy() { return this.moving || this.timer > 0 || !!this.stairs || !!this.stair; }
   /** Walking the stairs: a way of points that each have their own height, and what to do at its end. */
   private stairs: { way: StairPoint[]; done: () => void } | null = null;
-  get climbing(): boolean { return !!this.stairs; }
+  get climbing(): boolean { return !!this.stairs || this.railed; }
+  /** Set while the hero is steered along a coil of stairs by the engine. */
+  railed = false;
   /** Walks up or down the stairs step by step; `done` runs on the last point. */
   climb(way: StairPoint[], done: () => void): void { this.path = []; this.arrive = null; this.stairs = { way: [...way], done }; }
   /** Stops a walk on the stairs where it is, without running its end. */
@@ -288,6 +290,8 @@ export class Sim {
       }
       this.animator.pose = 'walk';
       if (!way.length) { this.animator.pose = 'idle'; this.pace = 0; const f = this.stairs.done; this.stairs = null; f(); }
+    } else if (this.railed) {
+      // On a coil of stairs the engine puts the hero on the way and sets the pose.
     } else if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
       // Pick up speed, and slow down before the end of the way.

@@ -314,8 +314,13 @@ export class Stage {
       const f = this.stairs;
       if (f) {
         // A coil leaves the bay behind the wall: from there the lens hangs by the axis, above the hero, and turns with them.
-        const ax = coilAxis(f), inside = !!ax && p.z < f.foot - 1.6;
-        const to = inside ? this.stairShot.set(ax.x - (p.z - ax.z) * 0.4, p.y + 1.1, ax.z + (p.x - ax.x) * 0.4) : this.stairShot.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
+        const ax = coilAxis(f), inside = !!ax;
+        let to = this.stairShot;
+        if (inside) {
+          // Round a coil the lens follows a little behind the hero, above them and out from the pillar, so the treads and the way ahead are in view.
+          const rx = p.x - ax.x, rz = p.z - ax.z, rn = Math.hypot(rx, rz) || 1, side = f.coil!.side, cx = rz / rn, sx = (side * rx) / rn, tx = side * cx, tz = -sx;
+          to.set(p.x - tx * 2.4 + (rx / rn) * 0.9, p.y + 1.7, p.z - tz * 2.4 + (rz / rn) * 0.9);
+        } else to.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
         if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 5 : 20, dt));
         this.camera.position.copy(this.stairCam);
       } else this.stairsFresh = true;

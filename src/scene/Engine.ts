@@ -4,7 +4,7 @@ import { EFFECTS, type Ad, type Beverage } from '../game/content';
 import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { ALL_FLOORS, FLOOR_HEIGHT, flightFrom, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type InteriorFloor } from '../game/interior';
+import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -108,6 +108,8 @@ const DRAFTS = false;
 /** Where the camera looks, reused every frame. */
 const gaze = new THREE.Vector3();
 const WARM_BATCH = 24; // materials drawn together while warming up: few enough that linking their programs is a short pause
+/** Metres a second a hero walks a coil of stairs with their own controls. */
+const STAIR_SPEED = 1.5;
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -482,16 +484,39 @@ export class Engine {
     const from = this.currentFloor, trip = this.climb ? null : stairTrip(from, to);
     if (!trip) return;
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.marker.visible = false; this.cb.onMenu(null);
-    this.climb = to; this.stairRest = true; this.stage.stairs = flightFrom(from, to); this.stepHeard = this.player.pos.y; knock();
-    this.player.climb(trip.first, () => void (async () => {
+    const out = flightFrom(from, to)!, back = flightFrom(to, from)!;
+    this.climb = to; this.stairRest = true; this.stage.stairs = out; this.stepHeard = this.player.pos.y; knock();
+    /** After the fade: the other floor, and the hero on the matching flight there. */
+    const arrive = async () => {
       await this.flash(true, 260, true);
       if (this.climb !== to) return void this.flash(false, 200, true);
       this.currentFloor = to; this.player.floor = to; this.interior.setFloor(to); this.stage.setMood(to); this.stage.shadowDirty = true;
       this.player.pos.set(trip.jump.x, trip.jump.y, trip.jump.z); this.stepHeard = trip.jump.y;
-      this.stage.stairs = flightFrom(to, from); this.stage.snap = true;
-      this.player.climb(trip.then, () => this.changeFloor(to, true, false));
+      this.stage.stairs = back; this.stage.snap = true;
+      if (back.coil) { this.rail = { f: back, s: flightLength(back), arriving: true, to }; this.player.railed = true; }
+      else this.player.climb(trip.then, () => this.changeFloor(to, true, false));
       await this.wait(80); void this.flash(false, 360, true);
-    })());
+    };
+    // A coil is walked with the hero's own controls (see driveRail); a straight flight by itself.
+    if (out.coil) { this.rail = { f: out, s: 0, arriving: false, to, then: arrive }; this.player.railed = true; }
+    else this.player.climb(trip.first, () => void arrive());
+  }
+  /** The hero on a coil of stairs: forward walks up the way (or down it, on the way back), back walks the other way, and backing off the first step leaves. */
+  private rail: { f: Flight; s: number; arriving: boolean; to: InteriorFloor; then?: () => Promise<void> } | null = null;
+  private driveRail(dt: number): void {
+    const r = this.rail!, f = r.f, total = flightLength(f);
+    let z = this.stick.y;
+    for (const k of this.keys) if (KEYS[k]) z += KEYS[k][1];
+    const v = Math.max(-1, Math.min(1, z)) * (this.keys.has('Shift') ? 0.5 : 1), sign = r.arriving ? -1 : 1;
+    // Going on is forward in both cases: "forward" on an arriving coil walks it back down to its first step.
+    r.s += v * sign * STAIR_SPEED * dt;
+    const m = flightAt(f, Math.max(0, Math.min(total, r.s))), p = this.player;
+    if (Math.abs(v) > 0.05) { const m2 = flightAt(f, Math.max(0, Math.min(total, r.s + 0.1 * Math.sign(v * sign)))); const dx = m2.x - m.x, dz = m2.z - m.z; if (Math.hypot(dx, dz) > 1e-4) p.yaw = Math.atan2(dx, dz); }
+    p.pos.set(m.x, m.y, m.z); p.animator.pose = Math.abs(v) > 0.05 ? 'walk' : 'idle'; p.pace = Math.abs(v) * STAIR_SPEED;
+    if (r.arriving) {
+      if (r.s <= 0) { this.rail = null; p.railed = false; this.changeFloor(r.to, true, false); p.pos.set(f.x, FLOOR_HEIGHT[r.to], f.foot + 0.8); }
+    } else if (r.s >= total) { const next = r.then; this.rail = null; p.railed = false; p.animator.pose = 'idle'; void next?.(); }
+    else if (r.s <= 0 && v < -0.2) { this.rail = null; p.railed = false; this.climb = null; this.stage.stairs = null; p.pos.set(f.x, FLOOR_HEIGHT[f.floor], f.foot + 0.8); p.animator.pose = 'idle'; this.stairRest = true; }
   }
   /** A soft wooden tick every second step on the stairs. */
   private footsteps(): void {
@@ -964,10 +989,11 @@ export class Engine {
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
     const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     // The raid is entered in the cave at the foot of the cellar stairs only; the page shows its button while this is true.
-    // Not only on the narrow pad of the flight: anywhere in the cave round its foot (the stairs themselves take over when somebody walks onto the pad).
-    const pp = this.player.pos, atDoor = free && !this.riding && !this.climb && !this.passing && !this.raidOn && pp.x >= -0.3 && pp.x <= 3.2 && pp.z >= -14.6 && pp.z <= -11.0;
+    // Anywhere on the cellar side of the stair hall (the stairs themselves take over when somebody walks onto the first step).
+    const pp = this.player.pos, atDoor = free && !this.riding && !this.climb && !this.passing && !this.raidOn && pp.x >= 1.4 && pp.x <= 6.4 && pp.z >= -21 && pp.z <= -14.9;
     if (atDoor !== this.raidDoor) { this.raidDoor = atDoor; dispatchEvent(new CustomEvent('bb-raid-door', { detail: atDoor })); }
-    if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
+    const rail = this.rail && !this.rail.arriving && this.rail.s < 1.2 ? (this.rail.to === 'upper' ? 'Вперед: угору сходами. Назад: зійти' : 'Вперед: вниз сходами. Назад: зійти') : null;
+    if ((rail ?? text) !== this.hinted) { this.hinted = rail ?? text; this.cb.onHint(rail ?? text); }
     const p = dark ? this.spot.set(this.player.pos.x, this.player.pos.y + 2.1, this.player.pos.z) : mirror ? this.spot.set(mirror.at.x, FLOOR_HEIGHT[this.currentFloor] + 1.6, mirror.at.z) : stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(flight?.x ?? 0, FLOOR_HEIGHT[this.currentFloor] + 1.5, flight?.foot ?? 0)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
     p.project(this.camera);
@@ -1094,6 +1120,7 @@ export class Engine {
   }
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
+    if (this.rail) return this.driveRail(dt);
     if (this.staff || this.locked || this.passing || this.pianoKeys.active || this.climb) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
