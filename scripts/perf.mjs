@@ -48,6 +48,8 @@ try {
   await api('rpc/save_appearance', { look: { name: 'Perf', gender: 'male' } }).catch(() => undefined);
   await api('rpc/finish_welcome').catch(() => undefined);
   await page.addInitScript(probe);
+  // --tier=low|high forces the graphics tier (the setting `bb-graphics`); without it the game picks by itself, as it does for a player.
+  if (arg('tier', '')) await page.addInitScript((t) => localStorage.setItem('bb-graphics', t), arg('tier', ''));
   const cdp = await ctx.newCDPSession(page);
   if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
   await page.goto(`${URL}/?test`, { waitUntil: 'commit' });

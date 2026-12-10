@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import type { Appearance } from './look';
 import { extra } from './extras';
+import { fabric } from './fabric';
 import { HAND, HandRig, handIndex, plainWrist, wristRing, type HandBody } from './hands';
 import { outerMesh } from './outer';
 import { wearDesigns } from './patterns';
 import { chestPrint } from './print';
 import type { Pack, Piece } from './pack';
 
-export const personMaterial = wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true }));
-export const personOutside = wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const personMaterial = fabric(wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true })));
+export const personOutside = fabric(wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true })));
 const lum = (c: THREE.Color) => Math.max(0.004, c.r * 0.3 + c.g * 0.59 + c.b * 0.11);
 
 /** Colours of one piece after the player's choices. Shades keep their distance from the main colour. */
