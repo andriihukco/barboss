@@ -26,3 +26,14 @@ test('an oblast shows its total from three people, and the part without a pin of
 test('unknown ids and empty counts are ignored', () => {
   assert.deepEqual(buildMap([[999999999, 9], [id('Львів'), 0]]), { total: 0, pins: [], oblasts: [] });
 });
+
+test('the map has a border for every oblast the server knows, under the same name, and nothing else', async () => {
+  const { readFileSync } = await import('node:fs');
+  const borders = JSON.parse(readFileSync('src/ui/oblasts.json', 'utf8')) as { regions: { n: string; rings: number[][][] }[] };
+  const known = (JSON.parse(readFileSync('server/data/places.json', 'utf8')) as { oblasts: string[] }).oblasts;
+  assert.deepEqual(borders.regions.map((r) => r.n).sort(), [...known].sort());
+  for (const r of borders.regions) {
+    assert.ok(r.rings.length > 0 && r.rings.every((g) => g.length >= 3), `${r.n} has a ring`);
+    assert.ok(r.rings.flat().every(([lo, la]) => lo > 21 && lo < 41 && la > 44 && la < 53), `${r.n} lies in Ukraine`);
+  }
+});
