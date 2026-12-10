@@ -4,7 +4,7 @@ import { EFFECTS, type Ad, type Beverage } from '../game/content';
 import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
+import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, coilAxis, COIL_HALF, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -90,7 +90,7 @@ export type Game = 'ttt' | 'four' | 'pool' | 'hockey' | 'dice' | 'catch' | 'snak
 const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
 /** The player asked for less motion: transitions become cuts. */
 /** What the hint in front of a flight says. */
-const STAIR_HINT: Record<string, string> = { 'ground>upper': 'Піднятися на другий поверх', 'ground>basement': 'Спуститися в підвал', 'upper>ground': 'Спуститися на перший поверх', 'basement>ground': 'Піднятися на перший поверх' };
+const STAIR_HINT: Record<string, string> = { 'ground>upper': 'Піднятися в Haven', 'ground>basement': 'Спуститися в Hell', 'upper>ground': 'Спуститися з Haven', 'basement>ground': 'Піднятися з Hell' };
 const CALM = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'security' | 'tv' | 'handwash' | 'looks' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
 /** Things a new player learns, in order. */
@@ -109,7 +109,13 @@ const DRAFTS = false;
 const gaze = new THREE.Vector3();
 const WARM_BATCH = 24; // materials drawn together while warming up: few enough that linking their programs is a short pause
 /** Metres a second a hero walks a coil of stairs with their own controls. */
-const STAIR_SPEED = 1.5;
+const STAIR_SPEED = 2;
+/** Where on a flight a point stands, as the number driveRail follows: the angle round a coil (unwrapped from the start), the way along a straight one. */
+function railAngle(f: Flight, x: number, z: number, from: number): number {
+  const ax = coilAxis(f);
+  if (!ax || !f.coil) return f.foot - z;
+  return Math.atan2(f.coil.side * (x - ax.x), z - ax.z) + Math.round((from - Math.atan2(f.coil.side * (x - ax.x), z - ax.z)) / (2 * Math.PI)) * 2 * Math.PI;
+}
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -486,37 +492,78 @@ export class Engine {
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.marker.visible = false; this.cb.onMenu(null);
     const out = flightFrom(from, to)!, back = flightFrom(to, from)!;
     this.climb = to; this.stairRest = true; this.stage.stairs = out; this.stepHeard = this.player.pos.y; knock();
-    /** After the fade: the other floor, and the hero on the matching flight there. */
+    /** At the far end: the picture fades and the hero is on the other floor's flight, at its far end, free to walk back down it. */
     const arrive = async () => {
+      this.rail = null;
       await this.flash(true, 260, true);
       if (this.climb !== to) return void this.flash(false, 200, true);
-      this.currentFloor = to; this.player.floor = to; this.interior.setFloor(to); this.stage.setMood(to); this.stage.shadowDirty = true;
+      this.currentFloor = to; this.player.floor = to; this.nav = navForFloor(to, this.stage.room.stage); this.interior.setFloor(to); this.stage.setMood(to); this.stage.shadowDirty = true;
       this.player.pos.set(trip.jump.x, trip.jump.y, trip.jump.z); this.stepHeard = trip.jump.y;
       this.stage.stairs = back; this.stage.snap = true;
-      if (back.coil) { this.rail = { f: back, s: flightLength(back), arriving: true, to }; this.player.railed = true; }
-      else this.player.climb(trip.then, () => this.changeFloor(to, true, false));
+      this.stage.stairDir = -1;
+      this.rail = { f: back, to, a: back.coil ? railAngle(back, trip.jump.x, trip.jump.z, (flightLength(back) - back.run) / back.coil.r) : flightLength(back), arriving: true, then: arrive };
+      this.player.railed = true;
       await this.wait(80); void this.flash(false, 360, true);
     };
-    // A coil is walked with the hero's own controls (see driveRail); a straight flight by itself.
-    if (out.coil) { this.rail = { f: out, s: 0, arriving: false, to, then: arrive }; this.player.railed = true; }
-    else this.player.climb(trip.first, () => void arrive());
+    this.stage.stairDir = 1;
+    this.rail = { f: out, to, a: railAngle(out, this.player.pos.x, this.player.pos.z, 0), arriving: false, then: arrive };
+    this.player.railed = true;
   }
-  /** The hero on a coil of stairs: forward walks up the way (or down it, on the way back), back walks the other way, and backing off the first step leaves. */
-  private rail: { f: Flight; s: number; arriving: boolean; to: InteriorFloor; then?: () => Promise<void> } | null = null;
+  /** The hero on a flight, walking freely: the stick moves them over the treads (kept inside the flight's width), their height follows from where
+   *  they stand, the far end takes them to the next floor and stepping off the near end leaves. */
+  private rail: { f: Flight; to: InteriorFloor; a: number; arriving: boolean; then: () => Promise<void> } | null = null;
   private driveRail(dt: number): void {
-    const r = this.rail!, f = r.f, total = flightLength(f);
-    let z = this.stick.y;
-    for (const k of this.keys) if (KEYS[k]) z += KEYS[k][1];
-    const v = Math.max(-1, Math.min(1, z)) * (this.keys.has('Shift') ? 0.5 : 1), sign = r.arriving ? -1 : 1;
-    // Going on is forward in both cases: "forward" on an arriving coil walks it back down to its first step.
-    r.s += v * sign * STAIR_SPEED * dt;
-    const m = flightAt(f, Math.max(0, Math.min(total, r.s))), p = this.player;
-    if (Math.abs(v) > 0.05) { const m2 = flightAt(f, Math.max(0, Math.min(total, r.s + 0.1 * Math.sign(v * sign)))); const dx = m2.x - m.x, dz = m2.z - m.z; if (Math.hypot(dx, dz) > 1e-4) p.yaw = Math.atan2(dx, dz); }
-    p.pos.set(m.x, m.y, m.z); p.animator.pose = Math.abs(v) > 0.05 ? 'walk' : 'idle'; p.pace = Math.abs(v) * STAIR_SPEED;
-    if (r.arriving) {
-      if (r.s <= 0) { this.rail = null; p.railed = false; this.changeFloor(r.to, true, false); p.pos.set(f.x, FLOOR_HEIGHT[r.to], f.foot + 0.8); }
-    } else if (r.s >= total) { const next = r.then; this.rail = null; p.railed = false; p.animator.pose = 'idle'; void next?.(); }
-    else if (r.s <= 0 && v < -0.2) { this.rail = null; p.railed = false; this.climb = null; this.stage.stairs = null; p.pos.set(f.x, FLOOR_HEIGHT[f.floor], f.foot + 0.8); p.animator.pose = 'idle'; this.stairRest = true; }
+    const r = this.rail!, f = r.f, total = flightLength(f), p = this.player, ax = coilAxis(f);
+    let x = this.stick.x, z = this.stick.y;
+    for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
+    const n = Math.hypot(x, z), push = Math.min(1, n), speed = STAIR_SPEED * (this.keys.has('Shift') ? 0.5 : Math.max(0.5, push));
+    let nx = p.pos.x, nz = p.pos.z, dx = 0, dz = 0;
+    const px = nx, pz = nz, pa = r.a, sPrev = ax && f.coil ? f.run + r.a * f.coil.r : r.a;
+    if (n > 0.05) {
+      // Forward is away from the stairs camera, which follows the hero round the coil.
+      let h = this.stage.heading;
+      if (ax && f.coil) {
+        const rx = p.pos.x - ax.x, rz = p.pos.z - ax.z, R = Math.hypot(rx, rz) || 1, d = r.arriving ? -1 : 1;
+        h = Math.atan2(d * 2.4 * ((f.coil.side * rz) / R) - 0.9 * (rx / R), d * 2.4 * ((-f.coil.side * rx) / R) - 0.9 * (rz / R));
+      }
+      const fz = z / n, fx = x / n;
+      dx = Math.sin(h) * fz - Math.cos(h) * fx; dz = Math.cos(h) * fz + Math.sin(h) * fx;
+      nx += dx * speed * dt; nz += dz * speed * dt;
+      if (ax && f.coil) {
+        // Pushing straight at the pillar (or the rim) slides: the part of the push that cannot go on is not lost, it turns the hero along the treads.
+        const rx = p.pos.x - ax.x, rz = p.pos.z - ax.z, R = Math.hypot(rx, rz) || 1, er = { x: rx / R, z: rz / R }, et = { x: (f.coil.side * rz) / R, z: (-f.coil.side * rx) / R };
+        const mx = dx * speed * dt, mz = dz * speed * dt, lo = f.coil.r - COIL_HALF + 0.14, hi = f.coil.r + COIL_HALF - 0.14;
+        let mr = mx * er.x + mz * er.z, mt = mx * et.x + mz * et.z;
+        if (R + mr < lo) { const lost = lo - (R + mr); mr = lo - R; mt += (Math.abs(mt) > 0.15 * Math.hypot(mx, mz) ? Math.sign(mt) : r.arriving ? -1 : 1) * lost; }
+        else if (R + mr > hi) mr = hi - R;
+        nx = p.pos.x + er.x * mr + et.x * mt; nz = p.pos.z + er.z * mr + et.z * mt;
+      }
+    }
+    let s: number;
+    if (ax && f.coil) {
+      // Round a coil: stay between the pillar and the outer rim; the angle is followed round, turn after turn.
+      let rx = nx - ax.x, rz = nz - ax.z, R = Math.hypot(rx, rz) || 1;
+      const lo = f.coil.r - COIL_HALF + 0.14, hi = f.coil.r + COIL_HALF - 0.14, c = Math.min(hi, Math.max(lo, R));
+      rx *= c / R; rz *= c / R; nx = ax.x + rx; nz = ax.z + rz;
+      let da = Math.atan2(f.coil.side * rx, rz) - (r.a % (2 * Math.PI));
+      while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      r.a += da; s = f.run + r.a * f.coil.r;
+    } else { nx = Math.min(f.x + 0.5, Math.max(f.x - 0.5, nx)); s = f.foot - nz; r.a = s; }
+    // Past the far end of the flight one has just come down, there is nothing: it is a wall.
+    if (r.arriving && s > total - 0.05 && s > sPrev) { nx = px; nz = pz; r.a = pa; s = sPrev; }
+    const m = flightAt(f, Math.min(total, Math.max(0, s)));
+    p.pos.set(nx, m.y, nz);
+    if (n > 0.05 && (dx || dz)) p.yaw = Math.atan2(dx, dz);
+    p.animator.pose = n > 0.05 ? 'walk' : 'idle'; p.pace = n > 0.05 ? speed : 0;
+    if (!r.arriving && s >= total - 0.05 && s > sPrev) return void r.then();
+    if (s <= 0.02 && dz > 0.3) {
+      // Off the first step: the floor is the hero's again, with the controls they were using.
+      const to = r.to; this.rail = null; p.railed = false;
+      if (r.arriving) { this.changeFloor(to, true, false); this.stage.snap = false; }
+      else { this.climb = null; this.stage.stairs = null; this.stairRest = true; this.stage.snap = false; p.pos.y = FLOOR_HEIGHT[f.floor]; }
+      if (!this.nav.isFree(p.pos.x, p.pos.z)) p.place(r.arriving ? { x: f.x, z: f.foot + 0.9 } : { x: f.x, z: f.foot + 0.9 }, p.yaw);
+      p.animator.pose = 'idle';
+    }
   }
   /** A soft wooden tick every second step on the stairs. */
   private footsteps(): void {
@@ -609,6 +656,7 @@ export class Engine {
   // ---- Рейд: the maze as a closed arena with a seed of its own ----
   private raidOn = false;
   private raidDoor = false;
+  private legendNick: string | null = null;
   get inRaid(): boolean { return this.raidOn; }
   /** Into a raid's arena at the place the server gave (no mirror: the server moved the hero). */
   async enterRaid(r: { seed: number; x: number; z: number; yaw: number }): Promise<void> {
@@ -991,9 +1039,11 @@ export class Engine {
     // The raid is entered in the cave at the foot of the cellar stairs only; the page shows its button while this is true.
     // Anywhere on the cellar side of the stair hall (the stairs themselves take over when somebody walks onto the first step).
     const pp = this.player.pos, atDoor = free && !this.riding && !this.climb && !this.passing && !this.raidOn && pp.x >= 1.4 && pp.x <= 6.4 && pp.z >= -21 && pp.z <= -14.9;
+    // In front of a portrait in the hall of fame the page offers that player's profile.
+    const legend = free && this.currentFloor === 'ground' && !this.riding && !this.climb && !this.passing && pp.z <= -15.5 ? this.interior.legendNear(pp.x, pp.z)?.nick ?? null : null;
+    if (legend !== this.legendNick) { this.legendNick = legend; dispatchEvent(new CustomEvent('bb-hall-near', { detail: legend })); }
     if (atDoor !== this.raidDoor) { this.raidDoor = atDoor; dispatchEvent(new CustomEvent('bb-raid-door', { detail: atDoor })); }
-    const rail = this.rail && !this.rail.arriving && this.rail.s < 1.2 ? (this.rail.to === 'upper' ? 'Вперед: угору сходами. Назад: зійти' : 'Вперед: вниз сходами. Назад: зійти') : null;
-    if ((rail ?? text) !== this.hinted) { this.hinted = rail ?? text; this.cb.onHint(rail ?? text); }
+    if (text !== this.hinted) { this.hinted = text; this.cb.onHint(text); }
     const p = dark ? this.spot.set(this.player.pos.x, this.player.pos.y + 2.1, this.player.pos.z) : mirror ? this.spot.set(mirror.at.x, FLOOR_HEIGHT[this.currentFloor] + 1.6, mirror.at.z) : stairs ? (this.inRoom ? this.spot.set(roomExit().x, FLOOR_HEIGHT[this.currentFloor] + 1.5, roomExit().z) : this.spot.set(flight?.x ?? 0, FLOOR_HEIGHT[this.currentFloor] + 1.5, flight?.foot ?? 0)) : free && this.riding ? this.spot.copy(this.player.pos).setY(0.1) : this.hints.at(this.spot);
     if (!p) return;
     p.project(this.camera);

@@ -48,7 +48,7 @@ export function stairTrip(from: InteriorFloor, to: InteriorFloor): { first: Stai
  *  along the corridor past the stairs does not take them. */
 export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): InteriorFloor | null {
   const f = stairAt(p, floor), n = Math.hypot(dx, dz);
-  return f && n && dz <= -0.6 * n && Math.abs(p.x - f.x) <= (f.coil ? 0.95 : 0.5) && p.z <= f.foot + (f.coil ? 1.1 : 0.55) ? f.to : null;
+  return f && n && dz <= -0.6 * n && Math.abs(p.x - f.x) <= (f.coil ? 0.95 : 0.5) && p.z <= f.foot + (f.coil ? 0.5 : 0.55) ? f.to : null;
 }
 export type { FloorPlan, InteriorDoor, InteriorProp, InteriorRoom, InteriorWall } from './floor-layout';
 

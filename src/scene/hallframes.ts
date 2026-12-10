@@ -1,56 +1,73 @@
-/** Moving portraits on the stair hall's walls, like the ones in a wizard's castle: gilt frames whose painted people turn their heads, blink, look
- *  at whoever passes and sometimes step out of the picture. One small atlas texture is redrawn a few times a second while the hall is in view. */
+/** The hall of fame on the stair hall's walls: gilt frames with the best players of all time, the eight with the most aura. Each painting is the player's own
+ *  hero (skin, hair, clothes), who blinks and looks at whoever passes; a plate under it gives the place, the nickname and the aura. The people come from the server. */
 import * as THREE from 'three';
 import { STAIR_HALL } from '../game/layout';
+import { store, type Legend } from '../net/store';
 
-const CELL = 96, COLS = 4, ROWS = 2, N = COLS * ROWS;
-const SKIN = ['#e8b894', '#c98f68', '#f1cfae', '#a8714f'], COAT = ['#7a2f3b', '#2f4f7a', '#3d6b4a', '#6b4a7a', '#8a6a2f', '#2f6b6b', '#7a4a2f', '#4a4a6b'], HAIR = ['#2a1d14', '#c9a23a', '#6b3a22', '#d8d8d8'];
-
-export interface HallFrames { group: THREE.Group; update: (time: number, hero: THREE.Vector3) => void }
+const CW = 128, CH = 176, PIC = 128, COLS = 4, ROWS = 2, N = COLS * ROWS, FW = 0.9, FH = FW * (CH / CW);
+export interface HallFrames { group: THREE.Group; update: (time: number, hero: THREE.Vector3) => void; near: (x: number, z: number) => Legend | null; dispose: () => void }
 
 export function hallFrames(): HallFrames {
   const group = new THREE.Group(), canvas = document.createElement('canvas');
-  canvas.width = CELL * COLS; canvas.height = CELL * ROWS;
+  canvas.width = CW * COLS; canvas.height = CH * ROWS;
   const ctx = canvas.getContext('2d')!, texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearFilter;
-  const gold = new THREE.MeshLambertMaterial({ color: '#c79a4e' }), paint = new THREE.MeshBasicMaterial({ map: texture, fog: false });
-  const H = STAIR_HALL, spots: { x: number; y: number; z: number; yaw: number }[] = [];
-  // Along the west and east walls, between the lamps, and on the north wall over the dado.
-  for (const z of [-21.5, -19, -16.5]) spots.push({ x: H.x0 + 0.08, y: 2.4, z, yaw: Math.PI / 2 }, { x: H.x1 - 0.08, y: 2.4, z, yaw: -Math.PI / 2 });
-  spots.splice(5, 1); spots.splice(0, 1); // leave room for lamps' neighbours; eight frames remain
-  for (const x of [-1.2, 1.2]) spots.push({ x, y: 2.2, z: H.z0 + 0.08, yaw: 0 });
-  const frames = spots.slice(0, N);
-  frames.forEach((s, i) => {
-    const w = 0.9, h = 1.2, col = i % COLS, row = Math.floor(i / COLS), g = new THREE.PlaneGeometry(w, h), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  const gold = new THREE.MeshLambertMaterial({ color: '#c79a4e' }), paint = new THREE.MeshBasicMaterial({ map: texture, fog: false }), geos: THREE.BufferGeometry[] = [];
+  const H = STAIR_HALL, spots: { x: number; y: number; z: number; yaw: number }[] = [
+    { x: H.x0 + 0.08, y: 2.5, z: -21.5, yaw: Math.PI / 2 }, { x: H.x0 + 0.08, y: 2.5, z: -19, yaw: Math.PI / 2 }, { x: H.x0 + 0.08, y: 2.5, z: -16.1, yaw: Math.PI / 2 },
+    { x: H.x1 - 0.08, y: 2.5, z: -21.5, yaw: -Math.PI / 2 }, { x: H.x1 - 0.08, y: 2.5, z: -19, yaw: -Math.PI / 2 }, { x: H.x1 - 0.08, y: 2.5, z: -16.1, yaw: -Math.PI / 2 },
+    { x: -1.3, y: 2.5, z: H.z0 + 0.08, yaw: 0 }, { x: 1.3, y: 2.5, z: H.z0 + 0.08, yaw: 0 },
+  ];
+  spots.forEach((s, i) => {
+    const col = i % COLS, row = Math.floor(i / COLS), g = new THREE.PlaneGeometry(FW, FH), uv = g.getAttribute('uv') as THREE.BufferAttribute, rim = new THREE.BoxGeometry(FW + 0.16, FH + 0.16, 0.05);
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (col + uv.getX(k)) / COLS, 1 - (row + 1 - uv.getY(k)) / ROWS);
-    const m = new THREE.Group(), rim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.05), gold), pic = new THREE.Mesh(g, paint);
-    pic.position.z = 0.03; m.add(rim, pic); m.position.set(s.x, s.y, s.z); m.rotation.y = s.yaw; group.add(m);
+    geos.push(g, rim);
+    const m = new THREE.Group(), pic = new THREE.Mesh(g, paint);
+    pic.position.z = 0.03; m.add(new THREE.Mesh(rim, gold), pic); m.position.set(s.x, s.y, s.z); m.rotation.y = s.yaw; group.add(m);
   });
-  let last = -1;
+  let legends: Legend[] = [], last = -1, loaded = -Infinity, stop = false;
+  const load = () => { loaded = performance.now(); store.hallOfFame().then((r) => { if (!stop) { legends = r; last = -1; } }, () => undefined); };
+  const round = (x: number, y: number, w: number, h: number, r: number) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
   const draw = (i: number, t: number, hx: number) => {
-    const x0 = (i % COLS) * CELL, y0 = Math.floor(i / COLS) * CELL, p = i * 1.7, cycle = Math.floor((t + p) / 6) % 4;
-    ctx.fillStyle = ['#2a2018', '#1d2a33', '#2a1d33', '#1d3324'][i % 4]; ctx.fillRect(x0, y0, CELL, CELL);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x0, y0, CELL, 20);
-    // Every few seconds the person leaves the picture and an empty chair is left.
-    const away = (t + p) % 17 > 14;
-    if (away) { ctx.fillStyle = '#4a3a2a'; ctx.fillRect(x0 + 28, y0 + 52, 40, 44); return; }
-    const look = Math.sin((t + p) * 0.8) * 5 + Math.max(-6, Math.min(6, hx)), bob = Math.sin((t + p) * 1.3) * 1.5;
-    ctx.fillStyle = COAT[i % COAT.length]; ctx.beginPath(); ctx.ellipse(x0 + CELL / 2, y0 + CELL + 4 + bob, 34, 30, 0, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = SKIN[i % SKIN.length]; ctx.beginPath(); ctx.ellipse(x0 + CELL / 2 + look * 0.6, y0 + 44 + bob, 17, 21, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = HAIR[(i + cycle) % HAIR.length]; ctx.beginPath(); ctx.ellipse(x0 + CELL / 2 + look * 0.6, y0 + 30 + bob, 18, 11, 0, Math.PI, 0); ctx.fill();
-    const blink = (t * 1.1 + p) % 4 > 3.85;
+    const x0 = (i % COLS) * CW, y0 = Math.floor(i / COLS) * CH, p = i * 1.7, who = legends[i];
+    ctx.fillStyle = ['#2a2018', '#1d2a33', '#2a1d33', '#1d3324'][i % 4]; ctx.fillRect(x0, y0, CW, CH);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x0, y0, CW, 26);
+    const cx = x0 + CW / 2, look = Math.sin((t + p) * 0.8) * 5 + Math.max(-6, Math.min(6, hx)), bob = Math.sin((t + p) * 1.3) * 1.8;
+    if (!who) { ctx.fillStyle = '#4a3a2a'; ctx.beginPath(); ctx.ellipse(cx, y0 + 62, 20, 24, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(cx - 36, y0 + 92, 72, 40); ctx.fillStyle = '#c9b98a'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Місце вільне', cx, y0 + PIC + 24); return; }
+    const a = who.look, hair = a.hairColor || '#2a1d14';
+    ctx.fillStyle = a.topColor || '#7a2f3b'; ctx.beginPath(); ctx.ellipse(cx, y0 + PIC + 6 + bob, 44, 38, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = a.skin || '#e8b894'; ctx.beginPath(); ctx.ellipse(cx + look * 0.6, y0 + 62 + bob, 22, 27, 0, 0, Math.PI * 2); ctx.fill();
+    if (a.beard) { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(cx + look * 0.6, y0 + 78 + bob, 17, 12, 0, 0, Math.PI); ctx.fill(); }
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(cx + look * 0.6, y0 + 44 + bob, 23, 14, 0, Math.PI, 0); ctx.fill();
+    if (a.gender === 'female') { ctx.fillRect(cx + look * 0.6 - 25, y0 + 44 + bob, 7, 40); ctx.fillRect(cx + look * 0.6 + 18, y0 + 44 + bob, 7, 40); }
+    const blink = (t * 1.1 + p) % 4 > 3.85, ey = y0 + 62 + bob;
     ctx.fillStyle = '#1a1410';
-    for (const dx of [-6, 6]) { if (blink) ctx.fillRect(x0 + CELL / 2 + dx + look * 0.9 - 2, y0 + 44 + bob, 5, 1.5); else { ctx.beginPath(); ctx.arc(x0 + CELL / 2 + dx + look * 0.9, y0 + 44 + bob, 1.8, 0, Math.PI * 2); ctx.fill(); } }
-    ctx.fillRect(x0 + CELL / 2 - 4 + look * 0.7, y0 + 55 + bob, 8, Math.sin((t + p) * 2.1) > 0.8 ? 3 : 1.5);
+    for (const dx of [-8, 8]) { if (blink) ctx.fillRect(cx + dx + look * 0.9 - 3, ey, 6, 2); else { ctx.beginPath(); ctx.arc(cx + dx + look * 0.9, ey, 2.4, 0, Math.PI * 2); ctx.fill(); } }
+    if (a.glasses) { ctx.strokeStyle = '#1a1410'; ctx.lineWidth = 2; for (const dx of [-8, 8]) { ctx.beginPath(); ctx.arc(cx + dx + look * 0.9, ey, 7, 0, Math.PI * 2); ctx.stroke(); } }
+    ctx.fillStyle = '#7a3b32'; ctx.fillRect(cx - 5 + look * 0.7, y0 + 75 + bob, 10, Math.sin((t + p) * 2.1) > 0.8 ? 4 : 2);
+    // The plate: place, name, aura.
+    ctx.fillStyle = '#1a1510'; round(x0 + 6, y0 + PIC, CW - 12, CH - PIC - 6, 6); ctx.fill();
+    ctx.fillStyle = who.place === 1 ? '#ffd45a' : '#e9dcc0'; ctx.textAlign = 'center'; ctx.font = '800 15px sans-serif';
+    ctx.fillText(`${who.place}. ${who.nick.length > 12 ? who.nick.slice(0, 11) + '…' : who.nick}`, cx, y0 + PIC + 19);
+    ctx.fillStyle = '#b9ab8a'; ctx.font = '600 11px sans-serif'; ctx.fillText(`Аура ${who.aura}`, cx, y0 + PIC + 33);
+    if (who.place === 1) { ctx.fillStyle = '#ffd45a'; ctx.beginPath(); ctx.moveTo(cx - 14, y0 + 20); ctx.lineTo(cx - 9, y0 + 8); ctx.lineTo(cx, y0 + 16); ctx.lineTo(cx + 9, y0 + 8); ctx.lineTo(cx + 14, y0 + 20); ctx.closePath(); ctx.fill(); }
   };
   return {
     group,
     update(time, hero) {
-      // About eight redraws a second, and only when somebody is in or near the hall.
-      if (hero.z > H.wallZ + 3 || time - last < 0.125) return;
+      // Redrawn about eight times a second, and only when somebody is in or near the hall; the list is asked for again every ten minutes.
+      if (hero.z > H.wallZ + 3) return;
+      if (performance.now() - loaded > 600000) load();
+      if (time - last < 0.125) return;
       last = time;
-      for (let i = 0; i < frames.length; i++) { const f = frames[i], d = hero.x - f.x; draw(i, time, d * (f.yaw > 0.1 ? 1 : f.yaw < -0.1 ? -1 : 1)); }
+      for (let i = 0; i < N; i++) draw(i, time, 0);
       texture.needsUpdate = true;
     },
+    near(x, z) {
+      let best = -1, at = 2.2;
+      spots.forEach((s, i) => { const d = Math.hypot(s.x - x, s.z - z); if (d < at && legends[i]) { at = d; best = i; } });
+      return best >= 0 ? legends[best] : null;
+    },
+    dispose() { stop = true; texture.dispose(); geos.forEach((g) => g.dispose()); gold.dispose(); paint.dispose(); },
   };
 }

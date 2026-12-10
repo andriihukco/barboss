@@ -94,6 +94,8 @@ export class Stage {
   stairs: Flight | null = null;
   private stairShot = new THREE.Vector3();
   private stairCam = new THREE.Vector3();
+  /** Which way along a coil the hero is going: 1 up its treads (the lens behind them), -1 down them (the lens behind the other way). */
+  stairDir: 1 | -1 = 1;
   private stairsFresh = true;
   /** In Задзеркалля: the fog closes in and takes the colour of the room; the lens stops at the rooms' real walls. */
   maze: { fog: THREE.Color } | null = null;
@@ -319,9 +321,9 @@ export class Stage {
         if (inside) {
           // Round a coil the lens follows a little behind the hero, above them and out from the pillar, so the treads and the way ahead are in view.
           const rx = p.x - ax.x, rz = p.z - ax.z, rn = Math.hypot(rx, rz) || 1, side = f.coil!.side, cx = rz / rn, sx = (side * rx) / rn, tx = side * cx, tz = -sx;
-          to.set(p.x - tx * 2.4 + (rx / rn) * 0.9, p.y + 1.7, p.z - tz * 2.4 + (rz / rn) * 0.9);
+          to.set(p.x - this.stairDir * tx * 2.4 + (rx / rn) * 0.9, p.y + 1.7, p.z - this.stairDir * tz * 2.4 + (rz / rn) * 0.9);
         } else to.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
-        if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 5 : 20, dt));
+        if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 14 : 20, dt));
         this.camera.position.copy(this.stairCam);
       } else this.stairsFresh = true;
       this.camera.lookAt(this.target);
