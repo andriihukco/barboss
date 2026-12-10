@@ -8,7 +8,7 @@ export const INVITE_TIME = 60_000;
 /** Most people listed as possible guests. */
 const NEAR = 30;
 
-interface Team { lead: Member; people: Member[]; /** When the team joined the queue; 0 when it is not queued. */ at: number }
+interface Team { lead: Member; people: Member[]; /** When the team joined the queue; 0 when it is not queued. */ at: number; /** Members (not the leader) who said they are ready. */ ready: Set<string> }
 
 export interface LobbyHooks {
   /** Everybody in the hall of this player (the bar's), including them. */
@@ -27,13 +27,15 @@ export class RaidLobby {
   teamOf(m: Member): Team | undefined { return this.of.get(m.id); }
   get queued(): number { return [...this.teams].filter((t) => t.at).length; }
 
-  private mate = (m: Member): RaidMate => ({ id: m.id, nick: m.card.nick ?? 'Гість' });
+  private mate = (m: Member): RaidMate => ({ id: m.id, nick: m.card.nick ?? 'Гість', look: m.look });
+  /** A member of a team, with the ready check: the leader always counts as ready. */
+  private member = (t: Team) => (m: Member): RaidMate => ({ ...this.mate(m), ready: m === t.lead || t.ready.has(m.id) });
   /** What a player is told: their team (if any), and an invitation waiting for them. */
   view(m: Member, now: number, extra: Partial<RaidLobbyMsg> = {}): RaidLobbyMsg {
     const t = this.of.get(m.id), ask = this.asked.get(m.id), q = [...this.teams].filter((x) => x.at).sort((a, b) => a.at - b.at);
     return {
       t: 'rt', on: true, you: m.id,
-      team: t ? { lead: t.lead.id, members: t.people.map(this.mate), queued: !!t.at, wait: t.at ? Math.max(0, (q[0]?.at ?? t.at) + RAID.wait - now) : 0, teams: q.length, size: RAID.team } : null,
+      team: t ? { lead: t.lead.id, members: t.people.map(this.member(t)), queued: !!t.at, wait: t.at ? Math.max(0, (q[0]?.at ?? t.at) + RAID.wait - now) : 0, teams: q.length, size: RAID.team } : null,
       invite: ask && now - ask.at < INVITE_TIME && this.teams.has(ask.team) ? { from: ask.team.lead.id, nick: ask.team.lead.card.nick ?? 'Гість' } : null,
       ...extra,
     };
@@ -45,7 +47,7 @@ export class RaidLobby {
   tell(m: Member, now: number, extra: Partial<RaidLobbyMsg> = {}): void { m.send(JSON.stringify(this.view(m, now, extra))); }
 
   private make(m: Member): Team {
-    const t: Team = { lead: m, people: [m], at: 0 };
+    const t: Team = { lead: m, people: [m], at: 0, ready: new Set() };
     this.teams.add(t); this.of.set(m.id, t);
     return t;
   }
@@ -61,6 +63,7 @@ export class RaidLobby {
       case 'queue': this.queue(m, now); break;
       case 'unqueue': { const t = this.of.get(m.id); if (t?.lead === m && t.at) { t.at = 0; this.push(t, now); this.pushQueue(now); } break; }
       case 'kick': this.kick(m, String(p.to), now); break;
+      case 'ready': case 'unready': this.setReady(m, p.do === 'ready', now); break;
       case 'leave': this.drop(m, now); this.tell(m, now); break;
     }
   }
@@ -85,6 +88,13 @@ export class RaidLobby {
     t.people.push(m); this.of.set(m.id, t);
     this.push(t, now);
   }
+  /** A member says they are ready or not; the leader's word does not count and nothing changes once the team is queued. */
+  private setReady(m: Member, on: boolean, now: number): void {
+    const t = this.of.get(m.id);
+    if (!t || t.lead === m || t.at) return this.tell(m, now);
+    if (on) t.ready.add(m.id); else t.ready.delete(m.id);
+    this.push(t, now);
+  }
   private kick(m: Member, id: string, now: number): void {
     const t = this.of.get(m.id), o = t?.people.find((x) => x.id === id);
     if (!t || t.lead !== m || !o || o === m) return;
@@ -93,6 +103,7 @@ export class RaidLobby {
   private queue(m: Member, now: number): void {
     const t = this.of.get(m.id) ?? this.make(m);
     if (t.lead !== m) return this.tell(m, now, { note: 'lead' });
+    if (!t.at && t.people.some((o) => o !== m && !t.ready.has(o.id))) return this.tell(m, now, { note: 'unready' });
     if (!t.at) t.at = now;
     this.push(t, now); this.pushQueue(now);
     this.tick(now);
@@ -103,7 +114,7 @@ export class RaidLobby {
     this.asked.delete(m.id);
     const t = this.of.get(m.id);
     if (!t) return;
-    this.of.delete(m.id);
+    this.of.delete(m.id); t.ready.delete(m.id);
     t.people = t.people.filter((o) => o !== m);
     if (!t.people.length) { this.teams.delete(t); this.pushQueue(now); return; }
     if (t.lead === m) t.lead = t.people[0];
