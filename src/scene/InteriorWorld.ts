@@ -204,6 +204,9 @@ export class InteriorWorld {
   legendNear(x: number, z: number): Legend | null { return this.frameNear ? this.frameNear(x, z) : null; }
   private heroZ = 0;
   private meadowAsked = false;
+  /** Haven's and Hell's doorsteps (the stairwells upstairs and in the cellar): built the first time somebody stands in one. */
+  private wellAsked = new Set<string>();
+  private wellStep = new Map<string, ((time: number) => void)>();
   private time = 0;
   private glow = 0;
 
@@ -380,7 +383,7 @@ export class InteriorWorld {
       const d = stairDecor();
       this.foot.add(d.foot); this.lower.add(d.lower); this.creep = (time) => { d.update(time); this.meadowStep?.(time); this.frameStep?.(time); };
     });
-    this.meadow = null; this.meadowStep = null; this.frameStep = null; this.frameNear = null; this.meadowAsked = false;
+    this.meadow = null; this.meadowStep = null; this.frameStep = null; this.frameNear = null; this.meadowAsked = false; this.wellAsked.clear(); this.wellStep.clear();
   }
 
   setFloor(floor: InteriorFloor): void {
@@ -406,6 +409,16 @@ export class InteriorWorld {
       });
     }
     if (this.meadow) this.meadow.visible = this.nearBack;
+    if ((floor === 'upper' || floor === 'basement') && z < -9.5 && !(floor === 'upper' && roomGridNow()) && !this.wellAsked.has(floor) && this.built) {
+      this.wellAsked.add(floor);
+      const built = this.built;
+      void import('./corridordecor').then(({ entryDecor }) => {
+        if (built !== this.built) return;
+        const d = entryDecor(floor === 'upper' ? 'haven' : 'hell');
+        d.group.position.y = FLOOR_HEIGHT[floor]; (floor === 'upper' ? this.upper : this.lower).add(d.group);
+        this.wellStep.set(floor, (time) => { if (this.heroZ < -9.5 && this.currentFloor === floor) d.update(time); });
+      });
+    }
     this.glow += ((near ? 1 : 0) - this.glow) * (1 - Math.exp(-dt * 8));
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     this.padMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
@@ -413,7 +426,7 @@ export class InteriorWorld {
     this.padWarmMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
     this.rimWarmMaterial.opacity = 0.4 + this.glow * (0.3 + 0.3 * pulse);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!still) this.creep?.(this.time);
+    if (!still) { this.creep?.(this.time); for (const step of this.wellStep.values()) step(this.time); }
     if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people, null, still);
   }
 }
