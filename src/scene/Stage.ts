@@ -7,7 +7,7 @@ import { MAZE_H, MAZE_Y, cellAt, lensWalls } from '../game/maze';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
 import { personMaterial, personOutside } from '../models/Person';
-import { glowMaterial, solidMaterial, streetMaterial } from './build';
+import { glowMaterial, solidMaterial, streetMaterial, tintShine } from './build';
 import { Room } from './room';
 import { Street } from './street';
 
@@ -194,6 +194,7 @@ export class Stage {
       this.hemi.color.set('#fffdf7'); this.hemi.groundColor.set('#efe6ff'); this.hemi.intensity = 3.5;
       solidMaterial.color.lerp(new THREE.Color('#ffffff'), 0.6); personMaterial.color.copy(solidMaterial.color); this.fog.color.set('#f6f1ff');
     } else { this.hemi.color.set('#fffaf2'); this.hemi.groundColor.set('#c4b59e'); this.hemi.intensity = 2.5; }
+    tintShine();
     if (this.shadowAt.distanceTo(this.sun.position) > 0.25) { this.shadowAt.copy(this.sun.position); this.shadowDirty = true; }
   }
 

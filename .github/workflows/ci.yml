@@ -35,7 +35,7 @@ jobs:
       - name: Game build
         if: ${{ !cancelled() }}
         run: npm run build
-      - name: First-screen JavaScript stays under 560 kB gzip
+      - name: First-screen JavaScript stays under 565 kB gzip
         if: ${{ !cancelled() }}
         run: npm run check:size
 

@@ -5,6 +5,8 @@ import { Appetite, CAT_COOLDOWN, EAT_TIME, PET_COOLDOWN, fade, happier } from '.
 import { GAP, Trail, type PetWear, type Spot } from '../models/pets';
 import { petWearPieces } from '../models/petwear';
 import { blob } from './textures';
+import { furEye, furMaterials, shellShown } from './fur';
+import { tier } from './quality';
 
 const PARTS = ['body', 'head', 'tail', 'leg0', 'leg1', 'leg2', 'leg3'] as const;
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.75).rotateX(-Math.PI / 2);
@@ -70,6 +72,7 @@ export class Pet {
       for (const i of g.index!.array) idx.push(i + base);
       g.dispose();
     });
+    const animal = idx.length;
     // Clothes are drawn to measure and skinned to the body or the head, so they move with the pet.
     const tint = new THREE.Color();
     // Where a hat's rim meets the head: the height of the skull at eight points on the rim's circle. The rim rests half-way between the lowest and the average, so it sinks into the fur where the skull is high instead of floating where it is low.
@@ -100,16 +103,27 @@ export class Pet {
     if (wmotif.some((m) => m > 0)) { plain(pos.length / 3); g.setAttribute('wearUv', new THREE.Float32BufferAttribute(wuv, 2)); g.setAttribute('wearMotif', new THREE.Float32BufferAttribute(wmotif, 1)); }
     this.mesh = new THREE.SkinnedMesh(g, personMaterial);
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.3, 0), 0.8);
+    // High tier: fur, as shells over the animal's own body (not over its clothes). They share the pet's points and bones.
+    if (tier() === 'high') {
+      const fg = new THREE.BufferGeometry();
+      for (const n of ['position', 'normal', 'color', 'skinIndex', 'skinWeight']) fg.setAttribute(n, g.getAttribute(n));
+      fg.setIndex(idx.slice(0, animal)); this.furGeo = fg; this.fur = furMaterials();
+      this.shells = this.fur.map((m) => { const sm = new THREE.SkinnedMesh(fg, m); sm.boundingSphere = this.mesh.boundingSphere; sm.castShadow = false; return sm; });
+    }
     this.group.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(list);
     this.mesh.bind(this.skeleton, new THREE.Matrix4());
+    for (const sm of this.shells) sm.bind(this.skeleton, new THREE.Matrix4());
     shadowMat ??= new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false });
     const s = new THREE.Mesh(shadowGeo, shadowMat); s.position.y = 0.032; s.renderOrder = 1;
     this.pick.userData.pet = ownerId;
-    this.group.add(this.mesh, s, this.pick);
+    this.group.add(this.mesh, ...this.shells, s, this.pick);
     this.height = this.bones.body.position.y;
   }
   private height: number;
+  private shells: THREE.SkinnedMesh[] = [];
+  private fur: THREE.MeshLambertMaterial[] = [];
+  private furGeo: THREE.BufferGeometry | null = null;
   get pos() { return this.group.position; }
 
   /** Puts the pet beside its owner, for example after a jump. */
@@ -169,7 +183,10 @@ export class Pet {
     this.dip += ((this.eating > 0 ? 1 : 0) - this.dip) * (1 - Math.exp(-dt * 8));
     this.sat += ((!moving && this.rest > 1.2 && !this.joy && !this.eating ? 1 : 0) - this.sat) * (1 - Math.exp(-dt * 6));
     this.pose(dt, moving);
-    this.mesh.material = p.y < 0.1 && p.z > 5.1 ? personOutside : personMaterial;
+    const tint = p.y < 0.1 && p.z > 5.1 ? personOutside : personMaterial;
+    this.mesh.material = tint;
+    for (const m of this.fur) m.color.copy(tint.color);
+    if (this.shells.length) { const d2 = p.distanceToSquared(furEye); this.shells.forEach((sm, i) => { sm.visible = shellShown(i, d2); }); }
   }
   private pose(dt: number, moving: boolean): void {
     this.t += dt * (moving ? Math.max(1, this.speed) : 1);
@@ -182,5 +199,5 @@ export class Pet {
     turn('tail', s * (this.cat ? 0.9 : 0.3), Math.sin(t * (this.cat ? 1.6 : 11)) * ((this.cat ? 0.35 : this.joy || s > 0.5 ? 0.5 : 0.25) + this.mood * 0.25));
     b.body.position.y = this.height + hop;
   }
-  dispose(): void { this.dropBowl(); this.group.removeFromParent(); this.mesh.geometry.dispose(); this.skeleton.dispose(); }
+  dispose(): void { this.dropBowl(); this.group.removeFromParent(); this.mesh.geometry.dispose(); this.furGeo?.dispose(); for (const m of this.fur) m.dispose(); this.skeleton.dispose(); }
 }
