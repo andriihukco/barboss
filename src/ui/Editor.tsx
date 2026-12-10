@@ -7,6 +7,7 @@ import { petNameOk, type Appearance } from '../models/look';
 import { PETS } from '../models/pets';
 import { useState, type ReactNode } from 'react';
 import { Builder } from './Builder';
+import { BodyFields } from './BodyFields';
 import { Companion } from './Companion';
 import { Grabber, useSheet } from './Sheet';
 import { Shot } from './Shot';
@@ -16,8 +17,8 @@ import { BioField, GoalsField, HobbiesField, PassportFields, SocialsField } from
 import { ACHIEVEMENT_COUNT, achievements, levelOf, levelTitle, xpOf, type PlayerStats } from '../game/ranks';
 import { MAX_GOALS, MAX_HOBBIES, TRAITS, passportReady, type Passport, type ProfileDetails } from '../models/profile';
 
-export type EditorPage = 'hub' | 'look' | 'pet' | 'nick' | 'passport' | 'bio' | 'hobbies' | 'goals' | 'socials';
-const TITLE: Record<EditorPage, string> = { hub: 'Профіль', look: 'Вигляд', pet: 'Улюбленець', nick: 'Нікнейм', passport: 'Паспорт', bio: 'Опис', hobbies: 'Захоплення', goals: 'Що шукаю', socials: 'Соцмережі' };
+export type EditorPage = 'hub' | 'look' | 'body' | 'pet' | 'nick' | 'passport' | 'bio' | 'hobbies' | 'goals' | 'socials';
+const TITLE: Record<EditorPage, string> = { hub: 'Профіль', look: 'Вигляд', body: 'Тіло', pet: 'Улюбленець', nick: 'Нікнейм', passport: 'Паспорт', bio: 'Опис', hobbies: 'Захоплення', goals: 'Що шукаю', socials: 'Соцмережі' };
 
 const Chev = () => <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-wood/40" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 5l7 7-7 7" /></svg>;
 const Back = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>;
@@ -85,6 +86,7 @@ export function Editor({ look, profile, details, passport, onPassport, onDetails
   const links = details.socials.filter((s) => s.url).length, got = stats ? achievements({ ...stats, aura: profile.aura }).filter((a) => a.got).length : 0;
   const body: Record<Exclude<EditorPage, 'hub'>, ReactNode> = {
     look: <Builder look={look} owned={owned} onChange={onChange} wallet={profile.wallet} />,
+    body: <BodyFields look={look} onChange={onChange} />,
     pet: <div className="grid gap-3"><Companion look={look} owned={owned} onChange={onChange} /></div>,
     nick: <div className="grid gap-2"><Nick value={look.name} onChange={(name) => onChange({ ...look, name })} dice={() => onChange({ ...look, name: randomNick() })} /><p className="text-xs font-semibold text-wood/60">Нікнейм можна змінювати раз на добу.</p></div>,
     passport: <PassportFields passport={passport} onChange={onPassport} />,
@@ -105,6 +107,7 @@ export function Editor({ look, profile, details, passport, onPassport, onDetails
           <Stats look={look} profile={profile} stats={stats} />
           <Group title="Герой">
             <Cell label="Вигляд" value={item ? 'Є неоплачена річ' : 'Одяг, зачіска, колір'} warn={!!item} onClick={() => setPage('look')} />
+            <Cell label="Тіло" value={look.height || look.build || look.muscle ? 'Своє: зріст, статура, м’язи' : 'Зріст, статура, м’язи, шкіра'} onClick={() => setPage('body')} />
             <Cell label="Улюбленець" value={petBad ? 'Перевір ім’я' : pet} warn={petBad} onClick={() => setPage('pet')} />
             <Cell label="Нікнейм" value={nickBad ? 'Перевір нікнейм' : look.name} warn={nickBad} onClick={() => setPage('nick')} />
           </Group>
