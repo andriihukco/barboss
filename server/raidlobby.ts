@@ -1,5 +1,4 @@
 /** Teams and the queue for a raid, in the bar: who is with whom, who was asked, and when enough have waited. Held in memory like the halls. */
-import { RAID } from '../src/game/raid/rules';
 import type { RaidLobbyMsg, RaidMate } from '../src/game/raid/net';
 import type { Member } from './halls';
 
@@ -15,6 +14,8 @@ export interface LobbyHooks {
   here: (m: Member) => Member[];
   /** Teams in the order they queued: take them into one raid. */
   start: (teams: Member[][], now: number) => void;
+  /** The size of a team, how many teams make a raid, and how long the first queued team waits for more: they depend on the mode. */
+  limits: () => { team: number; teams: number; wait: number; round?: boolean };
 }
 
 export class RaidLobby {
@@ -35,8 +36,9 @@ export class RaidLobby {
     const t = this.of.get(m.id), ask = this.asked.get(m.id), q = [...this.teams].filter((x) => x.at).sort((a, b) => a.at - b.at);
     return {
       t: 'rt', on: true, you: m.id,
-      team: t ? { lead: t.lead.id, members: t.people.map(this.member(t)), queued: !!t.at, wait: t.at ? Math.max(0, (q[0]?.at ?? t.at) + RAID.wait - now) : 0, teams: q.length, size: RAID.team } : null,
+      team: t ? { lead: t.lead.id, members: t.people.map(this.member(t)), queued: !!t.at, wait: t.at ? Math.max(0, (q[0]?.at ?? t.at) + this.hooks.limits().wait - now) : 0, teams: q.length, size: this.hooks.limits().team } : null,
       invite: ask && now - ask.at < INVITE_TIME && this.teams.has(ask.team) ? { from: ask.team.lead.id, nick: ask.team.lead.card.nick ?? 'Гість' } : null,
+      ...(this.hooks.limits().round ? { round: true } : {}),
       ...extra,
     };
   }
@@ -71,7 +73,7 @@ export class RaidLobby {
     const t = this.of.get(m.id) ?? this.make(m), who = this.hooks.here(m).find((o) => o.id === to);
     if (t.lead !== m) return this.tell(m, now, { note: 'lead' });
     if (!who || who === m) return this.tell(m, now, { note: 'gone' });
-    if (t.people.length >= RAID.team || t.at) return this.tell(m, now, { note: 'full' });
+    if (t.people.length >= this.hooks.limits().team || t.at) return this.tell(m, now, { note: 'full' });
     if (this.of.has(who.id) || (this.asked.get(who.id) && now - this.asked.get(who.id)!.at < INVITE_TIME)) return this.tell(m, now, { note: 'busy' });
     this.asked.set(who.id, { team: t, at: now });
     this.tell(who, now); this.tell(m, now);
@@ -83,7 +85,7 @@ export class RaidLobby {
     const t = ask.team;
     if (!yes) { this.tell(m, now); if (this.teams.has(t)) this.tell(t.lead, now, { note: 'declined' }); return; }
     if (now - ask.at >= INVITE_TIME || !this.teams.has(t)) return this.tell(m, now, { note: 'late' });
-    if (t.people.length >= RAID.team || t.at) return this.tell(m, now, { note: 'full' });
+    if (t.people.length >= this.hooks.limits().team || t.at) return this.tell(m, now, { note: 'full' });
     if (this.of.has(m.id)) return this.tell(m, now);
     t.people.push(m); this.of.set(m.id, t);
     this.push(t, now);
@@ -124,8 +126,9 @@ export class RaidLobby {
   /** The raid starts when four teams are queued or the first of them has waited long enough. */
   tick(now: number): void {
     const q = [...this.teams].filter((t) => t.at).sort((a, b) => a.at - b.at);
-    if (!q.length || (q.length < RAID.teams && now - q[0].at < RAID.wait)) return;
-    const go = q.slice(0, RAID.teams);
+    const lim = this.hooks.limits();
+    if (!q.length || (q.length < lim.teams && now - q[0].at < lim.wait)) return;
+    const go = q.slice(0, lim.teams);
     for (const t of go) { this.teams.delete(t); for (const p of t.people) this.of.delete(p.id); }
     for (const [id, a] of this.asked) if (go.includes(a.team)) this.asked.delete(id);
     this.hooks.start(go.map((t) => t.people), now);

@@ -17,8 +17,12 @@ import { PLAYER, RAID } from '../src/game/raid/rules';
 import { RAID_BASE, Raids } from './raid';
 import { RaidGame } from './raidgame';
 import { RaidLobby } from './raidlobby';
+import { RaidRound, type MatchResult } from './raidround';
+import { ROUND } from '../src/game/raid/round';
+import { isRoleId } from '../src/game/raid/roles';
+import { EMPTY_STATS, type PlayerStats } from '../src/game/ranks';
 import { sanitizeRaidGear } from '../src/game/raid/bench';
-import { raidBlocked, spawns } from '../src/game/raid/arena';
+import { MIRROR_SEED, raidBlocked, spawns } from '../src/game/raid/arena';
 import { FIND, PICK_SLACK, cellAt, depthOf, findById, mazeDay, mazePianoNear, mazeSeed, nearRooms, roomKind, type Cell } from '../src/game/maze';
 import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
@@ -51,6 +55,9 @@ type Message = Record<string, unknown>;
 interface Bar { staff: string[]; orders: (BarOrder & { guest: string; at: number })[]; shown: string }
 /** Refusals travel like those raised in the database. */
 const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' });
+/** How often a raid is stepped, in ms, and how often the extraction game inside it. A body in a raid reports ten times a second and shoots four, so its budget of messages is larger than in the bar. */
+export const RAID_STEP = 50, GAME_STEP = 200;
+export const RAID_BUDGET = { cap: 30, rate: 20 } as const;
 /** The chat's own budget: one line a second, three in a burst. */
 export const CHAT_RATE = 1, CHAT_BURST = 3;
 /** A turn at the microphone pays only after the song had been heard in the hall for this long (seconds). */
@@ -98,6 +105,13 @@ export class Halls {
   /** Raids (game/raid): open only when this is on (env RAID_ON=1 in server/app.ts). */
   raids = new Raids();
   raidOn = false;
+  /** What a raid is: 'extraction' (the old raid for four teams) or 'round' (attack and defence in the mirror bar, three against three). */
+  raidMode: 'extraction' | 'round' = 'extraction';
+  /** The role a player chose, what they have done in the bar (for the roles it opens), a saved choice, and the prize of a won match. */
+  roleOf: (uid: string) => Promise<string | null> = () => Promise.resolve(null);
+  roleSave: (uid: string, role: string | null) => Promise<unknown> = () => Promise.resolve();
+  statsOf: (uid: string) => Promise<PlayerStats> = () => Promise.resolve(EMPTY_STATS);
+  roundPay: (uid: string) => Promise<number> = () => Promise.resolve(0);
   /** Whether a raid with too few teams is filled up with bots (tests switch it off to be alone). */
   raidBots = true;
   /** Whether raids tick by themselves (the app turns it on; tests call raidTick with their own clock). */
@@ -334,7 +348,7 @@ export class Halls {
   get paying(): number { return this.pending.size; }
 
   /** The emptiest hall that is still below the target; a new one (lowest free number) opens when every hall has reached it. */
-  join(m: Member, into?: { hall: number; room?: RoomView; raid?: { seed: number; x: number; z: number; yaw: number; endsAt: number; radius: number } }, quiet = false): void {
+  join(m: Member, into?: { hall: number; room?: RoomView; raid?: { seed: number; x: number; z: number; yaw: number; endsAt: number; radius: number; mode?: 'round' } }, quiet = false): void {
     let best = 0, fewest = HALL_TARGET;
     if (into) best = into.hall;
     else for (const [h, list] of this.halls) if (h < ROOM_BASE && (list.size < fewest || (list.size === fewest && best && h < best))) { best = h; fewest = list.size; }
@@ -373,6 +387,7 @@ export class Halls {
     const room = this.rooms.get(m.hall);
     if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest);
     this.raids.get(m.hall)?.game?.remove(m);
+    this.raids.get(m.hall)?.round?.release(m.id);
     this.lobby.drop(m, Date.now());
     m.maze = undefined; m.raid = undefined;
     if (!list.size) {
@@ -447,7 +462,7 @@ export class Halls {
   /** Everything a browser says is checked here; the sender's id always comes from the server. */
   receive(m: Member, raw: string, now = Date.now()): void {
     // A body in a raid sends its place several times a second and shoots: it has a bigger budget.
-    m.budget = Math.min(m.raid ? 24 : 12, m.budget + ((now - m.at) / 1000) * (m.raid ? 14 : 5)); m.at = now;
+    m.budget = Math.min(m.raid ? RAID_BUDGET.cap : 12, m.budget + ((now - m.at) / 1000) * (m.raid ? RAID_BUDGET.rate : 5)); m.at = now;
     // A piano note or a few recognised words are small and come in bursts: they cost a quarter of an ordinary message.
     this.received++;
     if (raw.length > 7000 || m.budget < 1) return;
@@ -456,12 +471,16 @@ export class Halls {
     try { p = JSON.parse(raw) as Message; } catch { return; }
     if (p?.t === 's' && m.raid) {
       this.raidMove(m, p, now);
+    } else if (m.raid && (p?.t === 'rf' || p?.t === 'rr' || p?.t === 'rv' || p?.t === 'ra' || p?.t === 'rh') && this.raids.get(m.hall)?.round) {
+      this.roundMessage(m, p, now);
     } else if (m.raid && (p?.t === 'rf' || p?.t === 'rr' || p?.t === 'ru' || p?.t === 'rg' || p?.t === 'rv')) {
       const g = this.raids.get(m.hall)?.game;
       if (p.t === 'rf') g?.fire(m, p.yaw, now); else if (p.t === 'rr') g?.reload(m, now); else if (p.t === 'ru') g?.use(m, p.what, p.yaw, p.d, now); else if (p.t === 'rg') g?.grab(m, p.id); else g?.switch(m, p.w);
     } else if (p?.t === 'rq') {
       if (!this.raidOn) return;
-      if (p.do === 'solo') this.enterRaid(m, now); else if (!m.raid && m.hall < ROOM_BASE) this.lobby.ask(m, p, now);
+      if (p.do === 'roles') void this.roleOf(m.uid).then((r) => m.send(JSON.stringify({ t: 'ro', role: isRoleId(r) ? r : null })), () => undefined);
+      else if (p.do === 'role') { const w = p.role ?? p.to, r = isRoleId(w) ? w : null; void this.roleSave(m.uid, r).then(() => m.send(JSON.stringify({ t: 'ro', role: r })), () => undefined); }
+      else if (p.do === 'solo') this.enterRaid(m, now); else if (!m.raid && m.hall < ROOM_BASE) this.lobby.ask(m, p, now);
     } else if (p?.t === 's') {
       const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
       // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
@@ -610,6 +629,7 @@ export class Halls {
   lobby = new RaidLobby({
     here: (m) => [...(this.halls.get(m.hall)?.values() ?? [])],
     start: (teams, now) => { this.startRaid(teams, now); },
+    limits: () => (this.raidMode === 'round' ? { team: ROUND.team, teams: 2, wait: 30_000, round: true } : { team: RAID.team, teams: RAID.teams, wait: RAID.wait }),
   });
   /** Takes a player from the bar into a new raid of their own. False when raids are off or they are somewhere a raid cannot start from. */
   enterRaid(m: Member, now = Date.now()): boolean { return this.startRaid([[m]], now); }
@@ -617,6 +637,7 @@ export class Halls {
   startRaid(teams: Member[][], now = Date.now()): boolean {
     const groups = teams.map((g) => g.filter((m) => m.hall < ROOM_BASE && !m.going)).filter((g) => g.length).slice(0, RAID.teams);
     if (!this.raidOn || !groups.length) return false;
+    if (this.raidMode === 'round') return this.startRound(groups, now);
     const run = this.raids.open(now), starts = spawns(run.seed);
     run.game = new RaidGame(run, {
       rnd: Math.random, pay: (uid) => this.raidPay(uid), bank: (uid, scrap) => this.raidBank(uid, scrap), act: (uid, kind) => this.onAct(uid, kind), send: (x, what) => x.send(JSON.stringify(what)),
@@ -639,8 +660,55 @@ export class Halls {
       for (let team = groups.length; team < RAID.minTeams; team++) for (let i = 0; i < size; i++) run.game.addBot(team, this.ringAt(run.seed, starts[team % starts.length], i));
       run.game.announce();
     }
-    if (this.raidAuto && !this.raidTimer) { this.raidAt = now; this.raidTimer = setInterval(() => this.raidTick(Date.now()), 200); this.raidTimer.unref(); }
+    if (this.raidAuto && !this.raidTimer) { this.raidAt = now; this.raidTimer = setInterval(() => this.raidTick(Date.now()), RAID_STEP); this.raidTimer.unref(); }
     return true;
+  }
+  /** Takes two teams (or one, and bots) from the bar into a round match in the mirror bar. Roles and what they need come from the database first; a body that left meanwhile stays as a bot. */
+  private startRound(groups: Member[][], now: number): boolean {
+    const run = this.raids.open(now, 0, true), round = new RaidRound({ rnd: Math.random, over: (r) => this.roundOver(run.n, r) }, now);
+    const crew = groups.slice(0, 2).map((g) => g.slice(0, ROUND.team));
+    crew.forEach((g, i) => g.forEach((m) => {
+      this.leave(m, true);
+      const at = { x: 0, z: 0 };
+      m.raid = { run: run.n, last: null, bad: 0, start: at, team: i };
+      m.last = { x: at.x, z: at.z, tx: at.x, tz: at.z, yaw: 0, h: 1, floor: 'maze', pose: 'stand', held: '' };
+      this.join(m, { hall: run.hall, raid: { seed: MIRROR_SEED, x: at.x, z: at.z, yaw: 0, endsAt: run.endsAt, radius: 0, mode: 'round' } }, true);
+      round.join({ id: m.id, uid: m.uid, nick: m.card.nick ?? 'Гість', look: m.look, send: (t) => m.send(t) }, i ? 'b' : 'a');
+    }));
+    const people = crew.flat();
+    void Promise.all(people.map(async (m) => {
+      const [want, stats] = await Promise.all([this.roleOf(m.uid).catch(() => null), this.statsOf(m.uid).catch(() => EMPTY_STATS)]);
+      const role = round.setRole(m.id, want, stats);
+      m.send(JSON.stringify({ t: 'ro', role }));
+    })).catch(() => undefined).then(() => {
+      for (const m of people) if (m.hall !== run.hall) round.release(m.id);
+      if (!round.humans().length) return;
+      round.begin(this.raidBots);
+      run.round = round;
+    });
+    if (this.raidAuto && !this.raidTimer) { this.raidAt = now; this.raidTimer = setInterval(() => this.raidTick(Date.now()), RAID_STEP); this.raidTimer.unref(); }
+    return true;
+  }
+  /** A person's message in a round match: fire, reload, switch weapon, an ability, or holding the plant or defuse button. */
+  private roundMessage(m: Member, p: Message, now: number): void {
+    const round = this.raids.get(m.hall)?.round;
+    if (!round) return;
+    if (p.t === 'rf') round.fire(m.id, p.yaw, now);
+    else if (p.t === 'rr') round.reload(m.id, now);
+    else if (p.t === 'rv') round.switchTo(m.id, p.w);
+    else if (p.t === 'rh') round.holding(m.id, p.what);
+    else if (p.t === 'ra') { const why = round.ability(m.id, p.slot, now, p.yaw, p.d); if (why !== 'ok') m.send(JSON.stringify({ t: 'rr', slot: Number(p.slot) || 0, why })); }
+  }
+  /** A round match is over: the winners are paid, and everybody is told the result and goes back to the bar. */
+  private roundOver(n: number, r: MatchResult): void {
+    const run = this.raids.all().find((x) => x.n === n);
+    if (!run) return;
+    run.round = undefined;
+    for (const m of [...(this.halls.get(run.hall)?.values() ?? [])]) {
+      const mine = r.players.find((x) => x.id === m.id), won = !!mine && mine.team === r.winner;
+      const done = (pay: number) => this.leaveRaid(m, won ? 'match_win' : 'match_loss', { pay, score: [r.score.a, r.score.b], mine: mine?.team, rounds: r.rounds, kills: mine?.kills ?? 0 });
+      if (won) void this.roundPay(m.uid).then(done, () => done(0)); else done(0);
+    }
   }
   /** Where the `i`-th body of a team stands: the start itself, then a step apart round it (the start again when that spot is not free). */
   private ringAt(seed: number, base: { x: number; z: number }, i: number): { x: number; z: number } {
@@ -651,17 +719,29 @@ export class Halls {
   private leaveRaid(m: Member, why: string, extra: object = {}): void {
     m.send(JSON.stringify({ t: 'rend', why, ...extra })); this.leave(m, true); this.join(m, undefined, true);
   }
-  /** Time passes in every raid (five times a second). */
+  /** Time passes in every raid: twenty times a second for a round match, five times a second for the extraction game (its monsters and loot do not need more). */
   raidTick(now: number): void {
-    const dt = Math.min(0.5, Math.max(0.05, (now - this.raidAt) / 1000));
+    const dt = Math.min(0.5, Math.max(0.025, (now - this.raidAt) / 1000));
     this.raidAt = now;
-    for (const run of this.raids.all()) run.game?.tick(now, dt);
+    for (const run of this.raids.all()) {
+      run.round?.tick(now, dt);
+      if (run.game && (run.gameAt === undefined || now - run.gameAt >= GAME_STEP - 1)) { run.game.tick(now, Math.min(0.5, Math.max(0.05, (now - (run.gameAt ?? now - GAME_STEP)) / 1000))); run.gameAt = now; }
+    }
     if (!this.raids.count && this.raidTimer) { clearInterval(this.raidTimer); this.raidTimer = null; }
   }
   /** A move in a raid: the browser says where it is, the server says whether the body can be there. A refused one is sent back to the last good place. */
   private raidMove(m: Member, p: Message, now: number): void {
     const run = this.raids.get(m.hall), r = m.raid;
     if (!run || !r) return;
+    if (run.round) {
+      run.round.move(m.id, { x: cm(num(p.x, 1000)), z: cm(num(p.z, 1000)) }, now);
+      const at = run.round.at(m.id);
+      if (!at || !run.round.alive(m.id)) return;
+      m.last = { x: at.x, z: at.z, tx: cm(num(p.tx, 1000)), tz: cm(num(p.tz, 1000)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: 'maze', pose: String(p.pose).slice(0, 12), held: '' };
+      // Everybody is told, as in any raid: the browser hides the other team's bodies that are out of sight, unless an echo shows them.
+      this.tell(m, { t: 's', id: m.id, ...m.last });
+      return;
+    }
     const x = cm(num(p.x, 1000)), z = cm(num(p.z, 1000)), ok = checkMove(run.seed, r.last, { x, z }, now, r.start);
     if (!ok.ok) {
       const back = r.last ?? r.start;
