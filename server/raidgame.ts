@@ -354,7 +354,7 @@ export class RaidGame {
       t: 'rw', hp: Math.round(s.hp), alive: s.alive, w: s.weapon, has: s.has, mag: s.mag[s.weapon], size: w.mag, reserve: s.reserve, medkits: s.medkits, bombs: s.bombs, scrap: s.scrap, kills: s.kills,
       reloading: !!s.reloadUntil, healing: !!s.healUntil, exit: Math.min(1, s.exitMs / RAID.exitHold),
       left: Math.max(0, this.run.endsAt - (this.clock || Date.now())), out: stormHit(p, (this.clock || Date.now()) - this.run.start, 1) > 0,
-      x: r2(p.x), z: r2(p.z),
+      x: r2(p.x), z: r2(p.z), armor: s.gear.armor,
       mates: [...this.seats.values()].filter((o) => o !== s && o.team === s.team && o.alive && !o.leaving).map((o): [string, string, number, number, number] => { const q = this.pos(o); return [o.m.id, (o.m.card.nick ?? 'Гість').slice(0, 16), Math.round(o.hp), r2(q.x), r2(q.z)]; }),
       mons: [...this.monsters.values()].filter((q) => dist(p, q) <= ACTIVE).map((q) => [q.id, q.kind[0], r2(q.x), r2(q.z), Math.round(q.hp)]),
     });

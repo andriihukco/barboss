@@ -8,7 +8,7 @@ export interface RaidSnap {
   /** Milliseconds left in the raid, and whether this body stands in the storm. */
   left: number; out: boolean;
   /** Where this body stands, and the living members of its own team: [id, nick, hit points, x, z]. */
-  x: number; z: number; mates: [string, string, number, number, number][];
+  x: number; z: number; /** The armour level from the workbench, 0 to 3: each level takes 10 % off the damage. */ armor: number; mates: [string, string, number, number, number][];
   mons: [string, string, number, number, number][];
 }
 export interface RaidShotMsg { t: 'rs'; id: string; w: WeaponId; x: number; z: number; ends: { x: number; z: number }[] }

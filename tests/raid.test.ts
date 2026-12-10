@@ -468,6 +468,9 @@ test('a snapshot tells a body where it stands and shows its living teammates (wi
   game.snapshot(A);
   const rw = a.last('rw');
   assert.equal(typeof rw.x, 'number'); assert.equal(typeof rw.z, 'number');
+  assert.equal(rw.armor, 0, 'no workbench armour yet');
+  A.gear = { pistol: 0, armor: 2, reload: 0 }; game.snapshot(A);
+  assert.equal(a.last('rw').armor, 2);
   assert.equal(rw.mates.length, 1); assert.equal(rw.mates[0][0], 'c'); assert.equal(rw.mates[0][1], 'c'); assert.equal(rw.mates[0][2], 100);
   const other = duel(false); other.game.snapshot(other.A);
   assert.deepEqual(other.a.last('rw').mates, [], 'an enemy is not a teammate');

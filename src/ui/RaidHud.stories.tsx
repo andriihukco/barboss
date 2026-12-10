@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RaidHud, RaidResult, type RaidResultView, type RaidView } from './RaidHud';
 
 const no = () => undefined;
-const base: RaidView = { hp: 100, left: 512_000, scrap: 8, kills: 1, x: 0, z: 0, mates: [], weapon: 'pistol', mag: 12, size: 12, reserve: 24, medkits: 2, bombs: 1, shotgun: false, reloading: false, healing: false, out: false, exit: 0 };
+const base: RaidView = { hp: 100, left: 512_000, scrap: 8, kills: 1, x: 18, z: -12, armor: 0, mates: [], weapon: 'pistol', mag: 12, size: 12, reserve: 24, medkits: 2, bombs: 1, shotgun: false, reloading: false, healing: false, out: false, exit: 0 };
 const meta = { title: 'Задзеркалля/Рейд', component: RaidHud, decorators: [(S) => <div style={{ position: 'relative', width: 420, height: 640, background: '#6d7480' }}><S /></div>], args: { v: base, onAct: no } } satisfies Meta<typeof RaidHud>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -36,3 +36,8 @@ export const ResultHover: Res = { parameters: { pseudo: { hover: true } }, rende
 export const ResultActive: Res = { parameters: { pseudo: { active: true } }, render: () => <Card r={{ why: 'exit', pay: 80, scrap: 14, kills: 3 }} /> };
 // no Result Loading: the card appears when the server has already decided the pay
 // no Result Error: a failed raid is a result of its own (dead, time, moves), not an error of the card
+
+/** Workbench armour level 2: a chip with the share of damage it takes off. */
+export const Armored: Story = { args: { v: { ...base, armor: 2 } } };
+/** Standing in the exit room: the arrow gives way to the word. */
+export const AtExit: Story = { args: { v: { ...base, x: 0.5, z: 0.5, armor: 3 } } };

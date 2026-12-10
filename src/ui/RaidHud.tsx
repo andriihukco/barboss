@@ -8,11 +8,22 @@ import './raid.css';
 export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
 /** What the panel shows: the body as the server last said it. */
 export interface RaidView {
-  hp: number; left: number; scrap: number; kills: number; /** Where the body stands, and its living teammates. */ x: number; z: number; mates: Mate[]; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
+  hp: number; left: number; scrap: number; kills: number; /** Where the body stands, and its living teammates. */ x: number; z: number; /** Workbench armour level, 0 to 3. */ armor: number; mates: Mate[]; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
   /** The player owns the shotgun, so there is something to switch to. */ shotgun: boolean; reloading: boolean; healing: boolean;
   /** Standing in the storm. */ out: boolean; /** Progress of the exit plate, 0 to 1. */ exit: number;
 }
 const LOW = 25;
+/** Which way and how far the exit is, as on the minimap: north is up, the exit room is the middle of the arena. */
+export function ExitChip({ x, z }: { x: number; z: number }) {
+  const d = Math.round(Math.hypot(x, z)), angle = (Math.atan2(-x, z) * 180) / Math.PI;
+  const way = ['на північ', 'на північний схід', 'на схід', 'на південний схід', 'на південь', 'на південний захід', 'на захід', 'на північний захід'][Math.round(((angle + 360) % 360) / 45) % 8];
+  return (
+    <span className="rk-chip rk-exit" role="group" aria-label={d < 2 ? 'Ви біля виходу' : `Вихід: ${d} метрів ${way}`}>
+      {d < 2 ? <RaidIcon name="exit" size={20} /> : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" style={{ transform: `rotate(${angle}deg)` }}><polygon points="10,2 16,17 10,13 4,17" fill="currentColor" /></svg>}
+      <b>{d < 2 ? 'Вихід' : `${d} м`}</b>
+    </span>
+  );
+}
 const clock = (ms: number): string => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /** Where the storm is, from the time gone: not started (with the wait), closing in, or shut to the exit room. */
@@ -41,12 +52,13 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
           <Chip icon="storm" label={storm.label}>{storm.text}</Chip>
           <Chip icon="scrap" label="Уламки">{v.scrap}</Chip>
           <Chip icon="target" label="Вбито">{v.kills}</Chip>
+          <ExitChip x={v.x} z={v.z} />
         </div>
         {v.out && <div className="raid-warn" role="alert"><RaidIcon name="storm" size={24} />Шторм: ідіть до центру</div>}
         {low && !v.out && <div className="raid-warn" role="alert"><RaidIcon name="heart" size={24} />Мало здоров’я</div>}
         {v.exit > 0 && <Bar value={v.exit * 100} max={100} unit="%" icon="exit" label="Вихід" tone="exit" />}
       </section>
-      <div className="raid-vitals"><Bar value={v.hp} max={100} icon="heart" label="Здоров’я" low={low} /></div>
+      <div className="raid-vitals"><Bar value={v.hp} max={100} icon="heart" label="Здоров’я" low={low} />{v.armor > 0 && <Chip icon="shield" label={`Броня, рівень ${v.armor}: шкоди на ${v.armor * 10} відсотків менше`}>−{v.armor * 10} %</Chip>}</div>
       <div className="raid-slots" role="group" aria-label="Спорядження">
         <Slot icon={v.weapon} keyHint="R" onClick={() => { if (canReload) onAct('reload'); }} busy={v.reloading} needed={v.mag === 0 && canReload}
           value={<>{v.mag}<small>/{v.size}</small></>} note={v.reloading ? 'Заряджаю' : v.reserve === 0 && v.mag === 0 ? 'Порожньо' : `+${v.reserve}`}

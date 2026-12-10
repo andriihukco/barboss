@@ -74,7 +74,7 @@
 @media (prefers-reduced-motion: reduce) { .raid-door[data-queued='true'] { animation: none; } .rk-tile { animation: none; opacity: 1; } .rk-fill { transition: none; } .rk-spin { animation-duration: 2.4s; } }
 
 /* The bottom of the HUD: health on the left, slots on the right (Fortnite-style), in the menu skin. */
-.raid-vitals { position: absolute; left: 22px; bottom: calc(env(safe-area-inset-bottom) + 150px); z-index: var(--layer-popover); pointer-events: none; }
+.raid-vitals { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; position: absolute; left: 22px; bottom: calc(env(safe-area-inset-bottom) + 150px); z-index: var(--layer-popover); pointer-events: none; }
 @media (max-width: 640px) { .raid-vitals { left: auto; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 180px); } }
 .raid-slots { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 92px); z-index: var(--layer-popover); display: flex; gap: 8px; align-items: flex-end; }
 .hud-key.rk-slot { position: relative; flex-direction: column; justify-content: center; gap: 0; width: 72px; height: auto; min-height: 80px; padding: 6px 4px 4px; line-height: 1.1; }
