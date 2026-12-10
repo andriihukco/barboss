@@ -426,6 +426,28 @@ function duel(sameTeam = false, d = 4) {
   return { b, a, c, game, A, C, yaw, from };
 }
 
+test('every body that falls is announced to the whole raid, with the killer when there is one, and only to those it concerns marked «you»', () => {
+  const { b, a, c, A, C, game, yaw } = duel();
+  for (let n = 0; n < 12 && C.alive; n++) { b.step(300); a.say({ t: 'rf', yaw }); }
+  assert.equal(C.alive, false);
+  for (const who of [a, c]) {
+    const fed = who.got.filter((g: Any) => g.t === 'rx');
+    assert.equal(fed.length, 1, 'one line per fall');
+    assert.deepEqual({ killer: fed[0].killer, victim: fed[0].victim, by: fed[0].by, you: fed[0].you }, { killer: 'a', victim: 'c', by: 'pistol', you: true });
+  }
+  // A second hit on the same body says nothing more.
+  (game as Any).hurt(C, 50, b.now(), A, 'pistol');
+  assert.equal(a.got.filter((g: Any) => g.t === 'rx').length, 1);
+});
+
+test('the storm and monsters fell a body without a killer; the others are told, but not as «you»', () => {
+  const { b, a, c, C, game } = duel();
+  (game as Any).hurt(C, 999, b.now(), null, 'storm');
+  const toA = a.got.filter((g: Any) => g.t === 'rx'), toC = c.got.filter((g: Any) => g.t === 'rx');
+  assert.equal(toA.length, 1); assert.equal(toA[0].killer, undefined); assert.equal(toA[0].by, 'storm'); assert.equal(toA[0].victim, 'c'); assert.equal(toA[0].you, undefined);
+  assert.equal(toC[0].you, true);
+});
+
 test('a shot at a body of another team hurts it and a kill is the shooter\'s; the fallen one is told who, and leaves a pile', () => {
   const { b, a, c, A, C, game, yaw } = duel();
   assert.notEqual(A.team, C.team);

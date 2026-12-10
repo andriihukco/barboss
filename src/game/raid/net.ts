@@ -17,6 +17,14 @@ export interface RaidEnd { t: 'rend'; why: 'exit' | 'dead' | 'time' | 'moves'; p
 export interface RaidPileMsg { t: 'rd'; id: string; x: number; z: number }
 /** A word from the server about a pick-up: the pack is full of that kind, or a crate was opened (scrap and maybe one more thing). */
 export interface RaidNote { t: 'rn'; what: 'full' | 'crate'; kind?: ItemKind; scrap?: number; extra?: ItemKind; id?: string }
+/** A body fell: who, what from, and whether this receiver was the killer or the fallen one (the server works that out, the browser does not know its own id). */
+export interface RaidFeedMsg {
+  t: 'rx'; id: string; victim: string;
+  /** The name of whoever brought it down; absent for the storm and for monsters. */
+  killer?: string;
+  by: 'pistol' | 'shotgun' | 'bomb' | 'storm' | 'monster';
+  you?: boolean;
+}
 export const KIND_OF: Record<string, MonsterKind> = { c: 'crawler', s: 'spitter', b: 'boss' };
 export type { ItemKind };
 

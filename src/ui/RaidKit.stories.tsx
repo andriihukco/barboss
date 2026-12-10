@@ -36,9 +36,12 @@ export const SlotNeeded: SlotStory = { render: () => <Stage>{slot({ icon: 'pisto
 export const SlotDisabled: SlotStory = { render: () => <Stage>{slot({ disabled: true, value: '×0', note: 'Немає', label: 'Аптечка, лишилось 0. Немає' })}</Stage> };
 
 const feed = [{ id: '1', killer: 'Марта', victim: 'Бот Ярема', by: 'pistol' as const }, { id: '2', killer: 'Орест', victim: 'Бот Єва', by: 'shotgun' as const }, { id: '3', killer: 'Ви', victim: 'Марта', by: 'bomb' as const, you: true }];
+const nature = [{ id: '4', victim: 'Бот Ґаля', by: 'storm' as const }, { id: '5', victim: 'Орест', by: 'monster' as const, you: true }];
 const Frame = ({ children }: { children: React.ReactNode }) => <div style={{ position: 'relative', width: 420, height: 260, background: '#6d7480' }}>{children}</div>;
 /** Who fell, newest at the bottom; the player's own row is ringed and says «ви». */
 export const Feed: StoryObj<typeof KillFeed> = { render: () => <Frame><KillFeed items={feed} /></Frame> };
 // no Feed Loading/Error: it shows what already happened, nothing is awaited
 /** Nobody has fallen yet: the feed draws nothing. */
 export const FeedEmpty: StoryObj<typeof KillFeed> = { render: () => <Frame><KillFeed items={[]} /><p style={{ padding: 12 }}>(порожньо)</p></Frame> };
+/** The storm and monsters have no killer: the cause and the name. */
+export const FeedNature: StoryObj<typeof KillFeed> = { render: () => <Frame><KillFeed items={nature} /></Frame> };

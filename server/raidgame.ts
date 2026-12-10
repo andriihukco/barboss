@@ -2,6 +2,7 @@
 import type { Point } from '../src/game/logic';
 import { allMonsters, stepMonster, type Body, type Monster } from '../src/game/raid/monsters';
 import { allLoot, lootById, type Loot } from '../src/game/raid/loot';
+import type { RaidFeedMsg } from '../src/game/raid/net';
 import { onExit, raidBlocked, stormHit } from '../src/game/raid/arena';
 import { newMind, think, type BotMind } from '../src/game/raid/bots';
 import { randomAppearance } from '../src/models/look';
@@ -123,7 +124,7 @@ export class RaidGame {
     const from = this.pos(s), res = fire(this.run.seed, w, from, yaw, this.targets(s), this.hooks.rnd);
     const text = JSON.stringify({ t: 'rs', id: m.id, w: w.id, x: r2(from.x), z: r2(from.z), ends: res.ends.map((e) => ({ x: r2(e.x), z: r2(e.z) })) });
     for (const o of this.hooks.all()) o.send(text);
-    for (const [id, dmg] of res.damage) this.strike(s, id, dmg, now);
+    for (const [id, dmg] of res.damage) this.strike(s, id, dmg, now, w.id);
     this.snapshot(s);
   }
   /** What a shot of `by` can hit: every monster, and every living body of another team (never its own). */
@@ -133,10 +134,10 @@ export class RaidGame {
     return out;
   }
   /** Damage from a shot or a blast to whatever `id` names: a body (`p:`) or a monster. */
-  private strike(by: Seat | null, id: string, dmg: number, now: number): void {
+  private strike(by: Seat | null, id: string, dmg: number, now: number, how: RaidFeedMsg['by']): void {
     if (!id.startsWith('p:')) return this.hit(by, id, dmg);
     const o = this.seats.get(id.slice(2));
-    if (o) this.hurt(o, dmg, now, by);
+    if (o) this.hurt(o, dmg, now, by, how);
   }
   /** Damage to a monster; a kill gives its scrap to whoever did it. */
   private hit(by: Seat | null, id: string, dmg: number): void {
@@ -214,7 +215,7 @@ export class RaidGame {
     } else return;
     this.snapshot(s);
   }
-  private hurt(s: Seat, dmg: number, now: number, by: Seat | null = null): void {
+  private hurt(s: Seat, dmg: number, now: number, by: Seat | null, how: RaidFeedMsg['by']): void {
     if (!s.alive || dmg <= 0) return;
     dmg *= armorTaken(s.gear.armor);
     if (dmg >= 0.5 && dmg < 1) dmg = 1;
@@ -223,6 +224,14 @@ export class RaidGame {
     s.alive = false; s.fell = now; s.by = by && by !== s ? by.m.id : '';
     if (by && by !== s && by.team !== s.team) { by.kills++; if (!by.mind) this.hooks.act(by.m.uid, 'raid_kill'); }
     this.drop(s);
+    this.feed(s, by && by !== s ? by : null, how);
+  }
+  private feedN = 0;
+  /** Tells everybody in the raid that a body fell (players and bots alike); each is told whether it is about them. */
+  private feed(s: Seat, by: Seat | null, how: RaidFeedMsg['by']): void {
+    const name = (o: Seat): string => (o.m.card.nick ?? 'Гість').slice(0, 16), id = `x${++this.feedN}`;
+    const msg: RaidFeedMsg = { t: 'rx', id, victim: name(s), by: how, ...(by ? { killer: name(by) } : {}) };
+    for (const o of this.hooks.all()) o.send(JSON.stringify(o.id === s.m.id || o.id === by?.m.id ? { ...msg, you: true } : msg));
   }
   /** A fallen body leaves what it carried in a pile where it fell. */
   private drop(s: Seat): void {
@@ -261,7 +270,7 @@ export class RaidGame {
       if (!s.alive || s.leaving) continue;
       this.settle(s, now);
       const p = this.pos(s);
-      this.hurt(s, stormHit(p, t, dt), now);
+      this.hurt(s, stormHit(p, t, dt), now, null, 'storm');
       if (s.healUntil) {
         if (s.healAt && dist(p, s.healAt) > 0.6) s.healUntil = 0;
         else if (now >= s.healUntil) { s.hp = Math.min(PLAYER.hp, s.hp + ITEMS.medkit.amount); s.healUntil = 0; }
@@ -273,7 +282,7 @@ export class RaidGame {
     for (const b of due) {
       // A bomb hurts the thrower and every body of the other teams, never the thrower's own team.
       const by = this.seats.get(b.by) ?? null, bodies: Target[] = [...this.seats.values()].filter((s) => s.alive && (!by || s === by || s.team !== by.team)).map((s) => ({ id: `p:${s.m.id}`, ...this.pos(s), r: PLAYER.radius }));
-      for (const [id, dmg] of blast(this.run.seed, b, [...[...this.monsters.values()].map((q) => ({ id: q.id, x: q.x, z: q.z, r: MONSTERS[q.kind].radius })), ...bodies])) this.strike(by, id, dmg, now);
+      for (const [id, dmg] of blast(this.run.seed, b, [...[...this.monsters.values()].map((q) => ({ id: q.id, x: q.x, z: q.z, r: MONSTERS[q.kind].radius })), ...bodies])) this.strike(by, id, dmg, now, 'bomb');
       const text = JSON.stringify({ t: 'rk', x: r2(b.x), z: r2(b.z), boom: true });
       for (const o of this.hooks.all()) o.send(text);
     }
@@ -282,7 +291,7 @@ export class RaidGame {
     const bodies: Body[] = [...this.seats.values()].map((s) => ({ id: s.m.id, ...this.pos(s), alive: s.alive }));
     for (const q of this.monsters.values()) {
       if (!bodies.some((b) => b.alive && dist(b, q) <= ACTIVE)) continue;
-      for (const bite of stepMonster(this.run.seed, q, bodies, dt)) { const s = this.seats.get(bite.id); if (s) { this.hurt(s, bite.damage, now); const b = bodies.find((o) => o.id === bite.id); if (b) b.alive = s.alive; } }
+      for (const bite of stepMonster(this.run.seed, q, bodies, dt)) { const s = this.seats.get(bite.id); if (s) { this.hurt(s, bite.damage, now, null, 'monster'); const b = bodies.find((o) => o.id === bite.id); if (b) b.alive = s.alive; } }
     }
     for (const s of [...this.seats.values()]) {
       if (s.leaving) continue;

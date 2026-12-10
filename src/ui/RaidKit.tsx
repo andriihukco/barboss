@@ -48,13 +48,13 @@ export function Slot({ icon, label, value, note, keyHint, onClick, disabled, bus
   );
 }
 
-export interface FeedItem { id: string; killer: string; victim: string; by: 'pistol' | 'shotgun' | 'bomb'; /** The player was the killer or the victim. */ you?: boolean }
-/** The last few falls in the raid, newest at the bottom: «killer [weapon] victim». The player's own rows are ringed and also say «ви». */
+export interface FeedItem { id: string; killer?: string; victim: string; by: 'pistol' | 'shotgun' | 'bomb' | 'storm' | 'monster'; /** The player was the killer or the victim. */ you?: boolean }
+/** The last few falls in the raid, newest at the bottom: «killer [weapon] victim» (the storm and monsters have no killer: «[storm] victim»). The player's own rows are ringed and also say «ви». */
 export function KillFeed({ items }: { items: FeedItem[] }) {
   if (items.length === 0) return null;
   return (
     <ul className="raid-feed" aria-label="Хто кого збив">
-      {items.slice(-4).map((x) => <li key={x.id} className={x.you ? 'is-you' : undefined}><b>{x.killer}</b><RaidIcon name={x.by} size={20} /><b>{x.victim}</b>{x.you && <small>ви</small>}</li>)}
+      {items.slice(-4).map((x) => <li key={x.id} className={x.you ? 'is-you' : undefined}>{x.killer && <b>{x.killer}</b>}<RaidIcon name={x.by === 'monster' ? 'skull' : x.by} size={20} /><b>{x.victim}</b>{x.you && <small>ви</small>}</li>)}
     </ul>
   );
 }
