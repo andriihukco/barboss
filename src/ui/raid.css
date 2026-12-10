@@ -57,3 +57,12 @@
 .raid-bench li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .raid-bench li small { display: block; opacity: .75; }
 .raid-bench .btn { min-height: 44px; min-width: 64px; }
+/* First person: a small sight in the middle (it dims when the magazine is empty) and a fire button under the right thumb. */
+.raid-sight { background: linear-gradient(#fff, #fff) 12px 0 / 2px 8px no-repeat, linear-gradient(#fff, #fff) 12px 18px / 2px 8px no-repeat, linear-gradient(#fff, #fff) 0 12px / 8px 2px no-repeat, linear-gradient(#fff, #fff) 18px 12px / 8px 2px no-repeat; filter: drop-shadow(0 0 1px rgba(20, 16, 12, .8)); position: absolute; left: 50%; top: 50%; z-index: 15; width: 26px; height: 26px; transform: translate(-50%, -50%); pointer-events: none; }
+.raid-sight i { position: absolute; left: 11px; top: 11px; width: 4px; height: 4px; border-radius: 2px; background: #ffd27a; box-shadow: 0 0 0 1px rgba(20, 16, 12, .55); }
+.raid-sight[data-empty='true'] { opacity: .45; }
+.raid-fire { position: absolute; right: 148px; bottom: calc(env(safe-area-inset-bottom) + 92px); z-index: 20; min-width: 88px; min-height: 64px; border-radius: 32px; background: rgba(170, 40, 40, .9); color: #fff; border: 1px solid rgba(255, 243, 224, .4); font-weight: 800; font-size: 15px; }
+.raid-fire:hover:not(:disabled), .raid-fire:focus-visible { background: rgba(200, 56, 56, .95); outline: 2px solid #ffe39a; outline-offset: 2px; }
+.raid-fire:active:not(:disabled) { transform: scale(.95); }
+.raid-fire:disabled { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .raid-fire:active:not(:disabled) { transform: none; } }

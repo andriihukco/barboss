@@ -26,6 +26,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [UI]
 
 ## [3D]
+- Вид від першої особи: телефон і запальничка в руці гравця (права рука тримає, ліва підтримує телефон, полум'я запальнички світить із руки); порожні руки при ході, бігу, сидінні й спокої (src/scene/bareHands.ts); права рука тягнеться вперед, коли натиснуто «E» біля цілі; зброя рейду в руках від першої особи: пістолет у правій, дробовик у двох, віддача, перезарядка (src/scene/weaponHand.ts, видно лише у виді від першої особи); кидок бомби рукою: дістає, ліва висмикує чеку, замах, відпускає (src/scene/bombHand.ts); рейд від першої особи: перемикач «Від першої особи» (V), приціл, кнопка «Вогонь», постріл і бомба по напрямку погляду, вибір запам'ятовується; зброя рейду на тілі від третьої особи: поза прицілювання, хват у руці, віддача, інших гравців видно зі зброєю кілька секунд після пострілу (Sim.holdWeapon); план у docs/first-person-plan.md.
 - Lighter sits in the fist with the flame over the thumb, can be taken out on every floor, and the empty niche opposite the stair hall is walled in
 - Stair hall and corridor dressed: grass and rocks in the hall, runner, sconces and frames in the corridor, gates and soffits on the stairs, camera kept inside walls, no stairs sign
 
