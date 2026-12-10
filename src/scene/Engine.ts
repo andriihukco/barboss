@@ -1,3 +1,4 @@
+import { furEye } from './fur';
 import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
@@ -1624,6 +1625,7 @@ export class Engine {
   }
 
   private tick(t: number): void {
+    furEye.copy(this.camera.position);
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
     this.last = t;
     // A hidden tab or a throttled window must not count as a slow machine; resolution comes back when frames are fast again.

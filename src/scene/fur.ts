@@ -25,3 +25,8 @@ export function furMaterials(): THREE.MeshLambertMaterial[] {
     return m;
   });
 }
+
+/** Where the camera is: set once a frame, so a pet far from it does not draw its fur (it would be a few pixels). */
+export const furEye = new THREE.Vector3();
+/** Which shells to draw at a squared distance: all of them close by, every second one in the middle distance, none far away. */
+export const shellShown = (i: number, d2: number): boolean => (d2 < 9 ? true : d2 < 36 ? i % 2 === 1 : false);

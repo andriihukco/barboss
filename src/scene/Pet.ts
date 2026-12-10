@@ -5,7 +5,7 @@ import { Appetite, CAT_COOLDOWN, EAT_TIME, PET_COOLDOWN, fade, happier } from '.
 import { GAP, Trail, type PetWear, type Spot } from '../models/pets';
 import { petWearPieces } from '../models/petwear';
 import { blob } from './textures';
-import { furMaterials } from './fur';
+import { furEye, furMaterials, shellShown } from './fur';
 import { tier } from './quality';
 
 const PARTS = ['body', 'head', 'tail', 'leg0', 'leg1', 'leg2', 'leg3'] as const;
@@ -186,6 +186,7 @@ export class Pet {
     const tint = p.y < 0.1 && p.z > 5.1 ? personOutside : personMaterial;
     this.mesh.material = tint;
     for (const m of this.fur) m.color.copy(tint.color);
+    if (this.shells.length) { const d2 = p.distanceToSquared(furEye); this.shells.forEach((sm, i) => { sm.visible = shellShown(i, d2); }); }
   }
   private pose(dt: number, moving: boolean): void {
     this.t += dt * (moving ? Math.max(1, this.speed) : 1);
