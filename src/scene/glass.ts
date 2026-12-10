@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Beverage, Vessel } from '../game/content';
+import { tier } from './quality';
 
 /** A glass in the hand is a little larger than life: it reads across the hall. */
 export const GLASS_SCALE = 1.2;
@@ -53,15 +54,26 @@ const V: Record<Vessel, VD> = {
 export const vesselTilt = (v: Vessel): number => V[v].tilt;
 
 // ─── Shared materials ────────────────────────────────────────────────────────
-const mk = (color: string, o: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial => {
-  const m = new THREE.MeshLambertMaterial({ color, ...o }); m.userData.shared = true; return m;
+/** The high tier swaps the flat Lambert of a shared material for a standard one that reflects the room; `pbr` says how glossy and how metallic. */
+const high = tier() === 'high';
+const mk = (color: string, o: THREE.MeshLambertMaterialParameters = {}, pbr?: { metalness: number; roughness: number }): THREE.Material => {
+  const m = high && pbr ? new THREE.MeshStandardMaterial({ color, ...o, ...pbr }) : new THREE.MeshLambertMaterial({ color, ...o });
+  m.userData.shared = true; return m;
 };
-const matGlass   = mk('#ffffff', { transparent: true, opacity: 0.35 });
-const matCeramic = mk('#f4efe4', { side: THREE.DoubleSide });
-const matCopper  = mk('#c87941', { side: THREE.DoubleSide });
-const matBrass   = mk('#d9b25a');
-const matMetal   = mk('#b9c0c6');
-const matIce     = mk('#eaf7ff', { transparent: true, opacity: 0.55 });
+const matGlass   = mk('#ffffff', { transparent: true, opacity: 0.35 }, { metalness: 0, roughness: 0.06 });
+const matCeramic = mk('#f4efe4', { side: THREE.DoubleSide }, { metalness: 0, roughness: 0.28 });
+const matCopper  = mk('#c87941', { side: THREE.DoubleSide }, { metalness: 0.85, roughness: 0.32 });
+const matBrass   = mk('#d9b25a', {}, { metalness: 0.85, roughness: 0.3 });
+const matMetal   = mk('#b9c0c6', {}, { metalness: 0.85, roughness: 0.28 });
+const matIce     = mk('#eaf7ff', { transparent: true, opacity: 0.55 }, { metalness: 0, roughness: 0.12 });
+// Glass is clearer face-on and shows its edge and the room's reflection at a slant, as real glass does.
+if (high) matGlass.onBeforeCompile = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+    gl_FragColor.a = mix(diffuseColor.a, 0.92, pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0));`);
+};
+if (high) matGlass.customProgramCacheKey = () => 'glass-fresnel';
+/** A drink's liquid: glossy on the high tier, so the surface and the glass edge pick up the light. */
+const liquid = (color: string): THREE.Material => (high ? new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.14 }) : new THREE.MeshLambertMaterial({ color }));
 const matSalt    = mk('#ffffff');
 const matStraw   = mk('#e8483f');
 const matLime    = mk('#4f8f2a');
@@ -210,7 +222,7 @@ function buildGlass(c: Pick<Beverage, 'color' | 'glass'> & { top?: string; garni
   g.add(body);
 
   // Liquid (initial: full)
-  const liq = new THREE.Mesh(getLiquidGeo(c.glass, 1), new THREE.MeshLambertMaterial({ color: c.color }));
+  const liq = new THREE.Mesh(getLiquidGeo(c.glass, 1), liquid(c.color));
   liq.name = 'liquid'; liq.userData.vessel = c.glass;
   g.add(liq);
 

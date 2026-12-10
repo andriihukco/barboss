@@ -649,6 +649,8 @@ export default function App() {
     addEventListener('bb-raid-note', f); return () => removeEventListener('bb-raid-note', f);
   }, [say]);
   // The raid's panel: the body as the server last said it, and how the raid ended (the card; the pay lands in the wallet).
+  const [raidEyes, setRaidEyes] = useState(() => { try { return localStorage.getItem('bb-raid-eyes') === '1'; } catch { return false; } });
+  useEffect(() => { const f = (e: Event) => setRaidEyes((e as CustomEvent<boolean>).detail); addEventListener('bb-raid-eyes', f); return () => removeEventListener('bb-raid-eyes', f); }, []);
   const [raidSeed, setRaidSeed] = useState<number | null>(null), [raidFeed, setRaidFeed] = useState<FeedItem[]>([]), [raidView, setRaidView] = useState<RaidView | null>(null), [raidEnd, setRaidEnd] = useState<RaidResultView | null>(null);
   // The raid lobby: the team and the queue as the server last said it (null while raids are off), and whether the sheet is open.
   const [lobby, setLobby] = useState<LobbyView | null>(null), [lobbyOpen, setLobbyOpen] = useState(false), [atRaidDoor, setAtRaidDoor] = useState(false), [legend, setLegend] = useState<string | null>(null);
@@ -772,7 +774,7 @@ export default function App() {
             ? <RaidLobby v={lobby} onAct={(a, to) => hall.current?.raid(a, to)} onClose={() => setLobbyOpen(false)} bench={{ bank: bench, busy: benchBusy, error: benchErr, onBuy: buyBench }} />
             : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} until={lobby.until} teams={lobby.team?.teams ?? 0} onOpen={() => { setLobbyOpen(true); }} /> : null}
         </Suspense>)}
-      {raidView && playing && <Suspense fallback={null}><RaidHud v={raidView} onAct={(a) => engine.current?.raidAct(a)} /><RaidMap seed={raidSeed} x={raidView.x} z={raidView.z} left={raidView.left} mates={raidView.mates} /><MateBars mates={raidView.mates} /><KillFeed items={raidFeed} /></Suspense>}
+      {raidView && playing && <Suspense fallback={null}><RaidHud v={{ ...raidView, eyes: raidEyes }} onAct={(a) => engine.current?.raidAct(a)} onView={() => engine.current?.setRaidEyes(!raidEyes)} onFire={() => engine.current?.raidFire()} /><RaidMap seed={raidSeed} x={raidView.x} z={raidView.z} left={raidView.left} mates={raidView.mates} /><MateBars mates={raidView.mates} /><KillFeed items={raidFeed} /></Suspense>}
       {raidEnd && <Suspense fallback={null}><RaidResult r={raidEnd} onClose={() => setRaidEnd(null)} onAgain={() => { setRaidEnd(null); setLobbyOpen(true); }} /></Suspense>}
       {maze.on && playing && !open && <Suspense fallback={null}><MazeHud {...maze.hud} best={profile?.maze_best ?? 0} onBack={() => engine.current?.leaveMaze()} /></Suspense>}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}

@@ -1,3 +1,5 @@
+import { furEye } from './fur';
+import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
@@ -41,6 +43,10 @@ import type { DrinkerHand } from './drinkHand';
 import { AimArc } from './aim';
 import { glassMesh, setLevel } from './glass';
 import type { SmokerHand } from './hand';
+import type { HeldHand } from './heldHand';
+import type { BareHands } from './bareHands';
+import type { WeaponHand } from './weaponHand';
+import type { BombHand } from './bombHand';
 import { EMOTES } from './emotes';
 import { Crowd, type Order } from './crowd';
 import { Death } from './death';
@@ -201,6 +207,14 @@ export class Engine {
   private cig: Cigarette | null = null;
   /** The smoker's own hand, seen in first person while a cigarette is lit. */
   private hand: SmokerHand | null = null;
+  /** The phone or the lighter in the hero's own hand in first person (heldHand.ts); loaded the first time one is shown. */
+  private held: { hand: HeldHand; key: string } | null = null;
+  private heldLoading = '';
+  /** The empty hands in first person (bareHands.ts): walking, running, sitting. */
+  private bare: BareHands | null = null; private bareLoading = false;
+  /** The raid weapon in the hero's hands in first person (weaponHand.ts); follows the weapon the server says is drawn. */
+  private gun: WeaponHand | null = null; private gunLoading = ''; private gunSnap: RaidSnap | null = null;
+  private bombHand: BombHand | null = null; private bombLoading = false;
   /** The player's own glass, and their hand holding it in first person. */
   private glass: Drink | null = null;
   private drinkHand: DrinkerHand | null = null;
@@ -270,7 +284,7 @@ export class Engine {
     const [pack, interiorConfig] = await Promise.all([Pack.load(), loadInteriorConfig(), document.fonts.load('900 40px Nunito', 'Три Bar')]);
     this.pack = pack;
     if (this.disposed) return;
-    openStudio(this.pack);
+    openStudio(this.pack); lightScene(this.renderer, this.scene);
     await breathe();
     const room = new Room(this.pack); await breathe(); const street = new Street(this.pack); await breathe();
     this.stage = new Stage(this.scene, this.pack, room, street);
@@ -419,7 +433,7 @@ export class Engine {
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
-    if (this.raidOn) return this.raid?.fire(x, y);
+    if (this.raidOn) return this.stage.eyes ? this.raid?.fireYaw(this.stage.heading) : this.raid?.fire(x, y);
     this.tapWall(x, y);
     if (this.death || this.staff || this.locked || this.passing || this.ride || this.pianoKeys.active || this.climb) return;
     const ray = new THREE.Raycaster();
@@ -660,6 +674,17 @@ export class Engine {
   private raidDoor = false;
   private legendNick: string | null = null;
   get inRaid(): boolean { return this.raidOn; }
+  /** The raid seen through the hero's eyes (first person) instead of from above; kept between raids. */
+  private raidEyes = (() => { try { return localStorage.getItem('bb-raid-eyes') === '1'; } catch { return false; } })();
+  get raidEyesOn(): boolean { return this.raidEyes; }
+  setRaidEyes(on: boolean): void {
+    this.raidEyes = on;
+    try { localStorage.setItem('bb-raid-eyes', on ? '1' : '0'); } catch { /* private mode */ }
+    if (this.raidOn) this.stage.setFirst(on);
+    dispatchEvent(new CustomEvent<boolean>('bb-raid-eyes', { detail: on }));
+  }
+  /** The fire button of the first-person panel: the way the eyes look. */
+  raidFire(): void { if (this.raidOn && this.stage.eyes) this.raid?.fireYaw(this.stage.heading); }
   /** Into a raid's arena at the place the server gave (no mirror: the server moved the hero). */
   async enterRaid(r: { seed: number; x: number; z: number; yaw: number }): Promise<void> {
     this.raidOn = true;
@@ -671,9 +696,10 @@ export class Engine {
     this.raidWalls = raidWalls;
     if (!this.raidOn) return;
     this.raid?.dispose();
-    this.raid = new RaidSession(r.seed, { scene: this.scene, camera: this.camera, el: this.el0, player: this.player, ask: (m) => this.askRaid(m) });
+    this.raid = new RaidSession(r.seed, { scene: this.scene, camera: this.camera, el: this.el0, player: this.player, ask: (m) => this.askRaid(m), thrown: () => this.throwBombHand(), heading: () => (this.stage.eyes ? this.stage.heading : null), toggleView: () => this.setRaidEyes(!this.raidEyes), dry: () => this.gun?.dryFire() });
     this.cb.onMenu(null); this.changeFloor('maze', true);
     this.mazeNav(cellAt(r.x, r.z), true); this.spawnAt({ x: r.x, z: r.z }, r.yaw); this.stage.look(r.yaw); this.stage.snap = true;
+    this.setRaidEyes(this.raidEyes);
   }
   /** Sends a raid request to the server; the hall sets it. */
   askRaid: (m: object) => void = () => undefined;
@@ -681,8 +707,18 @@ export class Engine {
   private raid: RaidSession | null = null;
   /** The arena's walls (its rim shut); from the raid's own chunk, so the first screen does not carry them. */
   private raidWalls: ((seed: number, c: MazeCell) => ReturnType<typeof wallsOf>) | null = null;
-  raidState(s: RaidSnap): void { this.raid?.state(s); }
-  raidShot(s: RaidShotMsg): void { this.raid?.shot(s); }
+  raidState(s: RaidSnap): void { this.raid?.state(s); this.gunSnap = s; }
+  raidShot(s: RaidShotMsg): void {
+    this.raid?.shot(s);
+    if (Math.hypot(s.x - this.player.pos.x, s.z - this.player.pos.z) < 0.8) { this.gun?.fire(); this.player.kick(); return; }
+    // Whoever fired is seen with the weapon for a few seconds: the nearest other body to where the shot began.
+    let best: Sim | null = null, d = 0.8;
+    for (const m of this.remotes.values()) { const e = Math.hypot(m.sim.pos.x - s.x, m.sim.pos.z - s.z); if (e < d) { d = e; best = m.sim; } }
+    for (const g of this.crowd.sims.values()) { const e = Math.hypot(g.pos.x - s.x, g.pos.z - s.z); if (e < d) { d = e; best = g; } }
+    if (best) { best.holdWeapon(s.w); best.kick(); this.gunned.set(best, performance.now() + 4000); }
+  }
+  /** Other bodies seen with a raid weapon, and until when. */
+  private gunned = new Map<Sim, number>();
   raidLoot(id: string): void { this.raid?.loot(id); }
   raidPile(p: RaidPileMsg): void { this.raid?.pile(p); }
   /** A panel button: reload, medkit, bomb or the other weapon. */
@@ -695,6 +731,7 @@ export class Engine {
     this.raidOn = false;
     this.maze?.setBounded(false); this.mazeMirror.root.visible = true; this.mazeAt = '';
     this.raid?.dispose(); this.raid = null;
+    if (this.raidEyes && !this.heldEyes) this.stage.setFirst(false);
     if (this.inMaze) this.changeFloor('ground', true);
   }
   /** Today's maze, as the server says (it changes at 06:00 Kyiv for everybody). */
@@ -997,6 +1034,7 @@ export class Engine {
   act(): void {
     if (this.pianoKeys.active || this.climb || this.passing) return;
     if (this.riding) return this.getOff();
+    if (this.hints?.focus || nearStairs(this.player.pos, this.currentFloor) || this.nearMirror()) this.bare?.reach();
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (this.nearMirror()) return this.mirrorMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
@@ -1008,6 +1046,74 @@ export class Engine {
     else if ('sim' in f) this.meet(f.sim, menu);
     else if (f.station.actions.length === 1) this.use(f.station, f.station.actions[0][0]);
     else menu(f.station.title, f.station.actions, (id) => this.use(f.station, id));
+  }
+  /** First person: the phone (while the call or the app is open) or the lighter (while it is lit) in the right hand, seen through the hero's eyes. */
+  private heldHandUpdate(dt: number): void {
+    const pose = this.player.animator.pose, free = this.stage.eyes && !this.ride && !this.cig && !this.glass;
+    const want = !free ? '' : pose === 'phone' ? 'phone' : this.lighter.on && this.lighterKind ? `lighter:${this.lighterKind}:${this.lighterLevel}` : '';
+    if (want && this.held?.key !== want && this.heldLoading !== want) {
+      this.heldLoading = want;
+      void import('./heldHand').then(({ HeldHand: H }) => {
+        if (this.heldLoading !== want) return;
+        this.held?.hand.dispose();
+        const [kind, fire, level] = want.split(':');
+        this.held = { key: want, hand: new H(this.player.appearance, kind === 'phone' ? { kind: 'phone' } : { kind: 'lighter', fire: fire as Lighter, level: Number(level) }) };
+        this.scene.add(this.held.hand.group);
+      });
+    }
+    if (!want) this.heldLoading = '';
+    this.bareHandsUpdate(dt, free && !want && !this.held?.hand.group.visible);
+    const h = this.held;
+    if (!h) return;
+    const on = h.key === want && !!want;
+    h.hand.update(dt, this.camera, on, true, this.player.moving || this.walkingKeys);
+    // The lit lighter's light follows the flame in the hand.
+    if (on && h.hand.flame && h.hand.flame.visible) { h.hand.flame.getWorldPosition(this.spot); this.lighter.flame.position.copy(this.spot); this.lighter.light.position.copy(this.spot).y += 0.15; this.lighter.flame.visible = false; }
+    if (!on && !want) { h.hand.dispose(); this.held = null; }
+  }
+  /** The bomb's throw in the hero's own hand (first person only): loaded the first time, played once per throw. */
+  private throwBombHand(): void {
+    if (!this.stage.eyes) return;
+    if (this.bombHand) { if (!this.bombHand.busy) this.bombHand.throwIt(); return; }
+    if (this.bombLoading) return;
+    this.bombLoading = true;
+    void import('./bombHand').then(({ BombHand: B }) => { this.bombLoading = false; if (!this.raidOn || this.bombHand) return; this.bombHand = new B(this.player.appearance); this.scene.add(this.bombHand.group); this.bombHand.throwIt(); });
+  }
+  /** In a raid, through the hero's eyes: the drawn weapon in both hands, kicking on a shot and working on a reload. */
+  private weaponHandUpdate(dt: number): void {
+    const snap = this.gunSnap, on = this.raidOn && this.stage.eyes && !!snap?.alive, w = snap?.w ?? 'pistol';
+    if (on && this.gun?.weapon !== w && this.gunLoading !== w) {
+      this.gunLoading = w;
+      void import('./weaponHand').then(({ WeaponHand: W }) => {
+        if (this.gunLoading !== w) return;
+        this.gun?.dispose(); this.gun = new W(this.player.appearance, w); this.scene.add(this.gun.group); this.gunLoading = '';
+      });
+    }
+    this.bombHand?.update(dt, this.camera);
+    // The body in third person: the weapon in the hands, raised while it stands (the others for a few seconds after a shot).
+    const me = this.player, anim = me.animator;
+    if (this.raidOn && snap?.alive) { me.holdWeapon(w); if (anim.pose === 'idle' && me.weapon) anim.pose = 'aim'; }
+    else if (me.weapon) { me.holdWeapon(null); if (anim.pose === 'aim') anim.pose = 'idle'; }
+    const now = performance.now();
+    for (const [sim, until] of this.gunned) {
+      if (until < now || !this.raidOn) { sim.holdWeapon(null); if (sim.animator.pose === 'aim') sim.animator.pose = 'idle'; this.gunned.delete(sim); }
+      else if (sim.animator.pose === 'idle') sim.animator.pose = 'aim';
+    }
+    if (!this.gun) { if (!this.raidOn && this.bombHand) { this.bombHand.dispose(); this.bombHand = null; } return; }
+    this.gun.update(dt, this.camera, on && this.gun.weapon === w && !this.bombHand?.busy, { reloading: !!snap?.reloading, empty: snap?.mag === 0, walking: this.player.moving || this.walkingKeys, running: this.player.animator.pose === 'run' });
+    if (!this.raidOn) { this.gun.dispose(); this.gun = null; this.gunSnap = null; this.bombHand?.dispose(); this.bombHand = null; }
+  }
+  /** First person with nothing in the hands: they hang, swing, pump or rest as the body walks, runs or sits. */
+  private bareHandsUpdate(dt: number, free: boolean): void {
+    const p = this.player, pose = p.animator.pose, easy = pose === 'idle' || pose === 'walk' || pose === 'run';
+    const on = free && easy && !this.raidOn;
+    if (on && !this.bare && !this.bareLoading) {
+      this.bareLoading = true;
+      void import('./bareHands').then(({ BareHands: B }) => { this.bareLoading = false; if (this.bare) return; this.bare = new B(p.appearance); this.scene.add(this.bare.group); });
+    }
+    if (!this.bare) return;
+    const moving = p.moving || this.walkingKeys;
+    this.bare.update(dt, this.camera, on, p.seat ? 'sit' : !moving ? 'idle' : pose === 'run' ? 'run' : 'walk');
   }
   /** The lighter's flame at the hero's right hand, its light a little above it, flickering; out when `here` is false. */
   private updateLighter(dt: number, here: boolean): void {
@@ -1702,6 +1808,7 @@ export class Engine {
   }
 
   private tick(t: number): void {
+    furEye.copy(this.camera.position);
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
     this.last = t;
     // A hidden tab or a throttled window must not count as a slow machine; resolution comes back when frames are fast again.
@@ -1762,7 +1869,7 @@ export class Engine {
     this.brew(dt);
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.lighterHere() && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
+    const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.lighterHere() && !this.passing); this.heldHandUpdate(dt); this.weaponHandUpdate(dt); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
     this.pianoKeys.update(dt); this.player.update(dt); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
@@ -1837,5 +1944,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.hand?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.hand?.dispose(); this.held?.hand.dispose(); this.bare?.dispose(); this.gun?.dispose(); this.bombHand?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }

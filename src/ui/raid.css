@@ -146,3 +146,10 @@ button.rk-ask:active:not(:disabled) { background: rgba(63, 157, 74, .22); }
 .raid-invite p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; }
 .raid-invite div { display: flex; gap: 8px; }
 .raid-invite .rk-btn { flex: 1; }
+/* First person: a small sight in the middle (it dims when the magazine is empty) and a fire button under the right thumb. */
+.raid-sight { background: linear-gradient(#fff, #fff) 12px 0 / 2px 8px no-repeat, linear-gradient(#fff, #fff) 12px 18px / 2px 8px no-repeat, linear-gradient(#fff, #fff) 0 12px / 8px 2px no-repeat, linear-gradient(#fff, #fff) 18px 12px / 8px 2px no-repeat; filter: drop-shadow(0 0 1px rgba(20, 16, 12, .8)); position: absolute; left: 50%; top: 50%; z-index: 15; width: 26px; height: 26px; transform: translate(-50%, -50%); pointer-events: none; }
+.raid-sight i { position: absolute; left: 11px; top: 11px; width: 4px; height: 4px; border-radius: 2px; background: #ffd27a; box-shadow: 0 0 0 1px rgba(20, 16, 12, .55); }
+.raid-sight[data-empty='true'] { opacity: .45; }
+.raid-fire { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 200px); z-index: var(--layer-popover); min-width: 96px; min-height: 64px; gap: 8px; }
+.raid-fire:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 640px) { .raid-fire { bottom: calc(env(safe-area-inset-bottom) + 236px); } }

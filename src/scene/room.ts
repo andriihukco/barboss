@@ -9,6 +9,7 @@ import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { BarGate } from './bargate';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
+import { tier } from './quality';
 import { adPicture, adTexture, neonSign, planks } from './textures';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
@@ -17,6 +18,23 @@ const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323',
 const SCREEN_SLOT = 5;
 /** Tables and chairs give way when somebody walks into them, and can be put back. */
 const MOVABLE: Record<string, number> = { 'bistro-table': 0.5, 'bistro-chair': 0.3 };
+/** Runs `fn` when the browser has nothing else to do (or soon after, where it has no idle time to report). */
+const later = (fn: () => void): void => { if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 600); };
+
+/**
+ * The high-tier floor starts as the plain boards, so the first picture does not wait for the grain. The oak painter is a separate
+ * download that runs when the browser is idle, in two slices: the colour map, then the normal map. The shader stays the same, so nothing recompiles.
+ */
+function oakOnPlanks(): THREE.MeshStandardMaterial {
+  const flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); flat.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({ map: planks(), normalMap: flat, roughness: 0.6, metalness: 0 });
+  later(() => void import('./wood').then((w) => {
+    const old = m.map; m.map = w.oakColour(); old?.dispose();
+    later(() => { m.normalMap = w.oakNormal(); flat.dispose(); });
+  }));
+  return m;
+}
+
 export interface Mover { mesh: THREE.Mesh; hx: number; hz: number; yaw: number; r: number; stage: number; chair: boolean }
 
 /** The hall: section 0 is always open, the others wait behind a sliding wall. */
@@ -36,7 +54,7 @@ export class Room {
   stage = 0;
 
   constructor(pack: Pack) {
-    const floorMat = new THREE.MeshLambertMaterial({ map: planks() });
+    const floorMat = tier() === 'high' ? oakOnPlanks() : new THREE.MeshLambertMaterial({ map: planks() });
     for (let s = 0; s <= MAX_STAGE; s++) {
       const g = new THREE.Group(), b = new Builder(pack), x0 = leftEdge(s), x1 = s ? x0 + BAY : RIGHT, w = x1 - x0, c = (x0 + x1) / 2, D = HALF_D * 2;
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, D).rotateX(-Math.PI / 2), floorMat), uv = floor.geometry.getAttribute('uv');

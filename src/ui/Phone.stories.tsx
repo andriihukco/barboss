@@ -41,4 +41,5 @@ export const Error: Story = { args: { start: 'contacts', friends: box({ list: nu
 export const Friends: Story = { args: { start: 'contacts' } };
 export const FriendsEmpty: Story = { args: { start: 'contacts', friends: box({ list: [] }) } };
 export const FriendAnswering: Story = { args: { start: 'contacts', friends: box({ busy: 'a' }) } };
+export const Graphics: Story = { args: { start: 'graphics' } };
 export const Sound: Story = { args: { start: 'sound' } };

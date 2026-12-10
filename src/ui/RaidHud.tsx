@@ -10,16 +10,17 @@ export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
 export interface RaidView {
   hp: number; left: number; scrap: number; kills: number; /** Where the body stands, and its living teammates. */ x: number; z: number; /** Workbench armour level, 0 to 3. */ armor: number; mates: Mate[]; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
   /** The player owns the shotgun, so there is something to switch to. */ shotgun: boolean; reloading: boolean; healing: boolean;
+  /** Seen through the hero's own eyes: a sight in the middle and a fire button. */ eyes?: boolean;
   /** Standing in the storm. */ out: boolean; /** Progress of the exit plate, 0 to 1. */ exit: number;
 }
 const LOW = 25;
 /** Which way and how far the exit is, as on the minimap: north is up, the exit room is the middle of the arena. */
-export function ExitChip({ x, z }: { x: number; z: number }) {
+export function ExitChip({ x, z, turns }: { x: number; z: number; /** The view turns with the hero (first person): a map-north arrow would lie, so only the distance shows. */ turns?: boolean }) {
   const d = Math.round(Math.hypot(x, z)), angle = (Math.atan2(-x, z) * 180) / Math.PI;
   const way = ['на північ', 'на північний схід', 'на схід', 'на південний схід', 'на південь', 'на південний захід', 'на захід', 'на північний захід'][Math.round(((angle + 360) % 360) / 45) % 8];
   return (
-    <span className="rk-chip rk-exit" role="group" aria-label={d < 2 ? 'Ви біля виходу' : `Вихід: ${d} метрів ${way}`}>
-      {d < 2 ? <RaidIcon name="exit" size={20} /> : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" style={{ transform: `rotate(${angle}deg)` }}><polygon points="10,2 16,17 10,13 4,17" fill="currentColor" /></svg>}
+    <span className="rk-chip rk-exit" role="group" aria-label={d < 2 ? 'Ви біля виходу' : turns ? `Вихід: ${d} метрів` : `Вихід: ${d} метрів ${way}`}>
+      {d < 2 || turns ? <RaidIcon name="exit" size={20} /> : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" style={{ transform: `rotate(${angle}deg)` }}><polygon points="10,2 16,17 10,13 4,17" fill="currentColor" /></svg>}
       <b>{d < 2 ? 'Вихід' : `${d} м`}</b>
     </span>
   );
@@ -34,7 +35,7 @@ export function stormOf(gone: number): { text: string; label: string } {
 }
 
 /** Over the scene in a raid. Status on top, ammo and actions by the thumbs; the middle stays free. Keys: R, Q, G, 1 and 2; a tap in the scene fires. */
-export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void }) {
+export function RaidHud({ v, onAct, onView, onFire }: { v: RaidView; onAct: (a: RaidAct) => void; onView?: () => void; onFire?: () => void }) {
   const [hurt, setHurt] = useState(false), prev = useRef(v.hp);
   // The red edge is the visual twin of the hurt sound.
   useEffect(() => {
@@ -46,13 +47,14 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
   return (
     <>
       <div className="raid-edge" data-on={hurt} aria-hidden="true" />
+      {v.eyes && <div className="raid-sight" data-empty={v.mag === 0} aria-hidden="true"><i /></div>}
       <section className="raid-top" aria-label="Рейд">
         <div className="raid-row">
           <Chip icon="clock" label="Лишилось часу">{clock(v.left)}</Chip>
           <Chip icon="storm" label={storm.label}>{storm.text}</Chip>
           <Chip icon="scrap" label="Уламки">{v.scrap}</Chip>
           <Chip icon="target" label="Вбито">{v.kills}</Chip>
-          <ExitChip x={v.x} z={v.z} />
+          <ExitChip x={v.x} z={v.z} turns={!!v.eyes} />
         </div>
         {v.out && <div className="raid-warn" role="alert"><RaidIcon name="storm" size={24} />Шторм: ідіть до центру</div>}
         {low && !v.out && <div className="raid-warn" role="alert"><RaidIcon name="heart" size={24} />Мало здоров’я</div>}
@@ -68,7 +70,9 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
           note={v.healing ? 'Лікування' : v.medkits === 0 ? 'Немає' : v.hp >= 100 ? 'Повне HP' : undefined}
           label={`Аптечка, лишилось ${v.medkits}${v.healing ? '. Лікування' : v.medkits === 0 ? '. Немає' : v.hp >= 100 ? '. Здоров’я повне' : ''}`} />
         <Slot icon="bomb" keyHint="G" onClick={() => onAct('bomb')} disabled={!canBomb} value={`×${v.bombs}`} note={v.bombs === 0 ? 'Немає' : undefined} label={`Бомба, лишилось ${v.bombs}`} />
+        {onView && <Slot icon="eye" keyHint="V" onClick={onView} note={v.eyes ? 'Очима' : 'Зверху'} label={v.eyes ? 'Вид від першої особи. Повернутись до виду зверху' : 'Вид зверху. Перейти до виду від першої особи'} />}
       </div>
+      {v.eyes && onFire && <button className="btn btn-primary raid-fire" onClick={onFire} disabled={v.reloading || v.healing} aria-keyshortcuts="Space"><RaidIcon name="target" size={24} />Вогонь</button>}
     </>
   );
 }
