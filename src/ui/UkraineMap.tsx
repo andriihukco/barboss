@@ -1,23 +1,27 @@
 import { useMemo, useRef, useState } from 'react';
 import type { MapPin, PlayerMap } from '../models/playerMap';
-import { CRIMEA, HUB_CRIMEA, HUB_MAINLAND, MAINLAND, MAP_H, MAP_W, project } from './ukraine';
+import { MAP_H, MAP_W, project } from './ukraine';
 
-const TONES = ['#efe9dd', '#e7dfd0', '#f4efe6', '#dfd6c4'];
-const hash = (i: number) => ((i * 2654435761) >>> 0) % TONES.length;
-/** Low-poly land: a ring of triangles between the outline and a pulled-in copy of it, then a fan from the middle. */
-function facets(poly: [number, number][], hub: [number, number]): { d: string; fill: string }[] {
-  const pts = poly.map(([lo, la]) => project(la, lo)), c = project(hub[1], hub[0]);
-  const inner = pts.map(([x, y], i) => { const j = ((i * 7) % 5 - 2) * 3; return [c[0] + (x - c[0]) * 0.55 + j, c[1] + (y - c[1]) * 0.55 - j] as [number, number]; });
-  const out: { d: string; fill: string }[] = [];
-  const tri = (a: number[], b: number[], d: number[], k: number) => out.push({ d: `M${a[0].toFixed(0)} ${a[1].toFixed(0)}L${b[0].toFixed(0)} ${b[1].toFixed(0)}L${d[0].toFixed(0)} ${d[1].toFixed(0)}Z`, fill: TONES[hash(k)] });
-  pts.forEach((p, i) => {
-    const n = (i + 1) % pts.length;
-    tri(p, pts[n], inner[i], i * 3); tri(pts[n], inner[n], inner[i], i * 3 + 1); tri(inner[i], inner[n], c, i * 3 + 2);
+import REGIONS from './oblasts.json';
+const BASE = [239, 233, 221], WARM = [222, 124, 94];
+/** A region's fill: the plain land colour with no players, warmer the more there are (from three people, steps by doubling). */
+const fillOf = (n: number): string => {
+  const t = n < 3 ? 0 : Math.min(1, 0.35 + Math.log2(n / 3) / 5);
+  return `rgb(${BASE.map((v, k) => Math.round(v + (WARM[k] - v) * t)).join(',')})`;
+};
+const ring = (r: number[][]): string => `M${r.map(([lo, la]) => project(la, lo).map((v) => v.toFixed(0)).join(' ')).join('L')}Z`;
+/** One region: its outline, a few low-poly facets (a fan from the middle of each ring, alternately lighter and darker) and where its middle is. */
+function region(r: { n: string; rings: number[][][] }) {
+  const facets: { d: string; dark: boolean }[] = [];
+  const all = r.rings.map((rg) => rg.map(([lo, la]) => project(la, lo)));
+  all.forEach((pts, j) => {
+    const c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length], [0, 0]);
+    if (j) return;
+    pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; facets.push({ d: `M${c[0].toFixed(0)} ${c[1].toFixed(0)}L${p[0].toFixed(0)} ${p[1].toFixed(0)}L${q[0].toFixed(0)} ${q[1].toFixed(0)}Z`, dark: i % 2 === 0 }); });
   });
-  return out;
+  const big = all[0], at = big.reduce((m, p) => [m[0] + p[0] / big.length, m[1] + p[1] / big.length], [0, 0]);
+  return { name: r.n, d: r.rings.map(ring).join(''), facets, at: at as [number, number] };
 }
-const OUTLINE = (poly: [number, number][]) => `M${poly.map(([lo, la]) => project(la, lo).map((v) => v.toFixed(0)).join(' ')).join('L')}Z`;
-
 interface Bubble { x: number; y: number; n: number; name: string | null; items: number }
 /** Nearby pins merge into one bubble; the closer in the map is, the smaller the merge radius, so zooming splits them. */
 function cluster(raw: { x: number; y: number; n: number; name: string | null }[], radius: number): Bubble[] {
@@ -41,7 +45,7 @@ export function UkraineMap({ data, mine = null, compact = false, zoom = 1, onRet
   const [view, setView] = useState(() => { const m = mine ? project(mine.lat, mine.lon) : null; return { z: zoom, cx: m ? m[0] : MAP_W / 2, cy: m ? m[1] : MAP_H / 2 }; });
   const drag = useRef<{ id: number; x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
   const box = useRef<SVGSVGElement>(null);
-  const land = useMemo(() => [...facets(MAINLAND, HUB_MAINLAND), ...facets(CRIMEA, HUB_CRIMEA)], []);
+  const land = useMemo(() => REGIONS.regions.map(region), []), [sel, setSel] = useState<string | null>(null);
   const ready = data && data !== 'failed' ? data : null;
   const w = MAP_W / view.z, h = MAP_H / view.z, x0 = clamp(view.cx - w / 2, 0, MAP_W - w), y0 = clamp(view.cy - h / 2, 0, MAP_H - h);
   const px = w / 360; // one screen pixel in map units, for a phone-wide map
@@ -66,6 +70,7 @@ export function UkraineMap({ data, mine = null, compact = false, zoom = 1, onRet
   };
   const up = () => { drag.current = null; };
 
+  const count = useMemo(() => new Map((ready?.oblasts ?? []).map((o) => [o.name, o.n] as const)), [ready]);
   const me = mine ? project(mine.lat, mine.lon) : null;
   const list = ready ? ready.oblasts.slice(0, compact ? 3 : 8) : [];
   return (
@@ -73,9 +78,13 @@ export function UkraineMap({ data, mine = null, compact = false, zoom = 1, onRet
       <div className="relative overflow-hidden rounded-card border border-wood/15 bg-cream2/60">
         <svg ref={box} viewBox={`${x0} ${y0} ${w} ${h}`} className={`block w-full touch-none select-none ${view.z > 1 ? 'cursor-grab' : ''}`} style={{ aspectRatio: `${MAP_W} / ${MAP_H}` }} role="img" aria-label="Карта України з групами гравців"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-          <g stroke="#cfc6b4" strokeWidth={0.6 * px} strokeLinejoin="round">{land.map((f, i) => <path key={i} d={f.d} fill={f.fill} />)}</g>
-          <path d={OUTLINE(MAINLAND)} fill="none" stroke="#8f7f66" strokeWidth={1.6 * px} strokeLinejoin="round" />
-          <path d={OUTLINE(CRIMEA)} fill="none" stroke="#8f7f66" strokeWidth={1.6 * px} strokeLinejoin="round" />
+          <g stroke="#a89878" strokeWidth={1.1 * px} strokeLinejoin="round" aria-hidden="true">{land.map((r) => (
+            <g key={r.name} className="cursor-pointer" onClick={() => { if (!drag.current?.moved) setSel((v) => (v === r.name ? null : r.name)); }}>
+              <path d={r.d} fill={fillOf(count.get(r.name) ?? 0)} fillRule="evenodd" />
+              <g stroke="none" pointerEvents="none">{r.facets.map((f, i) => <path key={i} d={f.d} fill={f.dark ? '#3a2a20' : '#ffffff'} opacity={f.dark ? 0.035 : 0.12} />)}</g>
+            </g>
+          ))}</g>
+          {sel && land.filter((r) => r.name === sel).map((r) => <path key={r.name} d={r.d} fill="none" stroke="#b3123d" strokeWidth={3 * px} strokeLinejoin="round" pointerEvents="none" />)}
           {bubbles.map((b, i) => {
             const r = Math.min(30, 11 + 3.2 * Math.sqrt(b.n)) * px, zoomIn = () => zoomTo(view.z * 2, b.x, b.y);
             return (
@@ -103,7 +112,8 @@ export function UkraineMap({ data, mine = null, compact = false, zoom = 1, onRet
       </div>
       {ready && <figcaption className="grid gap-1 text-sm">
         <p className="font-bold">{ready.total ? `Гравців із відомим містом: ${ready.total}` : 'Ще ніхто не вказав місто.'}</p>
-        {!!list.length && <ol className="grid gap-0.5 text-xs font-semibold text-wood/70">{list.map((o) => <li key={o.name} className="flex justify-between gap-3"><span>{o.name}</span><span className="font-extrabold text-wood">{o.n}</span></li>)}</ol>}
+        {sel && <p className="rounded-card bg-cream2 px-2.5 py-1.5 text-xs font-extrabold" role="status">{sel}: {count.get(sel) ? `${count.get(sel)} гравців` : 'менше трьох гравців'}</p>}
+        {!!list.length && <ol className="grid gap-0.5 text-xs font-semibold text-wood/70">{list.map((o) => <li key={o.name}><button type="button" className="flex min-h-8 w-full justify-between gap-3 text-left" aria-pressed={sel === o.name} onClick={() => setSel((v) => (v === o.name ? null : o.name))}><span className={sel === o.name ? 'font-extrabold text-cherry' : ''}>{o.name}</span><span className="font-extrabold text-wood">{o.n}</span></button></li>)}</ol>}
         <p className="text-[11px] font-semibold text-wood/55">Групи менші за трьох людей не показуємо.</p>
       </figcaption>}
     </figure>
