@@ -6,6 +6,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Вільна їзда містом з OpenStreetMap: бриф готовий (docs/briefs/city-ride.md); сервер і сцена далі, по кроках.
 - Місто з OpenStreetMap, крок 1 (сервер): двійковий формат тайлів, завантаження з Overpass з кешем і захистом від збоїв, маршрут GET /api/osm/:z/:x (місто з профілю гравця, не з адреси).
 - Місто з OpenStreetMap, крок 2 (офлайн-тайли): скрипт build-osm-tiles.mjs перетворює PBF-дамп у 360 готових тайлів Києва; сервер спочатку звертається до .data/osm-prebuilt/, Overpass більше не потрібен.
+- Місто з OpenStreetMap, крок 3 (3D-сцена): buildTileMesh рендерить будівлі, дороги й воду за 3 draw calls на тайл, вершинні кольори, спільні матеріали; citylab.html дає ізольоване тестування 3×3 тайлів із перемикачем Зима/Літо, статистикою трикутників і підписом © OpenStreetMap contributors.
 
 ## [FIX]
 
