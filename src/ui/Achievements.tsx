@@ -25,6 +25,7 @@ const PICTURE: Record<string, string> = {
   clean: 'M4 20l7-7M14 4l6 6-5 5-6-6zM3 21h4', maze: 'M3 3h18v18H3zM3 9h12M9 15h12M9 9v6', finds: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
   stars: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', secret: 'M6 4h12l-6 8zM12 12v7M8 20h8M18 2l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
   plumber: 'M4 8h10a4 4 0 0 1 0 8h-3M4 8v8M14 12h6M7 8V5h4v3',
+  raider: 'M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7zM9 12l2 2 4-4', raid_veteran: 'M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7zM8 11l4-3 4 3M8 14l4-3 4 3', duelist: 'M4 20l9-9M13 11l3-7 4 4-7 3zM3 21h4',
   chest: 'M3 10h18v10H3zM3 10a9 5 0 0 1 18 0M11 13h2v3h-2z', stash: 'M5 10l2-6 3 4h4l3-4 2 6v5a7 5 0 0 1-14 0zM9 13h.01M15 13h.01', flip: 'M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3', pantry: 'M5 3h14v18H5zM5 9h14M5 15h14', all_round: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
 };
 /** Higher steps glow warmer: bronze, silver, gold, then cherry for the rarest. */

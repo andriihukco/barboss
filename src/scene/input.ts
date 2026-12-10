@@ -9,6 +9,8 @@ export interface InputTarget {
   /** The player yaw, turned by dragging in the editor. */
   turn(dx: number): void;
   act(): void;
+  /** Any other key, once per press (the raid's reload, medkit, bomb). */
+  key?(code: string): void;
   click(x: number, y: number): void;
   resize(): void;
   /** Whether a click should be ignored (the player is singing). */
@@ -25,6 +27,7 @@ export function bindInput(c: HTMLCanvasElement, t: InputTarget, signal: AbortSig
   addEventListener('resize', () => t.resize(), o);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyE' && !e.repeat && free(e)) { t.act(); e.preventDefault(); }
+    else if (!e.repeat && !e.ctrlKey && !e.metaKey && free(e)) t.key?.(e.code);
     if (KEYS[e.code] && free(e)) { t.keys.add(e.code); e.preventDefault(); }
     if (e.key === 'Shift') t.keys.add('Shift');
   }, o);
