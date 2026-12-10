@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Pack } from '../models/pack';
+import { NOISE_GLSL } from './noise';
 import { tier } from './quality';
 
 /** Everything that never moves becomes one mesh per section: colours live in the corners, so one material is enough. */
@@ -15,12 +16,7 @@ function plaster(m: THREE.MeshLambertMaterial): void {
       .replace('#include <common>', `#include <common>
       varying vec3 vWP;
       varying vec3 vWN;
-      float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float vn(vec3 x) {
-        vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
-                   mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-      }`)
+      ${NOISE_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         float wall = 1.0 - smoothstep(0.55, 0.9, abs(vWN.y)), near = 1.0 - smoothstep(7.0, 15.0, length(vViewPosition));
