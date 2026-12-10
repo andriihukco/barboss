@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLIGHTS, FLIGHT_WIDTH, FLOOR_HEIGHT, christmasTreesOn, floorPlan, landingFor, roomGridNow, setFloorLayouts, type InteriorFloor } from '../game/interior';
-import { LOOP, STAIR_BAY } from '../game/layout';
+import { STAIR_HALL } from '../game/layout';
 import { CELL, DOOR, STAIRWELL, type GridSize } from '../game/floor-layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
@@ -11,6 +11,7 @@ import type { Pack } from '../models/pack';
 import { Builder, glowMaterial, solidMaterial } from './build';
 import { SwingDoor } from './swingdoor';
 import type { Sim } from './Sim';
+import type { Legend } from '../net/store';
 
 const HEIGHT = 2.85, WALL = 0.12, TILE = 2.4, POST = 0.16;
 /** The top of a door frame: the leaf is 2.3 m and the lintel 8 cm. */
@@ -27,7 +28,7 @@ function moodStyle(floor: 'upper' | 'basement', style: FloorStyle): FloorStyle {
     : { ...style, wall: tone(style.wall, '#0d0c10', 0.4), trim: tone(style.trim, '#1a1512', 0.35), ceiling: tone(style.ceiling, '#050407', 0.55) };
 }
 /** Signs that every floor has, besides the room names. */
-const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'ПІДВАЛ', '2 ПОВЕРХ'];
+const STAIR_LABELS = ['СХОДИ', 'ВГОРУ', 'ВНИЗ', 'ВИХІД', 'HAVEN', 'HELL'];
 /** The opening in the upper floor over the flight down: its half width and its front edge. */
 const HOLE_HALF = 0.45, HOLE_FRONT = -12.7;
 
@@ -197,7 +198,15 @@ export class InteriorWorld {
   private meadow: THREE.Object3D | null = null;
   private nearBack = false;
   private meadowStep: ((time: number) => void) | null = null;
+  private frameStep: ((time: number) => void) | null = null;
+  private frameNear: ((x: number, z: number) => Legend | null) | null = null;
+  /** The hall of fame's player whose portrait is nearest, when the hero stands in front of one. */
+  legendNear(x: number, z: number): Legend | null { return this.frameNear ? this.frameNear(x, z) : null; }
+  private heroZ = 0;
   private meadowAsked = false;
+  /** Haven's and Hell's doorsteps (the stairwells upstairs and in the cellar): built the first time somebody stands in one. */
+  private wellAsked = new Set<string>();
+  private wellStep = new Map<string, ((time: number) => void)>();
   private time = 0;
   private glow = 0;
 
@@ -247,7 +256,7 @@ export class InteriorWorld {
   private buildPad(floor: InteriorFloor): void {
     const pad = new THREE.Group(), room = floor === 'upper' ? roomGridNow() : null, exit = room ? landingFor(floor) : null;
     // A small one in front of each flight (amber for the warm way up from the ground floor), a wider one on the way out of a room.
-    const spots = exit ? [{ x: exit.x, z: exit.z, r: 0.8, warm: false }] : FLIGHTS.filter((f) => f.floor === floor).map((f) => ({ x: f.x, z: f.foot + 0.48, r: 0.44, warm: floor === 'ground' && f.rise > 0 }));
+    const spots = exit ? [{ x: exit.x, z: exit.z, r: 0.8, warm: false }] : [];
     for (const { x, z, r, warm } of spots) {
       const disc = new THREE.Mesh(new THREE.CircleGeometry(r - 0.05, 32).rotateX(-Math.PI / 2), warm ? this.padWarmMaterial : this.padMaterial);
       const rim = new THREE.Mesh(new THREE.RingGeometry(r - 0.07, r, 32).rotateX(-Math.PI / 2), warm ? this.rimWarmMaterial : this.rimMaterial);
@@ -329,7 +338,7 @@ export class InteriorWorld {
     const signs: Plaque[] = plan.names.map(({ col, row, text }) => { const cell = cellOf(col, row); return { text, x: cell.x, y: 2.55, z: cell.z - 1.4 + 0.08, w: 1.25, h: 0.375, facing: 1 }; });
     const door = STAIRWELL.z1 - WALL / 2 - 0.02;
     if (room) signs.push({ text: 'ВИХІД', x: room.x0 + (room.cols * CELL) / 2, y: 2.3, z: room.z0 + room.rows * CELL - 0.08, w: 1.25, h: 0.375, facing: -1 });
-    else signs.push({ text: 'СХОДИ', x: 0, y: 2.55, z: door, w: 1.25, h: 0.375, facing: -1 }, floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
+    else signs.push(floor === 'upper' ? { text: 'ВНИЗ', x: -1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 } : { text: 'ВГОРУ', x: 1, y: 1.75, z: door, w: 0.8, h: 0.24, facing: -1 });
     group.add(new THREE.Mesh(plaquesGeometry(signs, atlas), this.plaqueMaterial));
 
     // Upstairs the light comes from the open sky; a room of a player keeps its ceiling lamp and pendants (a chandelier in the grand ones).
@@ -355,24 +364,25 @@ export class InteriorWorld {
     this.creep = null;
     const flight = (floor: InteriorFloor, to: InteriorFloor) => FLIGHTS.find((f) => f.floor === floor && f.to === to)!;
     const up = flight('ground', 'upper'), down = flight('ground', 'basement'), upper = flight('upper', 'ground'), cellar = flight('basement', 'ground');
-    const y2 = FLOOR_HEIGHT.upper, y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run, face = LOOP.corridor.z0 + 0.05;
+    const y2 = FLOOR_HEIGHT.upper, y0 = FLOOR_HEIGHT.basement, wall = cellar.foot - cellar.run;
     const built = ++this.built;
-    void import('./stairshaft').then(({ groundStairs, otherStairs }) => { if (built !== this.built) return; groundStairs(this.pack, this.foot); otherStairs(this.pack, this.lower, this.upper); });
+    void import('./stairshaft').then(({ groundStairs, otherStairs }) => { if (built !== this.built) return; groundStairs(this.pack, this.foot); otherStairs(this.pack, this.lower, this.upper);
+      void import('./hallframes').then(({ hallFrames }) => { if (built !== this.built) return; const fr = hallFrames(), at = new THREE.Vector3(); this.foot.add(fr.group); this.frameNear = fr.near; this.frameStep = (time) => fr.update(time, at.set(0, 0, this.heroZ)); });
+    });
     const atlas = this.atlas ?? plaqueAtlas(STAIR_LABELS), signs = (to: THREE.Group, list: Plaque[]) => to.add(new THREE.Mesh(plaquesGeometry(list, atlas), this.plaqueMaterial));
-    signs(this.lower, [{ text: 'ПІДВАЛ', x: cellar.x, y: y0 + 2.55, z: wall + 0.03, w: 0.8, h: 0.24, facing: 1 }]);
-    signs(this.upper, [{ text: '2 ПОВЕРХ', x: upper.x, y: y2 + 2.25, z: STAIRWELL.z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }]);
+    signs(this.lower, [{ text: 'HELL', x: cellar.x, y: y0 + 2.55, z: wall + 0.03, w: 0.8, h: 0.24, facing: 1 }]);
+    signs(this.upper, [{ text: 'HAVEN', x: upper.x, y: y2 + 2.25, z: STAIRWELL.z0 + 0.1, w: 0.9, h: 0.27, facing: 1 }]);
     signs(this.foot, [
-      { text: 'СХОДИ', x: 0, y: 2.3, z: STAIR_BAY.z1 - 0.03, w: 1.25, h: 0.375, facing: -1 },
-      { text: 'ВГОРУ', x: up.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
-      { text: 'ПІДВАЛ', x: down.x, y: 2.52, z: face + 0.05, w: 0.85, h: 0.26, facing: 1 },
+      { text: 'HAVEN', x: up.x, y: 2.2, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
+      { text: 'HELL', x: down.x, y: 2.2, z: STAIR_HALL.z0 + 0.04, w: 1.3, h: 0.4, facing: 1 },
     ]);
     // Spiders and cobwebs come after the first screen. A newer rebuild makes this one's late arrival stale.
     void import('./stairdecor').then(({ stairDecor }) => {
       if (built !== this.built) return;
       const d = stairDecor();
-      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = (time) => { d.update(time); this.meadowStep?.(time); };
+      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = (time) => { d.update(time); this.meadowStep?.(time); this.frameStep?.(time); };
     });
-    this.meadow = null; this.meadowStep = null; this.meadowAsked = false;
+    this.meadow = null; this.meadowStep = null; this.frameStep = null; this.frameNear = null; this.meadowAsked = false; this.wellAsked.clear(); this.wellStep.clear();
   }
 
   setFloor(floor: InteriorFloor): void {
@@ -386,7 +396,7 @@ export class InteriorWorld {
   /** Per frame: the pad in front of the stairs glows, and the doors of the floor the player is on swing for whoever holds a handle. */
   update(dt: number, floor: InteriorFloor, near: boolean, people: Sim[], z = 0): void {
     this.time += dt;
-    this.nearBack = z < -8.5;
+    this.nearBack = z < -8.5; this.heroZ = z;
     // Built the first time somebody comes near, not while the first screen loads.
     if (this.nearBack && !this.meadowAsked && this.built) {
       this.meadowAsked = true;
@@ -398,6 +408,16 @@ export class InteriorWorld {
       });
     }
     if (this.meadow) this.meadow.visible = this.nearBack;
+    if ((floor === 'upper' || floor === 'basement') && z < -9.5 && !(floor === 'upper' && roomGridNow()) && !this.wellAsked.has(floor) && this.built) {
+      this.wellAsked.add(floor);
+      const built = this.built;
+      void import('./corridordecor').then(({ entryDecor }) => {
+        if (built !== this.built) return;
+        const d = entryDecor(floor === 'upper' ? 'haven' : 'hell');
+        d.group.position.y = FLOOR_HEIGHT[floor]; (floor === 'upper' ? this.upper : this.lower).add(d.group);
+        this.wellStep.set(floor, (time) => { if (this.heroZ < -9.5 && this.currentFloor === floor) d.update(time); });
+      });
+    }
     this.glow += ((near ? 1 : 0) - this.glow) * (1 - Math.exp(-dt * 8));
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     this.padMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
@@ -405,7 +425,7 @@ export class InteriorWorld {
     this.padWarmMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
     this.rimWarmMaterial.opacity = 0.4 + this.glow * (0.3 + 0.3 * pulse);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!still) this.creep?.(this.time);
+    if (!still) { this.creep?.(this.time); for (const step of this.wellStep.values()) step(this.time); }
     if (floor === 'upper' || floor === 'basement') for (const door of this.doors.get(floor) ?? []) door.update(dt, people, null, still);
   }
 }

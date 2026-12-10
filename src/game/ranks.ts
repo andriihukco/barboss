@@ -14,7 +14,7 @@ export const AURA: Record<string, AuraRule> = {
   friend_made: { delta: 2, cap: 3, label: 'Подружитися з гравцем' },
   review_left: { delta: 2, cap: 1, label: 'Залишити відгук про бар' },
   invite_joined: { delta: 5, cap: 5, label: 'Привести друга, який створив персонажа' },
-  explore: { delta: 1, cap: 1, label: 'Піднятися на другий поверх чи спуститися в підвал' },
+  explore: { delta: 1, cap: 1, label: 'Піднятися в Haven чи спуститися в Hell' },
   match_left: { delta: -2, cap: 3, label: 'Кинути партію посеред гри' },
   table_left: { delta: -1, cap: 3, label: 'Встати з-за столу посеред гри' },
   chat_flood: { delta: -1, cap: 3, label: 'Засипати чат повідомленнями' },
@@ -62,8 +62,8 @@ const TRACKS: Track[] = [
   { id: 'hockey', title: 'Хокеїст', verb: 'Виграти в хокей', noun: ['раз', 'рази', 'разів'], steps: [1, 10, 50], of: (s) => s.wins.hockey ?? 0 },
   { id: 'dice', title: 'Азартний', verb: 'Кинути кості', noun: ['раз', 'рази', 'разів'], steps: [1, 10, 100, 500], of: act('dice') },
   { id: 'pets', title: 'Друг тварин', verb: 'Погодувати', noun: ['тварину', 'тварини', 'тварин'], steps: [1, 10, 50, 200], of: act('pet_fed') },
-  { id: 'upper', title: 'Другий поверх', verb: 'Піднятися на другий поверх', noun: ['раз', 'рази', 'разів'], steps: [1, 10, 50], of: act('floor_upper') },
-  { id: 'cellar', title: 'Підвал', verb: 'Спуститися в підвал', noun: ['раз', 'рази', 'разів'], steps: [1, 10, 50], of: act('floor_basement') },
+  { id: 'upper', title: 'Haven', verb: 'Піднятися в Haven', noun: ['раз', 'рази', 'разів'], steps: [1, 10, 50], of: act('floor_upper') },
+  { id: 'cellar', title: 'Hell', verb: 'Спуститися в Hell', noun: ['раз', 'рази', 'разів'], steps: [1, 10, 50], of: act('floor_basement') },
   { id: 'maze', title: 'Мандрівник Задзеркалля', verb: 'Пройти в Задзеркаллі', noun: ['кімнату', 'кімнати', 'кімнат'], steps: [10, 50, 200, 1000], of: act('maze_room') },
   { id: 'finds', title: 'Шукач', verb: 'Знайти в Задзеркаллі', noun: ['річ', 'речі', 'речей'], steps: [1, 25, 100, 500], of: act('maze_find') },
   { id: 'stars', title: 'Зоряний', verb: 'Підібрати', noun: ['зірку', 'зірки', 'зірок'], steps: [1, 10, 50], of: act('find_star') },
@@ -81,7 +81,7 @@ const TRACKS: Track[] = [
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 /** One-off achievements that are not a count. */
 const SINGLES: { id: string; title: string; text: string; got: (s: PlayerStats) => boolean }[] = [
-  { id: 'explorer', title: 'Дослідник', text: 'Побувати на другому поверсі й у підвалі', got: (s) => !!s.acts.floor_upper && !!s.acts.floor_basement },
+  { id: 'explorer', title: 'Дослідник', text: 'Побувати в Haven і в Hell', got: (s) => !!s.acts.floor_upper && !!s.acts.floor_basement },
   { id: 'critic', title: 'Критик', text: 'Залишити відгук у книзі відгуків', got: (s) => s.reviewed },
   { id: 'host', title: 'Господар', text: 'Створити власну кімнату', got: (s) => s.room },
   { id: 'vip', title: 'VIP', text: 'Отримати статус VIP', got: (s) => s.vip },
