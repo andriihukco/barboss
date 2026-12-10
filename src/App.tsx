@@ -104,6 +104,7 @@ const RaidDoor = lazy(() => import('./ui/RaidLobby').then((m) => ({ default: m.R
 const RaidInvite = lazy(() => import('./ui/RaidLobby').then((m) => ({ default: m.RaidInvite })));
 const RaidResult = lazy(() => import('./ui/RaidHud').then((m) => ({ default: m.RaidResult })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
+const CityRideHud = lazy(() => import('./ui/CityRideHud').then((m) => ({ default: m.CityRideHud })));
 // Screens behind a door: each loads when it is first opened, so the first screen stays small.
 const DrinkMenu = lazy(() => import('./ui/DrinkMenu').then((m) => ({ default: m.DrinkMenu })));
 const Pharmacy = lazy(() => import('./ui/Pharmacy').then((m) => ({ default: m.Pharmacy })));
@@ -274,6 +275,8 @@ export default function App() {
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
   const full = inGame || open?.type === 'puzzle' || open?.type === 'menu' || open?.type === 'table' || open?.type === 'invite' || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || open?.type === 'tv' || (!!open && isSolo(open.type));
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
+  const [inCity, setInCity] = useState(false);
+  const [cityRideState, setCityRideState] = useState<{ loading: boolean; failedTiles: [number, number][]; atBoundary: boolean } | null>(null);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
   useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); reload(); } }; addEventListener('bb-piano-pay', f); return () => removeEventListener('bb-piano-pay', f); }, [reload]);
@@ -293,6 +296,8 @@ export default function App() {
   const onEvent = useRef<(e: GameEvent) => void>(() => undefined);
   const learn = (list: Goal[]) => { setLearned(list); saveGuide(list); };
   onEvent.current = (e) => {
+    if (e.type === 'city') { setInCity(e.on); if (!e.on) setCityRideState(null); return; }
+    if (e.type === 'cityRide') { setCityRideState({ loading: e.loading, failedTiles: e.failedTiles, atBoundary: e.atBoundary }); return; }
     if (maze.onEvent(e)) return;
     if (e.type === 'door') return doorbell();
     if (e.type === 'profile') return void showPlayerCard(e.simId);
@@ -357,6 +362,7 @@ export default function App() {
   useEffect(() => {
     const en = new Engine(mount.current!, { onMenu: setMenu, onEvent: (e) => onEvent.current(e), onHud: setHud, onHint: setHint });
     engine.current = en;
+    en.cityOn = import.meta.env.DEV || import.meta.env.VITE_CITY_ON === '1';
     if (import.meta.env.DEV) Object.assign(window, { engine: en });
     let dead = false;
     void (async () => {
@@ -712,7 +718,8 @@ export default function App() {
           onClose={() => setShowRoomNav(false)}
         />
       )}
-      {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
+      {playing && !bare && !office && !open && !rival && !inGame && !inCity && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
+      {inCity && playing && <Suspense fallback={null}><CityRideHud loading={cityRideState?.loading ?? true} failedTiles={cityRideState?.failedTiles ?? []} atBoundary={cityRideState?.atBoundary ?? false} touch={TOUCH} onExit={() => engine.current?.exitCity()} onRetry={(tz, tx) => engine.current?.retryTile(tz, tx)} onStick={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} /></Suspense>}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
       {playing && hud?.cig && <SmokeBar cig={hud.cig} pack={profile?.cigarettes} onDraw={(on) => engine.current?.draw(on)} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} onPutAway={() => engine.current?.putAway()}
         onTake={takeCig} onLighter={() => engine.current?.takeLighter()} onStrike={() => engine.current?.strike()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}

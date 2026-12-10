@@ -63,7 +63,8 @@ type Place = { x: number; z: number; yaw: number; tx: number; tz: number; floor:
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 /** Centimetres are all anybody can see, and every digit less is a digit less to send to everyone in the hall. */
 const cm = (v: number) => Math.round(v * 100) / 100;
-const floor = (v: unknown): InteriorFloor => v === 'upper' || v === 'basement' || v === 'maze' ? v : 'ground';
+/** 'city' passes through as a cast so the server can store it in m.last and broadcast pose='away'; old clients fall back to 'ground'. */
+const floor = (v: unknown): InteriorFloor => v === 'upper' || v === 'basement' || v === 'maze' ? v : v === 'city' ? ('city' as unknown as InteriorFloor) : 'ground';
 /** The maze has no edge; its rooms reach far, so a place there is allowed much further out than in the bar. */
 const FAR_OUT = 100_000;
 
@@ -98,6 +99,8 @@ export class Halls {
   /** Raids (game/raid): open only when this is on (env RAID_ON=1 in server/app.ts). */
   raids = new Raids();
   raidOn = false;
+  /** City-ride mode (env CITY_ON=1 in server/app.ts). When off, floor:'city' messages from the client are ignored. */
+  cityOn = false;
   /** Whether a raid with too few teams is filled up with bots (tests switch it off to be alone). */
   raidBots = true;
   /** Whether raids tick by themselves (the app turns it on; tests call raidTick with their own clock). */
@@ -463,10 +466,14 @@ export class Halls {
       if (!this.raidOn) return;
       if (p.do === 'solo') this.enterRaid(m, now); else if (!m.raid && m.hall < ROOM_BASE) this.lobby.ask(m, p, now);
     } else if (p?.t === 's') {
+      const rawFloor = String(p.floor ?? '');
+      // City-ride: guard with the flag; broadcast pose='away' so other clients hide the player.
+      if (rawFloor === 'city' && !this.cityOn) return;
       const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
-      // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
-      if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
-      const deep = to === 'maze', wx = deep ? FAR_OUT : 60, wz = deep ? FAR_OUT : 30;
+      const isCity = (to as string) === 'city';
+      // A new floor counts once a minute at most, so running up and down the stairs adds nothing. City floor is not counted.
+      if (was && to !== was && !isCity && (to as string) !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
+      const deep = (to as string) === 'maze', wx = deep ? FAR_OUT : 60, wz = deep ? FAR_OUT : 30;
       m.last = { x: cm(num(p.x, wx)), z: cm(num(p.z, wz)), tx: cm(num(p.tx, wx)), tz: cm(num(p.tz, wz)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: to, pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 48), ...(typeof p.st === 'number' ? { st: cm(num(p.st, 3.8)) } : {}) };
       if (deep) this.walked(m, was === 'maze', now); else { if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest); m.maze = undefined; this.tell(m, { t: 's', id: m.id, ...m.last }); }
     } else if (p?.t === 'go') {

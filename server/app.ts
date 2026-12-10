@@ -124,6 +124,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   // For trying the pump without waiting: how soon a new hall's pump first breaks (milliseconds).
   halls.pumpOn = process.env.PUMP_ON === '1';
   halls.raidOn = process.env.RAID_ON === '1';
+  halls.cityOn = process.env.CITY_ON === '1';
   halls.raidAuto = true;
   halls.raidPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'raid_exit' });
   halls.raidBank = (uid, scrap) => db.call({ uid }, 'raid_bank_add', { scrap });

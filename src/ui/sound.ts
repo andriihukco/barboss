@@ -333,6 +333,26 @@ export function splash(): void {
   s.connect(f); f.connect(g); g.connect(channel('fx')); s.start(t);
 }
 
+/** The barrier breaks and the city opens: two rising plucked notes. Visual twin: barrier ripple and veil fade. */
+export function cityConfirm(): void {
+  if (!ctx) return;
+  const t = ctx.currentTime, fx = channel('fx');
+  pluck(440, t, 0.09, 0.9, fx);
+  pluck(880, t + 0.1, 0.09, 1.1, fx);
+}
+/** The city boundary is hit: two falling plucked notes. Visual twin: «Межа міста» chip. */
+export function cityBoundary(): void {
+  if (!ctx) return;
+  const t = ctx.currentTime, fx = channel('fx');
+  pluck(880, t, 0.08, 0.6, fx);
+  pluck(440, t + 0.1, 0.08, 0.8, fx);
+}
+/** A tile failed to load: one low soft note. Visual twin: «Немає зв'язку» chip. */
+export function cityFail(): void {
+  if (!ctx) return;
+  pluck(220, ctx.currentTime, 0.06, 1.2, channel('fx'));
+}
+
 /** The noise of a worn tape under the television: hiss, mains hum and now and then a crackle. @returns how to stop it. */
 export function tapeHiss(): () => void {
   const c = audioContext(); void c.resume();
