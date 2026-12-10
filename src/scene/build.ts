@@ -5,8 +5,36 @@ import { tier } from './quality';
 
 /** Everything that never moves becomes one mesh per section: colours live in the corners, so one material is enough. */
 export const solidMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+/** High tier: a touch of plaster grain, and the soft dark where a wall meets the floor and the ceiling, worked out from the height above the floor of each storey (3.8 m apart). */
+function plaster(m: THREE.MeshLambertMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vWN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+      varying vec3 vWP;
+      varying vec3 vWN;
+      float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float vn(vec3 x) {
+        vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float wall = 1.0 - smoothstep(0.55, 0.9, abs(vWN.y)), near = 1.0 - smoothstep(7.0, 15.0, length(vViewPosition));
+        float h = mod(vWP.y + 0.02, 3.8);
+        float ao = mix(0.74, 1.0, smoothstep(0.0, 0.5, h)) * mix(0.8, 1.0, smoothstep(0.0, 0.45, 3.62 - h));
+        float grain = (vn(vWP * 7.0) - 0.5) * 0.07 + (vn(vWP * 23.0) - 0.5) * 0.04;
+        diffuseColor.rgb *= mix(1.0, ao, wall) * (1.0 + grain * wall * near);
+      }`);
+  };
+  m.customProgramCacheKey = () => 'plaster-solid';
+}
 /** The same for the street: the sky dims it, the lamps inside do not. */
 export const streetMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+if (tier() === 'high') plaster(solidMaterial);
 /** The high tier lifts shiny parts (chrome, brass, varnished tops) out of the merged mesh into real materials that catch the room's light. */
 export const metalMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.34 });
 export const varnishMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.42 });

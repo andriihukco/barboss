@@ -11,6 +11,7 @@ export function savePref(p: Pref): void { try { if (p === 'auto') localStorage.r
 
 /** Auto: a phone or tablet with few cores or little memory stays on `low`; a desktop or a strong phone gets `high`. */
 function guess(): Tier {
+  if (typeof navigator === 'undefined' || typeof matchMedia !== 'function') return 'low';
   const nav = navigator as Navigator & { deviceMemory?: number };
   const touch = matchMedia('(pointer: coarse)').matches;
   if ((nav.hardwareConcurrency ?? 4) < 6) return 'low';
