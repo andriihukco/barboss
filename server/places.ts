@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 
-/** Every Ukrainian settlement with a Ukrainian name (server/data/places.json, built by scripts/build-places.mjs from GeoNames, CC-BY 4.0). Kept in memory. */
+/** Every Ukrainian settlement with a Ukrainian name (server/data/places.json, built by scripts/build-places.mjs from GeoNames, CC-BY 4.0). Kept in memory. Read from the working directory like the migrations (the server is one bundle, so a path next to this file would not exist). */
 export interface Place { id: number; name: string; oblast: string; raion: string; lat: number; lon: number; pop: number; kind: 0 | 1 | 2 }
 type Row = [id: number, name: string, oblast: number, raion: number, lat: number, lon: number, pop: number, kind: 0 | 1 | 2];
-const file = JSON.parse(readFileSync(new URL('./data/places.json', import.meta.url), 'utf8')) as { oblasts: string[]; raions: string[]; places: Row[] };
+const file = JSON.parse(readFileSync('server/data/places.json', 'utf8')) as { oblasts: string[]; raions: string[]; places: Row[] };
 
 /** Lower case, one kind of apostrophe, no accents: "Кам’янець" and "кам'янець" are the same word. */
 export const fold = (s: string): string => s.toLowerCase().replace(/[’ʼ`´‘]/g, "'").replace(/[-–—]/g, ' ').replace(/\s+/g, ' ').trim();
