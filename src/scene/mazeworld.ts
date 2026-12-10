@@ -5,6 +5,8 @@ import { sign } from './sign';
 import { CELL, DOOR, DOOR_TOP, FIND, MAZE_MIRROR, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
 import type { Pack } from '../models/pack';
 import { Builder } from './build';
+import { inArena, raidDoors } from '../game/raid/arena';
+import { RAID } from '../game/raid/rules';
 
 /** Rooms built in every direction from the hero's: the same reach as the people heard (NEAR_ROOMS), the fog hides the edge. */
 const BUILT = 3;
@@ -46,6 +48,13 @@ export class MazeWorld {
   private cat: { home: string; mesh: THREE.Group; way: THREE.Vector3[]; at: number; pos: THREE.Vector3; done: boolean } | null = null;
   private cats = new Map<string, THREE.Group>();
   seed = 0;
+  /** A raid's arena: a square of rooms with its rim shut, and no finds or cats. */
+  private bounded = false;
+  setBounded(on: boolean): void {
+    if (on === this.bounded) return;
+    this.bounded = on; this.center = null; this.queue = [];
+    for (const k of [...this.rooms.keys()]) this.drop(k);
+  }
   /** Through the upper floor's mirror the maze is heaven (light blue, no ceilings, clouds overhead), through the cellar's it is hell (red,
    *  shades in the rooms). Rooms are let go when the maze is left, so the next visit builds anew. */
   theme: 'heaven' | 'hell' = 'heaven';
@@ -79,9 +88,9 @@ export class MazeWorld {
     const c = cellAt(at.x, at.z);
     if (!this.center || !sameCell(c, this.center)) {
       const was = this.center; this.center = c;
-      const want = new Set(around(c, BUILT).map(key));
+      const near = around(c, BUILT).filter((r) => !this.bounded || inArena(r)), want = new Set(near.map(key));
       for (const k of [...this.rooms.keys()]) if (!want.has(k)) this.drop(k);
-      this.queue = around(c, BUILT).filter((r) => !this.rooms.has(key(r)));
+      this.queue = near.filter((r) => !this.rooms.has(key(r)));
       // Coming in: the whole window at once, behind the step into the mirror.
       if (!was) { for (const r of this.queue) this.build(r); this.queue = []; }
       if (was) this.onRoom(c, roomKind(this.seed, c));
@@ -133,7 +142,7 @@ export class MazeWorld {
 
   private build(c: Cell): void {
     const kind = roomKind(this.seed, c), pal = this.pal(c), flip = kind === 'flip';
-    const { x, z } = cellCenter(c), y = MAZE_Y, h = CELL / 2, o = doorsOf(this.seed, c), b = new Builder(this.pack);
+    const { x, z } = cellCenter(c), y = MAZE_Y, h = CELL / 2, o = this.bounded ? raidDoors(this.seed, c) : doorsOf(this.seed, c), b = new Builder(this.pack);
     const group = new THREE.Group(), pickers: THREE.Mesh[] = [];
     // The carpet and the ceiling; in a flipped room they swap, lamps and all.
     b.box(flip ? pal.ceil : pal.carpet, CELL, 0.04, CELL, x, y - 0.02, z);
@@ -153,9 +162,14 @@ export class MazeWorld {
       b.box(pal.wall, w, MAZE_H - DOOR_TOP, d, px, y + (MAZE_H + DOOR_TOP) / 2, pz);
     };
     side(x, z - h, 'x', o.n); side(x - h, z, 'z', o.w);
+    // In an arena nothing is built outside it, so the rooms on the south and east rim close their own far sides.
+    if (this.bounded && c.j === RAID.radius) side(x, z + h, 'x', false);
+    if (this.bounded && c.i === RAID.radius) side(x + h, z, 'z', false);
     for (const p of propsOf(this.seed, c)) this.prop(b, p, flip, pickers);
     b.build(group, false);
     if (kind === 'entry') { const s = sign('ЗАДЗЕРКАЛЛЯ', 1.3, 0.24); s.position.set(x + MAZE_MIRROR.x, y + 2.5, z - h + WALL_T / 2 + 0.01); group.add(s); }
+    // A raid's rooms hold only walls and furniture: no finds, no cats, nothing to tap.
+    if (this.bounded) { this.rooms.set(key(c), { group, pickers: [] }); this.root.add(group); return; }
     if (kind === 'cat' && (!this.cat || this.cat.home !== key(c))) { const cat = this.catMesh(); cat.position.set(x, y, z + 0.4); group.add(cat); this.cats.set(key(c), cat); }
     for (const f of findsIn(this.seed, c)) this.addFind(f, group);
     const stash = catStash(this.seed, c);

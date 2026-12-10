@@ -12,6 +12,13 @@ import { judgeMix } from '../src/game/logic';
 import { BAR_LINE, BAR_WAIT, type BarOrder, type BarResult, type BarTicket } from '../src/game/barorders';
 import { behindCounter } from '../src/game/barman';
 import { PUMP, dropPlayer, isBeer, loadLift, openPump, pickPart, pumpView, takePump, tickPump, type Pump, type PumpEnd } from '../src/game/pump';
+import { checkMove, type Last } from '../src/game/raid/move';
+import { PLAYER, RAID } from '../src/game/raid/rules';
+import { RAID_BASE, Raids } from './raid';
+import { RaidGame } from './raidgame';
+import { RaidLobby } from './raidlobby';
+import { sanitizeRaidGear } from '../src/game/raid/bench';
+import { raidBlocked, spawns } from '../src/game/raid/arena';
 import { FIND, PICK_SLACK, cellAt, depthOf, findById, mazeDay, mazePianoNear, mazeSeed, nearRooms, roomKind, type Cell } from '../src/game/maze';
 import { randomUUID } from 'node:crypto';
 import { Playlist, SingLine, type LibTrack, type Song } from './songs';
@@ -38,7 +45,7 @@ export const clothe = (look: unknown, c: Card) => {
 export interface Order { drink: string; at: number }
 /** What the server keeps of somebody in Задзеркалля: the room they are in, the rooms they have been to today and their deepest. */
 export interface MazeTrail { cell: Cell; seen: Set<string>; deepest: number; flips: Set<string>; seed: number }
-export interface Member { /** In the maze: see MazeTrail. */ maze?: MazeTrail; /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
+export interface Member { /** In a raid: which one, the last place the server accepted and how many reports in a row it refused. */ raid?: { run: number; last: Last | null; bad: number; /** Where this body began, and which team of the raid it is in. */ start: { x: number; z: number }; team: number }; /** In the maze: see MazeTrail. */ maze?: MazeTrail; /** A move to another room is being looked up; and when the last one began. */ going?: boolean; goAt?: number; chat?: { n: number; at: number; drop?: number }; /** When a move to another floor was last counted. */ floorAt?: number; orders?: Map<string, Order>; /** When the singer's song reached the hall in this turn: a turn that never sang is not paid. */ sang?: number; av?: { mic: boolean; ear: boolean }; card: Card; id: string; uid: string; look: object; last: object | null; hall: number; send: (text: string) => void; budget: number; at: number; ball?: number; /** A song being played for pay: the server follows the notes itself. */ piano?: { song: PianoSong; i: number; wrong: number; t0: number }; song?: { title: string; artist: string; url: string; off: number; sec: number; since: number } | null }
 type Message = Record<string, unknown>;
 /** One hall's first counter: who stood behind it (the first still there takes the orders), the line, and who was last shown it. */
 interface Bar { staff: string[]; orders: (BarOrder & { guest: string; at: number })[]; shown: string }
@@ -88,6 +95,20 @@ export class Halls {
   private bars = new Map<number, Bar>();
   /** The beer pump of each hall of the main bar (game/pump), how soon a new one first breaks, and what mending it pays (0 when refused). */
   private pumps = new Map<number, Pump>();
+  /** Raids (game/raid): open only when this is on (env RAID_ON=1 in server/app.ts). */
+  raids = new Raids();
+  raidOn = false;
+  /** Whether a raid with too few teams is filled up with bots (tests switch it off to be alone). */
+  raidBots = true;
+  /** Whether raids tick by themselves (the app turns it on; tests call raidTick with their own clock). */
+  raidAuto = false;
+  private raidTimer: ReturnType<typeof setInterval> | null = null;
+  private raidAt = 0;
+  /** Pays a raid's exit reward; answers with the amount (0 when refused). */
+  raidPay: (uid: string) => Promise<number> = () => Promise.resolve(0);
+  /** Keeps the scrap of a body that got out of a raid, and tells what levels of the workbench a player has. */
+  raidBank: (uid: string, scrap: number) => Promise<unknown> = () => Promise.resolve();
+  raidGear: (uid: string) => Promise<unknown> = () => Promise.resolve({});
   pumpFirst = PUMP.first;
   /** The beer pump breaks only when this is on (env PUMP_ON=1 in server/app.ts); off, the bar works as before. */
   pumpOn = false;
@@ -173,9 +194,12 @@ export class Halls {
     const began = performance.now();
     this.flushComings(at);
     this.radio.tick(at);
+    this.lobby.tick(at);
     // A new day, a new maze: everybody in it goes back up, and every hall's rare finds are back.
     const seed = mazeSeed(at);
-    if (seed !== this.seed) { this.seed = seed; this.taken.clear(); this.broadcast({ t: 'ms', seed }); }
+    if (seed !== this.seed) { this.seed = seed; this.taken.clear(); const text = JSON.stringify({ t: 'ms', seed }); for (const [h, list] of this.halls) if (h < RAID_BASE) for (const member of list.values()) member.send(text); }
+    // A raid whose time is up sends everybody in it back to the bar.
+    for (const run of this.raids.over(at)) for (const member of [...(this.halls.get(run.hall)?.values() ?? [])]) { this.leaveRaid(member, 'time'); }
     // Every other second: where everybody in the maze is, room by room, for the markers of friends (each browser keeps its own friends).
     if (Math.floor(at / 1000) % 2 === 0) for (const list of this.halls.values()) {
       const inside = [...list.values()].filter((m) => m.maze);
@@ -310,7 +334,7 @@ export class Halls {
   get paying(): number { return this.pending.size; }
 
   /** The emptiest hall that is still below the target; a new one (lowest free number) opens when every hall has reached it. */
-  join(m: Member, into?: { hall: number; room: RoomView }, quiet = false): void {
+  join(m: Member, into?: { hall: number; room?: RoomView; raid?: { seed: number; x: number; z: number; yaw: number; endsAt: number; radius: number } }, quiet = false): void {
     let best = 0, fewest = HALL_TARGET;
     if (into) best = into.hall;
     else for (const [h, list] of this.halls) if (h < ROOM_BASE && (list.size < fewest || (list.size === fewest && best && h < best))) { best = h; fewest = list.size; }
@@ -320,10 +344,11 @@ export class Halls {
     const room = this.rooms.get(best) ?? { play: new Playlist(), sing: new SingLine() }; room.play.library = () => this.library; room.play.bar = () => this.bar; room.play.radio = () => { this.radio.tick(Date.now()); return this.radio.now; }; this.rooms.set(best, room);
     room.play.tick(Date.now());
     if (!this.bikes.has(best)) this.bikes.set(best, BIKES.map((b, id) => ({ ...b, id, by: null })));
-    if (into) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
+    if (into?.room) { this.byRoom.set(into.room.id, best); this.roomAt.set(best, into.room); }
     // A player's room has no pump.
     if (this.pumpOn && best < ROOM_BASE && !this.pumps.has(best)) this.pumps.set(best, openPump(Date.now(), this.pumpFirst));
-    m.send(JSON.stringify({ t: 'hall', hall: best, maze: { seed: this.seed, gone: [...(this.taken.get(best) ?? [])] }, ...(into ? { room: into.room } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
+    m.send(JSON.stringify({ t: 'hall', hall: best, maze: { seed: this.seed, gone: [...(this.taken.get(best) ?? [])] }, ...(into?.room ? { room: into.room } : {}), ...(into?.raid ? { raid: into.raid } : {}), me: m.id, people: list.size, bikes: this.bikes.get(best), others: [...list.values()].filter((o) => o !== m).map((o) => ({ ...o.last, id: o.id, a: o.look, av: o.av })) }));
+    if (this.raidOn && best < ROOM_BASE) this.lobby.tell(m, Date.now());
     this.tell(m, { t: 'in', id: m.id, a: m.look, people: list.size });
     void this.mazeMine(m.uid, mazeDay()).then((ids) => { if (ids.length) m.send(JSON.stringify({ t: 'mine', ids })); }, () => undefined);
     m.send(JSON.stringify(room.play.view(Date.now(), m.uid))); m.send(JSON.stringify(room.sing.view(Date.now(), m.id)));
@@ -347,8 +372,11 @@ export class Halls {
     if (!quiet) this.come('out', m.card.nick ?? 'Гість');
     const room = this.rooms.get(m.hall);
     if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest);
-    m.maze = undefined;
+    this.raids.get(m.hall)?.game?.remove(m);
+    this.lobby.drop(m, Date.now());
+    m.maze = undefined; m.raid = undefined;
     if (!list.size) {
+      this.raids.close(m.hall);
       this.taken.delete(m.hall); this.bars.delete(m.hall); this.pumps.delete(m.hall);
       for (const s of room?.play.queue ?? []) this.refund(s.uid, s.id);
       this.halls.delete(m.hall); this.rooms.delete(m.hall); this.bikes.delete(m.hall);
@@ -418,14 +446,23 @@ export class Halls {
 
   /** Everything a browser says is checked here; the sender's id always comes from the server. */
   receive(m: Member, raw: string, now = Date.now()): void {
-    m.budget = Math.min(12, m.budget + ((now - m.at) / 1000) * 5); m.at = now;
+    // A body in a raid sends its place several times a second and shoots: it has a bigger budget.
+    m.budget = Math.min(m.raid ? 24 : 12, m.budget + ((now - m.at) / 1000) * (m.raid ? 14 : 5)); m.at = now;
     // A piano note or a few recognised words are small and come in bursts: they cost a quarter of an ordinary message.
     this.received++;
     if (raw.length > 7000 || m.budget < 1) return;
     m.budget -= raw.startsWith('{"t":"n"') || raw.startsWith('{"t":"say"') ? 0.25 : 1;
     let p: Message;
     try { p = JSON.parse(raw) as Message; } catch { return; }
-    if (p?.t === 's') {
+    if (p?.t === 's' && m.raid) {
+      this.raidMove(m, p, now);
+    } else if (m.raid && (p?.t === 'rf' || p?.t === 'rr' || p?.t === 'ru' || p?.t === 'rg' || p?.t === 'rv')) {
+      const g = this.raids.get(m.hall)?.game;
+      if (p.t === 'rf') g?.fire(m, p.yaw, now); else if (p.t === 'rr') g?.reload(m, now); else if (p.t === 'ru') g?.use(m, p.what, p.yaw, p.d, now); else if (p.t === 'rg') g?.grab(m, p.id); else g?.switch(m, p.w);
+    } else if (p?.t === 'rq') {
+      if (!this.raidOn) return;
+      if (p.do === 'solo') this.enterRaid(m, now); else if (!m.raid && m.hall < ROOM_BASE) this.lobby.ask(m, p, now);
+    } else if (p?.t === 's') {
       const was = (m.last as { floor?: string } | null)?.floor, to = floor(p.floor);
       // A new floor counts once a minute at most, so running up and down the stairs adds nothing.
       if (was && to !== was && to !== 'ground' && now - (m.floorAt ?? 0) > 60_000) { m.floorAt = now; this.onAct(m.uid, `floor_${to}`); }
@@ -569,6 +606,74 @@ export class Halls {
     }
   }
 
+  /** Teams and the queue for a raid (server/raidlobby). */
+  lobby = new RaidLobby({
+    here: (m) => [...(this.halls.get(m.hall)?.values() ?? [])],
+    start: (teams, now) => { this.startRaid(teams, now); },
+  });
+  /** Takes a player from the bar into a new raid of their own. False when raids are off or they are somewhere a raid cannot start from. */
+  enterRaid(m: Member, now = Date.now()): boolean { return this.startRaid([[m]], now); }
+  /** Takes teams from the bar into one new raid, a start for each. False when raids are off or nobody can go. */
+  startRaid(teams: Member[][], now = Date.now()): boolean {
+    const groups = teams.map((g) => g.filter((m) => m.hall < ROOM_BASE && !m.going)).filter((g) => g.length).slice(0, RAID.teams);
+    if (!this.raidOn || !groups.length) return false;
+    const run = this.raids.open(now), starts = spawns(run.seed);
+    run.game = new RaidGame(run, {
+      rnd: Math.random, pay: (uid) => this.raidPay(uid), bank: (uid, scrap) => this.raidBank(uid, scrap), act: (uid, kind) => this.onAct(uid, kind), send: (x, what) => x.send(JSON.stringify(what)),
+      all: () => [...(this.halls.get(run.hall)?.values() ?? [])], end: (x, why, extra) => this.leaveRaid(x, why, extra),
+    });
+    groups.forEach((g, team) => g.forEach((m, i) => {
+      // The people of a team stand round the start, a step apart; the start itself when that spot is not free.
+      const at = this.ringAt(run.seed, starts[team % starts.length], i);
+      this.leave(m, true);
+      m.raid = { run: run.n, last: null, bad: 0, start: at, team };
+      m.last = { x: at.x, z: at.z, tx: at.x, tz: at.z, yaw: 0, h: 1, floor: 'maze', pose: 'stand', held: '' };
+      this.join(m, { hall: run.hall, raid: { seed: run.seed, x: at.x, z: at.z, yaw: 0, endsAt: run.endsAt, radius: RAID.radius } }, true);
+      run.game!.add(m);
+      // The levels of the workbench arrive from the database a moment later.
+      void this.raidGear(m.uid).then((g) => run.game?.setGear(m, sanitizeRaidGear(g)), () => undefined);
+    }));
+    // Fewer teams than the minimum: bots make up the rest, in teams as big as the average team of people.
+    if (this.raidBots && groups.length < RAID.minTeams) {
+      const size = Math.min(RAID.team, Math.max(1, Math.round(groups.reduce((n, g) => n + g.length, 0) / groups.length)));
+      for (let team = groups.length; team < RAID.minTeams; team++) for (let i = 0; i < size; i++) run.game.addBot(team, this.ringAt(run.seed, starts[team % starts.length], i));
+      run.game.announce();
+    }
+    if (this.raidAuto && !this.raidTimer) { this.raidAt = now; this.raidTimer = setInterval(() => this.raidTick(Date.now()), 200); this.raidTimer.unref(); }
+    return true;
+  }
+  /** Where the `i`-th body of a team stands: the start itself, then a step apart round it (the start again when that spot is not free). */
+  private ringAt(seed: number, base: { x: number; z: number }, i: number): { x: number; z: number } {
+    const ring = { x: base.x + Math.sin(i * 1.7) * 0.8 * Math.min(i, 1), z: base.z + Math.cos(i * 1.7) * 0.8 * Math.min(i, 1) };
+    return raidBlocked(seed, ring.x, ring.z, PLAYER.radius) ? base : ring;
+  }
+  /** A body's raid is over: it is told how, and goes back to the bar. */
+  private leaveRaid(m: Member, why: string, extra: object = {}): void {
+    m.send(JSON.stringify({ t: 'rend', why, ...extra })); this.leave(m, true); this.join(m, undefined, true);
+  }
+  /** Time passes in every raid (five times a second). */
+  raidTick(now: number): void {
+    const dt = Math.min(0.5, Math.max(0.05, (now - this.raidAt) / 1000));
+    this.raidAt = now;
+    for (const run of this.raids.all()) run.game?.tick(now, dt);
+    if (!this.raids.count && this.raidTimer) { clearInterval(this.raidTimer); this.raidTimer = null; }
+  }
+  /** A move in a raid: the browser says where it is, the server says whether the body can be there. A refused one is sent back to the last good place. */
+  private raidMove(m: Member, p: Message, now: number): void {
+    const run = this.raids.get(m.hall), r = m.raid;
+    if (!run || !r) return;
+    const x = cm(num(p.x, 1000)), z = cm(num(p.z, 1000)), ok = checkMove(run.seed, r.last, { x, z }, now, r.start);
+    if (!ok.ok) {
+      const back = r.last ?? r.start;
+      m.send(JSON.stringify({ t: 'rb', x: back.x, z: back.z }));
+      // A client that keeps being refused is not walking: it goes back to the bar.
+      if (++r.bad >= 8) { m.send(JSON.stringify({ t: 'rend', why: 'moves' })); this.leave(m, true); this.join(m, undefined, true); }
+      return;
+    }
+    r.bad = 0; r.last = { x, z, at: now };
+    m.last = { x, z, tx: cm(num(p.tx, 1000)), tz: cm(num(p.tz, 1000)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: 'maze', pose: String(p.pose).slice(0, 12), held: '' };
+    this.tell(m, { t: 's', id: m.id, ...m.last });
+  }
   /** A move in the maze. Only those within NEAR_ROOMS see it (and everybody on the first move down, so the figure leaves their floor);
    * a new room shows the newcomer whoever stands near it now, and counts once a day: rooms walked, the deepest one, a flipped room. */
   private walked(m: Member, already: boolean, now: number): void {

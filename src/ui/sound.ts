@@ -211,6 +211,33 @@ export function pumpSound(kind: 'part' | 'lift' | 'fixed' | 'failed'): void {
   else if (kind === 'fixed') [523, 659, 784, 1046].forEach((f, i) => pluck(f, t + i * 0.1, 0.1, 0.6, fx));
   else { pluck(220, t, 0.1, 0.6, fx); pluck(165, t + 0.18, 0.1, 0.8, fx); }
 }
+export type RaidSoundKind = 'shot' | 'shotgun' | 'empty' | 'reload' | 'hurt' | 'pick' | 'heal' | 'boom' | 'storm' | 'exit';
+/** Least seconds between two sounds of a kind, so a burst of fire or a storm never stacks. */
+const RAID_GAP: Record<RaidSoundKind, number> = { shot: 0.06, shotgun: 0.12, empty: 0.2, reload: 0.4, hurt: 0.25, pick: 0.08, heal: 0.6, boom: 0.15, storm: 3.5, exit: 0.8 };
+const raidLast: Partial<Record<RaidSoundKind, number>> = {};
+/** The sounds of a raid, all synthesised. `near` (0 to 1) is how close it is: others' shots are quieter. Each has a visual twin on the raid panel or in the scene. */
+export function raidSound(kind: RaidSoundKind, near = 1): void {
+  if (!ctx) return;
+  const t = ctx.currentTime, fx = channel('fx'), k = Math.min(1, Math.max(0, near));
+  if (t - (raidLast[kind] ?? -9) < RAID_GAP[kind] || k < 0.05) return;
+  raidLast[kind] = t;
+  const burst = (len: number, gain: number, f0: number, f1: number, type: BiquadFilterType): void => {
+    const src = ctx!.createBufferSource(), f = ctx!.createBiquadFilter(), g = ctx!.createGain();
+    src.buffer = noiseBuffer(ctx!, len); f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len);
+    g.gain.setValueAtTime(gain * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    src.connect(f).connect(g).connect(fx); src.start(t);
+  };
+  if (kind === 'shot') { burst(0.09, 0.1, 3200, 900, 'bandpass'); pluck(196, t, 0.05 * k, 0.12, fx); }
+  else if (kind === 'shotgun') { burst(0.22, 0.16, 2400, 300, 'lowpass'); pluck(110, t, 0.08 * k, 0.2, fx); }
+  else if (kind === 'empty') pluck(1400, t, 0.03 * k, 0.06, fx);
+  else if (kind === 'reload') { pluck(900, t, 0.04 * k, 0.08, fx); pluck(1250, t + 0.14, 0.05 * k, 0.08, fx); }
+  else if (kind === 'hurt') { pluck(180, t, 0.1 * k, 0.25, fx); burst(0.12, 0.07, 600, 200, 'lowpass'); }
+  else if (kind === 'pick') { pluck(1318, t, 0.06 * k, 0.15, fx); pluck(1760, t + 0.06, 0.05 * k, 0.2, fx); }
+  else if (kind === 'heal') [523, 659, 784].forEach((f, i) => pluck(f, t + i * 0.09, 0.06 * k, 0.5, fx));
+  else if (kind === 'boom') { burst(0.7, 0.2, 800, 60, 'lowpass'); pluck(55, t, 0.2 * k, 0.6, fx); }
+  else if (kind === 'storm') { pluck(147, t, 0.05 * k, 0.9, fx); pluck(139, t + 0.1, 0.04 * k, 0.9, fx); }
+  else [523, 659, 784, 1046].forEach((f, i) => pluck(f, t + i * 0.1, 0.09 * k, 0.6, fx));
+}
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
 export function clack(force: number, pitch = 900): void { ctx ??= new AudioContext(); if (force > 0.02) pluck(pitch * (0.92 + Math.random() * 0.16), ctx.currentTime, 0.04 + Math.min(1, force) * 0.2, 0.06, channel('fx')); }
 

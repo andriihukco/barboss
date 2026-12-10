@@ -193,6 +193,11 @@ export class InteriorWorld {
   private built = 0;
   /** Moves the spiders, once they are loaded. */
   private creep: ((time: number) => void) | null = null;
+  /** The corridor's meadow and cave: drawn and animated only while somebody is near the back of the bar. */
+  private meadow: THREE.Object3D | null = null;
+  private nearBack = false;
+  private meadowStep: ((time: number) => void) | null = null;
+  private meadowAsked = false;
   private time = 0;
   private glow = 0;
 
@@ -452,8 +457,9 @@ export class InteriorWorld {
     void import('./stairdecor').then(({ stairDecor }) => {
       if (built !== this.built) return;
       const d = stairDecor();
-      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = d.update;
+      this.foot.add(d.foot); this.lower.add(d.lower); this.creep = (time) => { d.update(time); this.meadowStep?.(time); };
     });
+    this.meadow = null; this.meadowStep = null; this.meadowAsked = false;
   }
 
   setFloor(floor: InteriorFloor): void {
@@ -465,8 +471,20 @@ export class InteriorWorld {
   }
 
   /** Per frame: the pad in front of the stairs glows, and the doors of the floor the player is on swing for whoever holds a handle. */
-  update(dt: number, floor: InteriorFloor, near: boolean, people: Sim[]): void {
+  update(dt: number, floor: InteriorFloor, near: boolean, people: Sim[], z = 0): void {
     this.time += dt;
+    this.nearBack = z < -8.5;
+    // Built the first time somebody comes near, not while the first screen loads.
+    if (this.nearBack && !this.meadowAsked && this.built) {
+      this.meadowAsked = true;
+      const built = this.built;
+      void import('./corridordecor').then(({ corridorDecor }) => {
+        if (built !== this.built) return;
+        const z = corridorDecor();
+        this.foot.add(z.group); this.meadow = z.group; this.meadowStep = (time) => { if (this.nearBack) z.update(time); };
+      });
+    }
+    if (this.meadow) this.meadow.visible = this.nearBack;
     this.glow += ((near ? 1 : 0) - this.glow) * (1 - Math.exp(-dt * 8));
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     this.padMaterial.opacity = 0.14 + this.glow * (0.2 + 0.14 * pulse);
