@@ -26,3 +26,6 @@ export const glass = {
   bar: { background: 'rgba(20, 16, 12, 0.72)', backdropFilter: 'blur(10px) saturate(1.3)', border: '1px solid rgba(255, 243, 224, 0.18)', boxShadow: 'inset 0 1px 0 rgba(255, 243, 224, 0.16), 0 10px 28px rgba(20, 16, 12, 0.35)', color: '#fff' },
   chip: { background: 'rgba(20, 16, 12, 0.62)', backdropFilter: 'blur(6px)', border: '1px solid rgba(255, 243, 224, 0.14)', color: '#fff' },
 } as const satisfies Record<string, CSSProperties>;
+
+/** What the raid adds to the menu skin (cream panels with cut corners, dark brown outline): the meaning colours and the outline. raid.css repeats them as `--raid-*`, and tokens.test.ts keeps the two equal. */
+export const raid = { ink: '#3a2a20', edgeSoft: '#d6cdbf', hp: '#3f9d4a', hpLow: '#c8283f', armor: '#5b8fd8', warn: '#ffd27a', win: '#e2a93b', loss: '#b3123d' } as const;

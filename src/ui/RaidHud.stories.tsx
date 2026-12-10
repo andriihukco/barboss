@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { RaidHud, RaidResult, type RaidView } from './RaidHud';
+import { RaidHud, RaidResult, type RaidResultView, type RaidView } from './RaidHud';
 
 const no = () => undefined;
 const base: RaidView = { hp: 100, left: 512_000, scrap: 8, weapon: 'pistol', mag: 12, size: 12, reserve: 24, medkits: 2, bombs: 1, shotgun: false, reloading: false, healing: false, out: false, exit: 0 };
@@ -19,8 +19,18 @@ export const Empty: Story = { args: { v: { ...base, mag: 0, reserve: 0, medkits:
 /** The shotgun is found: a button to switch appears. */
 export const Shotgun: Story = { args: { v: { ...base, weapon: 'shotgun', mag: 6, size: 6, shotgun: true } } };
 
-export const ResultExit: StoryObj<typeof RaidResult> = { render: () => <div style={{ position: 'relative', height: 400, background: '#6d7480' }}><RaidResult r={{ why: 'exit', pay: 80, scrap: 14, kills: 3 }} onClose={no} /></div> };
-export const ResultDead: StoryObj<typeof RaidResult> = { render: () => <div style={{ position: 'relative', height: 400, background: '#6d7480' }}><RaidResult r={{ why: 'dead', kills: 1 }} onClose={no} /></div> };
-export const ResultEarly: StoryObj<typeof RaidResult> = { render: () => <div style={{ position: 'relative', height: 400, background: '#6d7480' }}><RaidResult r={{ why: 'exit', pay: 0, early: true, scrap: 2, kills: 0 }} onClose={no} /></div> };
+const Card = ({ r }: { r: RaidResultView }) => <div style={{ position: 'relative', height: 460, background: '#6d7480' }}><RaidResult r={r} onClose={no} onAgain={no} /></div>;
+type Res = StoryObj<typeof RaidResult>;
+/** A live exit: the reward, the scrap kept and the kills; «Ще раз» is the main button. */
+export const ResultExit: Res = { render: () => <Card r={{ why: 'exit', pay: 80, scrap: 14, kills: 3 }} /> };
+export const ResultDead: Res = { render: () => <Card r={{ why: 'dead', kills: 1 }} /> };
+export const ResultEarly: Res = { render: () => <Card r={{ why: 'exit', pay: 0, early: true, scrap: 2, kills: 0 }} /> };
 /** Brought down by another body: the name is shown. */
-export const ResultKilled: StoryObj<typeof RaidResult> = { render: () => <div style={{ position: 'relative', height: 400, background: '#6d7480' }}><RaidResult r={{ why: 'dead', kills: 0, by: 'Бот Ярема' }} onClose={no} /></div> };
+export const ResultKilled: Res = { render: () => <Card r={{ why: 'dead', kills: 0, by: 'Бот Ярема' }} /> };
+export const ResultTime: Res = { render: () => <Card r={{ why: 'time', kills: 2 }} /> };
+/** The server could not confirm the moves: the raid was closed. */
+export const ResultMoves: Res = { render: () => <Card r={{ why: 'moves' }} /> };
+export const ResultHover: Res = { parameters: { pseudo: { hover: true } }, render: () => <Card r={{ why: 'exit', pay: 80, scrap: 14, kills: 3 }} /> };
+export const ResultActive: Res = { parameters: { pseudo: { active: true } }, render: () => <Card r={{ why: 'exit', pay: 80, scrap: 14, kills: 3 }} /> };
+// no Result Loading: the card appears when the server has already decided the pay
+// no Result Error: a failed raid is a result of its own (dead, time, moves), not an error of the card

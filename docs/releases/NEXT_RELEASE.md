@@ -27,3 +27,4 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [TG]
 
 ## [HOTFIX]
+2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 0-2: raid icon set, IconButton/Bar/Chip primitives, raid tokens, door with queue timer, result card with «Ще раз» | src/ui/RaidIcons.tsx, src/ui/RaidKit.tsx, src/ui/RaidLobby.tsx, src/ui/RaidHud.tsx, src/ui/raid.css, src/ui/tokens.ts, src/App.tsx, docs/raid-ui-audit.md

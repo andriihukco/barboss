@@ -759,10 +759,10 @@ export default function App() {
           {lobby.invite && <RaidInvite from={lobby.invite.nick} onYes={() => { hall.current?.raid('yes'); setLobbyOpen(true); }} onNo={() => hall.current?.raid('no')} />}
           {lobbyOpen
             ? <RaidLobby v={lobby} onAct={(a, to) => hall.current?.raid(a, to)} onClose={() => setLobbyOpen(false)} bench={{ bank: bench, busy: benchBusy, error: benchErr, onBuy: buyBench }} />
-            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} onOpen={() => { setLobbyOpen(true); }} /> : null}
+            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} until={lobby.until} teams={lobby.team?.teams ?? 0} onOpen={() => { setLobbyOpen(true); }} /> : null}
         </Suspense>)}
       {raidView && playing && <Suspense fallback={null}><RaidHud v={raidView} onAct={(a) => engine.current?.raidAct(a)} /></Suspense>}
-      {raidEnd && <Suspense fallback={null}><RaidResult r={raidEnd} onClose={() => setRaidEnd(null)} /></Suspense>}
+      {raidEnd && <Suspense fallback={null}><RaidResult r={raidEnd} onClose={() => setRaidEnd(null)} onAgain={() => { setRaidEnd(null); setLobbyOpen(true); }} /></Suspense>}
       {maze.on && playing && !open && <Suspense fallback={null}><MazeHud {...maze.hud} best={profile?.maze_best ?? 0} onBack={() => engine.current?.leaveMaze()} /></Suspense>}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => { if (open.game === 'dice') { track.game('dice'); setOpen({ type: 'dice' }); } else setOpen({ type: 'vs', game: open.game }); }} onGuests={() => { match.who(); setOpen({ type: 'invite', game: open.game }); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}

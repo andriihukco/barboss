@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RaidLobbyMsg, RaidMate } from '../game/raid/net';
 import { BENCH_COST, BENCH_ITEMS, BENCH_MAX, BENCH_NAME, BENCH_TEXT, type BenchItem, type RaidGear } from '../game/raid/bench';
+import { RaidIcon } from './RaidIcons';
 import './raid.css';
 
 export type LobbyAct = 'team' | 'who' | 'invite' | 'yes' | 'no' | 'queue' | 'unqueue' | 'leave' | 'kick';
@@ -99,7 +100,13 @@ export function RaidBench({ bank, busy, error, onBuy }: BenchProps) {
   );
 }
 
-/** The small button that opens the lobby; shows the queue while one is on. */
-export function RaidDoor({ queued, onOpen }: { queued: boolean; onOpen: () => void }) {
-  return <button className="raid-door" onClick={onOpen} aria-label={queued ? 'Рейд: йде пошук' : 'Рейд у Задзеркаллі'}>{queued ? 'Пошук рейду…' : 'Рейд'}</button>;
+/** The button that opens the lobby, a door and a word; while a queue is on it shows the wait to the start and how many teams are in it. */
+export function RaidDoor({ queued, onOpen, until = 0, teams = 0 }: { queued: boolean; onOpen: () => void; /** The start of the queue by this device's clock. */ until?: number; teams?: number }) {
+  const wait = useWait(until, queued);
+  return (
+    <button className={`hud-key raid-door${queued ? ' main' : ''}`} data-queued={queued} onClick={onOpen} aria-label={queued ? 'Рейд: йде пошук' : 'Рейд у Задзеркаллі'}>
+      <RaidIcon name={queued ? 'search' : 'door'} size={30} />
+      <span><b>{queued ? 'Пошук' : 'Рейд'}</b><small>{queued ? `${clock(wait)}${teams > 0 ? ` · команд ${teams}` : ''}` : 'Задзеркалля'}</small></span>
+    </button>
+  );
 }

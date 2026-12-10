@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { WEAPONS, type WeaponId } from '../game/raid/rules';
+import { IconButton } from './RaidKit';
+import { RaidIcon, type RaidIconName } from './RaidIcons';
 import './raid.css';
 
 export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
@@ -49,22 +51,28 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
 
 export interface RaidResultView { why: 'exit' | 'dead' | 'time' | 'moves'; pay?: number; scrap?: number; kills?: number; early?: boolean; by?: string }
 const TITLE: Record<RaidResultView['why'], string> = { exit: 'Вихід із Задзеркалля', dead: 'Вас вбили', time: 'Час рейду вийшов', moves: 'Рух не підтверджено' };
+const ICON: Record<RaidResultView['why'], RaidIconName> = { exit: 'exit', dead: 'skull', time: 'clock', moves: 'close' };
 
-/** How a raid ended: what it paid, what was kept, how many fell. The one button closes it. */
-export function RaidResult({ r, onClose }: { r: RaidResultView; onClose: () => void }) {
-  const kept = r.why === 'exit';
-  const pay = r.pay ?? 0;
+/** How a raid ended: what it paid, what was kept, how many fell. «Ще раз» goes back to the lobby, «У бар» closes the card. */
+export function RaidResult({ r, onClose, onAgain }: { r: RaidResultView; onClose: () => void; onAgain: () => void }) {
+  const kept = r.why === 'exit', pay = r.pay ?? 0;
+  const tiles: { icon: RaidIconName; value: string; label: string }[] = [];
+  if (kept && pay > 0) tiles.push({ icon: 'coin', value: `+${pay} ₴`, label: 'Нагорода' });
+  tiles.push({ icon: 'scrap', value: kept ? String(r.scrap ?? 0) : '—', label: 'Уламки' }, { icon: 'target', value: String(r.kills ?? 0), label: 'Вбито' });
+  const notes: { icon: RaidIconName; text: ReactNode }[] = [];
+  if (kept && pay === 0) notes.push({ icon: 'coin', text: r.early ? 'Вийшли надто швидко: нагороди немає' : 'Нагороду на сьогодні вже отримано' });
+  if (!kept) notes.push({ icon: 'scrap', text: 'Уламки втрачено' });
+  if (r.why === 'dead' && r.by) notes.push({ icon: 'skull', text: <>Вас вбив: <b>{r.by}</b></> });
+  if (r.why === 'moves') notes.push({ icon: 'close', text: 'Зв’язок збився, рейд закрито' });
   return (
-    <div className="raid-result" role="dialog" aria-modal="true" aria-label={TITLE[r.why]}>
-      <h2>{TITLE[r.why]}</h2>
-      <ul>
-        {kept && <li>{pay > 0 ? <>Нагорода <b>+{pay} ₴</b></> : r.early ? 'Вийшли надто швидко: нагороди немає' : 'Нагороду на сьогодні вже отримано'}</li>}
-        <li>{kept ? `Уламки ${r.scrap ?? 0}` : 'Уламки втрачено'}</li>
-        {r.why === 'dead' && r.by && <li>Вас вбив: <b>{r.by}</b></li>}
-        <li>Вбито: {r.kills ?? 0}</li>
-        {r.why === 'moves' && <li>Зв’язок збився, рейд закрито</li>}
-      </ul>
-      <button className="btn btn-primary" onClick={onClose} autoFocus>Закрити</button>
+    <div className="panel raid-result" data-tone={kept ? 'win' : 'loss'} role="dialog" aria-modal="true" aria-label={TITLE[r.why]}>
+      <header><span className="rk-badge"><RaidIcon name={ICON[r.why]} size={36} /></span><h2>{TITLE[r.why]}</h2></header>
+      <div className="raid-tiles">{tiles.map((x, i) => <div key={x.label} className="rk-tile" style={{ '--i': i } as CSSProperties}><RaidIcon name={x.icon} size={24} /><b>{x.value}</b><small>{x.label}</small></div>)}</div>
+      {notes.length > 0 && <ul className="raid-notes">{notes.map((x, i) => <li key={i}><RaidIcon name={x.icon} size={20} />{x.text}</li>)}</ul>}
+      <footer>
+        <IconButton icon="retry" label="Ще раз" tone="primary" onClick={onAgain} />
+        <IconButton icon="door" label="У бар" onClick={onClose} />
+      </footer>
     </div>
   );
 }

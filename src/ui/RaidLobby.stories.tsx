@@ -23,8 +23,15 @@ export const Queued: Story = { args: { v: { ...base, team: team({ queued: true, 
 /** A member sees who leads and waits. */
 export const Member: Story = { args: { v: { ...base, you: 'b', team: team() } } };
 
-export const Door: StoryObj<typeof RaidDoor> = { render: () => <div style={{ position: 'relative', height: 200, background: '#6d7480' }}><RaidDoor queued={false} onOpen={no} /></div> };
-export const DoorQueued: StoryObj<typeof RaidDoor> = { render: () => <div style={{ position: 'relative', height: 200, background: '#6d7480' }}><RaidDoor queued onOpen={no} /></div> };
+const AtDoor = ({ children }: { children: React.ReactNode }) => <div style={{ position: 'relative', height: 200, background: '#6d7480' }}>{children}</div>;
+/** The door in the bar: a door icon and a word. */
+export const Door: StoryObj<typeof RaidDoor> = { render: () => <AtDoor><RaidDoor queued={false} onOpen={no} /></AtDoor> };
+export const DoorHover: StoryObj<typeof RaidDoor> = { parameters: { pseudo: { hover: true } }, render: () => <AtDoor><RaidDoor queued={false} onOpen={no} /></AtDoor> };
+export const DoorActive: StoryObj<typeof RaidDoor> = { parameters: { pseudo: { active: true } }, render: () => <AtDoor><RaidDoor queued={false} onOpen={no} /></AtDoor> };
+/** A queue is on: the ring pulses, the wait and the number of teams are written (the twin for people who reduce motion is a steady ring). */
+export const DoorQueued: StoryObj<typeof RaidDoor> = { render: () => <AtDoor><RaidDoor queued until={Date.now() + 31_000} teams={2} onOpen={no} /></AtDoor> };
+// no Door Loading: the door opens the lobby on the device, nothing is awaited
+// no Door Error: the door only opens the lobby; refusals are shown inside it
 export const Invite: StoryObj<typeof RaidInvite> = { render: () => <div style={{ position: 'relative', height: 240, background: '#6d7480' }}><RaidInvite from="Марта" onYes={no} onNo={no} /></div> };
 
 const bank = { scrap: 100, gear: { pistol: 1, armor: 0, reload: 3 } };
