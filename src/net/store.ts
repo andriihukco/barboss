@@ -75,6 +75,9 @@ export const store = {
   buyWear: (item: string) => rpc('buy_wear', { item }),
   /** One level up for a smoking thing; `level` is the one shown on the button, so a second press buys nothing. */
   upgradeGear: (item: Upgradable, level: number) => rpc('upgrade_gear', { item, level }),
+  /** The raid workbench: scrap kept and the levels bought; one level up for an upgrade (`level` as shown on the button). */
+  raidBench: () => call<{ scrap: number; gear: unknown }>('my_raid'),
+  raidUpgrade: (item: string, level: number) => rpc<{ scrap: number; gear: unknown }>('raid_upgrade', { item, level }),
   saveProfileDetails: (details: ProfileDetails) => rpc('save_profile_details', details),
   savePassport: (p: Passport) => rpc('save_passport', p),
   /** Whether this server has a login bot (otherwise Telegram buttons are hidden). */

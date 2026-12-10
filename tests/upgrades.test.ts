@@ -80,3 +80,21 @@ test('levels from outside are checked one by one', () => {
   assert.equal(sanitizeGear({}), undefined);
   assert.equal(sanitizeGear('vape'), undefined);
 });
+
+test('the raid workbench: scrap is added by the server side only, levels cost what the table says, in order', async () => {
+  const { BENCH_COST, BENCH_ITEMS } = await import('../src/game/raid/bench');
+  const a = await player('verstat');
+  assert.deepEqual(await a.rpc('my_raid'), { scrap: 0, gear: {} });
+  await assert.rejects(a.rpc('raid_upgrade', { item: 'pistol', level: 1 }), /no_scrap/);
+  await assert.rejects(a.rpc('raid_bank_add', { scrap: 500 }), /not_found/, 'the browser cannot add scrap');
+  await assert.rejects(db.call({ uid: a.id }, 'raid_bank_add', { scrap: 0 }), /bad_scrap/);
+  assert.equal(await db.call({ uid: a.id }, 'raid_bank_add', { scrap: 500 }), 500);
+  assert.equal(await db.call({ uid: a.id }, 'raid_bank_add', { scrap: 500 }), 1000);
+  let left = 1000;
+  for (const item of BENCH_ITEMS) for (let level = 1; level <= 3; level++) {
+    const r = await a.rpc('raid_upgrade', { item, level }); left -= BENCH_COST[item][level - 1];
+    assert.deepEqual([r.scrap, r.gear[item]], [left, level], `${item} ${level}`);
+  }
+  await assert.rejects(a.rpc('raid_upgrade', { item: 'pistol', level: 3 }), /have_it/);
+  await assert.rejects(a.rpc('raid_upgrade', { item: 'hack', level: 1 }), /no_item/);
+});

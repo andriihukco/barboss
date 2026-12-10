@@ -1,12 +1,12 @@
 // The JavaScript a player downloads before the first screen, compressed: everything in dist/assets except the chunks named in LATER,
 // which load only when needed (the Admin panel for admins, the piano at the piano, the mirrors after the first screen, the maze and its panel when a player first opens a mirror,
 // the first-person hands when a player first smokes or drinks, the cellar's shades and sounds on the first visit to the cellar, the skies upstairs and in the heavenly maze, the bus cabin on the first ride, the barman's pouring and the product pictures' models after the first screen, the shift screen when a player first steps behind the bar, the bar menu, shops, cash machine and sink when first opened, the board games and the launcher's pictures when the games are first opened, the screen of the company games when one is first played).
-// Fails above the limit (default 550 kB), so a heavy dependency cannot slip in. Needs `npm run build` first. Usage: node scripts/bundle-size.mjs [limit in kB]
+// Fails above the limit (default 560 kB: 550 plus the 7 kB of Three.js classes that the raid models need (GLTFLoader)), so a heavy dependency cannot slip in. Needs `npm run build` first. Usage: node scripts/bundle-size.mjs [limit in kB]
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LATER = ['Admin-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-', 'prepare-', 'goods-', 'Shift-', 'DrinkMenu-', 'menuSections-', 'Shop-', 'Vending-', 'Pharmacy-', 'Zoo-', 'Atm-', 'Dishwash-', 'BoardPlay-', 'Preview-', 'Company-', 'PuzzlePlay-', 'Party-'];
-const limit = Number(process.argv[2] ?? 550), dir = 'dist/assets';
+const LATER = ['Admin-', 'raid-', 'arena-', 'RaidHud-', 'RaidLobby-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-', 'prepare-', 'goods-', 'Shift-', 'DrinkMenu-', 'menuSections-', 'Shop-', 'Vending-', 'Pharmacy-', 'Zoo-', 'Atm-', 'Dishwash-', 'BoardPlay-', 'Preview-', 'Company-', 'PuzzlePlay-', 'Party-'];
+const limit = Number(process.argv[2] ?? 560), dir = 'dist/assets';
 let files;
 try { files = readdirSync(dir).filter((f) => f.endsWith('.js')); } catch { console.error('Build first: npm run build'); process.exit(2); }
 const later = (f) => LATER.some((p) => f.startsWith(p));

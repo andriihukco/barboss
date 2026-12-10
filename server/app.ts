@@ -40,7 +40,7 @@ const isCard = (png: Buffer) => png.length >= 1000 && png.subarray(0, 8).equals(
 const PLAYER: Record<string, string[]> = {
   house_state: [],
   my_room: [], room_create: ['name', 'kind', 'layout', 'style', 'token_hash'], room_save: ['layout', 'style'], room_rename: ['name'], room_access: ['kind', 'token_hash'], room_delete: [],
-  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], brew_secret: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], upgrade_gear: ['item', 'level'], give_aura: ['target'], friend_ask: ['target'], friend_answer: ['other', 'yes'], friend_remove: ['other'], my_friends: [], drop_butt: ['place', 'x', 'z'], light_up: ['kind'], return_glass: ['place'], fine_crossing: [],
+  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], brew_secret: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], upgrade_gear: ['item', 'level'], give_aura: ['target'], friend_ask: ['target'], friend_answer: ['other', 'yes'], friend_remove: ['other'], my_friends: [], drop_butt: ['place', 'x', 'z'], light_up: ['kind'], return_glass: ['place'], fine_crossing: [], my_raid: [], raid_upgrade: ['item', 'level'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [], admin_set_nick: ['id', 'nick'] };
@@ -122,6 +122,11 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   halls.tendPay = async (uid, kind, drink) => { const n = await db.call<number>({ uid }, 'tend_pay', { kind, drink }); if (n > 0 && kind === 'tend_perfect') await act(uid, 'served', kind); return n; };
   // For trying the pump without waiting: how soon a new hall's pump first breaks (milliseconds).
   halls.pumpOn = process.env.PUMP_ON === '1';
+  halls.raidOn = process.env.RAID_ON === '1';
+  halls.raidAuto = true;
+  halls.raidPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'raid_exit' });
+  halls.raidBank = (uid, scrap) => db.call({ uid }, 'raid_bank_add', { scrap });
+  halls.raidGear = (uid) => db.call<{ gear: unknown }>({ uid }, 'my_raid', {}).then((r) => r.gear);
   if (Number(process.env.PUMP_FIRST_MS) > 0) halls.pumpFirst = Number(process.env.PUMP_FIRST_MS);
   halls.pumpPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'pump_fix' });
   halls.onAct = (uid, kind) => void (AURA[kind] ? aura(uid, kind) : act(uid, kind, ''));

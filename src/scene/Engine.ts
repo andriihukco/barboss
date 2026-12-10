@@ -22,6 +22,8 @@ import type { Mirror } from './mirror';
 import { LIFT_STAND, type PumpView } from '../game/pump';
 import { cellAt as cellarAt } from '../game/floor-layout';
 import type { PumpWorld } from './pump';
+import type { RaidBoomMsg, RaidNote, RaidPileMsg, RaidShotMsg, RaidSnap } from '../game/raid/net';
+import type { RaidSession } from './raid';
 import { CELL as MAZE_CELL, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
@@ -375,13 +377,14 @@ export class Engine {
   }
 
   private bind(): void {
-    bindInput(this.renderer.domElement, { keys: this.keys, stage: this.stage, turn: (dx) => { this.player.yaw += dx; }, act: () => this.act(), click: (x, y) => this.click(x, y), resize: () => this.resize(), singing: () => this.singing, aim: (phase, x, y) => this.aim(phase, x, y) }, this.off.signal);
+    bindInput(this.renderer.domElement, { keys: this.keys, stage: this.stage, turn: (dx) => { this.player.yaw += dx; }, act: () => this.act(), key: (code) => this.raid?.key(code), click: (x, y) => this.click(x, y), resize: () => this.resize(), singing: () => this.singing, aim: (phase, x, y) => this.aim(phase, x, y) }, this.off.signal);
   }
   private get camera() { return this.stage.camera; }
   private get outside() { return this.currentFloor === 'ground' && this.player.pos.z > OUT_Z; }
   private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   private click(x: number, y: number): void {
+    if (this.raidOn) return this.raid?.fire(x, y);
     this.tapWall(x, y);
     if (this.death || this.staff || this.locked || this.passing || this.ride || this.pianoKeys.active || this.climb) return;
     const ray = new THREE.Raycaster();
@@ -553,6 +556,46 @@ export class Engine {
     });
   }
   get inMaze(): boolean { return this.currentFloor === 'maze'; }
+  // ---- Рейд: the maze as a closed arena with a seed of its own ----
+  private raidOn = false;
+  get inRaid(): boolean { return this.raidOn; }
+  /** Into a raid's arena at the place the server gave (no mirror: the server moved the hero). */
+  async enterRaid(r: { seed: number; x: number; z: number; yaw: number }): Promise<void> {
+    this.raidOn = true;
+    this.mazeDaySeed = r.seed; this.mazeGoneIds.clear(); this.mazeAsked.clear(); this.mazeAt = '';
+    const maze = await this.loadMaze();
+    if (!this.raidOn) return;
+    maze.setBounded(true); maze.setSeed(r.seed); this.mazeMirror.root.visible = false;
+    const [{ RaidSession }, { raidWalls }] = await Promise.all([import('./raid'), import('../game/raid/arena')]);
+    this.raidWalls = raidWalls;
+    if (!this.raidOn) return;
+    this.raid?.dispose();
+    this.raid = new RaidSession(r.seed, { scene: this.scene, camera: this.camera, el: this.el0, player: this.player, ask: (m) => this.askRaid(m) });
+    this.cb.onMenu(null); this.changeFloor('maze', true);
+    this.mazeNav(cellAt(r.x, r.z), true); this.spawnAt({ x: r.x, z: r.z }, r.yaw); this.stage.look(r.yaw); this.stage.snap = true;
+  }
+  /** Sends a raid request to the server; the hall sets it. */
+  askRaid: (m: object) => void = () => undefined;
+  /** What a raid adds to the scene and the controls: loaded when the first raid begins, so the first screen does not carry it. */
+  private raid: RaidSession | null = null;
+  /** The arena's walls (its rim shut); from the raid's own chunk, so the first screen does not carry them. */
+  private raidWalls: ((seed: number, c: MazeCell) => ReturnType<typeof wallsOf>) | null = null;
+  raidState(s: RaidSnap): void { this.raid?.state(s); }
+  raidShot(s: RaidShotMsg): void { this.raid?.shot(s); }
+  raidLoot(id: string): void { this.raid?.loot(id); }
+  raidPile(p: RaidPileMsg): void { this.raid?.pile(p); }
+  /** A panel button: reload, medkit, bomb or the other weapon. */
+  raidAct(a: 'reload' | 'medkit' | 'bomb' | 'switch'): void { this.raid?.act(a); }
+  raidNote(n: RaidNote): void { this.raid?.note(n); }
+  raidBoom(b: RaidBoomMsg): void { this.raid?.bomb(b); }
+  /** Out of the arena, back to the bar's floor; the bar's own maze seed follows from the server. */
+  exitRaid(): void {
+    if (!this.raidOn) return;
+    this.raidOn = false;
+    this.maze?.setBounded(false); this.mazeMirror.root.visible = true; this.mazeAt = '';
+    this.raid?.dispose(); this.raid = null;
+    if (this.inMaze) this.changeFloor('ground', true);
+  }
   /** Today's maze, as the server says (it changes at 06:00 Kyiv for everybody). */
   mazeSeed(seed: number): void {
     if (seed === this.mazeDaySeed) return;
@@ -616,7 +659,7 @@ export class Engine {
     const blocked = (px: number, pz: number) => {
       const at = cellAt(px, pz), key = `${at.i},${at.j}`;
       let w = walls.get(key);
-      if (!w) { w = wallsOf(seed, at); walls.set(key, w); }
+      if (!w) { w = this.raidOn && this.raidWalls ? this.raidWalls(seed, at) : wallsOf(seed, at); walls.set(key, w); }
       return w.some((q) => Math.abs(px - q.x) < q.w / 2 + 0.2 && Math.abs(pz - q.z) < q.d / 2 + 0.2);
     };
     const nav = new NavGrid(x - r, x + r, z - r, z + r, [], 0.2, { wall: blocked, pockets: false });
@@ -637,6 +680,7 @@ export class Engine {
     if (!building) this.mazeNav(c);
     if (this.stage.maze) this.stage.setMaze(maze.fogColor(c));
     const f = maze.near(p);
+    this.raid?.update(dt, t);
     if (f && !maze.taken.has(f.id) && !this.mazeAsked.has(f.id)) { this.mazeAsked.add(f.id); maze.take(f.id); this.askFind(f.id); this.cb.onEvent({ type: 'mazeFind', id: f.id, kind: f.kind }); }
     for (const r of this.remotes.values()) if (r.sim.floor === 'maze') r.sim.holder.visible = !r.away && nearRooms(cellAt(r.sim.pos.x, r.sim.pos.z), c);
   }
