@@ -101,8 +101,9 @@ export const cityUk = (name: unknown): string => {
   return CITY_EN[n] ?? CITIES.find((c) => c.toLowerCase() === n) ?? '';
 };
 export type Trait = (typeof TRAITS)[number][0];
-export interface Passport { age: number | null; city: string; trait: Trait | '' }
-export const EMPTY_PASSPORT: Passport = { age: null, city: '', trait: '' };
+/** `place` is the id of the settlement picked from the list (server/data/places.json); empty for an older free-text city. */
+export interface Passport { age: number | null; city: string; trait: Trait | ''; place?: number | null }
+export const EMPTY_PASSPORT: Passport = { age: null, city: '', trait: '', place: null };
 export const CITY_FORM = /^[A-Za-zЀ-ӿ][A-Za-zЀ-ӿ '’.-]{0,29}$/;
 /** What saving a passport needs: an age of 18 or more. City and character may be skipped (empty), but a city that is typed must be well formed. */
 export const passportReady = (p: Passport): boolean => p.age !== null && p.age >= MIN_AGE && p.age <= MAX_AGE && (!p.city.trim() || CITY_FORM.test(p.city.trim()));
@@ -112,5 +113,6 @@ export function normalizePassport(raw: unknown): Passport {
   const age = Number.isInteger(v.age) && (v.age as number) >= MIN_AGE && (v.age as number) <= MAX_AGE ? v.age as number : null;
   const city = typeof v.city === 'string' && (v.city === '' || CITY_FORM.test(v.city)) ? v.city : '';
   const trait = TRAITS.find(([id]) => id === v.trait)?.[0] ?? '';
-  return { age, city, trait };
+  const id = v.place_id ?? v.place, place = Number.isInteger(id) && (id as number) > 0 ? id as number : null;
+  return { age, city, trait, place: city && place ? place : null };
 }

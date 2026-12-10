@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { randomNick } from '../game/nickname';
 import { WEAR, randomOwned, unpaid } from '../game/wear';
-import { CITIES, CITY_FORM, GOALS, HOBBY_GROUPS, MAX_AGE, MAX_BIO_LENGTH, MAX_CUSTOM_HOBBIES, MAX_GOALS, MAX_HOBBIES, MIN_AGE, TRAITS, customHobby, hobbyLabel, isCustomHobby, passportReady, type Passport as Details, type ProfileDetails } from '../models/profile';
+import { GOALS, HOBBY_GROUPS, MAX_AGE, MAX_BIO_LENGTH, MAX_CUSTOM_HOBBIES, MAX_GOALS, MAX_HOBBIES, MIN_AGE, TRAITS, customHobby, hobbyLabel, isCustomHobby, passportReady, type Passport as Details, type ProfileDetails } from '../models/profile';
 import { isRude } from '../game/names';
 import { PROFESSIONS, asProfession, professionOf, professionPrice } from '../game/professions';
 import type { Appearance, Gender } from '../models/look';
 import { Builder } from './Builder';
 import { Dice } from './Nick';
+import { PlaceField, type PlaceSearch } from './PlaceField';
 import { PolyIcon } from './PolyIcons';
 import { Grabber, useSheet } from './Sheet';
 import { EarnList } from './Earn';
@@ -43,11 +44,11 @@ const Title = ({ children, hint }: { children: string; hint?: string }) => <div>
  * New players start with a bank (the wallet chip floats outside the card): ready outfits and pets can be bought right here, and a price that is too high says
  * so and opens the list of ways to earn.
  */
-export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, guessCity, busy = false, step: first = 0, editor = false, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
-  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; /** Told the address once it is saved, or null once it is taken off. */ onEmail?: (email: string | null) => void; /** Asks where this device is (a city of the list, or ''), to suggest it on the city step. */ guessCity?: () => Promise<string>; busy?: boolean; step?: Step; /** Opens the editor of the look first (stories). */ editor?: boolean;
+export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, guessCity, searchPlaces, busy = false, step: first = 0, editor = false, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
+  look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; /** Told the address once it is saved, or null once it is taken off. */ onEmail?: (email: string | null) => void; /** Asks where this device is (a place of the list, or an empty city), to suggest it on the city step. */ guessCity?: () => Promise<{ city: string; place: number | null }>; /** The search of the city list (the server's, unless a story brings its own). */ searchPlaces?: PlaceSearch; busy?: boolean; step?: Step; /** Opens the editor of the look first (stories). */ editor?: boolean;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onBuy?: (item: string) => void; /** Tells the scene how much of the screen height the sheet covers (0 to 1), so the hero is framed above it. */ onSheet?: (share: number) => void; onDone: () => void;
 }) {
-  const [step, setStep] = useState<Step>(first), [editing, setEditing] = useState(editor), [mine, setMine] = useState(''), [info, setInfo] = useState(false), [guessed, setGuessed] = useState(''), asked = useRef(false), nick = useNickCheck(look.name, ownNick), panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), sheet = useSheet([40, 62, 88], 1);
+  const [step, setStep] = useState<Step>(first), [editing, setEditing] = useState(editor), [mine, setMine] = useState(''), [info, setInfo] = useState(false), [guessed, setGuessed] = useState<number | null>(null), asked = useRef(false), nick = useNickCheck(look.name, ownNick), panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), sheet = useSheet([40, 62, 88], 1);
   // The scene frames the hero in the strip above the sheet, whatever height the sheet has now (a step, a drag, a snap).
   useEffect(() => {
     const el = panel.current;
@@ -64,7 +65,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
   const taken = nick === 'taken';
   const item = unpaid(look, owned), cost = item ? WEAR[item] : null, short = cost ? Math.max(0, cost.price - wallet) : 0, needAura = !!cost?.aura;
   // Only "free", "checking" and "offline" let the name pass: the server asks once more when the hero is saved.
-  const ok = [nick !== 'short' && nick !== 'bad' && !taken, true, true, passportReady(passport), !taken][step];
+  const ok = [nick !== 'short' && nick !== 'bad' && !taken, true, true, passportReady(passport) && (!passport.city.trim() || passport.place != null), !taken][step];
   const next = () => (step === LAST ? onDone() : go((step + 1) as Step));
   const back = () => (editing ? setEditing(false) : go((step - 1) as Step));
   const patch = (p: Partial<Details>) => onPassport({ ...passport, ...p });
@@ -72,14 +73,12 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
   // Changing gender keeps the profession (as its other form); a custom look is rolled anew.
   const setGender = (g: Gender) => { if (look.gender === g) return; if (dressed) onChange(asProfession({ ...look, gender: g }, dressed)); else roll(g); };
   const roll = (g: Gender) => { onChange({ ...randomOwned(owned, look.name, g), pet: look.pet, petName: look.petName, petHat: look.petHat, petScarf: look.petScarf, petCoat: look.petCoat }); };
-  const picked = new Set(details.hobbies), goals = new Set<string>(details.goals), q = passport.city.trim().toLowerCase(), whole = CITIES.some((c) => c.toLowerCase() === q);
-  // The city seen from this address comes first, so the usual answer is one tap (or none: it is filled in already).
-  const cities = [...CITIES].filter((c) => !q || whole || c.toLowerCase().startsWith(q)).sort((a, b) => Number(b === guessed) - Number(a === guessed));
+  const picked = new Set(details.hobbies), goals = new Set<string>(details.goals);
   // On the city step the device is asked once where it is; a city the player has already typed is never replaced.
   useEffect(() => {
     if (step !== AGE_STEP || asked.current || !guessCity) return;
     asked.current = true;
-    void guessCity().then((c) => { if (c) { setGuessed(c); if (!passport.city.trim()) onPassport({ ...passport, city: c }); } }, () => undefined);
+    void guessCity().then((g) => { if (g.city && g.place) { setGuessed(g.place); if (!passport.city.trim()) onPassport({ ...passport, city: g.city, place: g.place }); } }, () => undefined);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   const buying = step < 2 && !!item && !!cost;
   const skippable = step === 1 ? !look.pet : step === 2 ? !details.hobbies.length && !details.goals.length && !passport.trait : false;
@@ -176,7 +175,7 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
         </>}
         {step === 3 && <>
           <Title hint={`У бар пускають з ${MIN_AGE} років. Дату народження не збираємо. Місто можна пропустити.`}>Де ти і що про тебе знати?</Title>
-          <div className="grid grid-cols-[auto_1fr] items-end gap-3">
+          <div className="grid gap-3">
             <label className="grid gap-1 text-sm font-bold">Вік
               <span className="flex items-center gap-1.5">
                 <button type="button" className="btn btn-ghost !min-h-12 !w-11 !px-0" aria-label="Менше" onClick={() => patch({ age: Math.max(MIN_AGE, (passport.age ?? MIN_AGE + 1) - 1) })}>−</button>
@@ -184,11 +183,10 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
                 <button type="button" className="btn btn-ghost !min-h-12 !w-11 !px-0" aria-label="Більше" onClick={() => patch({ age: Math.min(MAX_AGE, (passport.age ?? MIN_AGE - 1) + 1) })}>+</button>
               </span>
             </label>
-            <label className="grid gap-1 text-sm font-bold">Місто<input className="field" value={passport.city} maxLength={30} autoComplete="off" placeholder="Де ти зараз?" aria-invalid={!!passport.city && !CITY_FORM.test(passport.city.trim())} onChange={(e) => patch({ city: e.target.value })} /></label>
+            <PlaceField passport={passport} onChange={onPassport} search={searchPlaces} />
           </div>
           {passport.age !== null && (passport.age < MIN_AGE || passport.age > MAX_AGE) && <p className="-mt-1 text-xs font-bold text-cherry" role="alert">У бар пускають з {MIN_AGE} років (до {MAX_AGE}).</p>}
-          {guessed && passport.city === guessed && <p className="-mt-1 text-xs font-bold text-wood/65" role="status">Місто визначено автоматично. Обери інше, якщо це не так.</p>}
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Міста">{cities.map((c) => <button key={c} type="button" className="chip !min-h-9 !px-3 text-sm" aria-pressed={passport.city === c} onClick={() => patch({ city: passport.city === c ? '' : c })}>{c}</button>)}</div>
+          {guessed !== null && passport.place === guessed && <p className="-mt-1 text-xs font-bold text-wood/65" role="status">Місто визначено автоматично. Обери інше, якщо це не так.</p>}
           <label className="grid gap-1 text-sm font-bold"><span>Про себе <span className="font-semibold text-wood/60">Можна пропустити</span></span>
             <textarea className="field min-h-20 resize-none text-base" value={details.bio} maxLength={MAX_BIO_LENGTH} placeholder="Що любиш у барі та поза ним?" onChange={(e) => onDetails({ ...details, bio: e.target.value })} />
             <span className="text-right text-xs font-semibold text-wood/60">{details.bio.length}/{MAX_BIO_LENGTH}</span>
