@@ -220,7 +220,7 @@ export class Sim {
     // Held like a small phone: upright in the palm, the fingers curled round it, its flame or top out past the thumb. In the hand bone's frame
     // the item's up is the thumb side (+z), its front faces away from the palm (+y).
     const f = 1 / this.person.fit;
-    item.scale.setScalar(1.15 * f); item.position.set(-0.07 * f, -0.034 * f, 0.012 * f);
+    item.scale.setScalar(1.15 * f); item.position.set(-0.07 * f, -0.034 * f, 0.03 * f);
     item.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
     this.person.bones.RightHand.add(item); this.gripInfo = { kind: 'phone' };
   }
@@ -342,8 +342,8 @@ export class Sim {
   /** What each hand's fingers do now: round what it holds, or the shape of the gesture. */
   private shapes(): [HandShape, HandShape] {
     const pose = this.animator.pose, h = this.holding, glass = !!this.glass;
-    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
-    const free = !h;
+    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' || (!h && this.handItem) ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
+    const free = !h && !this.handItem;
     const both = (s: HandShape) => { if (free) r = s; if (!glass) l = s; };
     if (this.bike) both('fist');
     else if (this.keyboard?.active && this.seat) both('cup');
