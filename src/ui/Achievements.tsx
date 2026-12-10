@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ACHIEVEMENT_COUNT, BADGES, LEVEL_TITLES, XP_FOR, achievements, badgesOf, levelOf, levelTitle, topAchievements, xpOf, type Achievement, type PlayerStats } from '../game/ranks';
+import { ACHIEVEMENT_COUNT, BADGES, RAID_ACHIEVEMENTS, LEVEL_TITLES, XP_FOR, achievements, badgesOf, levelOf, levelTitle, topAchievements, xpOf, type Achievement, type PlayerStats } from '../game/ranks';
 import { Modal, Screen } from './Modals';
 
 /** Pictures on a 24 grid, drawn as strokes: one per counted thing and per one-off achievement. */
@@ -25,7 +25,7 @@ const PICTURE: Record<string, string> = {
   clean: 'M4 20l7-7M14 4l6 6-5 5-6-6zM3 21h4', maze: 'M3 3h18v18H3zM3 9h12M9 15h12M9 9v6', finds: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
   stars: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', secret: 'M6 4h12l-6 8zM12 12v7M8 20h8M18 2l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
   plumber: 'M4 8h10a4 4 0 0 1 0 8h-3M4 8v8M14 12h6M7 8V5h4v3',
-  raider: 'M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7zM9 12l2 2 4-4', raid_veteran: 'M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7zM8 11l4-3 4 3M8 14l4-3 4 3', duelist: 'M4 20l9-9M13 11l3-7 4 4-7 3zM3 21h4',
+  raider: 'M5 21V4h9v17M5 21h14M10 12h.01M16 9l4 3-4 3M20 12h-7', raid_veteran: 'M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7zM12 8l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z', duelist: 'M4 20l9-9M13 11l3-7 4 4-7 3zM3 21h4',
   chest: 'M3 10h18v10H3zM3 10a9 5 0 0 1 18 0M11 13h2v3h-2z', stash: 'M5 10l2-6 3 4h4l3-4 2 6v5a7 5 0 0 1-14 0zM9 13h.01M15 13h.01', flip: 'M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3', pantry: 'M5 3h14v18H5zM5 9h14M5 15h14', all_round: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
 };
 /** Higher steps glow warmer: bronze, silver, gold, then cherry for the rarest. */
@@ -83,14 +83,16 @@ export function LevelInfo({ stats, onClose }: { stats: PlayerStats; onClose: () 
 
 /** All achievements on a page of their own. */
 export function AchievementsPage({ stats, nick, onClose }: { stats: PlayerStats; nick?: string; onClose: () => void }) {
-  const list = achievements(stats), got = list.filter((a) => a.got).length, [only, setOnly] = useState(false);
+  const list = achievements(stats), got = list.filter((a) => a.got).length, [show, setShow] = useState<'all' | 'got' | 'raid'>('all'), shown = show === 'got' ? list.filter((a) => a.got) : show === 'raid' ? list.filter((a) => RAID_ACHIEVEMENTS.includes(a.id)) : list;
   return (
     <Screen title={nick ? `Досягнення: ${nick}` : 'Досягнення'} onClose={onClose} max={640}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <b className="text-lg font-black tabular-nums">{got} з {ACHIEVEMENT_COUNT}</b>
-        <button className="chip min-h-11" aria-pressed={only} onClick={() => setOnly(!only)}>{only ? 'Показати всі' : 'Лише отримані'}</button>
+        <div role="group" aria-label="Показати" className="flex flex-wrap justify-end gap-1.5">
+          {([['all', 'Усі'], ['got', 'Отримані'], ['raid', 'Рейд']] as const).map(([k, t]) => <button key={k} className="chip min-h-11" aria-pressed={show === k} onClick={() => setShow(k)}>{t}</button>)}
+        </div>
       </div>
-      {only && !got ? <p className="rounded-2xl bg-cream-2 p-4 text-center text-sm font-semibold text-wood/70">Ще жодного. Почніть із коктейлю в барі.</p> : <AchievementGrid list={only ? list.filter((a) => a.got) : list} />}
+      {show === 'got' && !got ? <p className="rounded-2xl bg-cream-2 p-4 text-center text-sm font-semibold text-wood/70">Ще жодного. Почніть із коктейлю в барі.</p> : <AchievementGrid list={shown} />}
     </Screen>
   );
 }
