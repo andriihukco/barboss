@@ -47,6 +47,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Stair hall and corridor dressed: grass and rocks in the hall, runner, sconces and frames in the corridor, gates and soffits on the stairs, camera kept inside walls, no stairs sign
 
 ## [CHAR]
+- [CHAR] Налаштування тіла: нова вкладка «Тіло» в редакторі героя і сторінка «Тіло» в профілі. Зріст (±8 %, показано в сантиметрах), статура XS, S, M, L, XL, м’язи від −100 до 100 і плавний тон шкіри. Форма змінюється самою сіткою тіла, тож ходьба, сидіння і верхній одяг працюють без змін. Усе безкоштовно; сервер залишає лише цілі числа від −100 до 100.
 
 ## [TG]
 
