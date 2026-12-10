@@ -7,13 +7,14 @@ export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
 export interface RaidView {
   hp: number; left: number; scrap: number; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
   /** The player owns the shotgun, so there is something to switch to. */ shotgun: boolean; reloading: boolean; healing: boolean;
+  /** Seen through the hero's own eyes: a sight in the middle and a fire button. */ eyes?: boolean;
   /** Standing in the storm. */ out: boolean; /** Progress of the exit plate, 0 to 1. */ exit: number;
 }
 const LOW = 25;
 const clock = (ms: number): string => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /** Over the scene in a raid. Status on top, ammo and actions by the thumbs; the middle stays free. Keys: R, Q, G, 1 and 2; a tap in the scene fires. */
-export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void }) {
+export function RaidHud({ v, onAct, onView, onFire }: { v: RaidView; onAct: (a: RaidAct) => void; onView?: () => void; onFire?: () => void }) {
   const [hurt, setHurt] = useState(false), prev = useRef(v.hp);
   // The red edge is the visual twin of the hurt sound.
   useEffect(() => {
@@ -25,6 +26,7 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
   return (
     <>
       <div className="raid-edge" data-on={hurt} aria-hidden="true" />
+      {v.eyes && <div className="raid-sight" data-empty={v.mag === 0} aria-hidden="true"><i /></div>}
       <section className="raid-top" aria-label="Рейд">
         <div className={`raid-hp${low ? ' is-low' : ''}`} role="meter" aria-label="Здоров’я" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.hp}>
           <span className="bar" style={{ transform: `scaleX(${Math.max(0, Math.min(1, v.hp / 100))})` }} /><b>{v.hp}</b>
@@ -41,8 +43,10 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
         <button disabled={!canBomb} onClick={() => onAct('bomb')} aria-keyshortcuts="G" aria-label={`Бомба, лишилось ${v.bombs}`}>Бомба <i>{v.bombs}</i><kbd>G</kbd></button>
         <button disabled={!canKit} onClick={() => onAct('medkit')} aria-keyshortcuts="Q" aria-label={`Аптечка, лишилось ${v.medkits}`}>Аптечка <i>{v.medkits}</i><kbd>Q</kbd></button>
         <button className={v.mag === 0 && canReload ? 'is-needed' : ''} disabled={!canReload} onClick={() => onAct('reload')} aria-keyshortcuts="R">Перезарядити<kbd>R</kbd></button>
+        {onView && <button onClick={onView} aria-keyshortcuts="V" aria-pressed={!!v.eyes}>{v.eyes ? 'Вид зверху' : 'Від першої особи'}<kbd>V</kbd></button>}
         {v.shotgun && <button disabled={busy} onClick={() => onAct('switch')} aria-keyshortcuts="1 2">Зброя<kbd>{v.weapon === 'pistol' ? '2' : '1'}</kbd></button>}
       </div>
+      {v.eyes && onFire && <button className="raid-fire" onClick={onFire} disabled={v.reloading || v.healing} aria-keyshortcuts="Space">Вогонь</button>}
     </>
   );
 }

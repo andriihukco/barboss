@@ -16,6 +16,10 @@ export const Loading: Story = { args: { v: { ...base, mag: 0, reloading: true, h
 export const Error: Story = { args: { v: { ...base, hp: 18, out: true, exit: 0.6, left: 31_000 } } };
 /** Nothing left to use: the magazine is empty with no spare, no medkits, no bombs. */
 export const Empty: Story = { args: { v: { ...base, mag: 0, reserve: 0, medkits: 0, bombs: 0 } } };
+/** Seen through the hero's own eyes: a sight in the middle, a fire button, and the view button says how to go back. */
+export const Eyes: Story = { args: { v: { ...base, eyes: true }, onView: no, onFire: no } };
+/** First person with an empty magazine: the sight dims, the reload is the one to press. */
+export const EyesEmpty: Story = { args: { v: { ...base, eyes: true, mag: 0 }, onView: no, onFire: no } };
 /** The shotgun is found: a button to switch appears. */
 export const Shotgun: Story = { args: { v: { ...base, weapon: 'shotgun', mag: 6, size: 6, shotgun: true } } };
 

@@ -136,7 +136,7 @@ export class RaidWorld {
 }
 
 /** What the session needs from the engine. */
-export interface RaidHost { scene: THREE.Scene; camera: THREE.Camera; el: HTMLElement; player: { pos: THREE.Vector3; yaw: number; holder: THREE.Object3D }; ask: (m: object) => void }
+export interface RaidHost { scene: THREE.Scene; camera: THREE.Camera; el: HTMLElement; player: { pos: THREE.Vector3; yaw: number; holder: THREE.Object3D }; ask: (m: object) => void; /** A bomb is being thrown (the hero's hand plays it in first person). */ thrown?: () => void; /** The way the hero's eyes look, when seen through them (first person), else null. */ heading?: () => number | null; /** V: first person on or off. */ toggleView?: () => void; /** The trigger pulled on an empty magazine. */ dry?: () => void }
 
 /** One raid in the browser: the world, the state the server last sent, the controls and the sounds. The panel is the HUD's (it listens to `bb-raid-snap`). */
 export class RaidSession {
@@ -185,17 +185,24 @@ export class RaidSession {
     player.yaw = this.aim; player.holder.rotation.y = this.aim;
     this.shoot(this.aim);
   }
+  /** First person: a tap, a click or the fire button fires the way the eyes look, at once, the body turning to it. */
+  fireYaw(yaw: number): void {
+    const now = performance.now(), { player } = this.host;
+    if (now - this.fired < 120 || !this.self?.alive) return;
+    this.aim = yaw; this.fired = now; player.yaw = yaw; player.holder.rotation.y = yaw;
+    this.shoot(yaw);
+  }
   private shoot(yaw: number): void {
-    if (this.self && this.self.mag === 0 && !this.self.reloading) raidSound('empty');
+    if (this.self && this.self.mag === 0 && !this.self.reloading) { raidSound('empty'); this.host.dry?.(); }
     this.host.ask({ t: 'rf', yaw });
   }
   /** What the panel's buttons and the keys do. A bomb goes where the hero last aimed. */
   act(a: 'reload' | 'medkit' | 'bomb' | 'switch'): void {
     if (!this.self?.alive) return;
-    const yaw = this.aim || this.host.player.yaw;
+    const yaw = this.host.heading?.() ?? (this.aim || this.host.player.yaw);
     if (a === 'reload') this.host.ask({ t: 'rr' });
     else if (a === 'medkit') this.host.ask({ t: 'ru', what: 'medkit' });
-    else if (a === 'bomb') this.host.ask({ t: 'ru', what: 'bomb', yaw, d: 5 });
+    else if (a === 'bomb') { if (this.self.bombs > 0) this.host.thrown?.(); this.host.ask({ t: 'ru', what: 'bomb', yaw, d: 5 }); }
     else this.host.ask({ t: 'rv', w: this.self.w === 'pistol' ? 'shotgun' : 'pistol' });
   }
   /** R reloads, Q uses a medkit, G throws a bomb, 1 and 2 pick the weapon, Space fires where the hero last aimed. */
@@ -206,7 +213,8 @@ export class RaidSession {
     else if (code === 'KeyG') this.act('bomb');
     else if (code === 'Digit1') this.host.ask({ t: 'rv', w: 'pistol' });
     else if (code === 'Digit2') this.host.ask({ t: 'rv', w: 'shotgun' });
-    else if (code === 'Space') { const now = performance.now(); if (now - this.fired >= 120) { this.fired = now; this.shoot(this.aim || this.host.player.yaw); } }
+    else if (code === 'KeyV') this.host.toggleView?.();
+    else if (code === 'Space') { const h = this.host.heading?.(); if (h != null) this.fireYaw(h); else { const now = performance.now(); if (now - this.fired >= 120) { this.fired = now; this.shoot(this.aim || this.host.player.yaw); } } }
   }
   /** Every frame: the world's moving parts, and loot in reach is asked for. */
   update(dt: number, t: number): void {

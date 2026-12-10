@@ -45,6 +45,8 @@ const lab = {
     frozen = false;
     if (at !== undefined) { for (let t = 0; t < at; t += 1 / 60) for (const s of sims) s.update(1 / 60); frozen = true; }
   },
+  /** Every body raises a raid weapon (the third-person grip); `kick` freezes it at the recoil. */
+  arm(w: 'pistol' | 'shotgun' | null = 'pistol') { for (const s of sims) { s.holdWeapon(w); s.act(w ? 'aim' : 'idle', 9999); } frozen = false; },
   /** Advances a frozen pose by `dt` seconds. */
   step(dt: number) { for (let t = 0; t < dt; t += 1 / 60) for (const s of sims) s.update(1 / 60); },
   run() { frozen = false; },

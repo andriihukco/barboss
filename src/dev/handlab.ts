@@ -12,6 +12,10 @@ import type { CigState, Stage } from '../scene/cigarette';
 import { DrinkerHand } from '../scene/drinkHand';
 import { SmokerHand, VIEW } from '../scene/hand';
 import { lightSeconds } from '../game/smoking';
+import { HeldHand } from '../scene/heldHand';
+import { BareHands, type Stance } from '../scene/bareHands';
+import { WeaponHand } from '../scene/weaponHand';
+import { BombHand } from '../scene/bombHand';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); document.body.appendChild(renderer.domElement);
@@ -23,17 +27,21 @@ const camera = new THREE.PerspectiveCamera(54, 1, 0.08, 60); camera.position.set
 const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
-let smoker: SmokerHand | null = null, drinker: DrinkerHand | null = null;
-interface Opts { kind?: Smokable | null; lighter?: Lighter; glass?: 'rocks' | 'highball' | 'coupe' | null; pose?: Pose; t?: number; skin?: string; stage?: Stage; drawing?: boolean }
+let smoker: SmokerHand | null = null, drinker: DrinkerHand | null = null, held: HeldHand | null = null, bare: BareHands | null = null, gun: WeaponHand | null = null, bomb: BombHand | null = null;
+interface Opts { kind?: Smokable | null; lighter?: Lighter; bare?: Stance; reach?: boolean; weapon?: 'pistol' | 'shotgun'; fire?: boolean; bomb?: boolean; reloading?: boolean; held?: 'phone' | Lighter | null; up?: boolean; glass?: 'rocks' | 'highball' | 'coupe' | null; pose?: Pose; t?: number; skin?: string; stage?: Stage; drawing?: boolean }
 const lab = {
   view: VIEW, last: {} as Opts, three: THREE,
   render(): void { renderer.render(scene, camera); },
   again(): void { this.set(this.last); },
   set(o: Opts = {}): void {
     this.last = o;
-    smoker?.dispose(); drinker?.dispose(); smoker = drinker = null;
+    smoker?.dispose(); drinker?.dispose(); held?.dispose(); bare?.dispose(); gun?.dispose(); bomb?.dispose(); smoker = drinker = held = bare = gun = bomb = null;
     const look = { ...DEFAULT_APPEARANCE, skin: o.skin ?? '#eab38c' }, pose = o.pose ?? 'cig', t = o.t ?? 1, kind = o.kind === undefined ? 'cig' : o.kind;
     if (kind) { smoker = new SmokerHand(look, kind, o.lighter ?? 'matches'); scene.add(smoker.group); }
+    if (o.bare) { bare = new BareHands(look); scene.add(bare.group); if (o.reach) bare.reach(); for (let s = 0; s < (o.t ?? 1) * 60; s++) bare.update(1 / 60, camera, true, o.bare); }
+    if (o.weapon) { gun = new WeaponHand(look, o.weapon); scene.add(gun.group); if (o.fire) gun.fire(); const st = { reloading: !!o.reloading, empty: false, walking: false }; const run = () => { for (let s = 0; s < (o.t ?? 1) * 60; s++) gun!.update(1 / 60, camera, true, st); renderer.render(scene, camera); }; setTimeout(run, 800); }
+    if (o.bomb) { bomb = new BombHand(look); scene.add(bomb.group); bomb.throwIt(); setTimeout(() => { for (let s = 0; s < (o.t ?? 0.3) * 60; s++) bomb!.update(1 / 60, camera); renderer.render(scene, camera); }, 800); }
+    if (o.held) { held = new HeldHand(look, o.held === 'phone' ? { kind: 'phone' } : { kind: 'lighter', fire: o.held, level: 0 }); scene.add(held.group); for (let s = 0; s < 60; s++) held.update(1 / 60, camera, true, o.up ?? true, false); }
     if (o.glass) { drinker = new DrinkerHand(look, COCKTAILS.find((c) => c.glass === o.glass)!); scene.add(drinker.group); }
     const L = kind ? lightSeconds(kind, o.lighter ?? 'matches') : 1;
     // Run the clock up to `t` in small steps, as the game does.
