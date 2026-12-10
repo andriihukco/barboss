@@ -18,15 +18,12 @@ import { Shot } from './Shot';
 import { MAIL_LOCK, TG_LOCK } from './Account';
 import { EmailLink, TelegramLink } from './TelegramLink';
 import { useNickCheck } from './useNickCheck';
+import { AGE_STEP, LAST, firstGap, type Step } from './onboardSteps';
 
 /** Four steps, each with its own icon, then the ID card (which is the summary, not a step of its own). */
 export const STEPS = ['Хто ти', 'Супутник', 'Захоплення', 'Де ти', 'Паспорт'] as const;
 const STEP_ICONS = ['step-who', 'step-pet', 'step-you', 'step-where'] as const;
-export type Step = 0 | 1 | 2 | 3 | 4;
-export const LAST = 4;
-const AGE_STEP: Step = 3;
-/** Only an age is required (the bar is 18+). Everything else can be skipped, so a hero with an age has no gap. */
-export const firstGap = (p: Details): Step => (passportReady(p) ? LAST : AGE_STEP);
+export { LAST, firstGap, type Step };
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
 /** A short heading inside a step. */
 const Sub = ({ children, note }: { children: string; note?: string }) => <h3 className="-mb-1 text-sm font-extrabold">{children}{note && <> <span className="font-semibold text-wood/60">{note}</span></>}</h3>;
