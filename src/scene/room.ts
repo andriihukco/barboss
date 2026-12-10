@@ -9,7 +9,9 @@ import { pianoBench } from './bench';
 import { Builder, solidMaterial } from './build';
 import { BarGate } from './bargate';
 import { drawBoard, emptyPlan, type PlanState } from '../ui/plan';
+import { tier } from './quality';
 import { adPicture, adTexture, neonSign, planks } from './textures';
+import { oakFloor } from './wood';
 
 const PAINT = '#55807f', WALNUT = '#5f3d29', BRASS = '#c79a4e', OAK = '#4f3323', CEIL = '#e3cfae';
 
@@ -36,7 +38,7 @@ export class Room {
   stage = 0;
 
   constructor(pack: Pack) {
-    const floorMat = new THREE.MeshLambertMaterial({ map: planks() });
+    const floorMat = tier() === 'high' ? oakFloor() : new THREE.MeshLambertMaterial({ map: planks() });
     for (let s = 0; s <= MAX_STAGE; s++) {
       const g = new THREE.Group(), b = new Builder(pack), x0 = leftEdge(s), x1 = s ? x0 + BAY : RIGHT, w = x1 - x0, c = (x0 + x1) / 2, D = HALF_D * 2;
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, D).rotateX(-Math.PI / 2), floorMat), uv = floor.geometry.getAttribute('uv');
