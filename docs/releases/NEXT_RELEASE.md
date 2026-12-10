@@ -6,6 +6,9 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - [UI] Місто в профілі обирають зі списку всіх міст, селищ і сіл України (понад 26 тисяч назв, підказка за кількома літерами, «Яцьки, Київ» звужує за областю). Місто зберігається за номером, а не текстом. Джерело даних: GeoNames (CC-BY 4.0).
 - [UI] Створення героя: чотири кроки з іконками замість десяти (хто ти, супутник, захоплення, де ти), паспорт наприкінці. Готові герої за професіями (студент, бариста, рокер, айтівець та інші) і редактор «Свій образ» з кубиком. Захоплення, мета й характер із low-poly іконками, характер і мета списком. До двох власних захоплень.
 
+- [UI] Карта «Звідки гравці»: низькополігональна Україна з групами гравців за областями, а при наближенні за містами та селами; сусідні групи зливаються в одну. Показано в кроці «Де ти» (з позначкою твого міста) і на сторінці «Звідки» в куточку споживача. Місце з’являється на карті лише коли в ньому троє і більше людей; менші групи тільки в загальній кількості. Дані: GET /api/player-map.
+- [UI] Карта «Звідки гравці» поділена на 27 областей зі справжніми кордонами (Natural Earth, суспільне надбання, спрощені до малого числа кутів): область тим тепліша, чим більше в ній гравців. Торкнись області або рядка зі списку, щоб побачити її число. Кордони: scripts/build-oblasts.py.
+
 ## [FIX]
 
 ## [GAME]
@@ -34,6 +37,9 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Автомат: нагрівач, вейп, запальнички та пачку цигарок можна покращити тричі (дизайни «Малахіт», «Нічне небо», «Золото»); лише вигляд.
 
 ## [UI]
+- Company games and lobby: cut-corner cards and choices; the letter keyboard takes 12 columns on a lying phone
+- Board games: on Gomoku, Hex and Sea battle, where cells are smaller than a finger, the first tap aims and the second plays
+- Drawing and alias games: the drawing page and its colours sit beside each other on a lying phone and a wide screen, the way on («Готово», «Далі») stays in reach, low-poly cards
 - Arcade machines (Вишнепад, Змійка, Пінбол): the screen fills the phone or desk in one of two fixed shapes, low-poly redraw in a cabinet frame, start card as a bottom sheet, visible flipper zones and control hints
 
 ## [3D]

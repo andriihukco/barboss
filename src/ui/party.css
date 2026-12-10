@@ -68,7 +68,7 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
 .durak-hand > .pcard + .pcard { margin-left: -14px; }
 @media (min-width: 640px) { .durak-hand { justify-content: center; } .durak-hand > .pcard + .pcard { margin-left: 0; } }
 
-.words { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; }
+.words { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; width: 100%; max-width: 720px; margin: 0 auto; }
 .words-score { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .words-score > div { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; border-bottom: 4px solid; background: rgba(255, 243, 224, 0.1); }
 .words-score > div[data-team='0'] { border-color: var(--color-cherry); }
@@ -82,7 +82,8 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
 .words-done { display: grid; gap: 2px; font-weight: 700; }
 .words-done li[data-ok='true']::before { content: '+ '; }
 .words-done li[data-ok='false']::before { content: '− '; }
-.words-feed { display: flex; flex: 1; flex-direction: column; gap: 4px; min-height: 80px; overflow-y: auto; touch-action: pan-y; }
+.words-feed { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 80px; overflow-y: auto; touch-action: pan-y; }
+.words-feed li:only-child:not([data-kind]) { align-self: center; margin-block: auto; max-width: 80%; text-align: center; }
 .words-feed li { align-self: flex-start; max-width: 90%; padding: 6px 10px; border-radius: 12px; background: rgba(255, 243, 224, 0.12); }
 .words-feed li[data-kind='hint'] { background: rgba(255, 243, 224, 0.22); }
 .words-feed li[data-kind='guess'] { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.4); }
@@ -92,17 +93,19 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
 .words-input input:disabled { opacity: 0.6; }
 .words-bad { color: #ffb3c4; font-weight: 800; }
 
-.tel { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; }
+.tel { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+/* The way on is always in reach, however little room there is. */
+.tel-go { position: sticky; bottom: 0; z-index: 1; flex: none; }
 .tel .game-note { position: static; transform: none; margin: 0 auto; }
 .tel-prompt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 16px; background: linear-gradient(#fffaf2, var(--color-cream)); color: var(--color-wood); text-align: center; }
 .tel-prompt b { font-size: 22px; font-weight: 900; overflow-wrap: anywhere; }
 .tel-prompt .tel-canvas { width: min(60vw, 32dvh); }
 .tel-pad { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.tel-canvas { width: min(92vw, 52dvh, 480px); aspect-ratio: 1; border: 3px solid #3a2a20; border-radius: 12px; background: #fffaf2; box-shadow: 0 4px 0 #3a2a20; touch-action: none; cursor: crosshair; }
+.tel-canvas { width: var(--cv, min(92vw, 52dvh, 480px)); aspect-ratio: 1; border: 3px solid #3a2a20; border-radius: 12px; background: #fffaf2; box-shadow: 0 4px 0 #3a2a20; touch-action: none; cursor: crosshair; }
 .tel-canvas[data-off='true'] { opacity: 0.6; }
 .tel-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .tel-color, .tel-width { width: 44px; height: 44px; border: 2px solid #3a2a20; border-radius: 10px; }
-.tel-color[aria-pressed='true'], .tel-width[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--color-gold); transform: translateY(-2px); }
+.tel-color[aria-pressed='true'], .tel-width[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--color-gold), inset 0 0 0 5px #3a2a20; transform: translateY(-2px); }
 .tel-width { display: grid; place-items: center; background: #fffaf2; }
 .tel-width span { border-radius: 99px; background: #20160f; }
 .tel-wait { margin: auto; font-size: 18px; font-weight: 800; }
@@ -145,3 +148,16 @@ button.pcard[data-play='true']:active { transform: translateY(-4px) scale(0.96);
 .party-settings .setting button:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
 .party-settings .setting button[aria-checked='true'] { border-color: var(--color-wood); background: var(--color-gold); }
 .party-settings .setting button[aria-checked='true']::before { content: '✓ '; }
+
+/* Drawing: on a lying phone or a wide screen the pad goes beside the page, so the colours and the way on stay in sight. */
+@media (orientation: landscape) and (max-height: 560px), (min-width: 900px) and (min-height: 561px) {
+  .tel:has(.tel-pad) { display: grid; grid-template-columns: minmax(130px, 240px) auto; grid-template-areas: 'note note' 'prompt pad' 'go pad'; justify-content: center; align-content: center; gap: 8px 16px; }
+  .tel:has(.tel-pad) .game-note { grid-area: note; }
+  .tel:has(.tel-pad) .tel-prompt { grid-area: prompt; align-self: start; }
+  .tel:has(.tel-pad) .tel-go { grid-area: go; align-self: end; }
+  .tel-pad { grid-area: pad; flex-direction: row; align-items: center; gap: 12px; }
+  .tel-tools { width: calc(4 * 44px + 3 * 6px); }
+  .tel-tools .btn { grid-column: 1 / -1; width: 100%; }
+}
+@media (orientation: landscape) and (max-height: 560px) { .tel { --cv: min(calc(100dvh - 120px), 56vw); } .tel-prompt .tel-canvas { width: min(30vw, 22dvh); } }
+@media (min-width: 900px) and (min-height: 561px) { .tel { --cv: min(70dvh, 56vw, 640px); } }
