@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { WEAPONS, type WeaponId } from '../game/raid/rules';
-import { Bar, IconButton, Slot } from './RaidKit';
+import { RAID, WEAPONS, type WeaponId } from '../game/raid/rules';
+import { Bar, Chip, IconButton, Slot } from './RaidKit';
 import { RaidIcon, type RaidIconName } from './RaidIcons';
 import './raid.css';
 
 export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
 /** What the panel shows: the body as the server last said it. */
 export interface RaidView {
-  hp: number; left: number; scrap: number; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
+  hp: number; left: number; scrap: number; kills: number; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
   /** The player owns the shotgun, so there is something to switch to. */ shotgun: boolean; reloading: boolean; healing: boolean;
   /** Standing in the storm. */ out: boolean; /** Progress of the exit plate, 0 to 1. */ exit: number;
 }
 const LOW = 25;
 const clock = (ms: number): string => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/** Where the storm is, from the time gone: not started (with the wait), closing in, or shut to the exit room. */
+export function stormOf(gone: number): { text: string; label: string } {
+  if (gone < RAID.stormFrom) return { text: clock(RAID.stormFrom - gone), label: `До початку шторму ${clock(RAID.stormFrom - gone)}` };
+  if (gone < RAID.stormTo) return { text: 'іде', label: 'Шторм звужується' };
+  return { text: 'центр', label: 'Шторм закрив усе, крім виходу' };
+}
 
 /** Over the scene in a raid. Status on top, ammo and actions by the thumbs; the middle stays free. Keys: R, Q, G, 1 and 2; a tap in the scene fires. */
 export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void }) {
@@ -22,16 +29,21 @@ export function RaidHud({ v, onAct }: { v: RaidView; onAct: (a: RaidAct) => void
     if (v.hp < prev.current) { setHurt(true); const t = setTimeout(() => setHurt(false), 250); prev.current = v.hp; return () => clearTimeout(t); }
     prev.current = v.hp;
   }, [v.hp]);
-  const w = WEAPONS[v.weapon], busy = v.reloading || v.healing, low = v.hp <= LOW;
+  const storm = stormOf(RAID.time - v.left), w = WEAPONS[v.weapon], busy = v.reloading || v.healing, low = v.hp <= LOW;
   const canReload = !busy && v.reserve > 0 && v.mag < v.size, canKit = !busy && v.medkits > 0 && v.hp < 100, canBomb = v.bombs > 0;
   return (
     <>
       <div className="raid-edge" data-on={hurt} aria-hidden="true" />
       <section className="raid-top" aria-label="Рейд">
-        <div className="raid-row"><span className="raid-time" aria-label="Лишилось часу">{clock(v.left)}</span><span>Уламки {v.scrap}</span></div>
-        {v.out && <div className="raid-warn" role="alert">Шторм: ідіть до центру</div>}
-        {low && !v.out && <div className="raid-warn" role="alert">Мало здоров’я</div>}
-        {v.exit > 0 && <div className="raid-exit" role="progressbar" aria-label="Вихід" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v.exit * 100)}><span style={{ transform: `scaleX(${v.exit})` }} />Вихід {Math.round(v.exit * 100)}%</div>}
+        <div className="raid-row">
+          <Chip icon="clock" label="Лишилось часу">{clock(v.left)}</Chip>
+          <Chip icon="storm" label={storm.label}>{storm.text}</Chip>
+          <Chip icon="scrap" label="Уламки">{v.scrap}</Chip>
+          <Chip icon="target" label="Вбито">{v.kills}</Chip>
+        </div>
+        {v.out && <div className="raid-warn" role="alert"><RaidIcon name="storm" size={24} />Шторм: ідіть до центру</div>}
+        {low && !v.out && <div className="raid-warn" role="alert"><RaidIcon name="heart" size={24} />Мало здоров’я</div>}
+        {v.exit > 0 && <Bar value={v.exit * 100} max={100} unit="%" icon="exit" label="Вихід" tone="exit" />}
       </section>
       <div className="raid-vitals"><Bar value={v.hp} max={100} icon="heart" label="Здоров’я" low={low} /></div>
       <div className="raid-slots" role="group" aria-label="Спорядження">

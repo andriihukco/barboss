@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Bar, Chip, IconButton, Slot } from './RaidKit';
+import { Bar, Chip, IconButton, KillFeed, Slot } from './RaidKit';
 
 const no = () => undefined;
 const Stage = ({ children }: { children: React.ReactNode }) => <div style={{ background: '#6d7480', padding: 24, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>{children}</div>;
@@ -34,3 +34,11 @@ export const SlotBusy: SlotStory = { render: () => <Stage>{slot({ busy: true, no
 export const SlotNeeded: SlotStory = { render: () => <Stage>{slot({ icon: 'pistol', value: <>0<small>/12</small></>, note: '+24', keyHint: 'R', needed: true, label: 'Пістолет: 0 з 12, запас 24. Перезарядити' })}</Stage> };
 /** Nothing to use: greyed, and the note says what is missing. */
 export const SlotDisabled: SlotStory = { render: () => <Stage>{slot({ disabled: true, value: '×0', note: 'Немає', label: 'Аптечка, лишилось 0. Немає' })}</Stage> };
+
+const feed = [{ id: '1', killer: 'Марта', victim: 'Бот Ярема', by: 'pistol' as const }, { id: '2', killer: 'Орест', victim: 'Бот Єва', by: 'shotgun' as const }, { id: '3', killer: 'Ви', victim: 'Марта', by: 'bomb' as const, you: true }];
+const Frame = ({ children }: { children: React.ReactNode }) => <div style={{ position: 'relative', width: 420, height: 260, background: '#6d7480' }}>{children}</div>;
+/** Who fell, newest at the bottom; the player's own row is ringed and says «ви». */
+export const Feed: StoryObj<typeof KillFeed> = { render: () => <Frame><KillFeed items={feed} /></Frame> };
+// no Feed Loading/Error: it shows what already happened, nothing is awaited
+/** Nobody has fallen yet: the feed draws nothing. */
+export const FeedEmpty: StoryObj<typeof KillFeed> = { render: () => <Frame><KillFeed items={[]} /><p style={{ padding: 12 }}>(порожньо)</p></Frame> };

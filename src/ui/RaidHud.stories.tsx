@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RaidHud, RaidResult, type RaidResultView, type RaidView } from './RaidHud';
 
 const no = () => undefined;
-const base: RaidView = { hp: 100, left: 512_000, scrap: 8, weapon: 'pistol', mag: 12, size: 12, reserve: 24, medkits: 2, bombs: 1, shotgun: false, reloading: false, healing: false, out: false, exit: 0 };
+const base: RaidView = { hp: 100, left: 512_000, scrap: 8, kills: 1, weapon: 'pistol', mag: 12, size: 12, reserve: 24, medkits: 2, bombs: 1, shotgun: false, reloading: false, healing: false, out: false, exit: 0 };
 const meta = { title: 'Задзеркалля/Рейд', component: RaidHud, decorators: [(S) => <div style={{ position: 'relative', width: 420, height: 640, background: '#6d7480' }}><S /></div>], args: { v: base, onAct: no } } satisfies Meta<typeof RaidHud>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -14,6 +14,8 @@ export const Active: Story = { parameters: { pseudo: { active: true } } };
 export const Loading: Story = { args: { v: { ...base, mag: 0, reloading: true, healing: true, hp: 55 } } };
 /** In the storm with little health, on the exit plate. */
 export const Error: Story = { args: { v: { ...base, hp: 18, out: true, exit: 0.6, left: 31_000 } } };
+/** The storm has started closing, three kills. */
+export const Storm: Story = { args: { v: { ...base, left: 200_000, kills: 3 } } };
 /** Nothing left to use: the magazine is empty with no spare, no medkits, no bombs. */
 export const Empty: Story = { args: { v: { ...base, mag: 0, reserve: 0, medkits: 0, bombs: 0 } } };
 /** The shotgun is found: a button to switch appears. */

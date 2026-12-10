@@ -17,13 +17,13 @@ export function IconButton({ icon, label, aria, onClick, disabled, busy, tone = 
 }
 
 /** A meter: health, armour, progress. The number is always written, so the colour is never the only signal. */
-export function Bar({ value, max, icon, label, tone = 'hp', low }: { value: number; max: number; icon?: RaidIconName; label: string; tone?: 'hp' | 'armor' | 'exit'; low?: boolean }) {
+export function Bar({ value, max, icon, label, tone = 'hp', low, unit = '' }: { value: number; max: number; icon?: RaidIconName; label: string; unit?: string; tone?: 'hp' | 'armor' | 'exit'; low?: boolean }) {
   const part = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   return (
     <div className={`rk-bar rk-bar-${tone}${low ? ' is-low' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
       {icon && <RaidIcon name={icon} size={20} />}
       <span className="rk-track"><span className="rk-fill" style={{ transform: `scaleX(${part})` }} /></span>
-      <b>{Math.round(value)}</b>
+      <b>{Math.round(value)}{unit}</b>
     </div>
   );
 }
@@ -45,5 +45,16 @@ export function Slot({ icon, label, value, note, keyHint, onClick, disabled, bus
       {value !== undefined && <b>{value}</b>}
       {note && <small>{note}</small>}
     </button>
+  );
+}
+
+export interface FeedItem { id: string; killer: string; victim: string; by: 'pistol' | 'shotgun' | 'bomb'; /** The player was the killer or the victim. */ you?: boolean }
+/** The last few falls in the raid, newest at the bottom: «killer [weapon] victim». The player's own rows are ringed and also say «ви». */
+export function KillFeed({ items }: { items: FeedItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <ul className="raid-feed" aria-label="Хто кого збив">
+      {items.slice(-4).map((x) => <li key={x.id} className={x.you ? 'is-you' : undefined}><b>{x.killer}</b><RaidIcon name={x.by} size={20} /><b>{x.victim}</b>{x.you && <small>ви</small>}</li>)}
+    </ul>
   );
 }

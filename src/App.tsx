@@ -667,7 +667,7 @@ export default function App() {
   useEffect(() => {
     const snap = (e: Event) => {
       const n = (e as CustomEvent<RaidSnap>).detail;
-      setRaidView({ hp: n.hp, left: n.left, scrap: n.scrap, weapon: n.w, mag: n.mag, size: n.size, reserve: n.reserve, medkits: n.medkits, bombs: n.bombs, shotgun: n.has.shotgun, reloading: n.reloading, healing: n.healing, out: n.out, exit: n.exit });
+      setRaidView({ hp: n.hp, left: n.left, scrap: n.scrap, kills: n.kills, weapon: n.w, mag: n.mag, size: n.size, reserve: n.reserve, medkits: n.medkits, bombs: n.bombs, shotgun: n.has.shotgun, reloading: n.reloading, healing: n.healing, out: n.out, exit: n.exit });
     };
     const end = (e: Event) => {
       const d = (e as CustomEvent<RaidEnd>).detail, pay = d.pay ?? 0;
