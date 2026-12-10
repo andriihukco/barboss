@@ -126,7 +126,7 @@ export class Engine {
   setCellarLighter(kind: Lighter | null, level = 0): void {
     if (kind === this.lighterKind && level === this.lighterLevel) return;
     this.lighterKind = kind; this.lighterLevel = level;
-    if (this.lighterModel) { this.lighterModel.group.removeFromParent(); this.lighterModel = null; }
+    if (this.lighterModel) { this.player.holdItem(null); this.lighterModel = null; }
     if (!kind && this.lighter.on) this.toggleLighter();
     this.hinted = '\u0000';
   }
@@ -138,10 +138,10 @@ export class Engine {
       const level = this.lighterLevel;
       void import('./props').then(({ lighterMesh }) => {
         if (this.lighterKind !== kind) return;
-        this.lighterModel?.group.removeFromParent();
+        this.player.holdItem(null);
         const group = lighterMesh(kind, level), flame = group.getObjectByName('flame') ?? null, lid = group.getObjectByName('lid') ?? null;
         if (flame) flame.visible = true;
-        group.scale.setScalar(1.5); this.scene.add(group); this.lighterModel = { kind, group, flame, lid };
+        this.player.holdItem(group); this.lighterModel = { kind, group, flame, lid };
       });
     }
   }
@@ -938,19 +938,19 @@ export class Engine {
   private updateLighter(dt: number, here: boolean): void {
     const l = this.lighter, m = this.lighterModel;
     if (!here && l.on) { l.on = false; this.hinted = '\u0000'; }
-    l.t += dt; l.flame.visible = l.on && !m;
+    l.t += dt; l.flame.visible = l.on;
     if (m) m.group.visible = l.on;
+    // Standing still with it lit: the right hand comes up with the flame (walking keeps the arm swinging).
+    if (l.on && m && this.player.animator.pose === 'idle') this.player.animator.pose = 'light';
     if (!l.on) { l.light.intensity = 0; return; }
     const p = this.player.pos, a = this.player.yaw, fx = p.x + Math.sin(a) * 0.3 - Math.cos(a) * 0.22, fz = p.z + Math.cos(a) * 0.3 + Math.sin(a) * 0.22;
     // The flame catches on the strike: it grows over a third of a second, and a lid on a hinge swings open first.
     const grow = Math.min(1, l.t / 0.35), flicker = CALM() ? 1 : 1 + Math.sin(l.t * 19) * 0.15;
     if (m) {
-      const up = m.kind === 'lighter-petrol' ? 0.046 : 0.07;
-      m.group.position.set(fx, p.y + 1.18 - up * 1.5, fz); m.group.rotation.set(0, a, 0);
       if (m.lid) m.lid.rotation.z = -2.1 * Math.min(1, l.t / 0.2);
-      if (m.flame) { m.flame.visible = l.t > 0.12; m.flame.scale.set(2.4 * grow, 2.4 * grow * flicker, 2.4 * grow); }
+      if (m.flame) { m.flame.visible = l.t > 0.12; m.flame.scale.set(2.4 * grow, 2.4 * grow * flicker, 2.4 * grow); m.flame.getWorldPosition(this.spot); l.flame.position.copy(this.spot); l.flame.scale.set(0.5 * grow, 0.5 * grow * flicker, 0.5 * grow); l.light.position.set(this.spot.x, this.spot.y + 0.2, this.spot.z); }
     } else l.flame.scale.y = flicker;
-    l.flame.position.set(fx, p.y + 1.18, fz); l.light.position.set(fx, p.y + 1.4, fz);
+    if (!m) { l.flame.position.set(fx, p.y + 1.18, fz); l.light.position.set(fx, p.y + 1.4, fz); }
     // Reduced motion: a steady flame.
     l.light.intensity = (CALM() ? 5 : 5 + Math.sin(l.t * 23) * 0.6 + Math.sin(l.t * 7.3) * 0.9) * (0.3 + 0.7 * grow);
   }

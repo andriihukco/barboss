@@ -210,6 +210,16 @@ export class Sim {
     }
     if (this.prop) this.person.bones.RightHand.add(this.prop);
   }
+  /** Something small in the right hand, upright in the fingers (a lighter: its flame up). The hand bone's own frame: fingers along -x, palm towards -y, thumb towards +z. */
+  private handItem: THREE.Object3D | null = null;
+  holdItem(item: THREE.Object3D | null): void {
+    this.handItem?.removeFromParent(); this.handItem = item;
+    if (!item) return;
+    const f = 1 / this.person.fit;
+    item.scale.setScalar(1.3 * f); item.position.set(-0.045 * f, -0.03 * f, 0.01 * f);
+    item.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)));
+    this.person.bones.RightHand.add(item);
+  }
   /** The glass in the left hand: upright along the thumb, the palm against its side, the fingers round it (the hand shapes itself to it: hands.ts). */
   holdGlass(what: Beverage | null): void {
     this.glassProp?.removeFromParent(); this.glassProp = null; this.glass = what; this.glassInfo = null;
