@@ -99,7 +99,20 @@
 @media (max-width: 560px) { .raid-top { top: calc(env(safe-area-inset-top) + 64px); left: 12px; transform: none; align-items: flex-start; } }
 .raid-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .raid-warn { --c: 8px; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 10px; border-radius: 0; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); background: linear-gradient(135deg, #fffdf8 0 50%, #f7f1e7 50%); box-shadow: inset 0 0 0 3px var(--color-cherry); color: var(--color-wood); font-size: 14px; font-weight: 800; white-space: nowrap; }
-.raid-feed { position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 112px); z-index: var(--layer-popover); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0; padding: 0; list-style: none; pointer-events: none; max-width: min(260px, 60vw); }
+.raid-feed { position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 206px); z-index: var(--layer-popover); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0; padding: 0; list-style: none; pointer-events: none; max-width: min(260px, 60vw); }
 .raid-feed li { --c: 6px; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px 0 6px; border-radius: 0; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); background: linear-gradient(135deg, #fffdf8 0 50%, #f1e9da 50%); box-shadow: inset 0 0 0 2px var(--raid-ink); color: var(--color-wood); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .raid-feed li.is-you { box-shadow: inset 0 0 0 3px var(--color-cherry); }
 .raid-feed li b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+
+/* The minimap, top right, and the team's bars, left; the kill feed goes under the map. */
+.rk-map { --c: 10px; position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 62px); z-index: var(--layer-popover); width: 132px; height: 132px; padding: 6px; pointer-events: none; border-radius: 0; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); background: #efebe4; box-shadow: inset 0 0 0 2px var(--raid-ink); display: grid; place-items: center; }
+.rk-map.is-out { box-shadow: inset 0 0 0 3px var(--color-cherry); }
+.rk-map.is-loading .rk-spin { width: 28px; height: 28px; }
+.raid-mates { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 62px); z-index: var(--layer-popover); display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+@media (max-width: 560px) { .raid-mates { top: calc(env(safe-area-inset-top) + 190px); } }
+.rk-mate { --c: 6px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'n h' 't t'; gap: 0 8px; align-items: center; width: 140px; padding: 3px 10px 5px; border-radius: 0; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); background: linear-gradient(135deg, #fffdf8 0 50%, #f1e9da 50%); box-shadow: inset 0 0 0 2px var(--raid-ink); color: var(--color-wood); font-size: 13px; }
+.rk-mate b { grid-area: n; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-mate small { grid-area: h; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rk-mate .rk-track { grid-area: t; height: 6px; }
+.rk-mate.is-low { box-shadow: inset 0 0 0 3px var(--color-cherry); }
+.rk-mate.is-low .rk-fill { background: var(--raid-hp-low); }

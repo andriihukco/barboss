@@ -440,6 +440,21 @@ test('every body that falls is announced to the whole raid, with the killer when
   assert.equal(a.got.filter((g: Any) => g.t === 'rx').length, 1);
 });
 
+test('a snapshot tells a body where it stands and shows its living teammates (with health), never the other team', () => {
+  const { b, a, c, A, game } = duel(true);
+  b.step(300); a.say({ t: 'rf', yaw: 0 });
+  game.snapshot(A);
+  const rw = a.last('rw');
+  assert.equal(typeof rw.x, 'number'); assert.equal(typeof rw.z, 'number');
+  assert.equal(rw.mates.length, 1); assert.equal(rw.mates[0][0], 'c'); assert.equal(rw.mates[0][1], 'c'); assert.equal(rw.mates[0][2], 100);
+  const other = duel(false); other.game.snapshot(other.A);
+  assert.deepEqual(other.a.last('rw').mates, [], 'an enemy is not a teammate');
+  // A fallen teammate drops off the list.
+  (game as Any).hurt(game.seats.get('c')!, 999, b.now(), null, 'storm');
+  game.snapshot(A);
+  assert.deepEqual(a.last('rw').mates, []); void c;
+});
+
 test('the storm and monsters fell a body without a killer; the others are told, but not as «you»', () => {
   const { b, a, c, C, game } = duel();
   (game as Any).hurt(C, 999, b.now(), null, 'storm');

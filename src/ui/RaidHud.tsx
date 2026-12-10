@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RAID, WEAPONS, type WeaponId } from '../game/raid/rules';
+import type { Mate } from './RaidMap';
 import { Bar, Chip, IconButton, Slot } from './RaidKit';
 import { RaidIcon, type RaidIconName } from './RaidIcons';
 import './raid.css';
@@ -7,7 +8,7 @@ import './raid.css';
 export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
 /** What the panel shows: the body as the server last said it. */
 export interface RaidView {
-  hp: number; left: number; scrap: number; kills: number; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
+  hp: number; left: number; scrap: number; kills: number; /** Where the body stands, and its living teammates. */ x: number; z: number; mates: Mate[]; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
   /** The player owns the shotgun, so there is something to switch to. */ shotgun: boolean; reloading: boolean; healing: boolean;
   /** Standing in the storm. */ out: boolean; /** Progress of the exit plate, 0 to 1. */ exit: number;
 }
