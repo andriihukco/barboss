@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY, WC } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_HALL, WC } from '../game/layout';
 import { FLOOR_HEIGHT, coilAxis, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T, Z0 } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
@@ -94,6 +94,8 @@ export class Stage {
   stairs: Flight | null = null;
   private stairShot = new THREE.Vector3();
   private stairCam = new THREE.Vector3();
+  /** Which way along a coil the hero is going: 1 up its treads (the lens behind them), -1 down them (the lens behind the other way). */
+  stairDir: 1 | -1 = 1;
   private stairsFresh = true;
   /** In Задзеркалля: the fog closes in and takes the colour of the room; the lens stops at the rooms' real walls. */
   maze: { fog: THREE.Color } | null = null;
@@ -237,7 +239,15 @@ export class Stage {
     const at = (z: number, x: number) => t.x + d.x * ((z - t.z) / d.z) > x, gap = (b: { door: [number, number]; h: number }) => at(-WALL, b.door[0] + 0.15) && !at(-WALL, b.door[1] - 0.15) && t.y + d.y * ((-WALL - t.z) / d.z) < b.h - 0.15;
     // The rear corridor and the lounge: a plain box around the camera.
     // The stair bay off the corridor: the corridor and the bay together, the bay's back wall closing the south.
-    if (t.z >= LOOP.corridor.z1 && t.z < STAIR_BAY.z1 && t.x > STAIR_BAY.x0 && t.x < STAIR_BAY.x1) return Math.max(0.25, Math.min(max, hit(t.x, d.x, STAIR_BAY.x0 + 0.2, STAIR_BAY.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, LOOP.corridor.z0 + 0.2, STAIR_BAY.z1 - 0.2)));
+    // The stair hall behind the corridor: its own box, with the doorway back into the corridor the only gap in its south wall.
+    if (t.z < STAIR_HALL.wallZ - 0.05 && t.x > STAIR_HALL.x0 && t.x < STAIR_HALL.x1) {
+      const H = STAIR_HALL, cross = d.z > 1e-4 ? (H.wallZ - t.z) / d.z : Infinity, cx = t.x + d.x * cross, cy = t.y + d.y * cross, through = cx > H.door[0] + 0.2 && cx < H.door[1] - 0.2 && cy < 2.3;
+      let q = Math.min(max, hit(t.x, d.x, H.x0 + 0.25, H.x1 - 0.25), hit(t.y, d.y, 0.25, 4.5), d.z < 0 ? (H.z0 + 0.25 - t.z) / d.z : Infinity);
+      if (d.z > 0) q = Math.min(q, through ? (LOOP.corridor.z1 - 0.2 - t.z) / d.z : (H.wallZ - 0.3 - t.z) / d.z);
+      // Out through the doorway the lens stays under the corridor's lower ceiling.
+      if (through && d.y > 1e-4) q = Math.min(q, (2.45 - t.y) / d.y);
+      return Math.max(0.25, q);
+    }
     const zone = t.z < LOOP.corridor.z1 ? LOOP.corridor : t.x > LOOP.lounge.x0 && t.z < LOOP.lounge.z1 ? LOOP.lounge : t.x > WC.x0 && t.x < WC.x1 && t.z < WC.z1 ? WC : null;
     if (zone) return Math.max(0.25, Math.min(max, hit(t.x, d.x, zone.x0 + 0.2, zone.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, zone.z0 + 0.2, zone.z1 - 0.2)));
     const back = BACKROOMS.find((b) => (t.z < -WALL ? t.x > b.x0 && t.x < b.x1 : t.z < -HALF_D + 0.4 && t.x > b.door[0] && t.x < b.door[1]));
@@ -315,9 +325,14 @@ export class Stage {
       const f = this.stairs;
       if (f) {
         // A coil leaves the bay behind the wall: from there the lens hangs by the axis, above the hero, and turns with them.
-        const ax = coilAxis(f), inside = !!ax && p.z < f.foot - 1.6;
-        const to = inside ? this.stairShot.set(ax.x - (p.z - ax.z) * 0.4, p.y + 1.1, ax.z + (p.x - ax.x) * 0.4) : this.stairShot.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
-        if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 5 : 20, dt));
+        const ax = coilAxis(f), inside = !!ax;
+        let to = this.stairShot;
+        if (inside) {
+          // Round a coil the lens follows a little behind the hero, above them and out from the pillar, so the treads and the way ahead are in view.
+          const rx = p.x - ax.x, rz = p.z - ax.z, rn = Math.hypot(rx, rz) || 1, side = f.coil!.side, cx = rz / rn, sx = (side * rx) / rn, tx = side * cx, tz = -sx;
+          to.set(p.x - this.stairDir * tx * 2.4 + (rx / rn) * 0.9, p.y + 1.7, p.z - this.stairDir * tz * 2.4 + (rz / rn) * 0.9);
+        } else to.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? -10.3 : -10.8);
+        if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 14 : 20, dt));
         this.camera.position.copy(this.stairCam);
       } else this.stairsFresh = true;
       this.camera.lookAt(this.target);

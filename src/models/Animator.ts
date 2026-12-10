@@ -3,7 +3,7 @@ import { SIP_SECONDS, sipClock, sipTilt, smokeBlow, smokeDraw } from './gesture'
 import type { Pack } from './pack';
 import type { Person } from './Person';
 
-export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke', 'sip', 'light', 'cough'] as const;
+export const POSES = ['idle', 'walk', 'run', 'talk', 'drink', 'smoke', 'dance', 'mix', 'wave', 'wash', 'sing', 'play', 'cheer', 'cig', 'puff', 'ash', 'flick', 'bin', 'clap', 'laugh', 'shrug', 'think', 'facepalm', 'sad', 'bow', 'salute', 'scoop', 'throw', 'phone', 'stroke', 'sip', 'light', 'cough', 'aim'] as const;
 export type Pose = (typeof POSES)[number];
 type Rot = [x: number, y: number, z: number];
 const e = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = Math.sin;
@@ -79,6 +79,8 @@ export function overlay(pose: Pose, t: number, seated: boolean): Record<string, 
   else if (pose === 'light') { o.RightArm = [-0.76, 0, 1.12]; o.RightForeArm = [0, 2.15, 0]; o.Head = [0.12, 0, 0]; }
   // A cough: bent forward in jerks, the free fist to the mouth, the cigarette held away at the side.
   else if (pose === 'cough') { const k = Math.abs(s(t * 13)) * (t < 1.4 ? 1 : 0); o.Spine = [0.16 + k * 0.14, 0, 0]; o.Head = [0.22 + k * 0.16, 0, 0]; o.LeftArm = [-0.95, 0, -1.0]; o.LeftForeArm = [0, -2.3, 0]; o.RightArm = [-0.3, 0, 1.22]; o.RightForeArm = [0, 1.5, 0]; }
+  // A weapon raised in both hands, the right arm straight ahead and the left under it, the head level.
+  else if (pose === 'aim') { o.RightArm = [-1.42, 0, 0.3]; o.RightForeArm = [0, 0.25, 0]; o.LeftArm = [-1.42, 0, -0.3]; o.LeftForeArm = [0, -0.5, 0]; o.Head = [-0.06, 0, 0]; o.Spine = [-0.03, 0.12, 0]; }
   else if (pose === 'puff') { o.RightArm = [-0.76, 0, 1.12]; o.RightForeArm = [0, 2.15, 0]; o.Head = [-0.06, 0, 0]; }
   else if (pose === 'ash') { o.RightArm = [-0.5, 0, 1.12]; o.RightForeArm = [0, 0.8 + s(t * 24) * 0.14, 0]; o.Head = [0.22, 0, 0]; }
   else if (pose === 'flick') { o.RightArm = [-1.25, 0, 1.15]; o.RightForeArm = [0, 0.25, 0]; }

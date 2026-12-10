@@ -415,6 +415,13 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         me: uid === me.uid,
       };
     }
+    if (path === '/api/hall-of-fame') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      const me = await who(req);
+      if (!me?.uid) throw new Refuse(401, 'no_auth');
+      const { rows } = await db.query('select public.hall_of_fame() r');
+      return rows[0]?.r ?? [];
+    }
     if (path === '/api/guests') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       const me = await who(req);

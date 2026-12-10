@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LATER = ['Admin-', 'raid-', 'arena-', 'RaidHud-', 'RaidLobby-', 'rules-', 'bench-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-', 'corridordecor-', 'stairshaft-', 'Cameras-', 'Telly-', 'pump-', 'prepare-', 'goods-', 'Shift-', 'DrinkMenu-', 'menuSections-', 'Shop-', 'Vending-', 'Pharmacy-', 'Zoo-', 'Atm-', 'Dishwash-', 'BoardPlay-', 'Preview-', 'Company-', 'PuzzlePlay-', 'Party-'];
+const LATER = ['Admin-', 'raid-', 'arena-', 'RaidHud-', 'RaidLobby-', 'rules-', 'bench-', 'mazeworld-', 'MazeHud-', 'mirror-', 'Piano-', 'hand-', 'viewhand-', 'drinkHand-', 'shades-', 'heaven-', 'busride-', 'stairdecor-', 'raidmodels-', 'heldHand-', 'bareHands-', 'weaponHand-', 'bombHand-', 'corridordecor-', 'stairshaft-', 'hallframes-', 'Cameras-', 'Telly-', 'pump-', 'prepare-', 'goods-', 'Shift-', 'DrinkMenu-', 'menuSections-', 'Shop-', 'Vending-', 'Pharmacy-', 'Zoo-', 'Atm-', 'Dishwash-', 'BoardPlay-', 'Preview-', 'Company-', 'PuzzlePlay-', 'Party-'];
 const limit = Number(process.argv[2] ?? 560), dir = 'dist/assets';
 let files;
 try { files = readdirSync(dir).filter((f) => f.endsWith('.js')); } catch { console.error('Build first: npm run build'); process.exit(2); }

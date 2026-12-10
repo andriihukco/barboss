@@ -18,6 +18,7 @@ import type { HandShape } from '../models/hands';
 import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
+import type { WeaponId } from '../game/raid/rules';
 import { vehicle } from './snowmobile';
 import { blob, caption, nameTag, voiceBubble, type Av } from './textures';
 import { calm, emoteMaterial } from './emotes';
@@ -99,7 +100,9 @@ export class Sim {
   get busy() { return this.moving || this.timer > 0 || !!this.stairs || !!this.stair; }
   /** Walking the stairs: a way of points that each have their own height, and what to do at its end. */
   private stairs: { way: StairPoint[]; done: () => void } | null = null;
-  get climbing(): boolean { return !!this.stairs; }
+  get climbing(): boolean { return !!this.stairs || this.railed; }
+  /** Set while the hero is steered along a coil of stairs by the engine. */
+  railed = false;
   /** Walks up or down the stairs step by step; `done` runs on the last point. */
   climb(way: StairPoint[], done: () => void): void { this.path = []; this.arrive = null; this.stairs = { way: [...way], done }; }
   /** Stops a walk on the stairs where it is, without running its end. */
@@ -210,6 +213,47 @@ export class Sim {
     }
     if (this.prop) this.person.bones.RightHand.add(this.prop);
   }
+  /** Something small in the right hand, upright in the fingers (a lighter: its flame up). The hand bone's own frame: fingers along -x, palm towards -y, thumb towards +z. */
+  private handItem: THREE.Object3D | null = null;
+  holdItem(item: THREE.Object3D | null): void {
+    this.handItem?.removeFromParent(); this.handItem = item;
+    if (!item) { if (!this.prop) this.gripInfo = null; return; }
+    // Held like a small phone: upright in the palm, the fingers curled round it, its flame or top out past the thumb. In the hand bone's frame
+    // the item's up is the thumb side (+z), its front faces away from the palm (+y).
+    const f = 1 / this.person.fit;
+    item.scale.setScalar(1.15 * f); item.position.set(-0.07 * f, -0.034 * f, 0.03 * f);
+    item.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+    this.person.bones.RightHand.add(item); this.gripInfo = { kind: 'phone' };
+  }
+  /** A raid weapon in the hands (third person): the grip of a fist on its handle, the barrel along the arm; null puts it away. */
+  weapon: WeaponId | null = null;
+  private gun: THREE.Object3D | null = null;
+  private kickT = 1;
+  /** A shot: the weapon kicks back for a moment. */
+  kick(): void { this.kickT = 0; }
+  holdWeapon(w: WeaponId | null): void {
+    if (w === this.weapon && (this.gun || !w)) return;
+    this.gun?.removeFromParent(); this.gun = null; this.weapon = w;
+    if (!w) return;
+    // Loaded on first use: the weapon models belong to the raid, not to the first screen.
+    void import('./raidmodels').then(async ({ model }) => {
+      const m = await model(w, w === 'pistol' ? 0.2 : 0.7);
+      if (!m || this.weapon !== w) return;
+      // The model's muzzle faces +z with its middle at the origin; in the hand bone's frame (fingers -x, palm -y, thumb +z) the barrel runs along -x,
+      // the top of the weapon along the thumb. Its handle (below and behind the middle) goes into the palm.
+      m.root.rotation.y = Math.PI;
+      const g = new THREE.Group(); g.add(m.root);
+      const box = new THREE.Box3().setFromObject(m.root); m.root.position.y -= box.getCenter(new THREE.Vector3()).y;
+      const f = 1 / this.person.fit;
+      g.scale.setScalar(f);
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
+      const grip = w === 'pistol' ? new THREE.Vector3(0.025, -0.04, 0.07) : new THREE.Vector3(0.01, -0.05, 0.1), palm = new THREE.Vector3(-0.05, -0.03, 0);
+      g.position.copy(palm).sub(grip.applyQuaternion(g.quaternion)).multiplyScalar(1);
+      g.position.multiplyScalar(f);
+      this.gun = g; this.gunHome = g.position.clone(); this.person.bones.RightHand.add(g);
+    });
+  }
+  private gunHome = new THREE.Vector3();
   /** The glass in the left hand: upright along the thumb, the palm against its side, the fingers round it (the hand shapes itself to it: hands.ts). */
   holdGlass(what: Beverage | null): void {
     this.glassProp?.removeFromParent(); this.glassProp = null; this.glass = what; this.glassInfo = null;
@@ -278,6 +322,8 @@ export class Sim {
       }
       this.animator.pose = 'walk';
       if (!way.length) { this.animator.pose = 'idle'; this.pace = 0; const f = this.stairs.done; this.stairs = null; f(); }
+    } else if (this.railed) {
+      // On a coil of stairs the engine puts the hero on the way and sets the pose.
     } else if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
       // Pick up speed, and slow down before the end of the way.
@@ -304,6 +350,7 @@ export class Sim {
       const step = this.skipped;
       this.animator.update(step, this.bike ? vehicle().seat : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
       this.hands.update(this.person, step, this.animator.pose, this.animator.time, this.animator.began, this.animator.seated, this.bike ? null : this.gripInfo, this.bike ? null : this.glassInfo);
+      if (this.gun && this.kickT < 1) { this.kickT = Math.min(1, this.kickT + step / 0.18); const k = Math.sin(this.kickT * Math.PI); this.gun.position.set(this.gunHome.x + k * 0.03 / this.person.fit, this.gunHome.y, this.gunHome.z - k * 0.01 / this.person.fit); }
       const [r, l] = this.shapes();
       this.person.hands.set('Right', r); this.person.hands.set('Left', l); this.person.hands.update(step);
       if (this.petAt && this.animator.pose === 'stroke') {
@@ -326,8 +373,9 @@ export class Sim {
   /** What each hand's fingers do now: round what it holds, or the shape of the gesture. */
   private shapes(): [HandShape, HandShape] {
     const pose = this.animator.pose, h = this.holding, glass = !!this.glass;
-    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
-    const free = !h;
+    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' || (!h && this.handItem) ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
+    if (this.weapon && pose === 'aim') { return ['fist', glass ? l : this.weapon === 'shotgun' ? 'cup' : 'fist']; }
+    const free = !h && !this.handItem;
     const both = (s: HandShape) => { if (free) r = s; if (!glass) l = s; };
     if (this.bike) both('fist');
     else if (this.keyboard?.active && this.seat) both('cup');
