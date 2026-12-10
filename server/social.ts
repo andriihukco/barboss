@@ -1,4 +1,4 @@
-import { nickProblem } from '../src/game/names';
+import { isRude, nickProblem } from '../src/game/names';
 import { reviewProblem } from '../src/game/guestbook';
 import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
@@ -21,6 +21,8 @@ const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' 
 /** Checks and completes what a browser asked for, before the database does it. */
 export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
   if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
+  // Hobbies the player wrote himself (`~Текст`) are public text: the form is checked in the database, rude words here.
+  if (fn === 'save_profile_details' && Array.isArray(args.hobbies) && args.hobbies.some((h) => typeof h === 'string' && h.startsWith('~') && isRude(h.slice(1)))) throw refuse('bad_profile_hobbies');
   if (fn === 'claim_reward' && !BROWSER_PAID.has(args.kind)) throw refuse('no_reward');
   if (fn === 'buy_cart') {
     // No more kinds of thing in one cart than the shop has.
