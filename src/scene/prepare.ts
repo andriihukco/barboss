@@ -4,6 +4,7 @@ import { COUNTER, KEEPER } from '../game/layout';
 import type { NavGrid } from '../game/logic';
 import { clack, knock } from '../ui/sound';
 import { GLASS_SCALE, glassMesh, setLevel } from './glass';
+import { tier } from './quality';
 import type { Sim } from './Sim';
 
 /** The barman makes an order where it can be seen: he walks to what it comes from and the glass fills on the counter. Loaded after the first screen. */
@@ -18,10 +19,11 @@ export const STATION: Record<Kind, { x: number; tool: Tool; press?: number }> = 
 const EDGE = -3.24, SPOUT = COUNTER + 0.3, POUR = 2.2, MIX = 1.2, PRESS = 0.9, WALK_AT_MOST = 2.5;
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const STEEL = new Set(['#cfd6dc', '#aeb8c0']);
 const mats = new Map<string, THREE.Material>();
 const mat = (color: string): THREE.Material => {
   let m = mats.get(color);
-  if (!m) mats.set(color, (m = new THREE.MeshLambertMaterial({ color, flatShading: true })));
+  if (!m) mats.set(color, (m = STEEL.has(color) && tier() === 'high' ? new THREE.MeshStandardMaterial({ color, flatShading: true, metalness: 0.8, roughness: 0.3 }) : new THREE.MeshLambertMaterial({ color, flatShading: true })));
   return m;
 };
 const part = (g: THREE.BufferGeometry, color: string, x = 0, y = 0, z = 0): THREE.Mesh => { const m = new THREE.Mesh(g, mat(color)); m.position.set(x, y, z); return m; };
