@@ -1,5 +1,6 @@
 import type { RaidEnd, RaidLobbyMsg, RaidNote, RaidSnap } from './game/raid/net';
 import type { LobbyView } from './ui/RaidLobby';
+import { HallProfile } from './ui/HallProfile';
 import type { BenchItem, RaidGear } from './game/raid/bench';
 import { RAID_ITEM_NAMES } from './game/raid/names';
 import type { RaidResultView, RaidView } from './ui/RaidHud';
@@ -646,7 +647,8 @@ export default function App() {
   // The raid's panel: the body as the server last said it, and how the raid ended (the card; the pay lands in the wallet).
   const [raidView, setRaidView] = useState<RaidView | null>(null), [raidEnd, setRaidEnd] = useState<RaidResultView | null>(null);
   // The raid lobby: the team and the queue as the server last said it (null while raids are off), and whether the sheet is open.
-  const [lobby, setLobby] = useState<LobbyView | null>(null), [lobbyOpen, setLobbyOpen] = useState(false), [atRaidDoor, setAtRaidDoor] = useState(false);
+  const [lobby, setLobby] = useState<LobbyView | null>(null), [lobbyOpen, setLobbyOpen] = useState(false), [atRaidDoor, setAtRaidDoor] = useState(false), [legend, setLegend] = useState<string | null>(null);
+  useEffect(() => { const on = (e: Event) => setLegend((e as CustomEvent<string | null>).detail); addEventListener('bb-hall-near', on); return () => removeEventListener('bb-hall-near', on); }, []);
   useEffect(() => { const on = (e: Event) => setAtRaidDoor((e as CustomEvent<boolean>).detail); addEventListener('bb-raid-door', on); return () => removeEventListener('bb-raid-door', on); }, []);
   // The workbench: asked for when the lobby opens; the server decides every purchase.
   const [bench, setBench] = useState<{ scrap: number; gear: RaidGear } | null>(null), [benchBusy, setBenchBusy] = useState<BenchItem | null>(null), [benchErr, setBenchErr] = useState<string | null>(null);
@@ -795,6 +797,7 @@ export default function App() {
       {open?.type === 'piano' && <Suspense fallback={null}><Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} /></Suspense>}
       {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} musicVol={mix.music} onMusicVol={(v) => mixer.set({ music: v })} admin={isAdmin ? hallSound : undefined} />}
+      {legend && playing && !playerCard && <HallProfile nick={legend} onOpen={() => void showPlayerCard({ nick: legend })} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
         friend={playerCard.simId && !playerCard.profile?.me ? { busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend } : undefined}
         sound={playerCard.profile && playerCard.simId && !playerCard.profile.me ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}

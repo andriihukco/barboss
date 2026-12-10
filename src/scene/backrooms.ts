@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLASSES } from '../game/content';
-import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SECURITY_DOOR, SINKS, STAFF_DOOR, STAIR_BAY, TV, WC, XMAS_TREES, type Backroom } from '../game/layout';
-import { FLIGHTS, FLIGHT_WIDTH } from '../game/flights';
+import { BACKROOMS, HALF_D, LOOP, LOUNGE_PROPS, SECURITY_DOOR, SINKS, STAFF_DOOR, STAIR_HALL, TV, WC, XMAS_TREES, type Backroom } from '../game/layout';
 import { THEME } from '../game/theme';
 import { christmasTree, lightString } from './christmas';
 import type { Pack } from '../models/pack';
@@ -148,24 +147,15 @@ export class Backrooms {
   private rear(pack: Pack): void {
     const { corridor: c, lounge: l, wallZ } = LOOP, H = 2.7, b = new Builder(pack, solidMaterial), L = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, cd = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2;
     // Floor and ceiling of the corridor, dark cloth walls, a warm strip of light every few metres.
-    // The floor is open over the DOWN flight to the cellar (x ± FLIGHT_WIDTH/2+0.02, from c.z0 to the flight's foot).
-    const fDown = FLIGHTS.find((f) => f.floor === 'ground' && f.to === 'basement')!;
-    const fUp = FLIGHTS.find((f) => f.floor === 'ground' && f.to === 'upper')!;
-    const hx0 = fDown.x - FLIGHT_WIDTH / 2 - 0.02, hx1 = fDown.x + FLIGHT_WIDTH / 2 + 0.02;
-    b.box('#82777f', hx0 - c.x0, 0.04, cd, (c.x0 + hx0) / 2, -0.02, cz);
-    b.box('#82777f', c.x1 - hx1, 0.04, cd, (hx1 + c.x1) / 2, -0.02, cz);
-    // South strip of floor between the flight foot and c.z1 (the section that is not open).
-    if (c.z1 - fDown.foot > 0.02) b.box('#82777f', hx1 - hx0, 0.04, c.z1 - fDown.foot, (hx0 + hx1) / 2, -0.02, (fDown.foot + c.z1) / 2);
+    b.box('#82777f', L, 0.04, cd, cx, -0.02, cz);
     // Ceiling is now closed — the flights enter through openings in the north wall, not through the ceiling.
     b.box('#5e5964', L, 0.08, cd, cx, H + 0.04, cz);
-    // North wall of the corridor: solid except for openings where both ground flights pass through.
-    // Each opening is FLIGHT_WIDTH + 0.1 wide and 2.3 m tall; a lintel fills above each opening.
-    const nz = c.z0 - 0.05, openH = 2.3, wallH = H;
-    const uw = FLIGHT_WIDTH + 0.1, dw = FLIGHT_WIDTH + 0.1;
-    const ux0 = fUp.x - uw / 2, ux1 = fUp.x + uw / 2, dx0 = fDown.x - dw / 2, dx1 = fDown.x + dw / 2;
-    const nWall = (a: number, e: number, h = wallH, y0 = 0) => { if (e - a > 0.01) { b.box('#9488a0', e - a, h, 0.1, (a + e) / 2, y0 + h / 2, nz); b.box('#675d72', e - a, Math.min(1.1, h), 0.02, (a + e) / 2, y0 + Math.min(1.1, h) / 2, nz + 0.08); } };
-    nWall(c.x0, ux0); nWall(ux1, dx0); nWall(dx1, c.x1);
-    nWall(ux0, ux1, wallH - openH, openH); nWall(dx0, dx1, wallH - openH, openH);
+    // North wall of the corridor: solid except for the wide doorway into the stair hall, with a lintel and a gold frame.
+    const nz = c.z0 - 0.05, [d0x, d1x] = STAIR_HALL.door, openH = 2.5;
+    const nWall = (a: number, e: number, h = H, y0 = 0) => { if (e - a > 0.01) { b.box('#9488a0', e - a, h, 0.1, (a + e) / 2, y0 + h / 2, nz); b.box('#675d72', e - a, Math.min(1.1, h), 0.02, (a + e) / 2, y0 + Math.min(1.1, h) / 2, nz + 0.06); } };
+    nWall(c.x0, d0x); nWall(d1x, c.x1); nWall(d0x, d1x, H - openH, openH);
+    for (const x of [d0x, d1x]) b.box('#c79a4e', 0.1, openH, 0.16, x, openH / 2, nz);
+    b.box('#c79a4e', d1x - d0x + 0.1, 0.1, 0.16, (d0x + d1x) / 2, openH, nz);
     for (const x of [c.x0, c.x1]) b.box('#9488a0', 0.1, H, cd, x + (x === c.x0 ? -0.05 : 0.05), H / 2, cz);
     for (let x = c.x0 + 1.4; x < c.x1; x += 2.8) b.box('#ffd9a0', 0.9, 0.04, 0.12, x, H - 0.03, cz, true);
     // Wall to the rooms, with doorways into the games room and the lounge, and a plaque above each.
@@ -173,20 +163,16 @@ export class Backrooms {
     const [d0, d1] = LOOP.loungeBack;
     // (the games room builds its own back wall, with its doorway)
     const gx1 = BACKROOMS[0].x1;
-    wallPiece(gx1, STAIR_BAY.x0); wallPiece(STAIR_BAY.x1, d0); wallPiece(d1, c.x1);
-    // The stair bay: the wall steps back round the foot of the stairs. Same floor, paper and dado as the corridor, a rug where people
-    // stand to choose up or down, a warm strip over it; the signs and the glowing pad are the stairs' own.
-    { const { x0, x1, z1 } = STAIR_BAY, z0 = wallZ, bw = x1 - x0, bd = z1 - z0, bx = (x0 + x1) / 2, bz = (z0 + z1) / 2;
-      b.box('#82777f', bw, 0.04, bd + 0.05, bx, -0.02, bz - 0.025); b.box('#5e5964', bw + 0.2, 0.08, bd, bx, H + 0.04, bz);
-      for (const x of [x0 - 0.05, x1 + 0.05]) { b.box('#8f8399', 0.1, H, bd, x, H / 2, bz); b.box('#675d72', 0.02, 1.1, bd, x + (x < bx ? 0.06 : -0.06), 0.55, bz); }
-      b.box('#8f8399', bw + 0.2, H, 0.1, bx, H / 2, z1 + 0.05); b.box('#675d72', bw, 1.1, 0.02, bx, 0.55, z1 - 0.01);
-      for (const x of [x0 + 0.06, x1 - 0.06]) b.box(BRASS, 0.03, 0.04, bd, x, 1.12, bz);
-      b.box(BRASS, bw, 0.04, 0.03, bx, 1.12, z1 - 0.03);
-      b.box('#4a3550', bw - 0.6, 0.012, bd - 0.35, bx, 0.006, bz + 0.12);
-      b.box('#ffd9a0', 1.6, 0.04, 0.14, bx, H - 0.03, bz, true); }
+    wallPiece(gx1, d0); wallPiece(d1, c.x1);
     for (const [a, e] of [[d0, d1]]) { b.box('#8f8399', e - a, H - 2.2, 0.1, (a + e) / 2, (H + 2.2) / 2, wallZ - 0.05); for (const x of [a, e]) b.box('#8b6a48', 0.07, 2.2, 0.14, x, 1.1, wallZ - 0.05); }
     // Crates and a cable drum along the south wall, so the corridor is not an empty tube.
     for (const [x, w] of [[-10.2, 0.7], [-3.5, 0.9], [2.6, 0.6], [7.8, 0.8]] as const) { b.box('#6b4a30', w, 0.5, 0.5, x, 0.25, c.z0 + 0.35); b.box('#7a5638', w - 0.1, 0.4, 0.44, x + 0.03, 0.7, c.z0 + 0.36); }
+    // The corridor dressed like the passage: a runner, brass rails over the dado, cornices, wall lamps and small frames, so it reads as a hallway and not a tube.
+    b.box('#4a3550', L - 2, 0.012, 1.0, cx, 0.006, cz); b.box('#c9a05a', L - 2, 0.014, 0.04, cx, 0.007, cz - 0.52); b.box('#c9a05a', L - 2, 0.014, 0.04, cx, 0.007, cz + 0.52);
+    for (const [a, e] of [[c.x0, d0x - 0.1], [d1x + 0.1, c.x1]]) { b.box(BRASS, e - a, 0.04, 0.03, (a + e) / 2, 1.12, c.z0 + 0.04); b.box('#4a4452', e - a, 0.07, 0.04, (a + e) / 2, 0.035, c.z0 + 0.04); }
+    b.box('#5e5964', L, 0.09, 0.09, cx, H - 0.045, c.z0 + 0.05); b.box('#5e5964', L, 0.09, 0.09, cx, H - 0.045, c.z1 - 0.05);
+    for (const x of [-11, -8, -5, 5, 8, 11]) sconce(b, 'x', x, 1.75, c.z0 + 0.02, 1);
+    for (const x of [-11.5, -8.5, -5.5, 4.5, 7.5, 10.5]) { b.box(BRASS, 0.5, 0.4, 0.04, x, 1.55, c.z1 - 0.05); b.box('#d8c9a8', 0.42, 0.32, 0.02, x, 1.55, c.z1 - 0.08); b.box('#6f8f76', 0.34, 0.1, 0.02, x, 1.46, c.z1 - 0.085); b.box('#9fb7c9', 0.34, 0.16, 0.02, x, 1.62, c.z1 - 0.085); }
     // The lounge: carpet, panelled walls, a strip light, and a pass-through in the wall to the passage.
     const w = l.x1 - l.x0, d = l.z1 - l.z0, mx = (l.x0 + l.x1) / 2, mz = (l.z0 + l.z1) / 2, [p0, p1] = LOOP.passageSide;
     b.box('#5b3a56', w, 0.04, d, mx, -0.02, mz); b.box('#3a2639', w - 0.8, 0.012, d - 0.8, mx, 0.005, mz); b.box('#2a2030', w, 0.08, d, mx, l.h + 0.04, mz);

@@ -99,7 +99,9 @@ export class Sim {
   get busy() { return this.moving || this.timer > 0 || !!this.stairs || !!this.stair; }
   /** Walking the stairs: a way of points that each have their own height, and what to do at its end. */
   private stairs: { way: StairPoint[]; done: () => void } | null = null;
-  get climbing(): boolean { return !!this.stairs; }
+  get climbing(): boolean { return !!this.stairs || this.railed; }
+  /** Set while the hero is steered along a coil of stairs by the engine. */
+  railed = false;
   /** Walks up or down the stairs step by step; `done` runs on the last point. */
   climb(way: StairPoint[], done: () => void): void { this.path = []; this.arrive = null; this.stairs = { way: [...way], done }; }
   /** Stops a walk on the stairs where it is, without running its end. */
@@ -210,6 +212,18 @@ export class Sim {
     }
     if (this.prop) this.person.bones.RightHand.add(this.prop);
   }
+  /** Something small in the right hand, upright in the fingers (a lighter: its flame up). The hand bone's own frame: fingers along -x, palm towards -y, thumb towards +z. */
+  private handItem: THREE.Object3D | null = null;
+  holdItem(item: THREE.Object3D | null): void {
+    this.handItem?.removeFromParent(); this.handItem = item;
+    if (!item) { if (!this.prop) this.gripInfo = null; return; }
+    // Held like a small phone: upright in the palm, the fingers curled round it, its flame or top out past the thumb. In the hand bone's frame
+    // the item's up is the thumb side (+z), its front faces away from the palm (+y).
+    const f = 1 / this.person.fit;
+    item.scale.setScalar(1.15 * f); item.position.set(-0.07 * f, -0.034 * f, 0.03 * f);
+    item.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+    this.person.bones.RightHand.add(item); this.gripInfo = { kind: 'phone' };
+  }
   /** The glass in the left hand: upright along the thumb, the palm against its side, the fingers round it (the hand shapes itself to it: hands.ts). */
   holdGlass(what: Beverage | null): void {
     this.glassProp?.removeFromParent(); this.glassProp = null; this.glass = what; this.glassInfo = null;
@@ -278,6 +292,8 @@ export class Sim {
       }
       this.animator.pose = 'walk';
       if (!way.length) { this.animator.pose = 'idle'; this.pace = 0; const f = this.stairs.done; this.stairs = null; f(); }
+    } else if (this.railed) {
+      // On a coil of stairs the engine puts the hero on the way and sets the pose.
     } else if (this.path.length && this.held) { this.animator.pose = 'idle'; this.pace = 0; }
     else if (this.path.length) {
       // Pick up speed, and slow down before the end of the way.
@@ -326,8 +342,8 @@ export class Sim {
   /** What each hand's fingers do now: round what it holds, or the shape of the gesture. */
   private shapes(): [HandShape, HandShape] {
     const pose = this.animator.pose, h = this.holding, glass = !!this.glass;
-    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
-    const free = !h;
+    let r: HandShape = h === 'cig' || h === 'stick' || h === 'vape' ? 'cig' : h === 'phone' || (!h && this.handItem) ? 'phone' : h === 'snow' ? 'ball' : 'relaxed', l: HandShape = this.glass ? vesselShape(this.glass.glass) as HandShape : 'relaxed';
+    const free = !h && !this.handItem;
     const both = (s: HandShape) => { if (free) r = s; if (!glass) l = s; };
     if (this.bike) both('fist');
     else if (this.keyboard?.active && this.seat) both('cup');
