@@ -139,7 +139,7 @@ export function Telephone({ v, seat, names, sending, onMove }: { v: TelephoneVie
       <div className="tel">
         <p className="game-note" role="status">{v.phase === 'over' ? 'Усе показали' : `Ланцюжок ${(v.chain ?? 0) + 1} з ${v.chains}`}</p>
         <ol className="tel-film" aria-label="Як змінювалася фраза">{film.map((e, i) => <Frame key={`${v.chain}-${i}`} e={e} i={i} name={name(e.by)} live={v.phase === 'show' && i === film.length - 1} />)}</ol>
-        {v.phase === 'show' && seat === v.gone.indexOf(false) && <button className="btn btn-primary w-full" onClick={() => onMove({ do: 'next' })}>Далі</button>}
+        {v.phase === 'show' && seat === v.gone.indexOf(false) && <button className="btn btn-primary tel-go w-full" onClick={() => onMove({ do: 'next' })}>Далі</button>}
       </div>
     );
   }
@@ -152,7 +152,7 @@ export function Telephone({ v, seat, names, sending, onMove }: { v: TelephoneVie
       {v.sent ? <p className="tel-wait" role="status">Готово. Чекаємо на інших</p>
         : v.kind === 'draw' ? <Sketch strokes={strokes} onChange={setStrokes} off={sending} />
           : <input className="tel-text" value={text} maxLength={80} autoFocus onChange={(e) => setText(e.target.value)} aria-label={first ? 'Ваша фраза' : 'Що на малюнку'} placeholder={first ? 'Напишіть фразу, яку треба намалювати' : 'Опишіть малюнок'} />}
-      {!v.sent && <button className="btn btn-primary w-full" disabled={sending || (v.kind === 'write' && !text.trim())} onClick={() => give.current()}>Готово</button>}
+      {!v.sent && <button className="btn btn-primary tel-go w-full" disabled={sending || (v.kind === 'write' && !text.trim())} onClick={() => give.current()}>Готово</button>}
     </div>
   );
 }
