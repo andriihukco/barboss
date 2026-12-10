@@ -138,6 +138,8 @@ export class Engine {
     if (!kind && this.lighter.on) this.toggleLighter();
     this.hinted = '\u0000';
   }
+  /** The lighter can be taken out on every floor above or below the bar (the cellar needs it; upstairs it is just in the hand). */
+  private lighterHere(): boolean { return this.currentFloor !== 'ground'; }
   private toggleLighter(): void {
     const kind = this.lighterKind;
     if (!kind && !this.lighter.on) return;
@@ -998,7 +1000,7 @@ export class Engine {
     const f = this.hints?.focus, r = this.renderer.domElement.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
     if (nearStairs(this.player.pos, this.currentFloor)) return this.useStairs((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
     if (this.nearMirror()) return this.mirrorMenu((title, actions, run) => this.cb.onMenu({ x, y, title, actions, run }));
-    if (!f && this.currentFloor === 'basement') return this.toggleLighter();
+    if (!f && this.lighterHere()) return this.toggleLighter();
     if (!f) return;
     const menu = (title: string, actions: [string, string][], run: (id: string) => void) => this.cb.onMenu({ x, y, title, actions, run });
     if ('pet' in f) this.strokeCat();
@@ -1035,7 +1037,7 @@ export class Engine {
     // In front of a flight, on any floor: the stairs are the thing to use, and the hint says where they lead.
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
-    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const f = this.hints.focus, dark = this.lighterHere() && (this.currentFloor === 'basement' || !!this.lighterKind || this.lighter.on) && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     // The raid is entered in the cave at the foot of the cellar stairs only; the page shows its button while this is true.
     // Anywhere on the cellar side of the stair hall (the stairs themselves take over when somebody walks onto the first step).
     const pp = this.player.pos, atDoor = free && !this.riding && !this.climb && !this.passing && !this.raidOn && pp.x >= 1.4 && pp.x <= 6.4 && pp.z >= -21 && pp.z <= -14.9;
@@ -1760,7 +1762,7 @@ export class Engine {
     this.brew(dt);
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
-    const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.currentFloor === 'basement' && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
+    const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.lighterHere() && !this.passing); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
     this.pianoKeys.update(dt); this.player.update(dt); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));

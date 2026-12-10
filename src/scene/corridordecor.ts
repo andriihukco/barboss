@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COIL_HALF, FLIGHTS, FLIGHT_WIDTH, coilAxis } from '../game/flights';
-import { LOOP, STAIR_BAY, STAIR_HALL } from '../game/layout';
+import { LOOP, STAIR_HALL } from '../game/layout';
 import { spiderShape } from './stairdecor';
 
 const C = LOOP.corridor, ground = FLIGHTS.filter((f) => f.floor === 'ground');
@@ -27,16 +27,14 @@ function walkable(x: number, z: number, pad = 0): boolean {
   const ax = Math.abs(x);
   if (ground.some((f) => Math.abs(x - f.x) < FLIGHT_WIDTH / 2 + 0.1 - pad && z < f.foot + 0.05)) return false;
   const strip = ax >= 0.15 && ax <= 6.8 && z >= C.z0 + 0.1 + pad && z <= C.z1 - 0.1 - pad;
-  const bay = ax >= 0.15 && ax <= 1.7 - pad && z > C.z1 - 0.1 && z <= STAIR_BAY.z1 + 0.15;
-  return strip || bay;
+  return strip;
 }
 const corridor: Zone = {
   ok: walkable,
   at(side, r, wall) {
-    const bay = r() < 0.3;
-    const ax = bay ? 0.2 + r() * 1.5 : 0.2 + Math.pow(r(), 1.4) * 6.4;
-    let z = bay ? C.z1 + r() * (STAIR_BAY.z1 - C.z1 - 0.15) : C.z0 + 0.12 + r() * (C.z1 - C.z0 - 0.25);
-    if (!bay && wall > 0 && r() < wall) z = r() < 0.5 ? C.z0 + 0.2 + r() * 0.25 : C.z1 - 0.2 - r() * 0.25;
+    const ax = 0.2 + Math.pow(r(), 1.4) * 6.4;
+    let z = C.z0 + 0.12 + r() * (C.z1 - C.z0 - 0.25);
+    if (wall > 0 && r() < wall) z = r() < 0.5 ? C.z0 + 0.2 + r() * 0.25 : C.z1 - 0.2 - r() * 0.25;
     const x = side * ax;
     if (!walkable(x, z)) return null;
     const keep = ax < 2 ? 1 : Math.max(0.12, 1 - (ax - 2) / 5);
@@ -46,7 +44,7 @@ const corridor: Zone = {
   pool: (side) => (side < 0 ? [-2.6, -13.6, 3.2, 1] : [2.2, -13.5, 2.6, 0.9]),
   beams: (side) => (side < 0 ? [-1.2, -2.6, -4.0, -5.2] : []),
   fly: (r) => ({ cx: -0.8 - r() * 4.6, cz: -13.5 + r() * 1.3 }),
-  clamp: (x, z) => [x, Math.abs(x) > 1.85 ? Math.min(Math.max(z, C.z0 + 0.25), C.z1 - 0.15) : Math.min(Math.max(z, C.z0 + 0.25), STAIR_BAY.z1 + 0.3)],
+  clamp: (x, z) => [x, Math.min(Math.max(z, C.z0 + 0.25), C.z1 - 0.15)],
 };
 /** The stairwell upstairs (Haven's doorstep) and in the cellar (Hell's): three metres wide, the flight standing in its middle at the north end. */
 const WELL = { x0: -1.38, x1: 1.38, z0: -14.38, z1: -10.65 };

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_BAY, STAIR_HALL, WC } from '../game/layout';
+import { BACKROOMS, BAY, DOOR_X, nearEntry, HALF_D, LOOP, MAX_STAGE, PARK_PATCH, PARK_WEST, RIGHT, SING, FAR, STAIR_HALL, WC } from '../game/layout';
 import { FLOOR_HEIGHT, coilAxis, floorPlan, roomGridNow, type Flight, type InteriorFloor } from '../game/interior';
 import { CELL, DOOR, WALL as WALL_T, Z0 } from '../game/floor-layout';
 import { daylight, sunAt } from '../game/time';
@@ -238,7 +238,6 @@ export class Stage {
     const at = (z: number, x: number) => t.x + d.x * ((z - t.z) / d.z) > x, gap = (b: { door: [number, number]; h: number }) => at(-WALL, b.door[0] + 0.15) && !at(-WALL, b.door[1] - 0.15) && t.y + d.y * ((-WALL - t.z) / d.z) < b.h - 0.15;
     // The rear corridor and the lounge: a plain box around the camera.
     // The stair bay off the corridor: the corridor and the bay together, the bay's back wall closing the south.
-    if (t.z >= LOOP.corridor.z1 && t.z < STAIR_BAY.z1 && t.x > STAIR_BAY.x0 && t.x < STAIR_BAY.x1) return Math.max(0.25, Math.min(max, hit(t.x, d.x, STAIR_BAY.x0 + 0.2, STAIR_BAY.x1 - 0.2), hit(t.y, d.y, 0.25, 2.5), hit(t.z, d.z, LOOP.corridor.z0 + 0.2, STAIR_BAY.z1 - 0.2)));
     // The stair hall behind the corridor: its own box, with the doorway back into the corridor the only gap in its south wall.
     if (t.z < STAIR_HALL.wallZ - 0.05 && t.x > STAIR_HALL.x0 && t.x < STAIR_HALL.x1) {
       const H = STAIR_HALL, cross = d.z > 1e-4 ? (H.wallZ - t.z) / d.z : Infinity, cx = t.x + d.x * cross, cy = t.y + d.y * cross, through = cx > H.door[0] + 0.2 && cx < H.door[1] - 0.2 && cy < 2.3;
@@ -331,7 +330,7 @@ export class Stage {
           // Round a coil the lens follows a little behind the hero, above them and out from the pillar, so the treads and the way ahead are in view.
           const rx = p.x - ax.x, rz = p.z - ax.z, rn = Math.hypot(rx, rz) || 1, side = f.coil!.side, cx = rz / rn, sx = (side * rx) / rn, tx = side * cx, tz = -sx;
           to.set(p.x - this.stairDir * tx * 2.4 + (rx / rn) * 0.9, p.y + 1.7, p.z - this.stairDir * tz * 2.4 + (rz / rn) * 0.9);
-        } else to.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? STAIR_BAY.z1 - 0.3 : -10.8);
+        } else to.set(f.x * 0.55, FLOOR_HEIGHT[f.floor] + 2.2, f.floor === 'ground' ? -10.3 : -10.8);
         if (snap || this.stairsFresh) { this.stairCam.copy(to); this.stairsFresh = false; } else this.stairCam.lerp(to, damp(inside ? 14 : 20, dt));
         this.camera.position.copy(this.stairCam);
       } else this.stairsFresh = true;

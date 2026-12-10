@@ -53,10 +53,10 @@ test('nobody walks through a flight, its first step can be walked to, and the co
   assert.ok(Math.hypot(end.x - 5, end.z + 13.4) < 0.5, 'corridor west to east');
 });
 
-test('the corridor wall steps back into a bay in front of the stairs, and only there', () => {
+test('the corridor south wall is flat: nobody can stand south of it', () => {
   const ground = navForFloor('ground');
-  for (const [x, z] of [[-1.2, -11.5], [0, -11.5], [1.2, -11.5], [-1.2, -12.4], [1.2, -12.4]]) assert.ok(ground.isFree(x, z), `bay at ${x},${z}`);
-  for (const [x, z] of [[2.5, -12], [3, -11.5], [0, -9.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
+  for (const [x, z] of [[-1.2, -12.4], [1.2, -12.4], [-6, -13.7], [6, -13.7]]) assert.ok(ground.isFree(x, z), `corridor at ${x},${z}`);
+  for (const [x, z] of [[-1.2, -11.5], [0, -11.5], [1.2, -11.5], [2.5, -12], [3, -11.5], [0, -9.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
 });
 
 test('the ground stairs wind round a shaft: a long, even walk that never jumps', () => {

@@ -277,7 +277,7 @@ function walls(x0: number): Rect[] {
   }
   out.push(...gap(BACKROOMS[0].x0, BACKROOMS[0].x1, BACKROOMS[0].z, LOOP.gamesBack), vz(WC.z0, WC.z1, WC.x0));
   // The lounge and the corridor behind everything.
-  out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, STAIR_BAY.x0, LOOP.wallZ), hz(STAIR_BAY.x1, LOUNGE.x0, LOOP.wallZ), vz(LOOP.wallZ, STAIR_BAY.z1, STAIR_BAY.x0), vz(LOOP.wallZ, STAIR_BAY.z1, STAIR_BAY.x1), hz(STAIR_BAY.x0, STAIR_BAY.x1, STAIR_BAY.z1), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
+  out.push(vz(LOUNGE.z0, BACKROOMS[2].z, LOUNGE.x0), hz(LOUNGE.x0, LOUNGE.x1, -5.5), vz(LOUNGE.z0, -5.5, LOUNGE.x1), ...gap(LOUNGE.x0, LOUNGE.x1, LOUNGE.z0, LOOP.loungeBack), hz(-1.9, LOUNGE.x0, LOOP.wallZ), vz(LOOP.corridor.z0, LOOP.corridor.z1, LOOP.corridor.x0));
   // The stair hall: the corridor's back wall with one wide doorway, and the hall's three walls, with solid ground either side of it.
   const H = STAIR_HALL, hw = (a: number, b: number): Rect => ({ x: (a + b) / 2, z: H.wallZ, w: b - a, d: 0.12 });
   out.push(hw(x0, H.door[0]), hw(H.door[1], 13), { x: H.x0, z: (H.z0 + H.wallZ) / 2, w: 0.12, d: H.wallZ - H.z0 }, { x: H.x1, z: (H.z0 + H.wallZ) / 2, w: 0.12, d: H.wallZ - H.z0 }, { x: 0, z: H.z0, w: H.x1 - H.x0, d: 0.12 },

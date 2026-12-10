@@ -216,11 +216,13 @@ export class Sim {
   private handItem: THREE.Object3D | null = null;
   holdItem(item: THREE.Object3D | null): void {
     this.handItem?.removeFromParent(); this.handItem = item;
-    if (!item) return;
+    if (!item) { if (!this.prop) this.gripInfo = null; return; }
+    // Held like a small phone: upright in the palm, the fingers curled round it, its flame or top out past the thumb. In the hand bone's frame
+    // the item's up is the thumb side (+z), its front faces away from the palm (+y).
     const f = 1 / this.person.fit;
-    item.scale.setScalar(1.3 * f); item.position.set(-0.045 * f, -0.03 * f, 0.01 * f);
-    item.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)));
-    this.person.bones.RightHand.add(item);
+    item.scale.setScalar(1.15 * f); item.position.set(-0.07 * f, -0.034 * f, 0.012 * f);
+    item.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+    this.person.bones.RightHand.add(item); this.gripInfo = { kind: 'phone' };
   }
   /** The glass in the left hand: upright along the thumb, the palm against its side, the fingers round it (the hand shapes itself to it: hands.ts). */
   holdGlass(what: Beverage | null): void {
