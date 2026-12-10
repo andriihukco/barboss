@@ -34,3 +34,11 @@ export function searchPlaces(query: string, limit = 8): Place[] {
   const exact = starts.filter((r) => fold(r[1]) === q);
   return [...exact, ...starts.filter((r) => !exact.includes(r)), ...inside].slice(0, limit).map(make);
 }
+
+/** Where an oblast sits on the map: the settlements of it, the bigger ones counting more. */
+const centers = file.oblasts.map((name, o) => {
+  let w = 0, la = 0, lo = 0;
+  for (const r of file.places) if (r[2] === o) { const k = Math.sqrt(r[6] + 100); w += k; la += r[4] * k; lo += r[5] * k; }
+  return { name, lat: w ? la / w : 0, lon: w ? lo / w : 0 };
+});
+export const oblastCenter = (name: string): { lat: number; lon: number } | null => centers.find((c) => c.name === name) ?? null;

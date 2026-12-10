@@ -7,7 +7,10 @@ import { PROFESSIONS, asProfession, professionOf, professionPrice } from '../gam
 import type { Appearance, Gender } from '../models/look';
 import { Builder } from './Builder';
 import { Dice } from './Nick';
-import { PlaceField, type PlaceSearch } from './PlaceField';
+import { PlaceField, type PlaceHit, type PlaceSearch } from './PlaceField';
+import { UkraineMap } from './UkraineMap';
+import { usePlayerMap } from './usePlayerMap';
+import type { PlayerMap } from '../models/playerMap';
 import { PolyIcon } from './PolyIcons';
 import { Grabber, useSheet } from './Sheet';
 import { EarnList } from './Earn';
@@ -41,11 +44,18 @@ const Title = ({ children, hint }: { children: string; hint?: string }) => <div>
  * New players start with a bank (the wallet chip floats outside the card): ready outfits and pets can be bought right here, and a price that is too high says
  * so and opens the list of ways to earn.
  */
-export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, guessCity, searchPlaces, busy = false, step: first = 0, editor = false, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
+/** The little map under the city: where players are from, with the picked place marked. */
+function CityMap({ load, at }: { load: () => Promise<PlayerMap>; at: PlaceHit | null }) {
+  const [data, retry] = usePlayerMap(load);
+  return <UkraineMap key={at?.id ?? 0} compact data={data} mine={at ? { lat: at.lat, lon: at.lon, name: at.name } : null} zoom={at ? 2.5 : 1} onRetry={retry} />;
+}
+
+export function Onboard({ look, owned, wallet, ownNick, details, passport, telegram, email = null, onEmail, guessCity, searchPlaces, loadMap = () => Promise.resolve({ total: 0, pins: [], oblasts: [] }), busy = false, step: first = 0, editor = false, onChange, onDetails, onPassport, onStep, onBuy, onSheet, onDone }: {
+  /** Counts for the little map under the city (the server's /api/player-map). */ loadMap?: () => Promise<PlayerMap>;
   look: Appearance; owned: string[]; /** The bank, in hryvnias. */ wallet: number; ownNick: string | null; details: ProfileDetails; passport: Details; telegram?: TelegramProps; /** The linked e-mail, if any. */ email?: string | null; /** Told the address once it is saved, or null once it is taken off. */ onEmail?: (email: string | null) => void; /** Asks where this device is (a place of the list, or an empty city), to suggest it on the city step. */ guessCity?: () => Promise<{ city: string; place: number | null }>; /** The search of the city list (the server's, unless a story brings its own). */ searchPlaces?: PlaceSearch; busy?: boolean; step?: Step; /** Opens the editor of the look first (stories). */ editor?: boolean;
   onChange: (a: Appearance) => void; onDetails: (d: ProfileDetails) => void; onPassport: (p: Details) => void; onStep?: (s: Step) => void; onBuy?: (item: string) => void; /** Tells the scene how much of the screen height the sheet covers (0 to 1), so the hero is framed above it. */ onSheet?: (share: number) => void; onDone: () => void;
 }) {
-  const [step, setStep] = useState<Step>(first), [editing, setEditing] = useState(editor), [mine, setMine] = useState(''), [info, setInfo] = useState(false), [guessed, setGuessed] = useState<number | null>(null), asked = useRef(false), nick = useNickCheck(look.name, ownNick), panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), sheet = useSheet([40, 62, 88], 1);
+  const [step, setStep] = useState<Step>(first), [editing, setEditing] = useState(editor), [mine, setMine] = useState(''), [info, setInfo] = useState(false), [guessed, setGuessed] = useState<number | null>(null), [pickedAt, setPickedAt] = useState<PlaceHit | null>(null), asked = useRef(false), nick = useNickCheck(look.name, ownNick), panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), sheet = useSheet([40, 62, 88], 1);
   // The scene frames the hero in the strip above the sheet, whatever height the sheet has now (a step, a drag, a snap).
   useEffect(() => {
     const el = panel.current;
@@ -180,7 +190,8 @@ export function Onboard({ look, owned, wallet, ownNick, details, passport, teleg
                 <button type="button" className="btn btn-ghost !min-h-12 !w-11 !px-0" aria-label="Більше" onClick={() => patch({ age: Math.min(MAX_AGE, (passport.age ?? MIN_AGE - 1) + 1) })}>+</button>
               </span>
             </label>
-            <PlaceField passport={passport} onChange={onPassport} search={searchPlaces} />
+            <PlaceField passport={passport} onChange={onPassport} search={searchPlaces} onShown={setPickedAt} />
+            <CityMap load={loadMap} at={pickedAt} />
           </div>
           {passport.age !== null && (passport.age < MIN_AGE || passport.age > MAX_AGE) && <p className="-mt-1 text-xs font-bold text-cherry" role="alert">У бар пускають з {MIN_AGE} років (до {MAX_AGE}).</p>}
           {guessed !== null && passport.place === guessed && <p className="-mt-1 text-xs font-bold text-wood/65" role="status">Місто визначено автоматично. Обери інше, якщо це не так.</p>}

@@ -4,11 +4,12 @@ import { DEFAULT_APPEARANCE, type Appearance } from '../models/look';
 import { EMPTY_PASSPORT, EMPTY_PROFILE_DETAILS, type Passport, type ProfileDetails } from '../models/profile';
 import { Onboard, type Step } from './Onboard';
 import { MOCK_PLACES } from './PlaceField.stories';
+import { MOCK_MAP } from './UkraineMap.stories';
 
 const FULL: Passport = { age: 27, city: 'Львів', trait: 'soul', place: 702550 };
 function Demo({ step = 0, editor = false, pet = '', name = 'ВеселаВишня', busy = false, wallet = 1000, tg = null as string | null, mail = null as string | null, passport = EMPTY_PASSPORT, hobbies = [] as ProfileDetails['hobbies'], guess = '' }: { step?: Step; editor?: boolean; pet?: string; name?: string; busy?: boolean; wallet?: number; tg?: string | null; mail?: string | null; passport?: Passport; hobbies?: ProfileDetails['hobbies']; guess?: string }) {
   const [look, setLook] = useState<Appearance>({ ...DEFAULT_APPEARANCE, name, pet }), [details, setDetails] = useState<ProfileDetails>({ ...EMPTY_PROFILE_DETAILS, hobbies }), [pass, setPass] = useState<Passport>(passport);
-  return <div className="relative min-h-[820px] w-[100vw] overflow-hidden rounded-3xl bg-[#274644]"><Onboard searchPlaces={MOCK_PLACES} guessCity={() => Promise.resolve({ city: guess, place: guess ? 1 : null })} look={look} owned={[]} wallet={wallet} ownNick={null} email={mail} onEmail={() => undefined} telegram={{ enabled: true, linked: !!tg, username: tg, onLinked: () => undefined, onUnlink: () => undefined }} details={details} passport={pass} busy={busy} step={step} editor={editor} onChange={setLook} onDetails={setDetails} onPassport={setPass} onDone={() => undefined} /></div>;
+  return <div className="relative min-h-[820px] w-[100vw] overflow-hidden rounded-3xl bg-[#274644]"><Onboard searchPlaces={MOCK_PLACES} loadMap={() => Promise.resolve(MOCK_MAP)} guessCity={() => Promise.resolve({ city: guess, place: guess ? 1 : null })} look={look} owned={[]} wallet={wallet} ownNick={null} email={mail} onEmail={() => undefined} telegram={{ enabled: true, linked: !!tg, username: tg, onLinked: () => undefined, onUnlink: () => undefined }} details={details} passport={pass} busy={busy} step={step} editor={editor} onChange={setLook} onDetails={setDetails} onPassport={setPass} onDone={() => undefined} /></div>;
 }
 const meta = { title: 'Вхід/Створення героя', component: Demo, args: {}, parameters: { layout: 'fullscreen' } } satisfies Meta<typeof Demo>;
 export default meta;

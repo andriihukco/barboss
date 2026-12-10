@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { BAR_NAME, NPC_NAMES, PET_FOOD, REWARDS, RULES } from '../game/content';
 import { CONTACTS, SOCIALS, type Contact } from '../game/contacts';
 import { NOTE_MAX, STEPS, reviewProblem, type Book, type Scale } from '../game/guestbook';
@@ -10,6 +10,7 @@ import type { Appearance } from '../models/look';
 import { AURA, AURA_FIXED, BADGES, EMPTY_STATS, LEVEL_TITLES, achievements, auraLine, type PlayerStats } from '../game/ranks';
 import { AchievementGrid } from './Achievements';
 import { Shot } from './Shot';
+import { usePlayerMap } from './usePlayerMap';
 import { EarnList } from './Earn';
 import { Install } from './Install';
 import { pwa } from '../net/pwa';
@@ -32,6 +33,7 @@ const ICON = {
   rules: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4',
   how: 'M8 5l11 7-11 7z',
   mech: 'M12 3l2 6 6 3-6 3-2 6-2-6-6-3 6-3z',
+  pin: 'M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
   guests: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M17 5a3 3 0 0 1 0 6M18 14c2.4.6 3.5 2.5 3.5 6',
   book: 'M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14',
@@ -51,7 +53,7 @@ const Icon = ({ name, className = 'size-5' }: { name: IconName; className?: stri
 
 const PAGES: { id: string; title: string; icon: IconName }[] = [
   { id: 'about', title: 'Про гру', icon: 'about' }, { id: 'rules', title: 'Правила', icon: 'rules' }, { id: 'how', title: 'Як грати', icon: 'how' }, { id: 'mech', title: 'Механіка', icon: 'mech' },
-  { id: 'guide', title: 'Довідник', icon: 'crown' }, { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'app', title: 'На екран', icon: 'app' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
+  { id: 'guide', title: 'Довідник', icon: 'crown' }, { id: 'map', title: 'План зали', icon: 'map' }, { id: 'guests', title: 'Гості', icon: 'guests' }, { id: 'where', title: 'Звідки', icon: 'pin' }, { id: 'book', title: 'Відгуки', icon: 'book' }, { id: 'app', title: 'На екран', icon: 'app' }, { id: 'contacts', title: 'Контакти', icon: 'contacts' },
 ];
 const LAST = PAGES.length - 1;
 const GUESTBOOK = PAGES.findIndex((p) => p.id === 'book');
@@ -186,6 +188,16 @@ function dayTitle(day: string): string {
 }
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
 
+const UkraineMap = lazy(() => import('./UkraineMap').then((m) => ({ default: m.UkraineMap })));
+/** Where the players are from: the low-poly map, counted by place (groups under three people are never shown). */
+function Where() {
+  const [data, retry] = usePlayerMap(store.playerMap);
+  return <>
+    <h2>Звідки гравці</h2>
+    <p className="mb-2 text-sm text-wood/70">Місто гравець вказує у своєму паспорті. Торкнись групи, щоб наблизити.</p>
+    <Suspense fallback={<p className="text-sm font-bold" role="status">Завантажую карту</p>}><UkraineMap data={data} onRetry={retry} /></Suspense>
+  </>;
+}
 function Guests({ plan, past, onProfile }: { plan: PlanState | null; past: PastGuest[] | null | 'failed'; onProfile?: (nick: string) => void }) {
   const known = new Map((Array.isArray(past) ? past : []).map((g) => [g.nick, g] as const));
   const here = plan?.people.filter((m) => m.kind === 'me' || m.kind === 'player').sort((a, b) => +(b.kind === 'me') - +(a.kind === 'me')) ?? [];
@@ -447,7 +459,7 @@ export function InfoBoard({ read, onClose, api = LIVE, onProfile, me = null, dem
 
   const view = useMemo(() => (i: number): ReactNode => {
     const id = PAGES[i].id;
-    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'guests' ? <Guests plan={plan} past={people.past} onProfile={onProfile} /> : id === 'guide' ? <Guide mine={people.mine} /> : id === 'book' ? <Guestbook shelf={shelf} /> : id === 'app' ? <AppPage /> : <Contacts />;
+    return id === 'about' ? <About go={go} /> : id === 'rules' ? <Rules /> : id === 'how' ? <HowTo /> : id === 'mech' ? <Mechanics go={go} /> : id === 'map' ? <MapPage plan={plan} /> : id === 'where' ? <Where /> : id === 'guests' ? <Guests plan={plan} past={people.past} onProfile={onProfile} /> : id === 'guide' ? <Guide mine={people.mine} /> : id === 'book' ? <Guestbook shelf={shelf} /> : id === 'app' ? <AppPage /> : <Contacts />;
   }, [go, plan, shelf, people.past, people.mine, onProfile]);
   const p = turn ? progress(turn) : 0;
   const shown = turn ? turn.land : page;
