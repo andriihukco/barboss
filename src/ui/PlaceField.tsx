@@ -15,7 +15,7 @@ const where = (p: PlaceHit) => [p.oblast, p.raion && `${p.raion} р-н`].filter(
  * typing again clears the pick, so a name that is not from the list is never presented as a place. Up and down choose, Enter picks, Escape closes.
  * "Яцьки, Київ" narrows by oblast.
  */
-export function PlaceField({ passport, onChange, search = searchPlaces, label = 'Місто або село', defaultOpen = false }: { passport: Passport; onChange: (p: Passport) => void; search?: PlaceSearch; label?: string; /** The list is open at once (stories). */ defaultOpen?: boolean }) {
+export function PlaceField({ passport, onChange, search = searchPlaces, label = 'Місто або село', defaultOpen = false, onShown }: { passport: Passport; onChange: (p: Passport) => void; search?: PlaceSearch; label?: string; /** Told which place is picked (with its coordinates), or null. */ onShown?: (h: PlaceHit | null) => void; /** The list is open at once (stories). */ defaultOpen?: boolean }) {
   const id = useId(), [hits, setHits] = useState<PlaceHit[]>([]), [open, setOpen] = useState(defaultOpen), [at, setAt] = useState(0), [state, setState] = useState<'idle' | 'loading' | 'error'>('idle'), [shown, setShown] = useState<PlaceHit | null>(null);
   const seq = useRef(0), q = passport.city.trim(), picked = passport.place != null;
   // A new text asks the list after a short pause; an answer that comes late (an older text) is thrown away.
@@ -26,6 +26,14 @@ export function PlaceField({ passport, onChange, search = searchPlaces, label = 
     const t = setTimeout(() => { search(q).then((r) => { if (n === seq.current) { setHits(r); setAt(0); setState('idle'); } }, () => { if (n === seq.current) { setHits([]); setState('error'); } }); }, 150);
     return () => clearTimeout(t);
   }, [q, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A place that was picked earlier (a saved passport, the guess from the address) is looked up by its name, so its district and spot are known.
+  useEffect(() => {
+    if (!picked || shown?.id === passport.place || !q) return;
+    let live = true;
+    search(q).then((r) => { const h = r.find((x) => x.id === passport.place); if (live && h) setShown(h); }, () => undefined);
+    return () => { live = false; };
+  }, [picked, passport.place]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onShown?.(picked ? shown : null); }, [shown, picked]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (h: PlaceHit) => { setShown(h); setOpen(false); setHits([]); onChange({ ...passport, city: h.name, place: h.id }); };
   const type = (v: string) => { setShown(null); setOpen(true); onChange({ ...passport, city: v, place: null }); };
   const clear = () => { setShown(null); setHits([]); onChange({ ...passport, city: '', place: null }); };

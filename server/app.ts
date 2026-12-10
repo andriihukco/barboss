@@ -6,6 +6,9 @@ import type { Db, Who } from './db';
 import { describe } from './device';
 import { cityOf, place } from './geo';
 import { placeIdOf, searchPlaces } from './places';
+import { buildMap, type PlayerMap } from './playerMap';
+
+let playerMapCache: { at: number; map: PlayerMap } | null = null;
 import { CITY_FORM, cityUk } from '../src/models/profile';
 import * as lib from './library';
 import { classify } from './source';
@@ -364,6 +367,16 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       limit(req, 'places', 240, 60);
       return searchPlaces(new URL(req.url ?? '/', 'http://x').searchParams.get('q') ?? '');
+    }
+    // Where the players are from, for the map: counts only, and groups under three people stay hidden (server/playerMap.ts). Cached for a minute.
+    if (path === '/api/player-map') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      limit(req, 'player-map', 60, 60);
+      if (!playerMapCache || Date.now() - playerMapCache.at > 60_000) {
+        const { rows } = await db.query('select place_id, count(*)::int as n from public.profiles where place_id is not null group by place_id');
+        playerMapCache = { at: Date.now(), map: buildMap(rows.map((r) => [Number(r.place_id), Number(r.n)] as [number, number])) };
+      }
+      return playerMapCache.map;
     }
     if (path === '/api/interior') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
