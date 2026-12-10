@@ -1,5 +1,12 @@
 export const MAX_BIO_LENGTH = 180;
 export const MAX_HOBBIES = 5;
+/** Up to two hobbies the player writes himself. Stored in the same list as `~Текст`; the database and the server check the form and rude words. */
+export const MAX_CUSTOM_HOBBIES = 2;
+export const CUSTOM_HOBBY = /^[A-Za-zЀ-ӿ][A-Za-zЀ-ӿ '’-]{1,19}$/;
+export type CustomHobby = `~${string}`;
+export const isCustomHobby = (h: string): h is CustomHobby => h.startsWith('~') && CUSTOM_HOBBY.test(h.slice(1));
+export const customHobby = (text: string): CustomHobby | null => { const t = text.trim().replace(/\s+/g, ' '); return CUSTOM_HOBBY.test(t) ? `~${t}` : null; };
+
 export const MAX_SOCIAL_LINKS = 4;
 
 /** Hobbies in titled groups, so thirty options stay easy to scan. The ids are also the whitelist in migration 035. */
@@ -35,7 +42,8 @@ export const SOCIAL_PLATFORMS = [
 export type Hobby = (typeof HOBBY_GROUPS)[number][1][number][0];
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number][0];
 export interface SocialLink { platform: SocialPlatform; url: string }
-export interface ProfileDetails { bio: string; hobbies: Hobby[]; goals: Goal[]; socials: SocialLink[]; share_socials: boolean }
+export const hobbyLabel = (id: string): string => (isCustomHobby(id) ? id.slice(1) : HOBBIES.find(([h]) => h === id)?.[1] ?? id);
+export interface ProfileDetails { bio: string; hobbies: (Hobby | CustomHobby)[]; goals: Goal[]; socials: SocialLink[]; share_socials: boolean }
 
 /** Also the starting value of a whole profile in stories and before the server answers. */
 export const EMPTY_PROFILE_DETAILS: ProfileDetails & Passport & { welcomed: boolean; adult: boolean } = { bio: '', hobbies: [], goals: [], socials: [], share_socials: false, age: null, city: '', trait: '', welcomed: true, adult: false};
@@ -51,9 +59,8 @@ export function normalizeProfileDetails(raw: unknown): ProfileDetails {
   const value = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {};
   const bio = typeof value.bio === 'string' ? value.bio.trim().slice(0, MAX_BIO_LENGTH) : '';
   const hobbyIds = new Set(HOBBIES.map(([id]) => id));
-  const hobbies = Array.isArray(value.hobbies)
-    ? [...new Set(value.hobbies.filter((h): h is Hobby => typeof h === 'string' && hobbyIds.has(h as Hobby)))].slice(0, MAX_HOBBIES)
-    : [];
+  const list = Array.isArray(value.hobbies) ? [...new Set(value.hobbies.filter((h): h is string => typeof h === 'string'))] : [];
+  const hobbies = [...list.filter((h): h is Hobby => hobbyIds.has(h as Hobby)), ...list.filter(isCustomHobby).slice(0, MAX_CUSTOM_HOBBIES)].slice(0, MAX_HOBBIES);
   const platforms = new Set(SOCIAL_PLATFORMS.map(([id]) => id));
   const seen = new Set<SocialPlatform>();
   const socials = Array.isArray(value.socials) ? value.socials.flatMap((item): SocialLink[] => {
@@ -94,8 +101,9 @@ export const cityUk = (name: unknown): string => {
   return CITY_EN[n] ?? CITIES.find((c) => c.toLowerCase() === n) ?? '';
 };
 export type Trait = (typeof TRAITS)[number][0];
-export interface Passport { age: number | null; city: string; trait: Trait | '' }
-export const EMPTY_PASSPORT: Passport = { age: null, city: '', trait: '' };
+/** `place` is the id of the settlement picked from the list (server/data/places.json); empty for an older free-text city. */
+export interface Passport { age: number | null; city: string; trait: Trait | ''; place?: number | null }
+export const EMPTY_PASSPORT: Passport = { age: null, city: '', trait: '', place: null };
 export const CITY_FORM = /^[A-Za-zЀ-ӿ][A-Za-zЀ-ӿ '’.-]{0,29}$/;
 /** What saving a passport needs: an age of 18 or more. City and character may be skipped (empty), but a city that is typed must be well formed. */
 export const passportReady = (p: Passport): boolean => p.age !== null && p.age >= MIN_AGE && p.age <= MAX_AGE && (!p.city.trim() || CITY_FORM.test(p.city.trim()));
@@ -105,5 +113,6 @@ export function normalizePassport(raw: unknown): Passport {
   const age = Number.isInteger(v.age) && (v.age as number) >= MIN_AGE && (v.age as number) <= MAX_AGE ? v.age as number : null;
   const city = typeof v.city === 'string' && (v.city === '' || CITY_FORM.test(v.city)) ? v.city : '';
   const trait = TRAITS.find(([id]) => id === v.trait)?.[0] ?? '';
-  return { age, city, trait };
+  const id = v.place_id ?? v.place, place = Number.isInteger(id) && (id as number) > 0 ? id as number : null;
+  return { age, city, trait, place: city && place ? place : null };
 }
