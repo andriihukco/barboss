@@ -59,3 +59,20 @@ test('the corridor wall steps back into a bay in front of the stairs, and only t
   for (const [x, z] of [[-1.2, -11.5], [0, -11.5], [1.2, -11.5], [-1.2, -12.4], [1.2, -12.4]]) assert.ok(ground.isFree(x, z), `bay at ${x},${z}`);
   for (const [x, z] of [[2.5, -12], [3, -11.5], [0, -9.6]]) assert.ok(!ground.isFree(x, z), `wall or room behind at ${x},${z}`);
 });
+
+test('the ground stairs wind round a shaft: a long, even walk that never jumps', () => {
+  for (const f of FLIGHTS.filter((x) => x.floor === 'ground')) {
+    const way = stairTrip('ground', f.to)!.first;
+    let len = 0;
+    for (let i = 1; i < way.length; i++) { const step = Math.hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z); assert.ok(step < 0.4, `${f.to}: a step of ${step} m`); len += step; }
+    assert.ok(len > 9 && len < 13, `${f.to}: ${len} m is about ten seconds at a stair pace`);
+    assert.ok(way.every((p) => p.z <= f.foot + 1e-6), 'the way goes north of the first step only');
+    assert.ok(Math.abs(way.at(-1)!.y - (FLOOR_HEIGHT.ground + f.rise)) < 1e-6, 'ends at the full height');
+  }
+});
+
+test('a lighter flame can only come from a bought lighter', async () => {
+  const { lighterOf } = await import('./smoking');
+  assert.equal(lighterOf({}), 'matches');
+  assert.equal(lighterOf({ 'lighter-clip': 1 }), 'lighter-clip');
+});

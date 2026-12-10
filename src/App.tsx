@@ -13,7 +13,7 @@ import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
-import { DESIGNS, UPGRADE_NAME, type Gear } from './game/upgrades';
+import { DESIGNS, UPGRADE_NAME, levelOf, type Gear } from './game/upgrades';
 import { cannotSmoke, firstSmokable, isLighter, lighterOf, type Lighter, type Smokable } from './game/smoking';
 import { FAR as EARSHOT, ME, Voice } from './net/voice';
 import { asProfile, refusal, store, testMoney, type Profile, type PublicProfile } from './net/store';
@@ -239,6 +239,12 @@ export default function App() {
   /** The lighter the player picked in the inventory (kept on this device); the best one owned when none was, or it is gone. */
   const [picked, setPicked] = useState<Lighter | null>(() => { try { const l = localStorage.getItem('barboss-lighter'); return l && isLighter(l) ? l : null; } catch { return null; } });
   const pick = useCallback((l: Lighter) => { setPicked(l); try { localStorage.setItem('barboss-lighter', l); } catch { /* private mode */ } }, []);
+  /** The cellar is lit only by a bought lighter (matches do not count): the one picked, else the best owned. */
+  const bagKey = JSON.stringify(['lighter-petrol', 'lighter-clip', 'lighter'].filter((l) => (profile?.bag[l] ?? 0) > 0));
+  useEffect(() => {
+    const own = JSON.parse(bagKey) as Lighter[], bag = Object.fromEntries(own.map((l) => [l, 1])), kind = lighterOf(bag, picked === 'matches' ? null : picked);
+    engine.current?.setCellarLighter(kind === 'matches' ? null : kind, kind === 'matches' ? 0 : levelOf(JSON.parse(gearKey) as Gear, kind));
+  }, [bagKey, picked, gearKey, ready]);
   const out = !!hud?.out;
   /**
    * Starts smoking `kind`; whatever else was smoked is put out first. A cigarette's pack comes out and nothing is taken until «Взяти
