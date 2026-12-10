@@ -38,10 +38,13 @@ export const OUTFITS: Record<Gender, Options> = {
   female: [['suburban-mom', 'Футболка'], ['student-f', 'Кардиган'], ['van-cruiser-f', 'Джинсівка'], ['shop-clerk-f', 'Куртка'], ['commuter-f', 'Жакет'], ['session-player-f', 'Піджак'], ['power-suit-f', 'Костюм'], ['saloon-hostess', 'Довга сукня'], ['villager-f', 'Сукня з фартухом'], ['metalhead-f', 'Рокерський жилет'], ['apres-guest-f', 'Зимова куртка'], ['roller-skater-f', 'Спідниця'], ['barista', 'Фартух']],
   male: [['shop-clerk', 'Футболка'], ['trucker', 'Сорочка'], ['van-cruiser', 'Джинсівка'], ['student-m', 'Жилет і сорочка'], ['jazz-elder', 'Жилет із закотом'], ['professor', 'Твідовий піджак'], ['commuter', 'Костюм'], ['it-tech', 'Сорочка з краваткою'], ['metalhead', 'Рокерський жилет'], ['apres-guest', 'Зимова куртка'], ['suburban-dad', 'Шорти'], ['gym-member', 'Спортивний'], ['luthier', 'Фартух']],
 };
-export const HAIR: Options = [['commuter', 'Коротка'], ['commuter-f', 'Каре'], ['suburban-mom', 'Хвіст'], ['villager-f', 'Гулька'], ['power-suit-f', 'Хвилясте'], ['metalhead-f', 'Довге'], ['roller-skater-f', 'З обручем'], ['', 'Без волосся']];
+export const HAIR: Options = [['commuter', 'Коротка'], ['commuter-f', 'Каре'], ['suburban-mom', 'Хвіст'], ['villager-f', 'Гулька'], ['power-suit-f', 'Хвилясте'], ['metalhead-f', 'Довге'], ['roller-skater-f', 'З обручем'], ['', 'Без волосся'],
+  // Made in code (hairdo.ts), in the player's hair colour. After the pack's own, so seeds that pick by position stay the same.
+  ['g-buzz', 'Під нуль'], ['g-spikes', 'Їжачок'], ['g-quiff', 'Чуб'], ['g-mohawk', 'Ірокез'], ['g-afro', 'Афро'], ['g-buns', 'Два пучки'], ['g-sweep', 'Зачіс набік'], ['g-pigtails', 'Дві кіски']];
 export const HATS: Options = [['', 'Немає'], ['trucker', 'Кепка'], ['jazz-elder', 'Картуз'], ['apres-guest-f', 'Шапка'], ['bartender', 'Козирок'], ['session-player-f', 'Навушники']];
 export const GLASSES: Options = [['', 'Немає'], ['professor', 'Тонкі'], ['student-m', 'Квадратні'], ['van-cruiser', 'Темні']];
-export const BEARDS: Options = [['', 'Немає'], ['shop-clerk', 'Щетина'], ['van-cruiser', 'Вуса'], ['metalhead', 'Борода']];
+export const BEARDS: Options = [['', 'Немає'], ['shop-clerk', 'Щетина'], ['van-cruiser', 'Вуса'], ['metalhead', 'Борода'],
+  ['g-goatee', 'Козяча борідка'], ['g-cossack', 'Козацькі вуса'], ['g-sideburns', 'Бакенбарди'], ['g-patch', 'Мушка'], ['g-long', 'Довга борода'], ['g-full', 'Густа борода']];
 export const EXTRAS: Options = [['', 'Немає'], ['vinok', 'Віночок'], ['ears', 'Котячі вушка'], ['horns', 'Ріжки'], ['crown', 'Корона'], ['halo', 'Німб'], ['santa-hat', 'Ковпак Діда Мороза'], ['antlers', 'Оленячі роги'], ['snowflake', 'Сніжинка'],
   ['beanie', 'Шапка з помпоном'], ['beret', 'Берет'], ['top-hat', 'Циліндр'], ['party-hat', 'Святковий ковпачок'], ['bow', 'Бантик'], ['flower', 'Квітка'], ['earmuffs', 'Хутряні навушники']];
 /** Worn over the outfit, on top of a T-shirt or a shirt. The first four keep their places: random guests pick from them. */
@@ -84,7 +87,7 @@ export function randomAppearance(rnd: () => number = Math.random, name = '', onl
   const gender = only ?? pick(['female', 'male'] as const), f = gender === 'female';
   const look: Appearance = {
     name, gender, outfit: pick(OUTFITS[gender])[0], hair: f ? pick(HAIR.slice(1, 7))[0] : pick([HAIR[0], HAIR[0], HAIR[0], HAIR[5], HAIR[7]])[0],
-    hat: rnd() < 0.2 ? pick(HATS.slice(1))[0] : '', glasses: rnd() < 0.25 ? pick(GLASSES.slice(1))[0] : '', beard: f || rnd() < 0.5 ? '' : pick(BEARDS.slice(1))[0], extra: '', outer: '', scarf: '',
+    hat: rnd() < 0.2 ? pick(HATS.slice(1))[0] : '', glasses: rnd() < 0.25 ? pick(GLASSES.slice(1))[0] : '', beard: f || rnd() < 0.5 ? '' : pick(BEARDS.slice(1, 4))[0], extra: '', outer: '', scarf: '',
     skin: pick(SKIN.slice(0, 5)), hairColor: pick(HAIR_COLORS.slice(0, 8)),
     topColor: rnd() < 0.3 ? pick(CLOTHES) : '', layerColor: '', bottomColor: '', shoeColor: '', outerColor: '', pet: '', petHat: '', petScarf: '', petCoat: '',
   };
