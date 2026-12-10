@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Pack } from '../models/pack';
 import { NOISE_GLSL } from './noise';
+import { RUG_FUR, furMaterials } from './fur';
 import { tier } from './quality';
 
 /** Everything that never moves becomes one mesh per section: colours live in the corners, so one material is enough. */
@@ -33,9 +34,12 @@ export const streetMaterial = new THREE.MeshLambertMaterial({ vertexColors: true
 if (tier() === 'high') plaster(solidMaterial);
 /** The high tier lifts shiny parts (chrome, brass, varnished tops) out of the merged mesh into real materials that catch the room's light. */
 export const metalMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.34 });
-export const varnishMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.42 });
+export const varnishMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.55 });
 /** Follow the day's tint of `solidMaterial`, so the shiny parts darken and warm with the rest. */
-export const tintShine = (): void => { metalMaterial.color.copy(solidMaterial.color); varnishMaterial.color.copy(solidMaterial.color); };
+export const tintShine = (): void => { metalMaterial.color.copy(solidMaterial.color); varnishMaterial.color.copy(solidMaterial.color).multiplyScalar(0.88); for (const m of pile ?? []) m.color.copy(solidMaterial.color); };
+/** Rugs with a pile (the two woven ones; the swirl and the checker are flat prints). Their shells are shared by every rug: made on first use. */
+const PILE = /^carpet(-blue)?$/;
+let pile: THREE.MeshLambertMaterial[] | null = null;
 const METAL = /^(metal|chrome|steel|brass|iron|pewter|gilt|tap)/, VARNISH = /^topMid$/;
 /** Windows of the houses: they light up at night. */
 export const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -48,6 +52,7 @@ export class Builder {
   private glows: THREE.BufferGeometry[] = [];
   private metals: THREE.BufferGeometry[] = [];
   private varnish: THREE.BufferGeometry[] = [];
+  private piles: THREE.BufferGeometry[] = [];
   constructor(private pack: Pack, private mat: THREE.Material = solidMaterial) {}
 
   add(g: THREE.BufferGeometry, color: string, glow = false): void {
@@ -74,6 +79,7 @@ export class Builder {
     const g = this.pack.asset(key, tint), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     if (upside) m.multiply(new THREE.Matrix4().makeRotationX(Math.PI));
     if (litWindows) this.glows.push(...this.windows(key, g).map((w) => w.applyMatrix4(m)));
+    if (this.mat === solidMaterial && tier() === 'high' && PILE.test(key)) this.piles.push(g.clone().applyMatrix4(m));
     if (this.mat === solidMaterial && tier() === 'high') { this.metals.push(...this.peel(key, g, METAL).map((w) => w.applyMatrix4(m))); this.varnish.push(...this.peel(key, g, VARNISH).map((w) => w.applyMatrix4(m))); }
     this.parts.push(g.applyMatrix4(m));
   }
@@ -112,6 +118,13 @@ export class Builder {
     };
     make(this.parts, this.mat, shadow); make(this.glows, glowMaterial, false);
     make(this.metals, metalMaterial, shadow); make(this.varnish, varnishMaterial, shadow);
-    this.parts = []; this.glows = []; this.metals = []; this.varnish = [];
+    if (this.piles.length) {
+      // One merged geometry for all the rugs here, drawn once per shell.
+      pile ??= furMaterials(RUG_FUR); tintShine();
+      const geo = mergeGeometries(this.piles);
+      // Every second shell is enough for a pile this short: half the draws and triangles.
+      for (const [i, m] of pile.entries()) { if (i % 2 === 0) continue; const sm = new THREE.Mesh(geo, m); sm.receiveShadow = true; sm.matrixAutoUpdate = false; sm.userData.keepMaterial = true; root.add(sm); }
+    }
+    this.parts = []; this.glows = []; this.metals = []; this.varnish = []; this.piles = [];
   }
 }

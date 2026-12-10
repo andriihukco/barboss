@@ -19,13 +19,13 @@ export function fabric<M extends THREE.MeshLambertMaterial>(m: M): M {
       .replace('#include <common>', `#include <common>\nvarying vec3 vFab;\n${NOISE_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
-        float near = 1.0 - smoothstep(3.0, 9.0, length(vViewPosition));
+        float near = 1.0 - smoothstep(5.0, 14.0, length(vViewPosition));
         float weave = sin(vFab.x * 150.0) * sin(vFab.y * 150.0 + vFab.z * 60.0);
-        float folds = (vn(vFab * 11.0) - 0.5) * 0.11 + (vn(vFab * 41.0) - 0.5) * 0.06;
-        diffuseColor.rgb *= 1.0 + (folds + weave * 0.02) * near;
+        float folds = (vn(vFab * 11.0) - 0.5) * 0.22 + (vn(vFab * 41.0) - 0.5) * 0.11;
+        diffuseColor.rgb *= 1.0 + (folds + weave * 0.04) * near;
       }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0) * 0.1;`);
+      totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0) * 0.17;`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${key()}+fabric`;
