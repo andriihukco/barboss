@@ -1,25 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import test from 'node:test';
 import { BEARD_IDS, HAIRDO_IDS, beard, hairdo } from '../src/models/hairdo';
-import { BEARDS, HAIR, sanitizeAppearance, DEFAULT_APPEARANCE } from '../src/models/look';
+import { BEARDS, DEFAULT_APPEARANCE, HAIR, sanitizeAppearance } from '../src/models/look';
 import { WEAR } from '../src/game/wear';
 
-describe('made hairstyles and beards', () => {
-  it('every one in the lists has a generator, and the other way round', () => {
-    expect(HAIR.filter(([id]) => id.startsWith('g-')).map(([id]) => id).sort()).toEqual([...HAIRDO_IDS].sort());
-    expect(BEARDS.filter(([id]) => id.startsWith('g-')).map(([id]) => id).sort()).toEqual([...BEARD_IDS].sort());
-  });
-  it('builds a mesh, shares it per colour, and leaves the pack styles alone', () => {
-    for (const id of HAIRDO_IDS) expect(hairdo(id, '#222222', 1.2)).not.toBeNull();
-    for (const id of BEARD_IDS) expect(beard(id, '#222222', 1.2)).not.toBeNull();
-    const a = hairdo('g-afro', '#222222', 1) as any, b = hairdo('g-afro', '#222222', 2) as any;
-    expect(a.geometry).toBe(b.geometry);
-    expect(hairdo('commuter', '#222222', 1)).toBeNull();
-    expect(beard('', '#222222', 1)).toBeNull();
-  });
-  it('are accepted by the server check and are for sale', () => {
-    expect(sanitizeAppearance({ ...DEFAULT_APPEARANCE, hair: 'g-afro', beard: 'g-full' })).toMatchObject({ hair: 'g-afro', beard: 'g-full' });
-    expect(sanitizeAppearance({ ...DEFAULT_APPEARANCE, hair: 'g-nope' })?.hair).not.toBe('g-nope');
-    expect(WEAR['hair:g-afro']?.price).toBeGreaterThan(0);
-    expect(WEAR['beard:g-full']?.price).toBeGreaterThan(0);
-  });
+const ids = (list: readonly (readonly string[])[]) => list.map(([id]) => id).filter((id) => id.startsWith('g-')).sort();
+
+test('every made style in the lists has a generator, and the other way round', () => {
+  assert.deepEqual(ids(HAIR), [...HAIRDO_IDS].sort());
+  assert.deepEqual(ids(BEARDS), [...BEARD_IDS].sort());
+});
+
+test('each builds a mesh, shares it per colour, and the pack styles stay null', () => {
+  for (const id of HAIRDO_IDS) assert.ok(hairdo(id, '#222222', 1.2));
+  for (const id of BEARD_IDS) assert.ok(beard(id, '#222222', 1.2));
+  const a = hairdo('g-afro', '#222222', 1) as any, b = hairdo('g-afro', '#222222', 2) as any;
+  assert.equal(a.geometry, b.geometry);
+  assert.equal(hairdo('commuter', '#222222', 1), null);
+  assert.equal(beard('', '#222222', 1), null);
+});
+
+test('the server check accepts them, rejects unknown ones, and they are for sale', () => {
+  const ok = sanitizeAppearance({ ...DEFAULT_APPEARANCE, hair: 'g-afro', beard: 'g-full' });
+  assert.equal(ok?.hair, 'g-afro'); assert.equal(ok?.beard, 'g-full');
+  assert.notEqual(sanitizeAppearance({ ...DEFAULT_APPEARANCE, hair: 'g-nope' })?.hair, 'g-nope');
+  assert.ok(WEAR['hair:g-afro'].price > 0 && WEAR['beard:g-full'].price > 0);
 });
