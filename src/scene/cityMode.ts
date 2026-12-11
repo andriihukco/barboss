@@ -12,8 +12,10 @@ export type { RideInput, RideState };
 
 export class CityMode {
   private readonly scene: THREE.Scene;
-  private readonly cam: THREE.PerspectiveCamera;
-  private readonly ride: CityRide;
+  readonly cam: THREE.PerspectiveCamera;
+  readonly ride: CityRide;
+  /** The player's holder group, reparented into this scene while city is active. */
+  private _heroHolder: THREE.Group | null = null;
 
   private _onExit?: () => void;
   private _onState?: (s: RideState) => void;
@@ -22,9 +24,9 @@ export class CityMode {
   constructor(aspect: number) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#b8d4e8');
-    this.scene.fog = new THREE.Fog('#b8d4e8', 80, 220);
+    this.scene.fog = new THREE.Fog('#b8d4e8', 80, 500); // visible up to 500 m
 
-    this.cam = new THREE.PerspectiveCamera(70, aspect, 0.1, 500);
+    this.cam = new THREE.PerspectiveCamera(70, aspect, 0.1, 800); // far matches fog
 
     this.ride = new CityRide({ winter: THEME.christmas });
     this.scene.add(this.ride.root);
@@ -61,6 +63,31 @@ export class CityMode {
 
   /** Teleport the rider to world-space (x, z).  For the perf harness only. */
   setRiderPos(x: number, z: number): void { this.ride.setRiderPos(x, z); }
+
+  /** Current rider yaw in radians (z-south = 0, x-east = +π/2). */
+  get riderYaw(): number { return this.ride.riderYaw; }
+
+  /**
+   * Reparent the player's holder into the city scene so the real hero appears
+   * on the bike instead of the placeholder silhouette.
+   * barScene must be the Engine's main bar scene so it can be removed from there.
+   */
+  attachHero(holder: THREE.Group, barScene: THREE.Scene): void {
+    barScene.remove(holder);
+    this._heroHolder = holder;
+    this.ride.setHero(holder);
+  }
+
+  /**
+   * Reparent the player's holder back to the bar scene.
+   * Call this before dispose() so the holder survives the scene.clear().
+   */
+  detachHero(barScene: THREE.Scene): void {
+    if (!this._heroHolder) return;
+    this.ride.setHero(null);
+    barScene.add(this._heroHolder);
+    this._heroHolder = null;
+  }
 
   /** True when the Escape key (or the exit button) was pressed. */
   handleKey(code: string): boolean {

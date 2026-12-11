@@ -28,8 +28,8 @@ const TURN_TAU      = 0.12;   // s — steering smoothing time constant
 const MAX_TURN_RATE = 2.2;    // rad/s at full stick
 
 // ---- camera -----------------------------------------------------------------
-const CAM_BACK = 6;    // m behind rider
-const CAM_UP   = 3;    // m above ground
+const CAM_BACK = 4;    // m behind rider
+const CAM_UP   = 2;    // m above ground
 const CAM_TAU  = 0.14; // s — follow lag time constant
 
 // ---- boundary ---------------------------------------------------------------
@@ -66,8 +66,9 @@ export class CityRide {
   readonly root: THREE.Group;
 
   // Rider kinematics
-  private px = 0; private pz = 0;
-  private yaw   = 0;
+  /** Starts in the middle of the widest asphalt road near the centre of Kyiv (found from the tiles), facing along it. */
+  private px = 40.4; private pz = 7.2;
+  private yaw   = -0.726;
   private speed = 0;
   private turnRate = 0;
 
@@ -83,6 +84,8 @@ export class CityRide {
   // Rider visual (procedural bike silhouette — no Pack dependency)
   private readonly riderMesh: THREE.Group;
   private readonly groundMesh: THREE.Mesh;
+  // Real hero (player Sim holder) — set by Engine when available
+  private heroHolder: THREE.Group | null = null;
 
   // Tile streaming
   private readonly mgr: TileManager;
@@ -126,7 +129,8 @@ export class CityRide {
     // ---- ground (single large plane covers entire ride radius + margin) ------
     this.groundMesh = new THREE.Mesh(
       new THREE.PlaneGeometry((RIDE_RADIUS_M + 200) * 2, (RIDE_RADIUS_M + 200) * 2),
-      new THREE.MeshLambertMaterial({ color: color.cream2 }),
+      // Cool concrete grey: distinct from cream buildings and dark asphalt roads
+      new THREE.MeshLambertMaterial({ color: '#9cb38a' }),
     );
     this.groundMesh.rotation.x = -Math.PI / 2;
     this.groundMesh.receiveShadow = true;
@@ -217,7 +221,7 @@ export class CityRide {
     this.speed += (targetSpeed - this.speed) * aAlpha;
 
     // ---- smooth steering (only while moving) --------------------------------
-    const targetTurn = Math.abs(this.speed) > 0.05 ? input.turn * MAX_TURN_RATE : 0;
+    const targetTurn = Math.abs(this.speed) > 0.05 ? -input.turn * MAX_TURN_RATE : 0; // x east, z south: a positive yaw turns left, so D (turn +1) lowers it
     const tAlpha = 1 - Math.exp(-dt / TURN_TAU);
     this.turnRate += (targetTurn - this.turnRate) * tAlpha;
     this.yaw += this.turnRate * dt;
@@ -287,10 +291,28 @@ export class CityRide {
   }
 
   get riderPos():  { x: number; z: number }         { return { x: this.px, z: this.pz }; }
+  get riderYaw():  number                            { return this.yaw; }
   get riderTile(): { tz: number; tx: number }        { return { tz: this._rtz(), tx: this._rtx() }; }
   get loadedTileCount(): number                      { return this.mgr.loadedCount; }
   get inflightTileCount(): number                    { return this.mgr.inflightCount; }
   get failedTiles(): [number, number][]              { return this.mgr.failedTiles; }
+
+  /**
+   * Swap the placeholder bike silhouette for the player's real Sim holder.
+   * Pass null to restore the placeholder (called by CityMode.detachHero).
+   */
+  setHero(holder: THREE.Group | null): void {
+    if (holder) {
+      this.heroHolder = holder;
+      this.riderMesh.visible = false;
+      this.root.add(holder);
+      this._syncRiderMesh();
+    } else if (this.heroHolder) {
+      this.root.remove(this.heroHolder);
+      this.heroHolder = null;
+      this.riderMesh.visible = true;
+    }
+  }
 
   /** Triangle count across all visible tile groups. */
   triangleCount(): number {
@@ -309,6 +331,12 @@ export class CityRide {
   /** Free all GPU resources and clear the root group. */
   dispose(): void {
     this.mgr.dispose();
+    // If the real hero was attached, remove it from the root so the caller can
+    // re-parent it back to the bar scene before root.clear() destroys everything.
+    if (this.heroHolder) {
+      this.root.remove(this.heroHolder);
+      this.heroHolder = null;
+    }
     // Dispose every mesh inside the procedural rider group.
     this.riderMesh.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -330,5 +358,9 @@ export class CityRide {
   private _syncRiderMesh(): void {
     this.riderMesh.position.set(this.px, 0, this.pz);
     this.riderMesh.rotation.y = this.yaw;
+    if (this.heroHolder) {
+      this.heroHolder.position.set(this.px, 0, this.pz);
+      this.heroHolder.rotation.y = this.yaw;
+    }
   }
 }

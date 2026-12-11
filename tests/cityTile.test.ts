@@ -131,3 +131,24 @@ test('disposeTile does not fire dispose on shared materials', () => {
 
   assert.ok(!fired, 'shared materials must not receive a dispose event when a tile is released');
 });
+
+/** Every triangle of a flat mesh must look up: a face that looks down is culled from above and the road or pond is not seen at all. */
+/** No triangle looks down. Kerb faces stand upright, so they pass when `upright` is set. */
+function allFacesUp(mesh: THREE.Mesh, upright = false): boolean {
+  const g = mesh.geometry, pos = g.getAttribute('position'), idx = g.getIndex();
+  const n = idx ? idx.count : pos.count, at = (i: number) => (idx ? idx.getX(i) : i);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(pos, at(i)); b.fromBufferAttribute(pos, at(i + 1)); c.fromBufferAttribute(pos, at(i + 2));
+    e1.subVectors(b, a); e2.subVectors(c, a);
+    const y = e1.cross(e2).y;
+    if (upright ? y < -1e-6 : y <= 0) return false;
+  }
+  return n > 0;
+}
+
+test('roads and water face up so they are seen from above', () => {
+  const g = buildTileMesh(BASE_TILE, { winter: false });
+  assert.ok(allFacesUp(meshByName(g, 'roads')!, true), 'road triangles look down');
+  assert.ok(allFacesUp(meshByName(g, 'water')!), 'water triangles look down');
+});
