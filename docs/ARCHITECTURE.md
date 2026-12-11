@@ -45,6 +45,28 @@ The browser is never trusted. It sends intentions (`buy 'kvas'`, `shot {dx, dy, 
 - Colours, spacing, glass and layers come from `src/ui/tokens.ts`.
 - Branches: `feat/*`, `fix/*`, `art/*`, `docs/*` from `staging`, PR back with green CI; `main` only by PR from `staging`.
 
+## OSM tile pipeline
+
+City-ride uses pre-built binary tiles from OpenStreetMap data (ODbL licence).
+
+**To refresh the Kyiv tiles:**
+
+1. Download the latest Ukraine extract from Geofabrik:
+   `curl -O https://download.geofabrik.de/europe/ukraine-latest.osm.pbf`
+2. Cut the central-Kyiv bbox with complete ways:
+   `osmium extract -b 30.48,50.42,30.57,50.48 --strategy=complete_ways ukraine-latest.osm.pbf -o kyiv.osm.pbf`
+3. Build the tiles (writes to `server/osm-prebuilt/`):
+   `npx tsx scripts/build-osm-tiles.mjs kyiv.osm.pbf --city Київ`
+4. Restart the server; it will serve tiles from `server/osm-prebuilt/____/` without any Overpass requests.
+
+**Attribution required** wherever the city-ride scene is visible:
+"© OpenStreetMap contributors" (ODbL — https://www.openstreetmap.org/copyright).
+
+The server (`server/osm.ts`) checks for a prebuilt city directory first.  If the
+directory exists, missing tiles return `null` (empty ground cell) and Overpass is
+never called for that city.  Overpass is used only for cities without a prebuilt
+directory.
+
 ## Known debt
 
 See [ROADMAP.md](../ROADMAP.md). The main architectural item still open is finishing the split of `src/scene/Engine.ts` (about 750 lines; input, avoidance, ad watching and remote players are already separate files; death, pets, bikes and the click menu still share too much state to move cleanly).
