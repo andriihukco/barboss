@@ -2,7 +2,7 @@
  * Build offline OSM tiles from a PBF extract.
  *
  * Usage:
- *   npx tsx scripts/build-osm-tiles.mjs <input.pbf> [--city Київ] [--out .data/osm-prebuilt]
+ *   npx tsx scripts/build-osm-tiles.mjs <input.pbf> [--city Київ] [--out server/osm-prebuilt]
  *
  * What it does:
  *   1. Runs `osmium tags-filter` to keep only building / highway / water ways.
@@ -54,12 +54,12 @@ const OSMIUM = process.env.OSMIUM ?? '/opt/homebrew/bin/osmium';
 const args = process.argv.slice(2);
 const inputPbf = args[0];
 if (!inputPbf) {
-  console.error('Usage: npx tsx scripts/build-osm-tiles.mjs <input.pbf> [--city Київ] [--out .data/osm-prebuilt]');
+  console.error('Usage: npx tsx scripts/build-osm-tiles.mjs <input.pbf> [--city Київ] [--out server/osm-prebuilt]');
   process.exit(1);
 }
 
 let city    = 'Київ';
-let outBase = '.data/osm-prebuilt';
+let outBase = 'server/osm-prebuilt';
 for (let i = 1; i < args.length; i++) {
   if (args[i] === '--city' && args[i + 1]) city = args[++i];
   else if (args[i] === '--out' && args[i + 1]) outBase = args[++i];

@@ -48,7 +48,7 @@ export function setCacheDir(dir: string): void { cacheDir = dir; }
 
 // --- Prebuilt directory (populated by scripts/build-osm-tiles.mjs) ---------------
 
-let prebuiltDir = process.env.OSM_PREBUILT_DIR ?? '.data/osm-prebuilt';
+let prebuiltDir = process.env.OSM_PREBUILT_DIR ?? 'server/osm-prebuilt';
 export function setPrebuiltDir(dir: string): void { prebuiltDir = dir; }
 
 function prebuiltTilePath(city: string, tileZ: number, tileX: number): string {

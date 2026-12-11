@@ -379,7 +379,7 @@ test('triangle budget: 3×3 real prebuilt tiles fit within 200 k', async t => {
       import('../src/scene/cityTile'),
     ]).then(([game, scene]) => ({ ...game, ...scene }));
 
-  const prebuilt = join(import.meta.dirname, '../.data/osm-prebuilt/____');
+  const prebuilt = join(import.meta.dirname, '../server/osm-prebuilt/____');
   if (!existsSync(prebuilt)) {
     t.skip('no prebuilt tiles on this machine');
     return;

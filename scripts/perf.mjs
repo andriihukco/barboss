@@ -18,7 +18,7 @@ const CORES = availableParallelism(), loadBefore = loadavg()[0];
 if (!existsSync('build/server.js') || !existsSync('dist/models.pack')) { console.error('Build first (VITE_APP_ENV=staging npm run build) and copy public/models.pack to dist/'); process.exit(2); }
 
 // City scenario: server needs CITY_ON=1 to accept floor:'city' WebSocket messages.
-// OSM_PREBUILT_DIR defaults to .data/osm-prebuilt (relative to CWD = worktree root), which holds real Kyiv tiles.
+// OSM_PREBUILT_DIR defaults to server/osm-prebuilt (relative to CWD = worktree root), which holds real Kyiv tiles.
 const serverEnv = { ...process.env, PORT: String(PORT), DATABASE_URL: '', APP_ENV: '', RAILWAY_ENVIRONMENT_ID: '' };
 if (SCENARIO === 'city') serverEnv.CITY_ON = '1';
 

@@ -55,9 +55,9 @@ City-ride uses pre-built binary tiles from OpenStreetMap data (ODbL licence).
    `curl -O https://download.geofabrik.de/europe/ukraine-latest.osm.pbf`
 2. Cut the central-Kyiv bbox with complete ways:
    `osmium extract -b 30.48,50.42,30.57,50.48 --strategy=complete_ways ukraine-latest.osm.pbf -o kyiv.osm.pbf`
-3. Build the tiles (writes to `.data/osm-prebuilt/`):
+3. Build the tiles (writes to `server/osm-prebuilt/`):
    `npx tsx scripts/build-osm-tiles.mjs kyiv.osm.pbf --city Київ`
-4. Restart the server; it will serve tiles from `.data/osm-prebuilt/____/` without any Overpass requests.
+4. Restart the server; it will serve tiles from `server/osm-prebuilt/____/` without any Overpass requests.
 
 **Attribution required** wherever the city-ride scene is visible:
 "© OpenStreetMap contributors" (ODbL — https://www.openstreetmap.org/copyright).
