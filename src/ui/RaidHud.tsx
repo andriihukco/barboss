@@ -8,6 +8,7 @@ import './raid.css';
 export type RaidAct = 'reload' | 'medkit' | 'bomb' | 'switch';
 /** What the panel shows: the body as the server last said it. */
 export interface RaidView {
+  /** The body is still in play (a round match keeps a fallen one watching). */ alive?: boolean;
   hp: number; left: number; scrap: number; kills: number; /** Where the body stands, and its living teammates. */ x: number; z: number; /** Workbench armour level, 0 to 3. */ armor: number; mates: Mate[]; weapon: WeaponId; mag: number; size: number; reserve: number; medkits: number; bombs: number;
   /** The player owns the shotgun, so there is something to switch to. */ shotgun: boolean; reloading: boolean; healing: boolean;
   /** Seen through the hero's own eyes: a sight in the middle and a fire button. */ eyes?: boolean;

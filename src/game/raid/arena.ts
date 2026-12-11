@@ -2,6 +2,11 @@
 import { CELL, DOOR, WALL_T, cellAt, cellCenter, doorsOf, hash, wallsOf, type Cell } from '../maze';
 import type { Point, Rect } from '../logic';
 import { RAID } from './rules';
+import { mirrorBarBlocked, mirrorBarSpawns, mirrorBarWallsIn } from './mirrorbar';
+
+/** A reserved seed for the round mode's hand-made map («Дзеркальний бар»). Raid seeds are never negative, so it cannot clash. */
+export const MIRROR_SEED = -1;
+export const isMirror = (seed: number): boolean => seed === MIRROR_SEED;
 
 const R = RAID.radius;
 export const key = (c: Cell): string => `${c.i},${c.j}`;
@@ -25,6 +30,7 @@ export function raidSeed(n: number): number {
 const cache = new Map<string, Rect[]>();
 /** Walls and furniture of a room, with every doorway on the arena's rim filled in, so nobody leaves it and no shot flies out. */
 export function raidWalls(seed: number, c: Cell): Rect[] {
+  if (isMirror(seed)) return mirrorBarWallsIn(c);
   const k = `${seed}:${key(c)}`, hit = cache.get(k);
   if (hit) return hit;
   const out = [...wallsOf(seed, c)], o = doorsOf(seed, c), { x, z } = cellCenter(c), h = CELL / 2, gap = DOOR + WALL_T;
@@ -43,6 +49,7 @@ export function raidDoors(seed: number, c: Cell): { n: boolean; s: boolean; w: b
 }
 /** Whether a point is in a wall, in a piece of furniture, or outside the arena; `pad` is kept from all of them. */
 export function raidBlocked(seed: number, x: number, z: number, pad = 0.2): boolean {
+  if (isMirror(seed)) return mirrorBarBlocked(x, z, pad);
   const c = cellAt(x, z);
   if (!inArena(c)) return true;
   // The walls on a room's edge belong to both rooms, so a point near the edge is checked against the neighbour as well.
@@ -64,6 +71,8 @@ function flood(seed: number): Set<string> {
   const free = (i: number, j: number): boolean => !raidBlocked(seed, i * STEP, j * STEP, BODY);
   const reach = Math.ceil(CELL / 2 / STEP);
   let start: [number, number] | null = null;
+  // The hand-made map has furniture in its middle: a body is walked out from the attackers' base instead.
+  if (isMirror(seed)) { const p = mirrorBarSpawns().atk[1]; start = [Math.round(p.x / STEP), Math.round(p.z / STEP)]; }
   for (let r = 0; r <= reach && !start; r++) for (let i = -r; i <= r && !start; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && free(i, j)) { start = [i, j]; break; }
   if (start) { seen.add(`${start[0]},${start[1]}`); todo.push(start); }
   while (todo.length) {
@@ -110,6 +119,8 @@ export const onExit = (p: Point): boolean => Math.hypot(p.x - EXIT.x, p.z - EXIT
 /** Where each team begins: the reachable room nearest to each corner of the arena, one team a corner. */
 const spawnCache = new Map<number, Point[]>();
 export function spawns(seed: number): Point[] {
+  // On the hand-made map there are two sides, not four corners: the middle of the attackers' row, then of the defenders'.
+  if (isMirror(seed)) { const m = mirrorBarSpawns(); return [m.atk[1], m.def[1]]; }
   const had = spawnCache.get(seed);
   if (had) return had;
   const ok = reachable(seed), rooms = arenaRooms().filter((c) => ok.has(key(c)));

@@ -7,6 +7,7 @@ import { outerMesh } from './outer';
 import { wearDesigns } from './patterns';
 import { chestPrint } from './print';
 import type { Pack, Piece } from './pack';
+import { beard, hairdo } from './hairdo';
 import { heightFactor, regionOf, reshape } from './shape';
 
 export const personMaterial = fabric(wearDesigns(new THREE.MeshLambertMaterial({ vertexColors: true })));
@@ -139,6 +140,8 @@ export class Person {
     this.group.add(this.mesh);
     const worn = extra(look.extra, body.len);
     if (worn) list[H].add(worn);
+    // Hairstyles and beards that the pack does not have are made in code; a hat of the pack covers a made hairstyle.
+    for (const made of [hat ? null : hairdo(look.hair, look.hairColor, body.len), beard(look.beard, look.hairColor, body.len)]) if (made) list[H].add(made);
     this.skeleton = new THREE.Skeleton(list);
     this.mesh.bind(this.skeleton, new THREE.Matrix4());
     // Staff wear the bar's T-shirt: the BB on the chest.

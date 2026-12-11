@@ -207,4 +207,6 @@ export function mazePianoNear(seed: number, x: number, z: number): boolean {
 /** Where a player arrives in the maze: the entrance room, a little apart from the others. */
 /** The mirror on the first room's north wall, facing in: everybody steps out of it, and walks to MAZE_START. */
 export const MAZE_MIRROR: Point = { x: 1.9, z: -CELL / 2 + WALL_T / 2 + 0.06 };
+/** The board of matches on the first room's north wall, left of the mirror: standing in front of it opens the team and queue sheet. */
+export const MAZE_BOARD: Point = { x: -1.9, z: -CELL / 2 + WALL_T / 2 + 0.06 };
 export const MAZE_START: Point & { yaw: number } = { x: 1.9, z: -1.1, yaw: 0 };

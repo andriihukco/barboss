@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import type { RaidLobbyMsg, RaidMate } from '../game/raid/net';
 import { BENCH_COST, BENCH_ITEMS, BENCH_MAX, BENCH_NAME, BENCH_TEXT, BENCH_TIER, type BenchItem, type RaidGear } from '../game/raid/bench';
 import type { Appearance } from '../models/look';
+import type { RoleId } from '../game/raid/roles';
+import type { PlayerStats } from '../game/ranks';
+import { RolePicker } from './RaidRound';
 import { Screen } from './Modals';
 import { EmptyCard, PlayerCard } from './RaidCards';
 import { IconButton } from './RaidKit';
@@ -12,6 +15,7 @@ import './raid.css';
 export type LobbyAct = 'team' | 'who' | 'invite' | 'yes' | 'no' | 'queue' | 'unqueue' | 'leave' | 'kick' | 'ready' | 'unready';
 /** What the lobby shows: the last `rt` from the server, with the moment the queue will start by this device's clock. */
 export interface LobbyView {
+  /** A round match's lobby (roles, three to a team). */ round?: boolean;
   you: string; team: RaidLobbyMsg['team']; invite: RaidLobbyMsg['invite'];
   /** People in the bar who can be asked; null while the list is on its way. */ near: RaidMate[] | null;
   note: RaidLobbyMsg['note'] | null; until: number;
@@ -43,7 +47,9 @@ export function RaidInvite({ from, onYes, onNo }: { from: string; onYes: () => v
  * The raid lobby, a full screen like the menus: four places for the team with faces and a ready check, the people in the bar to ask,
  * the workbench, and one main button at the bottom that changes with the state (search, ready, cancel).
  */
-export function RaidLobby({ v, onAct, onClose, bench, asking: askingFirst = false }: { v: LobbyView; onAct: (a: LobbyAct, to?: string) => void; onClose: () => void; bench?: BenchProps; /** Starts with the list of people open (for the stories). */ asking?: boolean }) {
+/** The round match's side of the lobby: the player's own counters (to open roles), the role they hold, and how to change it. */
+export interface RoundLobby { stats: PlayerStats; role: RoleId | null; onRole: (r: RoleId | null) => void; busy?: boolean }
+export function RaidLobby({ v, onAct, onClose, bench, round, asking: askingFirst = false }: { v: LobbyView; /** Set in the mirror bar: round rules, roles and no workbench. */ round?: RoundLobby; onAct: (a: LobbyAct, to?: string) => void; onClose: () => void; bench?: BenchProps; /** Starts with the list of people open (for the stories). */ asking?: boolean }) {
   const t = v.team, free = (v.near ?? []).filter((m) => !t?.members.some((x) => x.id === m.id)), lead = t?.lead === v.you, queued = !!t?.queued, wait = useWait(v.until, queued);
   const [asking, setAsking] = useState(askingFirst), [busy, setBusy] = useState<LobbyAct | null>(null), [sent, setSent] = useState<Set<string>>(new Set());
   const size = t?.members.length ?? 0, may = lead && !queued, me = t?.members.find((m) => m.id === v.you), waiting = t ? t.members.filter((m) => !m.ready).length : 0;
@@ -56,30 +62,30 @@ export function RaidLobby({ v, onAct, onClose, bench, asking: askingFirst = fals
   const act = (a: LobbyAct, to?: string) => { setBusy(a); onAct(a, to); };
   const footer = (
     <div className="raid-bar">
-      {queued && <p role="status" className="raid-wait"><RaidIcon name="search" size={22} />Шукаємо рейд: старт через <b>{clock(wait)}</b> · команд у черзі {t?.teams}</p>}
-      {!t && <><IconButton icon="search" label="Шукати рейд" tone="primary" busy={busy === 'queue'} onClick={() => act('queue')} /><IconButton icon="plus" label="Зібрати команду" busy={busy === 'team'} onClick={() => act('team')} /></>}
+      {queued && <p role="status" className="raid-wait"><RaidIcon name="search" size={22} />{round ? 'Шукаємо матч' : 'Шукаємо рейд'}: старт через <b>{clock(wait)}</b> · команд у черзі {t?.teams}</p>}
+      {!t && <><IconButton icon="search" label={round ? 'Шукати матч' : 'Шукати рейд'} tone="primary" busy={busy === 'queue'} onClick={() => act('queue')} /><IconButton icon="plus" label="Зібрати команду" busy={busy === 'team'} onClick={() => act('team')} /></>}
       {t && lead && !queued && <>
-        <IconButton icon="door" label="У рейд" tone="primary" busy={busy === 'queue'} disabled={waiting > 0} onClick={() => act('queue')} />
+        <IconButton icon="door" label={round ? 'У матч' : 'У рейд'} tone="primary" busy={busy === 'queue'} disabled={waiting > 0} onClick={() => act('queue')} />
         {waiting > 0 && <p role="status" className="raid-hint">Чекаємо готовності: {waiting}</p>}
       </>}
       {t && lead && queued && <IconButton icon="close" label="Скасувати пошук" busy={busy === 'unqueue'} onClick={() => act('unqueue')} />}
       {t && !lead && !queued && (me?.ready
         ? <IconButton icon="close" label="Не готовий" busy={busy === 'unready'} onClick={() => act('unready')} />
         : <IconButton icon="check" label="Готовий" tone="primary" busy={busy === 'ready'} onClick={() => act('ready')} />)}
-      {t && !lead && queued && <p role="status" className="raid-hint">Ведучий шукає рейд: чекайте старту</p>}
+      {t && !lead && queued && <p role="status" className="raid-hint">{round ? 'Ведучий шукає матч' : 'Ведучий шукає рейд'}: чекайте старту</p>}
       {t && <IconButton icon="exit" label="Вийти з команди" tone="danger" busy={busy === 'leave'} onClick={() => act('leave')} />}
     </div>
   );
   return (
-    <Screen title="Рейд у Задзеркаллі" onClose={onClose} max={560} footer={footer}>
+    <Screen title={round ? 'Дзеркальний бар' : 'Рейд у Задзеркаллі'} onClose={onClose} max={560} footer={footer}>
       {v.note && <p className="raid-note" role="alert"><RaidIcon name="skull" size={20} />{NOTES[v.note]}</p>}
       {!t && <>
         <div className="raid-tiles" aria-label="Правила рейду">
-          <div className="rk-tile"><RaidIcon name="crown" size={24} /><b>4</b><small>людей у команді</small></div>
-          <div className="rk-tile"><RaidIcon name="clock" size={24} /><b>10</b><small>хвилин</small></div>
-          <div className="rk-tile"><RaidIcon name="coin" size={24} /><b>80 ₴</b><small>за вихід живим</small></div>
+          <div className="rk-tile"><RaidIcon name="crown" size={24} /><b>{round ? 3 : 4}</b><small>людей у команді</small></div>
+          <div className="rk-tile"><RaidIcon name={round ? 'target' : 'clock'} size={24} /><b>{round ? '7' : '10'}</b><small>{round ? 'перемог у матчі' : 'хвилин'}</small></div>
+          <div className="rk-tile"><RaidIcon name="coin" size={24} /><b>{round ? '60 ₴' : '80 ₴'}</b><small>{round ? 'за перемогу' : 'за вихід живим'}</small></div>
         </div>
-        <p className="raid-rule">Загинули: повертаєтесь у бар без уламків.</p>
+        <p className="raid-rule">{round ? 'Атака закладає пристрій, захист його знешкоджує. Після 6-го раунду сторони міняються.' : 'Загинули: повертаєтесь у бар без уламків.'}</p>
       </>}
       {t && <ul className="raid-cards" aria-label="Команда">
         {t.members.map((m) => <PlayerCard key={m.id} nick={m.nick} look={m.look} lead={m.id === t.lead} you={m.id === v.you} ready={!!m.ready} onKick={may && m.id !== v.you ? () => act('kick', m.id) : undefined} />)}
@@ -94,7 +100,8 @@ export function RaidLobby({ v, onAct, onClose, bench, asking: askingFirst = fals
             {sent.has(m.id) ? <span className="raid-hint"><RaidIcon name="clock" size={18} />Запрошено</span>
               : <IconButton icon="plus" label="Запросити" aria={`Запросити: ${m.nick}`} onClick={() => { setSent(new Set(sent).add(m.id)); onAct('invite', m.id); }} />}
           </li>))}</ul>)}
-      {bench && !queued && <RaidBench {...bench} />}
+      {round && !queued && <RolePicker stats={round.stats} role={round.role} busy={round.busy} onPick={round.onRole} />}
+      {!round && bench && !queued && <RaidBench {...bench} />}
     </Screen>
   );
 }

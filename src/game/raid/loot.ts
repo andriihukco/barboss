@@ -1,7 +1,7 @@
 /** What lies in the rooms. Worked out from the raid's seed, so the browser draws it and the server knows what may be picked up; what is already taken is the server's. */
 import { cellCenter, chance, depthOf, type Cell } from '../maze';
 import { ITEMS, RAID, type ItemKind } from './rules';
-import { inArena, key, raidBlocked, reachable } from './arena';
+import { inArena, isMirror, key, raidBlocked, reachable } from './arena';
 
 export interface Loot { id: string; kind: ItemKind; x: number; z: number; cell: Cell }
 /** Spots in a room, off the doorway lines; those the furniture covers are skipped. */
@@ -35,6 +35,8 @@ export function lootById(seed: number, id: string): Loot | null {
 /** All the loot of an arena. */
 export function allLoot(seed: number): Loot[] {
   const out: Loot[] = [];
+  // The mirror bar has nothing to pick up.
+  if (isMirror(seed)) return out;
   for (let j = -RAID.radius; j <= RAID.radius; j++) for (let i = -RAID.radius; i <= RAID.radius; i++) out.push(...lootIn(seed, { i, j }));
   return out;
 }
