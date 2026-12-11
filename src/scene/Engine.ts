@@ -3,7 +3,7 @@ import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
-import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BAR_GATE, BOARD, TV, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, flightCut, coilAxis, COIL_HALF, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
@@ -1796,6 +1796,25 @@ export class Engine {
   }
   /** The singer's voice reaches the hall: `level` goes from 0 to 1. */
   heard(level: number): void { this.crowd.listen(level, SING); }
+  /** Told every frame where the lounge television's glass is on the stage (null when it is out of sight) and whether the player is in the lounge. */
+  onTv: ((screen: { pts: [number, number][]; dist: number } | null, lounge: boolean) => void) | null = null;
+  private readonly tvCorner = new THREE.Vector3();
+  private tvScreen(): [{ pts: [number, number][]; dist: number } | null, boolean] {
+    const p = this.player.pos, dist = Math.hypot(p.x - TV.x, p.z - TV.z), lounge = dist < 9 && !this.outside && this.currentFloor === 'ground' && this.back.root.visible && this.stage.mode === 'play';
+    if (!lounge || this.camera.position.z > TV.z - 0.3) return [null, lounge];
+    const w = this.el0.clientWidth, h = this.el0.clientHeight, pts: [number, number][] = [];
+    // The glass of the set (see tvset.ts): 0.84 wide and 0.62 high, facing -z, so the viewer's left is +x.
+    for (const [dx, dy] of [[0.42, 0.31], [-0.42, 0.31], [-0.42, -0.31], [0.42, -0.31]] as const) {
+      this.tvCorner.set(TV.x - 0.12 + dx, 0.9 + dy, TV.z - 0.205).project(this.camera);
+      if (this.tvCorner.z > 1 || this.tvCorner.z < -1) return [null, lounge];
+      pts.push([(this.tvCorner.x + 1) / 2 * w, (1 - this.tvCorner.y) / 2 * h]);
+    }
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    if (Math.max(...xs) < 0 || Math.min(...xs) > w || Math.max(...ys) < 0 || Math.min(...ys) > h) return [null, lounge];
+    return [{ pts, dist: Math.hypot(this.camera.position.x - TV.x, this.camera.position.z - TV.z) }, lounge];
+  }
+  /** The television's glass goes dark when a live picture is laid over it, so no snow shows round the edges. */
+  tvLive(on: boolean): void { this.back.tvLive(on); }
   /** Puts a picture on the screen behind the stage without sending the player there (somebody else is singing). */
   tv(screen: HTMLCanvasElement | null): (() => void) | null {
     if (!screen) { if (!this.singing) this.stage.room.play(null); return null; }
@@ -2027,6 +2046,7 @@ export class Engine {
       if (this.cityMode) this.cityMode.render(this.renderer);
       else if (this.ride && this.cabin) this.cabin.render(this.renderer);
       else this.renderer.render(this.scene, this.camera);
+      this.onTv?.(...this.tvScreen());
     }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); const plan = !this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8 ? this.plan() : null; if (plan) this.stage.room.showPlan(plan); }

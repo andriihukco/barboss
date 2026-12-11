@@ -1,0 +1,42 @@
+/* The lounge television: one picture layer, laid over the 3D set's glass or over the glass of the open set, with the wear of a VHS tape on top. */
+.tv-layer { position: fixed; left: 0; top: 0; width: 640px; height: 480px; transform-origin: 0 0; pointer-events: none; overflow: hidden; background: #000; visibility: hidden; }
+.tv-layer[data-still] { position: relative; visibility: visible; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.tv-video, .tv-video > div, .tv-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.tv-video { animation: tv-jitter 7s steps(1) infinite; }
+.tv-video iframe { filter: saturate(1.35) contrast(1.08) brightness(0.95) blur(0.4px); }
+.tv-vhs { position: absolute; inset: 0; overflow: hidden; background:
+  repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.3) 0 2px, transparent 2px 5px),
+  radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.6) 100%),
+  linear-gradient(90deg, rgba(255, 0, 110, 0.14), transparent 10%, transparent 90%, rgba(0, 230, 255, 0.16)); }
+.tv-vhs::before { content: ''; position: absolute; inset: -64px; background-image: var(--noise); background-size: 128px 128px; image-rendering: pixelated; opacity: 0.18; animation: tv-noise 0.4s steps(4) infinite; }
+.tv-vhs::after { content: ''; position: absolute; left: 0; right: 0; top: -70px; height: 56px; background: linear-gradient(transparent, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04), transparent); animation: tv-band 6s linear infinite; }
+.tv-osd { position: absolute; left: 28px; top: 22px; font: 400 34px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.08em; color: #fff; text-shadow: 3px 0 #ff2f87, -3px 0 #25e6ff; }
+.tv-layer .telly-snow { font-size: 30px; }
+@keyframes tv-noise { 0% { transform: translate(0, 0); } 25% { transform: translate(-37px, 21px); } 50% { transform: translate(19px, -44px); } 75% { transform: translate(-52px, -13px); } 100% { transform: translate(0, 0); } }
+@keyframes tv-band { to { top: 110%; } }
+@keyframes tv-jitter { 0%, 92%, 97%, 100% { transform: none; } 93% { transform: translateX(7px) skewX(2deg); } 95% { transform: translateX(-6px); } }
+@media (prefers-reduced-motion: reduce) { .tv-video, .tv-vhs::before, .tv-vhs::after { animation: none; } }
+
+/* The controls: cut corners and two-tone faces like the rest of the lowpoly set, never YouTube's own bar. */
+.tv-deck { --c: 10px; display: grid; gap: 10px; margin-top: 12px; padding: 12px; color: #fff; background: linear-gradient(160deg, #123a99 0 50%, #0b1a45 50%);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+.tv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.tv-row.tv-split { justify-content: space-between; }
+.tv-badge { padding: 4px 12px; font-size: 14px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: #5b6a8f; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.tv-badge[data-live='true'] { background: #e0274f; }
+.tv-count { font-size: 14px; font-weight: 800; color: #9ccaff; }
+.tv-key { --c: 8px; display: inline-flex; min-width: 56px; min-height: 52px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 0; cursor: pointer; font-weight: 800; color: #17306e;
+  background: linear-gradient(135deg, #fff 0 50%, #e3edff 50%); box-shadow: inset 0 0 0 2px #c5d5f2, inset 0 -4px 0 #c5d5f2;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+.tv-key:hover:enabled, .tv-key:focus-visible { outline: none; background: linear-gradient(135deg, #fff 0 50%, #d6e4ff 50%); box-shadow: inset 0 0 0 2px #2563eb, inset 0 -4px 0 #c5d5f2; }
+.tv-key:active:enabled { transform: translateY(2px); box-shadow: inset 0 0 0 2px #c5d5f2, inset 0 -1px 0 #c5d5f2; }
+.tv-key:disabled { opacity: 0.5; cursor: not-allowed; }
+.tv-key[data-primary='true'] { color: #fff; background: linear-gradient(135deg, #3a7bff 0 50%, #2563eb 50%); box-shadow: inset 0 0 0 2px #123a99, inset 0 -4px 0 #123a99; }
+.tv-key[data-busy='true'] { cursor: progress; }
+.tv-time { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font: 800 14px/1 ui-monospace, Menlo, monospace; color: #9ccaff; }
+.tv-seek { width: 100%; height: 28px; appearance: none; background: transparent; cursor: pointer; }
+.tv-seek::-webkit-slider-runnable-track { height: 10px; background: linear-gradient(90deg, #ffd66b var(--v, 0%), #17306e var(--v, 0%)); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.tv-seek::-moz-range-track { height: 10px; background: linear-gradient(90deg, #ffd66b var(--v, 0%), #17306e var(--v, 0%)); }
+.tv-seek::-webkit-slider-thumb { appearance: none; width: 18px; height: 26px; margin-top: -8px; background: #fff; border: 3px solid #2563eb; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.tv-seek:focus-visible { outline: 3px solid #ffd66b; outline-offset: 2px; }
+.tv-seek:disabled { opacity: 0.45; cursor: not-allowed; }
