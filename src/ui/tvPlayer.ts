@@ -47,7 +47,7 @@ class Tv {
   private subs = new Set<() => void>();
   private p: YTPlayer | null = null; private wants = 0; private view: TvView | null = null; private id = ''; private tried = new Set<string>();
   private near = 1; private screen: TvScreen | null = null; private glass: HTMLElement | null = null; private raf = 0; private tick = 0; private resync = 0; private retry = 0; private glitch = 0; private gen = 0;
-  private fixAudio = false; private inLounge = false;
+  private fixAudio = false; private sent = -2; private ready = false; private inLounge = false;
 
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   getSnap = () => this.snap;
@@ -93,8 +93,8 @@ class Tv {
   }
   private shutdown(): void {
     this.gen++; clearInterval(this.tick); clearInterval(this.resync); clearTimeout(this.retry); clearTimeout(this.glitch);
-    try { this.p?.destroy(); } catch { /* the player may already be gone */ }
-    this.p = null; this.id = ''; this.slot.replaceChildren(); this.set({ ...OFF, volume: this.snap.volume, muted: this.snap.muted });
+    try { if (this.ready) this.p?.destroy(); } catch { /* the player may already be gone */ }
+    this.p = null; this.ready = false; this.sent = -2; this.id = ''; this.slot.replaceChildren(); this.set({ ...OFF, volume: this.snap.volume, muted: this.snap.muted });
   }
 
   /** Asks the server what is on air and brings the player to it. */
@@ -104,7 +104,7 @@ class Tv {
     if (g !== this.gen) return;
     this.view = v;
     for (const l of v.ask) if (!this.tried.has(l)) { this.tried.add(l); void this.describe(l); }
-    if (!v.enabled || !v.now) { this.p?.pauseVideo(); this.set({ status: 'empty', count: v.videos.length }); return; }
+    if (!v.enabled || !v.now) { if (this.ready) this.p?.pauseVideo(); this.set({ status: 'empty', count: v.videos.length }); return; }
     this.set({ count: v.videos.length });
     if (this.snap.live) await this.show(v.now.id, v.now.at, g);
   }
@@ -115,19 +115,20 @@ class Tv {
     if (g !== this.gen) return;
     const same = this.id === id;
     if (this.p) {
+      if (!this.ready) return;
       const t = this.p.getCurrentTime();
       if (same && Math.abs(t - at) < 5 && this.snap.playing) return;
       this.id = id; this.p.loadVideoById({ videoId: id, startSeconds: at }); this.volume(); this.flash(!same); return;
     }
-    this.id = id;
+    this.id = id; this.sent = -2; this.ready = false;
     const inner = document.createElement('div'); this.slot.replaceChildren(inner);
     this.p = new api.Player(inner, {
       host: HOST, videoId: id,
       playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, start: Math.floor(at), origin: location.origin, enablejsapi: 1 },
       events: {
-        onReady: () => { this.volume(); this.p?.playVideo(); this.set({ status: 'on' }); this.flash(true); },
+        onReady: () => { this.ready = true; this.volume(); this.p?.playVideo(); this.set({ status: 'on' }); this.flash(true); if (this.snap.live) void this.tune(); },
         onStateChange: (e) => this.state(e.data),
-        onError: () => { const id2 = this.id, at2 = this.p?.getCurrentTime() ?? 0; setTimeout(() => { if (this.id === id2) void this.over(); }, Math.max(0, 3500 - at2 * 1000)); },
+        onError: () => { const id2 = this.id, at2 = this.ready ? this.p?.getCurrentTime() ?? 0 : 0; setTimeout(() => { if (this.id === id2) void this.over(); }, Math.max(0, 3500 - at2 * 1000)); },
       },
     });
   }
@@ -135,7 +136,7 @@ class Tv {
   private state(s: number): void {
     if (s === PLAYING) {
       this.set({ playing: true, status: 'on' });
-      const id = this.id, sec = this.p?.getDuration() ?? 0;
+      const id = this.id, sec = this.ready ? this.p?.getDuration() ?? 0 : 0;
       if (this.snap.live && sec >= 3 && !reported.has(id)) { reported.add(id); void tell({ duration: { id, sec } }).then(() => { if (this.snap.live) void this.tune(); }); }
     } else if (s === PAUSED) this.set({ playing: false });
     else if (s === ENDED) { this.set({ playing: false }); void this.over(); }
@@ -148,24 +149,27 @@ class Tv {
   private flash(on: boolean): void { if (!on) return; this.set({ glitch: true }); clearTimeout(this.glitch); this.glitch = window.setTimeout(() => this.set({ glitch: false }), 700); }
 
   private clock(): void {
-    const p = this.p; if (!p) return;
+    const p = this.p; if (!p || !this.ready) return;
     const time = Math.floor(p.getCurrentTime?.() ?? 0), length = Math.floor(p.getDuration?.() ?? 0), index = Math.max(0, this.view?.videos.indexOf(this.id) ?? 0);
     this.set({ time, length, index });
   }
   private volume(): void {
-    const p = this.p; if (!p) return;
-    const silent = this.snap.muted || this.fixAudio;
-    if (silent) p.mute(); else { p.unMute(); p.setVolume(Math.round(this.snap.volume * this.near * 100)); }
+    const p = this.p; if (!p || !this.ready) return;
+    const silent = this.snap.muted || this.fixAudio, level = silent ? -1 : Math.round(this.snap.volume * this.near * 100);
+    // Every frame asks for the level; the player is told only when it changes.
+    if (level === this.sent) return;
+    this.sent = level;
+    if (silent) p.mute(); else { p.unMute(); p.setVolume(level); }
   }
 
   // ---- the viewer's own moves ----
   setVolume(v: number): void { save('tv.volume', v); save('tv.muted', 0); this.set({ volume: v, muted: false }); this.volume(); }
   toggleMute(): void { const m = !this.snap.muted; save('tv.muted', m ? 1 : 0); this.set({ muted: m }); this.volume(); }
-  toggle(): void { if (!this.p) return; this.set({ live: false }); if (this.snap.playing) this.p.pauseVideo(); else this.p.playVideo(); }
-  seek(s: number): void { if (!this.p) return; this.set({ live: false, time: Math.floor(s) }); this.p.seekTo(s, true); }
+  toggle(): void { if (!this.p || !this.ready) return; this.set({ live: false }); if (this.snap.playing) this.p.pauseVideo(); else this.p.playVideo(); }
+  seek(s: number): void { if (!this.p || !this.ready) return; this.set({ live: false, time: Math.floor(s) }); this.p.seekTo(s, true); }
   /** Goes `d` videos on (or back) from the one on the screen, off the air. */
   step(d: number): void {
-    const list = this.view?.videos ?? []; if (!this.p || !list.length) return;
+    const list = this.view?.videos ?? []; if (!this.p || !this.ready || !list.length) return;
     const i = ((list.indexOf(this.id) + d) % list.length + list.length) % list.length;
     this.set({ live: false }); this.id = list[i]!; this.p.loadVideoById({ videoId: this.id }); this.flash(true);
   }
