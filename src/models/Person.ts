@@ -81,7 +81,7 @@ export class Person {
     let skin: THREE.Color | null = null;
     let v0 = 0, t0 = 0;
     for (const [p, own] of parts) {
-      const P = own ? bodyPos : pack.positions(p), N = pack.i8(p.n), C = pack.u8(p.c), I = pack.u16(p.i), cols = palette(p, look), J = own ? pack.u8(p.j!) : null, W = own ? pack.u8(p.w!) : null;
+      const P = own ? bodyPos : pack.positions(p), N = pack.i8(p.n), C = pack.u8(p.c), I = pack.u16(p.i), cols = palette(p, p === hat && look.hatColor ? { ...look, layerColor: look.hatColor } : look), J = own ? pack.u8(p.j!) : null, W = own ? pack.u8(p.w!) : null;
       for (let i = 0; i < C.length; i++) {
         const o = (v0 + i) * 3, q = (v0 + i) * 4;
         for (let k = 0; k < 3; k++) { pos[o + k] = own ? P[i * 3 + k] : P[i * 3 + k] * body.len + at.getComponent(k); nor[o + k] = N[i * 3 + k] / 127; }
