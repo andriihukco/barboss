@@ -66,6 +66,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [TG]
 
 ## [HOTFIX]
+- Телевізор у лаунжі більше не заморожує персонажа: плеєр викликався до готовності й кидав помилку в кадрі сцени; тепер кадр захищений і гучність надсилається лише при зміні.
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 0-2: raid icon set, IconButton/Bar/Chip primitives, raid tokens, door with queue timer, result card with «Ще раз» | src/ui/RaidIcons.tsx, src/ui/RaidKit.tsx, src/ui/RaidLobby.tsx, src/ui/RaidHud.tsx, src/ui/raid.css, src/ui/tokens.ts, src/App.tsx, docs/raid-ui-audit.md
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 3: bottom of the raid HUD in the menu skin: health bar, weapon, switch, medkit and bomb slots with key hints and states | src/ui/RaidHud.tsx, src/ui/RaidKit.tsx, src/ui/raid.css, src/ui/RaidKit.stories.tsx, src/ui/RaidHud.stories.tsx
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 4: top of the raid HUD in the menu skin (time, storm countdown, scrap, kills chips, storm and low-health strips, exit bar) and a KillFeed component (not wired to the server yet) | src/ui/RaidHud.tsx, src/ui/RaidKit.tsx, src/ui/RaidIcons.tsx, src/ui/raid.css, src/App.tsx
