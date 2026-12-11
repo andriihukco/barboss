@@ -14,7 +14,7 @@ export interface RaidSnap {
 export interface RaidShotMsg { t: 'rs'; id: string; w: WeaponId; x: number; z: number; ends: { x: number; z: number }[] }
 export interface RaidBoomMsg { t: 'rk'; x: number; z: number; fuse?: number; boom?: boolean }
 /** How a raid ended for this body. */
-export interface RaidEnd { t: 'rend'; why: 'exit' | 'dead' | 'time' | 'moves'; pay?: number; scrap?: number; kills?: number; early?: boolean; /** The name of whoever brought this body down, when it was a body. */ by?: string }
+export interface RaidEnd { t: 'rend'; why: 'exit' | 'dead' | 'time' | 'moves' | 'match_win' | 'match_loss'; /** A round match: the score of team a and team b, which one this body was in, and how many rounds were played. */ score?: [number, number]; mine?: 'a' | 'b'; rounds?: number; pay?: number; scrap?: number; kills?: number; early?: boolean; /** The name of whoever brought this body down, when it was a body. */ by?: string }
 /** What a fallen body left on the floor: a pile anybody may pick up (the id is taken with `rg` like any loot). */
 export interface RaidPileMsg { t: 'rd'; id: string; x: number; z: number }
 /** A word from the server about a pick-up: the pack is full of that kind, or a crate was opened (scrap and maybe one more thing). */
@@ -44,6 +44,8 @@ export interface RaidLobbyMsg {
   team: { lead: string; members: RaidMate[]; queued: boolean; wait: number; teams: number; size: number } | null;
   invite: { from: string; nick: string } | null;
   near?: RaidMate[];
+  /** The lobby is for a round match (three against three, roles) and not for the extraction raid. */
+  round?: boolean;
   /** A short reason for something that did not happen (see the copy in the browser). */
   note?: 'full' | 'gone' | 'busy' | 'late' | 'lead' | 'declined' | 'left' | 'unready';
 }

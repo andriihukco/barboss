@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DEFAULT_APPEARANCE } from '../models/look';
+import { EMPTY_STATS } from '../game/ranks';
 import { RaidBench, RaidDoor, RaidInvite, RaidLobby, type LobbyView } from './RaidLobby';
 
 const no = () => undefined;
@@ -52,3 +53,8 @@ export const BenchBroke: Story = { render: () => <div style={{ background: '#6d7
 
 /** Everything bought: epic frames and «Повний». */
 export const BenchMaxed: Story = { render: () => <div style={{ background: '#6d7480', padding: 12, width: 440 }}><RaidBench bank={{ scrap: 500, gear: { pistol: 3, armor: 3, reload: 3 } }} busy={null} error={null} onBuy={no} /></div> };
+
+/** The mirror bar's lobby: three to a team, round rules, and the four roles (one open, three shut with what opens them). */
+export const Round: Story = { args: { round: { stats: { ...EMPTY_STATS, acts: { song_sung: 30 } }, role: 'singer', onRole: no }, v: { ...base, round: true } } };
+/** The same with no role open yet. */
+export const RoundNoRoles: Story = { args: { round: { stats: EMPTY_STATS, role: null, onRole: no }, v: { ...base, round: true, team: team({ size: 3 }) } } };

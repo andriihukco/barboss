@@ -24,7 +24,7 @@ import { card, iceServers, prepare } from './social';
 import { createTgLink, type TgLink, type TgLinkOptions } from './telegram-link';
 import { nickProblem } from '../src/game/names';
 import { cleanLinks } from '../src/game/tv';
-import { AURA } from '../src/game/ranks';
+import { AURA, type PlayerStats } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
 import { ROOM_KINDS, roomName, sanitizeRoom } from '../src/game/room';
@@ -127,6 +127,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   // For trying the pump without waiting: how soon a new hall's pump first breaks (milliseconds).
   halls.pumpOn = process.env.PUMP_ON === '1';
   halls.raidOn = process.env.RAID_ON === '1';
+  // 'round' is the mirror bar (three against three, attack and defence); anything else keeps the old extraction raid.
+  halls.raidMode = process.env.RAID_MODE === 'round' ? 'round' : 'extraction';
+  halls.roleOf = (uid) => db.call<string | null>({ uid }, 'my_raid_role', {});
+  halls.roleSave = (uid, role) => db.call({ uid }, 'set_raid_role', { role });
+  halls.statsOf = async (uid) => ((await db.query('select public.player_stats($1) stats', [uid])).rows[0] as { stats: PlayerStats }).stats;
+  halls.roundPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'round_win' });
   halls.raidAuto = true;
   halls.raidPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'raid_exit' });
   halls.raidBank = (uid, scrap) => db.call({ uid }, 'raid_bank_add', { scrap });
