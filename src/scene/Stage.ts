@@ -204,7 +204,8 @@ export class Stage {
   get dark() { return this.day < 0.5; }
   /** The player is looking round on purpose. */
   get steered() { return this.idle < 0.5; }
-  get eyes() { return this.first && this.mode === 'play' && this.shot === 'follow' && !this.fixed; }
+  /** Not on the stairs: the stairs' own camera shows the flight (the stick there is read from it), and from the eyes the open stairwell above is all there is to see. */
+  get eyes() { return this.first && this.mode === 'play' && this.shot === 'follow' && !this.fixed && !this.stairs; }
   setFirst(on: boolean): void { this.first = on; this.el = on ? 0.05 : 0.32; this.snap = true; }
   drag(dx: number, dy: number): void { this.az -= dx * 0.006; this.el = clamp(this.el + dy * 0.004, this.first ? -1.1 : -0.12, this.first ? 1.2 : 0.9); this.idle = 0; }
   zoom(k: number): void { if (this.first) this.wide = clamp(this.wide * k, 38, 78); else this.want = clamp(this.want * k, 1.6, 8); }
