@@ -148,7 +148,11 @@ export class RaidSession {
 
   constructor(seed: number, private host: RaidHost) {
     this.world = new RaidWorld(seed); host.scene.add(this.world.root);
+    // The HUD draws the minimap of this arena from the seed.
+    dispatchEvent(new CustomEvent<number>('bb-raid-seed', { detail: seed }));
   }
+  /** The way the hero last aimed (an ability is thrown or cast that way). */
+  aimYaw(): number { return this.host.heading?.() ?? (this.aim || this.host.player.yaw); }
   /** How loud something at (x, z) is for this player: full within 4 m, gone at 30 m. */
   private near(x: number, z: number): number { const p = this.host.player.pos, d = Math.hypot(x - p.x, z - p.z); return Math.max(0, Math.min(1, (30 - d) / 26)); }
   /** The body's state from the server, five times a second. */

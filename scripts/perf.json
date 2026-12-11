@@ -1,33 +1,33 @@
 {
   "phone": {
-    "firstScreenJs": 600,
-    "longest": 700,
+    "firstScreenJs": 623,
+    "longest": 1451,
     "guests": {
       "0": {
-        "draws": 72,
-        "triangles": 94,
-        "cpuP50": 5.3
+        "draws": 79,
+        "triangles": 100,
+        "cpuP50": 7.1
       },
       "24": {
-        "draws": 134,
-        "triangles": 239,
-        "cpuP50": 8.5
+        "draws": 165,
+        "triangles": 256,
+        "cpuP50": 16.5
       }
     }
   },
   "desktop": {
-    "firstScreenJs": 600,
-    "longest": 300,
+    "firstScreenJs": 623,
+    "longest": 659,
     "guests": {
       "0": {
-        "draws": 119,
-        "triangles": 123,
-        "cpuP50": 2.1
+        "draws": 129,
+        "triangles": 126,
+        "cpuP50": 2.3
       },
       "24": {
-        "draws": 224,
-        "triangles": 359,
-        "cpuP50": 3.1
+        "draws": 266,
+        "triangles": 372,
+        "cpuP50": 3.3
       }
     }
   },

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { MACHINES, type Input } from '../game/arcade';
+import { MACHINES, type Input, type Shape } from '../game/arcade';
 import { REWARDS } from '../game/content';
 import type { SoloGame } from '../game/games';
 import { rpc } from '../net/api';
@@ -32,26 +32,37 @@ export function Dice({ profile, busy, roll, onClose }: { profile: Profile; busy:
 }
 
 const KEYS: Record<string, [keyof Pick<Input, 'x' | 'y'>, number]> = { ArrowLeft: ['x', -1], KeyA: ['x', -1], ArrowRight: ['x', 1], KeyD: ['x', 1], ArrowUp: ['y', -1], KeyW: ['y', -1], ArrowDown: ['y', 1], KeyS: ['y', 1] };
+const HINT = { catch: 'Ведіть кошик пальцем', snake: 'Проведіть пальцем, щоб повернути', pinball: 'Торкніться половини екрана' } as const;
 const SOUND = { bump: [0.9, 1200], hit: [0.6, 1800], kick: [0.8, 320] } as const;
 /** The machines are played alone, for a place on the board of records. The server times each game and pays the prize. */
 export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onPrize: (sum: number) => void; onClose: () => void; /** Lets the player choose another game, on the same machine. */ onMenu?: () => void }) {
-  const machine = useRef(MACHINES[kind]()), [on, setOn] = useState(false), [busy, setBusy] = useState(false), [end, setEnd] = useState<{ score: number; prize: number; saved: boolean } | null>(null), [score, setScore] = useState(0), [fresh, setFresh] = useState(0);
-  const input = useRef<Input>({ x: 0, y: 0, pointer: null, press: false, left: false, right: false }), run = useRef<string | null>(null), fingers = useRef(new Map<number, 'left' | 'right'>()), swipe = useRef<[number, number] | null>(null), m = machine.current;
+  const machine = useRef<ReturnType<(typeof MACHINES)[typeof kind]> | null>(null), made = useRef<Shape | null>(null), [shape, setShape] = useState<Shape>('tall'), [on, setOn] = useState(false), [busy, setBusy] = useState(false), [end, setEnd] = useState<{ score: number; prize: number; saved: boolean } | null>(null), [score, setScore] = useState(0), [fresh, setFresh] = useState(0);
+  const input = useRef<Input>({ x: 0, y: 0, pointer: null, press: false, left: false, right: false }), run = useRef<string | null>(null), fingers = useRef(new Map<number, 'left' | 'right'>()), swipe = useRef<[number, number] | null>(null), fit = useRef<HTMLDivElement>(null);
+  // Standing still, the screen has the shape of the room it is in; a game that has begun keeps its own.
+  if (!machine.current || (!on && made.current !== shape)) { machine.current = MACHINES[kind](shape); made.current = shape; }
+  const m = machine.current;
+  useEffect(() => {
+    const box = fit.current;
+    if (!box) return;
+    const look = () => setShape(box.clientWidth / Math.max(1, box.clientHeight) > 1.15 ? 'wide' : 'tall');
+    const watch = new ResizeObserver(look); watch.observe(box); look();
+    return () => watch.disconnect();
+  }, []);
   const start = async () => {
     setBusy(true);
     run.current = await rpc<{ run: string }>('arcade_start', { game: kind }).then((r) => r.run, () => null);
-    machine.current = MACHINES[kind](); Object.assign(input.current, { x: 0, y: 0, pointer: null, press: false, left: false, right: false }); fingers.current.clear();
+    machine.current = MACHINES[kind](shape); made.current = shape; Object.assign(input.current, { x: 0, y: 0, pointer: null, press: false, left: false, right: false }); fingers.current.clear();
     setScore(0); setEnd(null); setBusy(false); setOn(true);
   };
   const finish = useCallback(async () => {
-    const got = machine.current.score, id = run.current; run.current = null; setOn(false);
+    const got = machine.current!.score, id = run.current; run.current = null; setOn(false);
     const r = id ? await rpc<{ prize: number }>('arcade_finish', { run: id, score: got }).catch(() => null) : null;
     setEnd({ score: got, prize: r?.prize ?? 0, saved: !!r }); setFresh((n) => n + 1);
     if (r?.prize) onPrize(r.prize);
   }, [onPrize]);
   const over = useRef(false);
   const { ref, at } = useTable(m.w, m.h, {}, (c, _v, dt) => {
-    const g = machine.current;
+    const g = machine.current!;
     c.save(); c.beginPath(); c.roundRect(0, 0, g.w, g.h, g.w * 0.03); c.clip();
     if (on && !g.over) { over.current = false; g.update(dt, input.current); if (g.sound) { const [force, pitch] = SOUND[g.sound]; clack(force, pitch); g.sound = null; } if (g.score !== score) setScore(g.score); }
     g.draw(c); c.restore();
@@ -86,14 +97,22 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
   const up = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); fingers.current.delete(e.pointerId); swipe.current = null; if (side && ![...fingers.current.values()].includes(side)) input.current[side] = false; };
   return (
     <GameScreen title={m.title} top={<div className="text-center text-2xl font-black tabular-nums" aria-label={`Рахунок ${score}`}>{score.toLocaleString('uk-UA')}</div>} voice={[]} onClose={onClose}>
-      <div className="game-table" onPointerDown={down} onPointerMove={(e) => { if (on) move(e); }} onPointerUp={up} onPointerCancel={up}><canvas ref={ref} role="img" aria-label={m.title} /></div>
+      <div className="game-table" onPointerDown={down} onPointerMove={(e) => { if (on) move(e); }} onPointerUp={up} onPointerCancel={up}>
+        <div ref={fit} className="cab-fit">
+          <div className="cab" data-kind={kind} style={{ aspectRatio: `${m.w} / ${m.h}`, '--ratio': m.w / m.h } as React.CSSProperties}>
+            <canvas ref={ref} role="img" aria-label={m.title} />
+            {on && score === 0 && <p className="cab-hint" aria-hidden>{HINT[kind]}</p>}
+            {on && kind === 'pinball' && <><span className="cab-flip" data-side="left" aria-hidden>Ліва лапка</span><span className="cab-flip" data-side="right" aria-hidden>Права лапка</span></>}
+          </div>
+        </div>
+      </div>
       <aside className="game-side panel"><Leaders game={kind} fresh={fresh} /></aside>
-      {!on && <div className="game-over"><div className="panel">
+      {!on && <div className="game-over sheet"><div className="panel">
         <h2 className="text-2xl font-black">{end ? `Рахунок ${end.score.toLocaleString('uk-UA')}` : m.title}</h2>
-        <p className="my-3 font-semibold">{end ? (end.prize ? `Приз +${end.prize} ₴` : end.saved ? `До призу треба ${m.goal.toLocaleString('uk-UA')}` : 'Результат не збережено. Немає зв’язку') : `${m.help}. Приз ${REWARDS.arcade} ₴ за ${m.goal.toLocaleString('uk-UA')}.`}</p>
-        <button className="btn btn-primary mb-2 w-full" disabled={busy} autoFocus onClick={() => void start()}>{end ? 'Ще раз' : 'Грати'}</button>
-        {onMenu && <button className="btn btn-ghost mb-4 w-full" onClick={onMenu}>Обрати іншу гру</button>}
-        <div className="min-[1000px]:hidden"><Leaders game={kind} fresh={fresh} /></div>
+        <p className="my-2 font-semibold">{end ? (end.prize ? `Приз +${end.prize} ₴` : end.saved ? `До призу треба ${m.goal.toLocaleString('uk-UA')}` : 'Результат не збережено. Немає зв’язку') : `${m.help}. Приз ${REWARDS.arcade} ₴ за ${m.goal.toLocaleString('uk-UA')}.`}</p>
+        <button className="btn btn-primary mb-2 w-full" disabled={busy} autoFocus onClick={() => void start()}>{busy ? 'Запускаємо…' : end ? 'Ще раз' : 'Грати'}</button>
+        {onMenu && <button className="btn btn-ghost mb-2 w-full" onClick={onMenu}>Обрати іншу гру</button>}
+        <details className="leaders-fold min-[1000px]:hidden"><summary>Рекорди</summary><Leaders game={kind} fresh={fresh} /></details>
       </div></div>}
     </GameScreen>
   );

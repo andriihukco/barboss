@@ -1,4 +1,4 @@
-import { nickProblem } from '../src/game/names';
+import { isRude, nickProblem } from '../src/game/names';
 import { reviewProblem } from '../src/game/guestbook';
 import { SONG_PRICE } from '../src/game/queue';
 import { WEAR, dress } from '../src/game/wear';
@@ -6,6 +6,7 @@ import { BIN_LAND, BIN_REACH, THROW_MAX, nearDishTable, nearestBin, onZebra } fr
 import { clock, redFor } from '../src/game/lights';
 import { COP_SIGHT, copAt } from '../src/game/patrol';
 import { NEW_YEAR, sanitizeAppearance } from '../src/models/look';
+import { placeById } from './places';
 import type { Db, Who } from './db';
 import type { Card, Halls } from './halls';
 import { isBeer } from '../src/game/pump';
@@ -21,6 +22,14 @@ const refuse = (code: string) => Object.assign(new Error(code), { code: 'P0001' 
 /** Checks and completes what a browser asked for, before the database does it. */
 export async function prepare(db: Db, halls: Halls, me: Who, fn: string, args: Record<string, unknown>): Promise<void> {
   if (fn === 'set_nick') { const p = nickProblem(args.nick); if (p) throw refuse(p); }
+  // Hobbies the player wrote himself (`~Текст`) are public text: the form is checked in the database, rude words here.
+  if (fn === 'save_profile_details' && Array.isArray(args.hobbies) && args.hobbies.some((h) => typeof h === 'string' && h.startsWith('~') && isRude(h.slice(1)))) throw refuse('bad_profile_hobbies');
+  // A city picked from the list is stored by its id, and its name is the one on file, whatever the browser wrote.
+  if (fn === 'save_passport' && args.place_id != null) {
+    const found = Number.isInteger(args.place_id) ? placeById(args.place_id as number) : null;
+    if (!found) throw refuse('bad_passport_city');
+    args.city = found.name;
+  }
   if (fn === 'claim_reward' && !BROWSER_PAID.has(args.kind)) throw refuse('no_reward');
   if (fn === 'buy_cart') {
     // No more kinds of thing in one cart than the shop has.

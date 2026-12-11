@@ -5,6 +5,7 @@ import type { Reward } from '../game/content';
 import type { Book, Scale } from '../game/guestbook';
 import { EMPTY_STATS, type PlayerStats } from '../game/ranks';
 import { ApiError, post, rpc as call } from './api';
+import type { PlayerMap } from '../models/playerMap';
 
 export interface Profile extends ProfileDetails, Passport { welcomed: boolean; /** Confirmed 18+; true for everyone who gave an age. */ adult: boolean; wallet: number; /** A VIP player: a gem by the name. */ vip?: boolean; cigarettes: number; snack: number; coffee: number; pet_food: number; bag: Record<string, number>; /** Upgraded smoking things: item -> level. */ gear?: Gear; /** Задзеркалля: stars (never money), the ingredients found there, and the deepest room reached. */ stars?: number; finds?: Record<string, number>; maze_best?: number; appearance: Appearance | null; nick: string | null; aura: number; owned: string[]; /** The Telegram account proved by the Login Widget, if any. */ tg_username?: string | null; tg_id?: number | string | null; /** Where the player stood when they last left, kept by the server. */ last_spot?: { x: number; z: number; yaw: number } | null }
 export interface PublicProfile { nick: string; aura: number; city: string; trait: string; appearance: Appearance; bio: string; hobbies: ProfileDetails['hobbies']; goals: ProfileDetails['goals']; socials: ProfileDetails['socials']; /** How the viewer and this player stand: friends, a request either way, or nothing. */ friend?: FriendState; /** What the server counts, for the level, badges and achievements. */ stats: PlayerStats; /** The viewer's own card. */ me?: boolean }
@@ -81,7 +82,7 @@ export const store = {
   raidBench: () => call<{ scrap: number; gear: unknown }>('my_raid'),
   raidUpgrade: (item: string, level: number) => rpc<{ scrap: number; gear: unknown }>('raid_upgrade', { item, level }),
   saveProfileDetails: (details: ProfileDetails) => rpc('save_profile_details', details),
-  savePassport: (p: Passport) => rpc('save_passport', p),
+  savePassport: (p: Passport) => rpc('save_passport', { age: p.age, city: p.city, trait: p.trait, place_id: p.place ?? null }),
   /** Whether this server has a login bot (otherwise Telegram buttons are hidden). */
   telegramOn: (): Promise<boolean> => post<{ bot: string | null }>('telegram/config', {}).then((r) => !!r.bot, () => false),
   unlinkTelegram: () => rpcPost('telegram/unlink', {}),
@@ -91,7 +92,8 @@ export const store = {
   finishWelcome: () => rpc('finish_welcome'),
   /** Asked while typing a nickname. */
   /** The city to suggest from this device's address ('' when unknown). Never blocks the sign-up. */
-  myCity: (): Promise<string> => fetch('/api/place', { method: 'POST', credentials: 'same-origin', body: '{}' }).then((r) => (r.ok ? r.json() : { city: '' }) as Promise<{ city?: string }>).then((j) => (typeof j.city === 'string' ? j.city : ''), () => ''),
+  myCity: (): Promise<{ city: string; place: number | null }> => fetch('/api/place', { method: 'POST', credentials: 'same-origin', body: '{}' }).then((r) => (r.ok ? r.json() : {}) as Promise<{ city?: string; place?: number | null }>).then((j) => ({ city: typeof j.city === 'string' ? j.city : '', place: typeof j.place === 'number' ? j.place : null }), () => ({ city: '', place: null })),
+  playerMap: (): Promise<PlayerMap> => fetch('/api/player-map').then((r) => { if (!r.ok) throw new Error('offline'); return r.json() as Promise<PlayerMap>; }),
   nickFree: (nick: string): Promise<{ free: boolean; why: string | null }> => fetch(`/api/nick-free?n=${encodeURIComponent(nick)}`).then((r) => r.json() as Promise<{ free: boolean; why: string | null }>).catch(() => ({ free: true, why: 'offline' })),
   /** A figure in the hall by its id, or any player by name. */
   async playerCard(target: string | { nick: string }): Promise<PublicProfile> {

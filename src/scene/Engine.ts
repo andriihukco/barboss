@@ -1,3 +1,5 @@
+import { furEye } from './fur';
+import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
@@ -24,7 +26,7 @@ import { cellAt as cellarAt } from '../game/floor-layout';
 import type { PumpWorld } from './pump';
 import type { RaidBoomMsg, RaidNote, RaidPileMsg, RaidShotMsg, RaidSnap } from '../game/raid/net';
 import type { RaidSession } from './raid';
-import { CELL as MAZE_CELL, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
+import { CELL as MAZE_CELL, MAZE_BOARD, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
 import { Room } from './room';
@@ -292,7 +294,7 @@ export class Engine {
     const [pack, interiorConfig] = await Promise.all([Pack.load(), loadInteriorConfig(), document.fonts.load('900 40px Nunito', 'Три Bar')]);
     this.pack = pack;
     if (this.disposed) return;
-    openStudio(this.pack);
+    openStudio(this.pack); lightScene(this.renderer, this.scene);
     await breathe();
     const room = new Room(this.pack); await breathe(); const street = new Street(this.pack); await breathe();
     this.stage = new Stage(this.scene, this.pack, room, street);
@@ -729,6 +731,10 @@ export class Engine {
   private gunned = new Map<Sim, number>();
   raidLoot(id: string): void { this.raid?.loot(id); }
   raidPile(p: RaidPileMsg): void { this.raid?.pile(p); }
+  /** A round match's ability button: the server casts it where the hero last aimed. */
+  raidAbility(slot: 0 | 1): void { this.askRaid({ t: 'ra', slot, yaw: this.raid?.aimYaw() ?? this.player.yaw, d: 5 }); }
+  /** Holding the plant or defuse button, or letting go (null). */
+  raidHold(what: 'plant' | 'defuse' | null): void { this.askRaid({ t: 'rh', what }); }
   /** A panel button: reload, medkit, bomb or the other weapon. */
   raidAct(a: 'reload' | 'medkit' | 'bomb' | 'switch'): void { this.raid?.act(a); }
   raidNote(n: RaidNote): void { this.raid?.note(n); }
@@ -1217,9 +1223,8 @@ export class Engine {
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
     const f = this.hints.focus, dark = this.lighterHere() && (this.currentFloor === 'basement' || !!this.lighterKind || this.lighter.on) && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
-    // The raid is entered in the cave at the foot of the cellar stairs only; the page shows its button while this is true.
-    // Anywhere on the cellar side of the stair hall (the stairs themselves take over when somebody walks onto the first step).
-    const pp = this.player.pos, atDoor = free && !this.riding && !this.climb && !this.passing && !this.raidOn && pp.x >= 1.4 && pp.x <= 6.4 && pp.z >= -21 && pp.z <= -14.9;
+    // The matches are entered from the board in the first room behind the mirror; the page shows its button while the hero stands in front of it.
+    const pp = this.player.pos, atDoor = play && this.currentFloor === 'maze' && !this.riding && !this.climb && !this.passing && !this.raidOn && !this.death && Math.hypot(pp.x - MAZE_BOARD.x, pp.z - (MAZE_BOARD.z + 1.1)) < 1.7;
     // In front of a portrait in the hall of fame the page offers that player's profile.
     const legend = free && this.currentFloor === 'ground' && !this.riding && !this.climb && !this.passing && pp.z <= -15.5 ? this.interior.legendNear(pp.x, pp.z)?.nick ?? null : null;
     if (legend !== this.legendNick) { this.legendNick = legend; dispatchEvent(new CustomEvent('bb-hall-near', { detail: legend })); }
@@ -1893,6 +1898,7 @@ export class Engine {
   }
 
   private tick(t: number): void {
+    furEye.copy(this.camera.position);
     const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0)), play = this.stage.mode === 'play';
     this.last = t;
     // A hidden tab or a throttled window must not count as a slow machine; resolution comes back when frames are fast again.

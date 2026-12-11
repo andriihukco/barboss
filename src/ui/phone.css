@@ -149,3 +149,11 @@
 @keyframes ph-pulse { 50% { opacity: 0.45; } }
 .ph-item[aria-busy='true'] { opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) { .ph-switch, .ph-switch i { transition: none; } .ph-skel .grow i { animation: none; } }
+
+/* Graphics choices: a name and what it costs, with a real radio at the end so the keyboard and screen readers work. */
+.ph-opt { align-items: flex-start; cursor: pointer; }
+.ph-opt small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; opacity: 0.7; }
+.ph-opt input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: #26262a; }
+.ph-opt:has(input:checked) { background: linear-gradient(135deg, #ffe58a 0 50%, #ffd45a 50%); }
+.ph-opt:has(input:focus-visible) { outline: 3px solid #26262a; outline-offset: 2px; }
+.ph-opt:has(input:checked) em { background: #26262a; color: #fff; }

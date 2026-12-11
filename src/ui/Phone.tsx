@@ -7,6 +7,8 @@ import type { Profile } from '../net/store';
 import type { Hud as HudState } from '../scene/Engine';
 import { Heart, Liver, Lungs, heartOf } from './Health';
 import { NeedPic, Poly, type PolyName } from './Icons';
+import { readPref, resolve, savePref, tier, type Pref } from '../scene/quality';
+import { GraphicsPick } from './GraphicsPick';
 import { Shot } from './Shot';
 import { mixer, type Channel } from './sound';
 import { Volume } from './Volume';
@@ -15,7 +17,7 @@ import { TimeSlider } from './TimeSlider';
 import './phone.css';
 
 export type Pocket = 'cigarettes' | 'snack' | 'coffee';
-type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'contacts';
+type Screen = 'home' | 'health' | 'drinks' | 'sound' | 'graphics' | 'contacts';
 type Action = 'wallet' | 'ads' | 'profile';
 
 /** Plain line icons for small controls; the pictures people look at are in Icons.tsx. */
@@ -32,6 +34,7 @@ const APPS: { id: string; label: string; icon: PolyName; go?: Screen; act?: Acti
   { id: 'drinks', label: 'Напої', icon: 'glass', go: 'drinks' },
   { id: 'wallet', label: 'Гаманець', icon: 'wallet', act: 'wallet' },
   { id: 'sound', label: 'Звук', icon: 'speaker', go: 'sound' },
+  { id: 'graphics', label: 'Графіка', icon: 'view', go: 'graphics' },
   { id: 'contacts', label: 'Друзі', icon: 'person', go: 'contacts' },
   // Rooms are hidden for now; uncomment to bring «Моя кімната» back (the invite links in App.tsx go with it).
   // { id: 'room', label: 'Моя кімната', icon: 'games', act: 'room' },
@@ -80,7 +83,7 @@ export interface PhoneProps {
 
 /** The player's phone, drawn low-poly. It opens straight on the home screen with widgets and apps. */
 export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', onClose, onWish, onUse, onMusic, onMic, onJukebox, onInvite, friends, onRoom, onAction, onTime }: PhoneProps) {
-  const [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date()), [dropping, setDropping] = useState<string | null>(null);
+  const [pref, setPref] = useState<Pref>(readPref), [screen, setScreen] = useState<Screen>(start), [now, setNow] = useState(() => new Date()), [dropping, setDropping] = useState<string | null>(null);
   const mix = useSyncExternalStore(mixer.subscribe, mixer.get);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
   // The list is fetched each time the friends screen opens, so who is in the bar is fresh.
@@ -180,6 +183,8 @@ export function Phone({ hud, profile, music, mic, ear, onSound, start = 'home', 
         <button className="ph-wide" onClick={() => leave(() => onWish('thirst'))}><NeedPic k="thirst" size={30} /><span className="grow">Піти до бару по напій</span></button>
       </section>
     );
+  } else if (screen === 'graphics') {
+    page = <GraphicsPick pref={pref} running={tier()} wanted={resolve(pref)} onPick={(p) => { savePref(p); setPref(p); }} onReload={() => location.reload()} />;
   } else if (screen === 'sound') {
     const muted = Object.entries(mix.people).filter(([, p]) => p.mute || p.vol < 1);
     page = (

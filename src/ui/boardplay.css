@@ -79,3 +79,12 @@
 
 @keyframes bp-wait { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .bp [data-wait='true'] { animation: none; } }
+
+/* Aiming on a small board: a ring and a pale piece show where the next press will play. */
+.bp-stone[data-ghost='true'] { opacity: 0.6; }
+.bp .bp-cell[data-aim='true']::after { content: ''; position: absolute; inset: -22%; z-index: 1; border: 3px solid var(--color-gold); border-radius: 50%; pointer-events: none; }
+.bp-hexcell[data-aim='true'] polygon { stroke: #f2be3c; stroke-width: 2.6; fill: #fff3d6; }
+.bp-hexcell[data-aim='true'][data-v='0'] polygon, .bp-hexcell[data-aim='true']:not([data-v]) polygon { fill: #fff3d6; }
+.bp .bp-sea[data-aim='true'] { z-index: 1; outline: 3px solid var(--color-gold); outline-offset: -1px; transform: scale(1.3); background: #4379a6; }
+/* Low-poly frames: cut corners instead of round ones. */
+.bp-eight { border-radius: 0; clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); }

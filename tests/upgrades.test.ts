@@ -98,3 +98,14 @@ test('the raid workbench: scrap is added by the server side only, levels cost wh
   await assert.rejects(a.rpc('raid_upgrade', { item: 'pistol', level: 3 }), /have_it/);
   await assert.rejects(a.rpc('raid_upgrade', { item: 'hack', level: 1 }), /no_item/);
 });
+
+test('the raid role: only the game server sets it, only the four roles are kept, and null clears it', async () => {
+  const a = await player('roleplayer');
+  await assert.rejects(a.rpc('set_raid_role', { role: 'singer' }), /not_found/, 'the browser cannot set it');
+  assert.equal(await db.call({ uid: a.id }, 'my_raid_role', {}), null);
+  assert.equal(await db.call({ uid: a.id }, 'set_raid_role', { role: 'card' }), 'card');
+  assert.equal(await db.call({ uid: a.id }, 'my_raid_role', {}), 'card');
+  await assert.rejects(db.call({ uid: a.id }, 'set_raid_role', { role: 'wizard' }), /bad_role/);
+  assert.equal(await db.call({ uid: a.id }, 'set_raid_role', { role: null }), null);
+  assert.equal(await db.call({ uid: a.id }, 'my_raid_role', {}), null);
+});

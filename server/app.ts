@@ -5,6 +5,10 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Db, Who } from './db';
 import { describe } from './device';
 import { cityOf, place } from './geo';
+import { placeIdOf, searchPlaces } from './places';
+import { buildMap, type PlayerMap } from './playerMap';
+
+let playerMapCache: { at: number; map: PlayerMap } | null = null;
 import { CITY_FORM, cityUk } from '../src/models/profile';
 import * as lib from './library';
 import { classify } from './source';
@@ -21,7 +25,7 @@ import { card, iceServers, prepare } from './social';
 import { createTgLink, type TgLink, type TgLinkOptions } from './telegram-link';
 import { nickProblem } from '../src/game/names';
 import { cleanLinks } from '../src/game/tv';
-import { AURA } from '../src/game/ranks';
+import { AURA, type PlayerStats } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
 import { ROOM_KINDS, roomName, sanitizeRoom } from '../src/game/room';
@@ -41,7 +45,7 @@ const isCard = (png: Buffer) => png.length >= 1000 && png.subarray(0, 8).equals(
 const PLAYER: Record<string, string[]> = {
   house_state: [],
   my_room: [], room_create: ['name', 'kind', 'layout', 'style', 'token_hash'], room_save: ['layout', 'style'], room_rename: ['name'], room_access: ['kind', 'token_hash'], room_delete: [],
-  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], brew_secret: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], upgrade_gear: ['item', 'level'], give_aura: ['target'], friend_ask: ['target'], friend_answer: ['other', 'yes'], friend_remove: ['other'], my_friends: [], drop_butt: ['place', 'x', 'z'], light_up: ['kind'], return_glass: ['place'], fine_crossing: [], my_raid: [], raid_upgrade: ['item', 'level'],
+  my_profile: [], guest_reviews: [], leave_review: ['scale', 'rating', 'note'], withdraw_review: [], order_song: ['hit'], buy_item: ['item'], buy_cart: ['cart'], use_item: ['stock'], use_bag: ['item'], brew_secret: ['item'], claim_reward: ['kind'], play_dice: ['stake'], save_appearance: ['look'], save_profile_details: ['bio', 'hobbies', 'socials', 'share_socials', 'goals'], save_passport: ['age', 'city', 'trait', 'place_id'], confirm_adult: [], finish_welcome: [], set_nick: ['nick'], buy_wear: ['item'], upgrade_gear: ['item', 'level'], give_aura: ['target'], friend_ask: ['target'], friend_answer: ['other', 'yes'], friend_remove: ['other'], my_friends: [], drop_butt: ['place', 'x', 'z'], light_up: ['kind'], return_glass: ['place'], fine_crossing: [], my_raid: [], raid_upgrade: ['item', 'level'],
   current_ads: [], my_bids: [], place_bid: ['slot', 'title', 'subtitle', 'link_url', 'image', 'contact', 'amount', 'details', 'frames'], ad_click: ['ad'], my_invite: [], claim_invite: ['code'], my_transactions: [], arcade_start: ['game'], arcade_finish: ['run', 'score'], leaderboard: ['game'], ad_look: ['ad', 'kind'],
 };
 const ADMIN: Record<string, string[]> = { admin_overview: [], admin_users: ['search', 'page'], admin_block: ['id', 'off'], admin_bids: [], admin_set_bid: ['id', 'status', 'note'], admin_set_slot: ['slot', 'title', 'subtitle', 'min_bid'], admin_visits: [], admin_remove_users: ['target'], admin_interior_get: [], admin_interior_set: ['config'], admin_plan_get: [], admin_plan_set: ['config'], admin_theme_set: ['christmas'], admin_plans_get: [], admin_plan_save: ['slot', 'name', 'config'], admin_growth_set: ['enabled', 'rooms'], admin_set_role: ['id', 'admin'], admin_people: ['search', 'kind', 'page'], admin_stats: [], admin_activity: [], admin_people_bulk: ['ids', 'action'], admin_set_wallet: ['id', 'wallet'], admin_set_vip: ['id', 'vip'], admin_player: ['id'], admin_sources: [], admin_set_nick: ['id', 'nick'] };
@@ -125,6 +129,12 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   halls.pumpOn = process.env.PUMP_ON === '1';
   halls.raidOn = process.env.RAID_ON === '1';
   halls.cityOn = process.env.CITY_ON === '1' || testMoney;
+  // 'round' is the mirror bar (three against three, attack and defence); anything else keeps the old extraction raid.
+  halls.raidMode = process.env.RAID_MODE === 'round' ? 'round' : 'extraction';
+  halls.roleOf = (uid) => db.call<string | null>({ uid }, 'my_raid_role', {});
+  halls.roleSave = (uid, role) => db.call({ uid }, 'set_raid_role', { role });
+  halls.statsOf = async (uid) => ((await db.query('select public.player_stats($1) stats', [uid])).rows[0] as { stats: PlayerStats }).stats;
+  halls.roundPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'round_win' });
   halls.raidAuto = true;
   halls.raidPay = (uid) => db.call<number>({ uid }, 'prize', { kind: 'raid_exit' });
   halls.raidBank = (uid, scrap) => db.call({ uid }, 'raid_bank_add', { scrap });
@@ -361,6 +371,22 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const me = await who(req), { rows } = await db.query('select 1 from public.profiles where public.nick_key(nick) = public.nick_key($1) and user_id is distinct from $2::uuid', [nick, me?.uid ?? null]);
       return { free: !rows.length, why: rows.length ? 'nick_taken' : null };
     }
+    // The settlement autosuggest of the sign-up: public data, no account needed.
+    if (path === '/api/places') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      limit(req, 'places', 240, 60);
+      return searchPlaces(new URL(req.url ?? '/', 'http://x').searchParams.get('q') ?? '');
+    }
+    // Where the players are from, for the map: counts only, and groups under three people stay hidden (server/playerMap.ts). Cached for a minute.
+    if (path === '/api/player-map') {
+      if (req.method !== 'GET') throw new Refuse(404, 'not_found');
+      limit(req, 'player-map', 60, 60);
+      if (!playerMapCache || Date.now() - playerMapCache.at > 60_000) {
+        const { rows } = await db.query('select place_id, count(*)::int as n from public.profiles where place_id is not null group by place_id');
+        playerMapCache = { at: Date.now(), map: buildMap(rows.map((r) => [Number(r.place_id), Number(r.n)] as [number, number])) };
+      }
+      return playerMapCache.map;
+    }
     if (path === '/api/interior') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       const { rows } = await db.query('select config from public.interior_settings where one');
@@ -473,7 +499,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       if (!me?.uid) throw new Refuse(401, 'no_auth');
       limit(req, 'place', 20, 3600);
       const raw = geo ? await cityOf(address(req)) : '';
-      return { city: cityUk(raw) || (CITY_FORM.test(raw) ? raw : '') };
+      const city = cityUk(raw) || (CITY_FORM.test(raw) ? raw : '');
+      return { city, place: city ? placeIdOf(city) : null };
     }
     if (path === '/api/email/state') {
       const me = await who(req);

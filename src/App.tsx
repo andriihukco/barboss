@@ -1,9 +1,13 @@
-import type { RaidEnd, RaidLobbyMsg, RaidNote, RaidSnap } from './game/raid/net';
+import type { RaidEnd, RaidFeedMsg, RaidLobbyMsg, RaidNote, RaidSnap } from './game/raid/net';
 import type { LobbyView } from './ui/RaidLobby';
 import { HallProfile } from './ui/HallProfile';
 import type { BenchItem, RaidGear } from './game/raid/bench';
 import { RAID_ITEM_NAMES } from './game/raid/names';
 import type { RaidResultView, RaidView } from './ui/RaidHud';
+import type { RoundResultView, RoundView } from './ui/RaidRound';
+import type { RoundEffectMsg, RoundPhaseMsg, RoundSiteMsg } from './game/raid/roundnet';
+import type { RoleId } from './game/raid/roles';
+import type { FeedItem } from './ui/RaidKit';
 import { syncClock } from './net/clock';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_APPEARANCE, type Appearance } from './models/look';
@@ -30,10 +34,9 @@ import { Listener } from './net/listen';
 import { mentions, type ChatLine } from './game/chat';
 import { Wheel } from './ui/Wheel';
 import { ALL_GOALS, Guide, Rules, nextGoal, readGuide, readRules, saveGuide, saveRules } from './ui/Onboarding';
-import { LAST, Onboard, firstGap, type Step } from './ui/Onboard';
+import { LAST, firstGap, type Step } from './ui/onboardSteps';
 import { Welcome, type Beat } from './ui/Welcome';
 import { AdView, BidForm } from './ui/Ads';
-import { InfoBoard } from './ui/InfoBoard';
 import { Account } from './ui/Account';
 import { SignIn } from './ui/SignIn';
 import { MicGate } from './ui/MicGate';
@@ -93,6 +96,8 @@ import './ui/volume.css';
 // The maze panel loads with the maze (it is never on the first screen).
 // The piano opens only at the piano.
 const PuzzleScreen = lazy(() => import('./ui/PuzzlePlay'));
+const Onboard = lazy(() => import('./ui/Onboard').then((m) => ({ default: m.Onboard })));
+const InfoBoard = lazy(() => import('./ui/InfoBoard').then((m) => ({ default: m.InfoBoard })));
 const Party = lazy(() => import('./ui/Party').then((m) => ({ default: m.Party })));
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Cameras = lazy(() => import('./ui/Cameras').then((m) => ({ default: m.Cameras })));
@@ -102,7 +107,12 @@ const RaidHud = lazy(() => import('./ui/RaidHud').then((m) => ({ default: m.Raid
 const RaidLobby = lazy(() => import('./ui/RaidLobby').then((m) => ({ default: m.RaidLobby })));
 const RaidDoor = lazy(() => import('./ui/RaidLobby').then((m) => ({ default: m.RaidDoor })));
 const RaidInvite = lazy(() => import('./ui/RaidLobby').then((m) => ({ default: m.RaidInvite })));
+const RaidMap = lazy(() => import('./ui/RaidMap').then((m) => ({ default: m.RaidMap })));
+const MateBars = lazy(() => import('./ui/RaidMap').then((m) => ({ default: m.MateBars })));
+const KillFeed = lazy(() => import('./ui/RaidKit').then((m) => ({ default: m.KillFeed })));
 const RaidResult = lazy(() => import('./ui/RaidHud').then((m) => ({ default: m.RaidResult })));
+const RoundHud = lazy(() => import('./ui/RaidRound').then((m) => ({ default: m.RoundHud })));
+const RoundResult = lazy(() => import('./ui/RaidRound').then((m) => ({ default: m.RoundResult })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 const CityRideHud = lazy(() => import('./ui/CityRideHud').then((m) => ({ default: m.CityRideHud })));
 // Screens behind a door: each loads when it is first opened, so the first screen stays small.
@@ -653,13 +663,33 @@ export default function App() {
   // The raid's panel: the body as the server last said it, and how the raid ended (the card; the pay lands in the wallet).
   const [raidEyes, setRaidEyes] = useState(() => { try { return localStorage.getItem('bb-raid-eyes') === '1'; } catch { return false; } });
   useEffect(() => { const f = (e: Event) => setRaidEyes((e as CustomEvent<boolean>).detail); addEventListener('bb-raid-eyes', f); return () => removeEventListener('bb-raid-eyes', f); }, []);
-  const [raidView, setRaidView] = useState<RaidView | null>(null), [raidEnd, setRaidEnd] = useState<RaidResultView | null>(null);
+  const [raidSeed, setRaidSeed] = useState<number | null>(null), [raidFeed, setRaidFeed] = useState<FeedItem[]>([]), [raidView, setRaidView] = useState<RaidView | null>(null), [raidEnd, setRaidEnd] = useState<RaidResultView | null>(null);
   // The raid lobby: the team and the queue as the server last said it (null while raids are off), and whether the sheet is open.
+  // A round match in the mirror bar: the phase the server last said, the device, when the abilities are ready again, and the role asked for.
+  const [roundOn, setRoundOn] = useState(false), [phase, setPhase] = useState<(RoundPhaseMsg & { until: number }) | null>(null), [device, setDevice] = useState<RoundView['device']>(null), [readyAt, setReadyAt] = useState<[number, number]>([0, 0]), [role, setRole] = useState<RoleId | null>(null), [swap, setSwap] = useState(false), [roundEnd, setRoundEnd] = useState<RoundResultView | null>(null), [roundStats, setRoundStats] = useState<PlayerStats | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<boolean>).detail; setRoundOn(d); if (!d) { setPhase(null); setDevice(null); setReadyAt([0, 0]); } };
+    const ph = (e: Event) => { const m = (e as CustomEvent<RoundPhaseMsg>).detail; setPhase((o) => { if (o && o.you !== m.you) { setSwap(true); setTimeout(() => setSwap(false), 2500); } return { ...m, until: Date.now() + m.left }; }); if (m.phase === 'prep') setDevice(null); };
+    const site = (e: Event) => {
+      const m = (e as CustomEvent<RoundSiteMsg>).detail;
+      setDevice((o) => m.state === 'planting' ? { state: 'planting' } : m.state === 'planted' ? { state: 'planted', until: Date.now() + (m.left ?? 0) } : m.state === 'defusing' ? { state: 'defusing', until: o?.until } : m.state === 'stopped' ? (o?.state === 'defusing' ? { state: 'planted', until: o.until } : null) : null);
+    };
+    const fx = (e: Event) => { const m = (e as CustomEvent<RoundEffectMsg & { mine: boolean }>).detail; if (m.mine && m.ready) setReadyAt((r) => (m.slot === 0 ? [Date.now() + m.ready!, r[1]] : [r[0], Date.now() + m.ready!])); };
+    const ro = (e: Event) => setRole(((e as CustomEvent<string | null>).detail as RoleId | null) ?? null);
+    addEventListener('bb-round', on); addEventListener('bb-round-phase', ph); addEventListener('bb-round-site', site); addEventListener('bb-round-effect', fx); addEventListener('bb-round-role', ro);
+    return () => { removeEventListener('bb-round', on); removeEventListener('bb-round-phase', ph); removeEventListener('bb-round-site', site); removeEventListener('bb-round-effect', fx); removeEventListener('bb-round-role', ro); };
+  }, []);
   const [lobby, setLobby] = useState<LobbyView | null>(null), [lobbyOpen, setLobbyOpen] = useState(false), [atRaidDoor, setAtRaidDoor] = useState(false), [legend, setLegend] = useState<string | null>(null);
   useEffect(() => { const on = (e: Event) => setLegend((e as CustomEvent<string | null>).detail); addEventListener('bb-hall-near', on); return () => removeEventListener('bb-hall-near', on); }, []);
   useEffect(() => { const on = (e: Event) => setAtRaidDoor((e as CustomEvent<boolean>).detail); addEventListener('bb-raid-door', on); return () => removeEventListener('bb-raid-door', on); }, []);
   // The workbench: asked for when the lobby opens; the server decides every purchase.
   const [bench, setBench] = useState<{ scrap: number; gear: RaidGear } | null>(null), [benchBusy, setBenchBusy] = useState<BenchItem | null>(null), [benchErr, setBenchErr] = useState<string | null>(null);
+  // A round lobby needs the counters that open the roles, and the role saved last time.
+  useEffect(() => {
+    if (!lobbyOpen || !lobby?.round || roundStats || !profile?.nick) return;
+    void store.playerCard({ nick: profile.nick }).then((c) => setRoundStats(c.stats), () => undefined);
+    hall.current?.raid('roles');
+  }, [lobbyOpen, lobby?.round, roundStats, profile?.nick]);
   useEffect(() => { if (lobbyOpen) store.raidBench().then(async (r) => setBench({ scrap: r.scrap, gear: await gearOf(r.gear) }), () => setBenchErr('Верстат недоступний')); }, [lobbyOpen]);
   const buyBench = (item: BenchItem, level: number) => {
     setBenchBusy(item); setBenchErr(null);
@@ -669,7 +699,7 @@ export default function App() {
     const f = (e: Event) => {
       const n = (e as CustomEvent<RaidLobbyMsg>).detail;
       if (!n.on) return setLobby(null);
-      setLobby((o) => ({ you: n.you, team: n.team, invite: n.invite, near: n.near ?? (n.team ? o?.near ?? null : null), note: n.note ?? null, until: Date.now() + (n.team?.wait ?? 0) }));
+      setLobby((o) => ({ round: !!n.round, you: n.you, team: n.team, invite: n.invite, near: n.near ?? (n.team ? o?.near ?? null : null), note: n.note ?? null, until: Date.now() + (n.team?.wait ?? 0) }));
     };
     addEventListener('bb-raid-team', f); return () => removeEventListener('bb-raid-team', f);
   }, []);
@@ -677,17 +707,28 @@ export default function App() {
   useEffect(() => {
     const snap = (e: Event) => {
       const n = (e as CustomEvent<RaidSnap>).detail;
-      setRaidView({ hp: n.hp, left: n.left, scrap: n.scrap, weapon: n.w, mag: n.mag, size: n.size, reserve: n.reserve, medkits: n.medkits, bombs: n.bombs, shotgun: n.has.shotgun, reloading: n.reloading, healing: n.healing, out: n.out, exit: n.exit });
+      setRaidView({ alive: n.alive, hp: n.hp, left: n.left, scrap: n.scrap, kills: n.kills, x: n.x, z: n.z, armor: n.armor, mates: n.mates, weapon: n.w, mag: n.mag, size: n.size, reserve: n.reserve, medkits: n.medkits, bombs: n.bombs, shotgun: n.has.shotgun, reloading: n.reloading, healing: n.healing, out: n.out, exit: n.exit });
     };
     const end = (e: Event) => {
       const d = (e as CustomEvent<RaidEnd>).detail, pay = d.pay ?? 0;
-      setRaidView(null); setRaidEnd(d);
+      setRaidView(null); setRaidFeed([]); setRaidSeed(null);
+      if (d.why === 'match_win' || d.why === 'match_loss') {
+        setRoundEnd({ won: d.why === 'match_win', pay, score: d.score ?? [0, 0], mine: d.mine, rounds: d.rounds ?? 0, kills: d.kills ?? 0 });
+        if (d.why === 'match_win' && pay > 0) { ding(); track.earn(pay); reload(); }
+        return;
+      }
+      setRaidEnd(d as RaidResultView);
       if (d.why === 'exit' && pay > 0) { ding(); track.earn(pay); reload(); }
     };
     // A hall without a raid: whatever the panel last showed is stale (the bar was entered by another way than the end of a raid).
-    const off = () => setRaidView(null);
-    addEventListener('bb-raid-snap', snap); addEventListener('bb-raid-end', end); addEventListener('bb-raid-off', off);
-    return () => { removeEventListener('bb-raid-snap', snap); removeEventListener('bb-raid-end', end); removeEventListener('bb-raid-off', off); };
+    const off = () => { setRaidView(null); setRaidFeed([]); setRaidSeed(null); };
+    const feed = (e: Event) => {
+      const f = (e as CustomEvent<RaidFeedMsg>).detail;
+      setRaidFeed((l) => [...l, { id: f.id, killer: f.killer, victim: f.victim, by: f.by, you: f.you }].slice(-4));
+      setTimeout(() => setRaidFeed((l) => l.filter((x) => x.id !== f.id)), 6000);
+    };
+    addEventListener('bb-raid-snap', snap); addEventListener('bb-raid-end', end); addEventListener('bb-raid-off', off); addEventListener('bb-raid-feed', feed); const seed = (e: Event) => setRaidSeed((e as CustomEvent<number>).detail); addEventListener('bb-raid-seed', seed);
+    return () => { removeEventListener('bb-raid-snap', snap); removeEventListener('bb-raid-end', end); removeEventListener('bb-raid-off', off); removeEventListener('bb-raid-feed', feed); removeEventListener('bb-raid-seed', seed); };
   }, [reload]);
 
   return (
@@ -695,7 +736,7 @@ export default function App() {
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
       {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || profile.tg_id != null, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError || tgIn.error} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} telegram={tgOn ? { href: tgIn.href, waiting: tgIn.waiting, onOpen: () => { setStartError(''); tgIn.open(); } } : undefined} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
-      {ready && screen === 'quick' && <Onboard guessCity={store.myCity} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={setEmail} telegram={tgRow} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} />}
+      {ready && screen === 'quick' && <Suspense fallback={null}><Onboard guessCity={store.myCity} loadMap={store.playerMap} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={setEmail} telegram={tgRow} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} /></Suspense>}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} stats={myStats} onAccount={() => setSaving(true)} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
@@ -765,15 +806,20 @@ export default function App() {
       {open?.type === 'ad' && <AdView ad={ads.find((x) => x.slot === open.slot)!} onClose={close} onBid={() => setOpen({ type: 'bid', slot: open.slot, fresh: true })} />}
       {open?.type === 'bid' && <BidForm fresh={open.fresh} ads={ads} slot={open.slot} onClose={close} say={say} />}
       {onBus !== null && playing && <BusRide {...onBus} onLeave={() => engine.current?.leaveBus()} />}
-      {lobby && playing && !raidView && !maze.on && !open && !inGame && (
+      {lobby && playing && !raidView && (!maze.on || lobby.round) && !open && !inGame && (
         <Suspense fallback={null}>
           {lobby.invite && <RaidInvite from={lobby.invite.nick} onYes={() => { hall.current?.raid('yes'); setLobbyOpen(true); }} onNo={() => hall.current?.raid('no')} />}
           {lobbyOpen
-            ? <RaidLobby v={lobby} onAct={(a, to) => hall.current?.raid(a, to)} onClose={() => setLobbyOpen(false)} bench={{ bank: bench, busy: benchBusy, error: benchErr, onBuy: buyBench }} />
-            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} onOpen={() => { setLobbyOpen(true); }} /> : null}
+            ? <RaidLobby v={lobby} onAct={(a, to) => hall.current?.raid(a, to)} onClose={() => setLobbyOpen(false)} bench={{ bank: bench, busy: benchBusy, error: benchErr, onBuy: buyBench }} round={lobby.round && roundStats ? { stats: roundStats, role, onRole: (r) => { setRole(r); hall.current?.raid('role', r ?? undefined); } } : undefined} />
+            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} until={lobby.until} teams={lobby.team?.teams ?? 0} onOpen={() => { setLobbyOpen(true); }} /> : null}
         </Suspense>)}
-      {raidView && playing && <Suspense fallback={null}><RaidHud v={{ ...raidView, eyes: raidEyes }} onAct={(a) => engine.current?.raidAct(a)} onView={() => engine.current?.setRaidEyes(!raidEyes)} onFire={() => engine.current?.raidFire()} /></Suspense>}
-      {raidEnd && <Suspense fallback={null}><RaidResult r={raidEnd} onClose={() => setRaidEnd(null)} /></Suspense>}
+      {roundOn && raidView && phase && playing && <Suspense fallback={null}>
+        <RoundHud v={{ round: phase.round, phase: phase.phase, you: phase.you, mine: phase.mine, theirs: phase.theirs, alive: phase.alive, until: phase.until, win: phase.win ? { you: phase.win.you, why: phase.win.why } : undefined, over: phase.over, device, hp: raidView.hp, mag: raidView.mag, size: raidView.size, reloading: raidView.reloading, weapon: raidView.weapon, dead: raidView.alive === false, shotgun: raidView.shotgun, role, ready: readyAt, swap, at: { x: raidView.x, z: raidView.z } }}
+          onAbility={(s) => engine.current?.raidAbility(s)} onHold={(w) => engine.current?.raidHold(w)} onReload={() => engine.current?.raidAct('reload')} onSwitch={() => engine.current?.raidAct('switch')} />
+        <MateBars mates={raidView.mates} /><KillFeed items={raidFeed} /></Suspense>}
+      {roundEnd && <Suspense fallback={null}><RoundResult r={roundEnd} onClose={() => setRoundEnd(null)} onAgain={() => { setRoundEnd(null); setLobbyOpen(true); }} /></Suspense>}
+      {raidView && !roundOn && playing && <Suspense fallback={null}><RaidHud v={{ ...raidView, eyes: raidEyes }} onAct={(a) => engine.current?.raidAct(a)} onView={() => engine.current?.setRaidEyes(!raidEyes)} onFire={() => engine.current?.raidFire()} /><RaidMap seed={raidSeed} x={raidView.x} z={raidView.z} left={raidView.left} mates={raidView.mates} /><MateBars mates={raidView.mates} /><KillFeed items={raidFeed} /></Suspense>}
+      {raidEnd && <Suspense fallback={null}><RaidResult r={raidEnd} onClose={() => setRaidEnd(null)} onAgain={() => { setRaidEnd(null); setLobbyOpen(true); }} /></Suspense>}
       {maze.on && playing && !open && <Suspense fallback={null}><MazeHud {...maze.hud} best={profile?.maze_best ?? 0} onBack={() => engine.current?.leaveMaze()} /></Suspense>}
       {open?.type === 'timetable' && <BusSchedule stop={open.stop} onClose={close} />}
       {open?.type === 'table' && <TableGame game={open.game} onClose={close} onComputer={() => { if (open.game === 'dice') { track.game('dice'); setOpen({ type: 'dice' }); } else setOpen({ type: 'vs', game: open.game }); }} onGuests={() => { match.who(); setOpen({ type: 'invite', game: open.game }); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
@@ -798,7 +844,7 @@ export default function App() {
       {live && hud?.over?.done && <Summary cause={hud.over.cause} run={track.get()} onAgain={() => engine.current?.revive()} />}
       {playing && hud && profile && hud.last !== null && open?.type !== 'medicine' && <LastChance seconds={hud.last} profile={profile} busy={busy} onTake={(m) => void run(() => store.buy(m.id)).then((p) => { if (p) { ding(); track.buy(m.id); engine.current?.feed(m.gives); } })} />}
       {walletOpen && profile && <Wallet wallet={profile.wallet} nick={look.name} onClose={() => setWalletOpen(false)} />}
-      {open?.type === 'plan' && <InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} />}
+      {open?.type === 'plan' && <Suspense fallback={null}><InfoBoard read={() => engine.current?.plan() ?? null} onClose={close} onProfile={(nick) => void showPlayerCard({ nick })} me={profile?.nick ?? null} /></Suspense>}
       {saving && <Account onClose={() => { setSaving(false); refreshMail(); }} say={say} created={!!profile?.nick} email={email} onEmail={setEmail} telegram={{ ...tgRow, share: details.share_socials, onShare: (on) => { const d = { ...details, share_socials: on }; setDetails(d); void store.saveProfileDetails(d).catch((e: Error) => say(e.message)); } }} />}
       {signin && <SignIn onClose={() => setSignin(false)} lose={!!profile?.appearance && !email && profile?.tg_id == null} />}
       {micGate && <div className="absolute inset-0 z-40"><MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} /></div>}

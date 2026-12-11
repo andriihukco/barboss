@@ -103,7 +103,7 @@ test('songs: every line fits its eight beats', () => {
 });
 test('arcade games end and can be won', () => {
   const still = { x: 0, y: 0, pointer: null, press: false, left: false, right: false };
-  for (const make of Object.values(MACHINES)) { const m = make(); for (let i = 0; i < 60 * 240 && !m.over; i++) m.update(1 / 60, still); assert.ok(m.over, m.title); }
+  for (const shape of ['tall', 'wide'] as const) for (const make of Object.values(MACHINES)) { const m = make(shape); for (let i = 0; i < 60 * 240 && !m.over; i++) m.update(1 / 60, still); assert.ok(m.over, `${m.title} ${shape}`); const c = { fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {}, arc() {}, save() {}, restore() {}, translate() {}, rotate() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }) } as unknown as CanvasRenderingContext2D; assert.doesNotThrow(() => m.draw(c), `${m.title} ${shape} draws`); }
 });
 
 test('the bar has one entrance in the street wall, and it can be walked through from the pavement to the hall', () => {

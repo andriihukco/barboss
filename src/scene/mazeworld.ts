@@ -2,10 +2,11 @@ import * as THREE from 'three';
 export { skyClouds } from './heaven';
 import { findModel, glow } from './findmodels';
 import { sign } from './sign';
-import { CELL, DOOR, DOOR_TOP, FIND, MAZE_MIRROR, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
+import { CELL, DOOR, DOOR_TOP, FIND, MAZE_BOARD, MAZE_MIRROR, MAZE_H, MAZE_Y, PICK_R, WALL_T, around, catStash, catWay, cellAt, cellCenter, depthOf, doorsOf, findsIn, propsOf, roomKind, sameCell, type Cell, type Find, type FindKind, type MazeProp } from '../game/maze';
 import type { Pack } from '../models/pack';
 import { Builder } from './build';
-import { inArena, raidDoors } from '../game/raid/arena';
+import { inArena, isMirror, raidDoors } from '../game/raid/arena';
+import { mirrorBarWallsIn } from '../game/raid/mirrorbar';
 import { RAID } from '../game/raid/rules';
 
 /** Rooms built in every direction from the hero's: the same reach as the people heard (NEAR_ROOMS), the fog hides the edge. */
@@ -88,7 +89,7 @@ export class MazeWorld {
     const c = cellAt(at.x, at.z);
     if (!this.center || !sameCell(c, this.center)) {
       const was = this.center; this.center = c;
-      const near = around(c, BUILT).filter((r) => !this.bounded || inArena(r)), want = new Set(near.map(key));
+      const near = around(c, BUILT).filter((r) => !this.bounded || (isMirror(this.seed) ? Math.abs(r.i) <= 5 && Math.abs(r.j) <= 3 : inArena(r))), want = new Set(near.map(key));
       for (const k of [...this.rooms.keys()]) if (!want.has(k)) this.drop(k);
       this.queue = near.filter((r) => !this.rooms.has(key(r)));
       // Coming in: the whole window at once, behind the step into the mirror.
@@ -148,6 +149,12 @@ export class MazeWorld {
     b.box(flip ? pal.ceil : pal.carpet, CELL, 0.04, CELL, x, y - 0.02, z);
     if (this.theme !== 'heaven') b.box(flip ? pal.carpet : pal.ceil, CELL, 0.06, CELL, x, y + MAZE_H + 0.03, z);
     if (this.theme !== 'heaven') for (const [dx, dz] of [[-1.3, -1.3], [1.3, 1.3]]) b.box(pal.lamp, 1.2, 0.03, 0.6, x + dx, flip ? y + 0.03 : y + MAZE_H - 0.01, z + dz, true);
+    // The mirror bar is drawn from its own list of walls, cut by room.
+    if (this.bounded && isMirror(this.seed)) {
+      for (const r of mirrorBarWallsIn(c)) { b.box(pal.wall, r.w, MAZE_H, r.d, r.x, y + MAZE_H / 2, r.z); b.box(pal.low, r.w + 0.02, 0.14, r.d + 0.02, r.x, y + 0.07, r.z); b.box(pal.low, r.w + 0.02, 0.05, r.d + 0.02, r.x, y + 1.0, r.z); }
+      b.build(group, false); this.rooms.set(key(c), { group, pickers: [] }); this.root.add(group);
+      return;
+    }
     // The north and west sides belong to this room; south and east to the next ones, so no wall is built twice.
     const side = (cx: number, cz: number, along: 'x' | 'z', open: boolean): void => {
       const run = (a: number, len: number): void => {
@@ -168,6 +175,14 @@ export class MazeWorld {
     for (const p of propsOf(this.seed, c)) this.prop(b, p, flip, pickers);
     b.build(group, false);
     if (kind === 'entry') { const s = sign('ЗАДЗЕРКАЛЛЯ', 1.3, 0.24); s.position.set(x + MAZE_MIRROR.x, y + 2.5, z - h + WALL_T / 2 + 0.01); group.add(s); }
+    // The lobby of the round matches: a board on the wall next to the mirror (the page opens the team sheet when the hero stands before it).
+    if (kind === 'entry') {
+      const bz = z - h + WALL_T / 2 + 0.05, bb = new Builder(this.pack), bx = x + MAZE_BOARD.x;
+      bb.box('#4a3426', 1.7, 1.2, 0.08, bx, y + 1.4, bz); bb.box('#f3ead4', 1.5, 1.0, 0.04, bx, y + 1.4, bz + 0.05);
+      for (const [dx, dy] of [[-0.45, 0.2], [0.1, 0.25], [0.5, -0.15], [-0.3, -0.25]]) bb.box('#c8283f', 0.28, 0.2, 0.02, bx + dx, y + 1.4 + dy, bz + 0.08);
+      bb.build(group, false);
+      const t = sign('ДОШКА МАТЧІВ', 1.4, 0.22); t.position.set(bx, y + 2.28, bz + 0.01); group.add(t);
+    }
     // A raid's rooms hold only walls and furniture: no finds, no cats, nothing to tap.
     if (this.bounded) { this.rooms.set(key(c), { group, pickers: [] }); this.root.add(group); return; }
     if (kind === 'cat' && (!this.cat || this.cat.home !== key(c))) { const cat = this.catMesh(); cat.position.set(x, y, z + 0.4); group.add(cat); this.cats.set(key(c), cat); }

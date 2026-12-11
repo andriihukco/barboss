@@ -7,6 +7,8 @@ export const BENCH_COST: Record<BenchItem, [number, number, number]> = { pistol:
 export const BENCH_NAME: Record<BenchItem, string> = { pistol: 'Пістолет', armor: 'Броня', reload: 'Перезарядка' };
 /** What a level does, in words, for the button. */
 export const BENCH_TEXT: Record<BenchItem, string> = { pistol: 'шкода +2 і обойма +2 за рівень', armor: 'отримана шкода −10 % за рівень', reload: 'перезарядка швидша на 15 % за рівень' };
+/** How rare a level is: 0 nothing yet, then common, rare and epic. The name always goes with the colour. */
+export const BENCH_TIER = ['Немає', 'Звичайний', 'Рідкісний', 'Епічний'] as const;
 export type RaidGear = Record<BenchItem, number>;
 export const NO_GEAR: RaidGear = { pistol: 0, armor: 0, reload: 0 };
 

@@ -59,7 +59,18 @@ test('paid things come last in every list, and a passport must be whole', () => 
   assert.equal(passportReady({ age: 18, city: 'Львів', trait: 'boss' }), true);
   assert.equal(passportReady({ age: 17, city: 'Львів', trait: 'boss' }), false);
   assert.equal(passportReady({ age: 30, city: '', trait: '' }), true);
-  assert.deepEqual(normalizePassport({ age: 'x', city: '<script>', trait: 'nope' }), { age: null, city: '', trait: '' });
+  assert.deepEqual(normalizePassport({ age: 'x', city: '<script>', trait: 'nope' }), { age: null, city: '', trait: '', place: null });
+  assert.equal(normalizePassport({ age: 20, city: 'Буча', place_id: 711350 }).place, 711350);
+  assert.equal(normalizePassport({ age: 20, city: '', place_id: 711350 }).place, null, 'a place needs its name');
+});
+
+test('a city is kept by id from the list, and an id that is not in the list is refused', async () => {
+  const p = await player(); await p.rpc('my_profile');
+  const ok = await p.rpc('save_passport', { age: 25, city: 'що завгодно', trait: '', place_id: 711350 });
+  assert.deepEqual([ok.city, ok.place_id], ['Буча', 711350], 'the name on file wins over what the browser wrote');
+  await assert.rejects(p.rpc('save_passport', { age: 25, city: 'Київ', trait: '', place_id: 999999999 }), /bad_passport_city/);
+  const cleared = await p.rpc('save_passport', { age: 25, city: '', trait: '' });
+  assert.deepEqual([cleared.city, cleared.place_id], ['', null]);
 });
 
 test('only an age is required: city, character, hobbies and goals can be skipped', async () => {

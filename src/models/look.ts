@@ -9,6 +9,8 @@ export interface Appearance {
   outer: string;
   /** A scarf round the neck, over everything. Empty for none. */
   scarf: string;
+  /** Body size, whole numbers from -100 to 100 (0 or missing is the pack's own body): height, build (-100 XS, 0 M, 100 XL) and muscles. See shape.ts. */
+  height?: number; build?: number; muscle?: number;
   skin: string; hairColor: string; topColor: string; layerColor: string; bottomColor: string; shoeColor: string;
   /** Colour of the outerwear. Empty means as designed. */
   outerColor: string;
@@ -29,16 +31,20 @@ export interface Appearance {
   /** Bar staff: the BB print on the chest. Only the game's own people wear it; a player's look never carries it (fromRaw drops it). */
   uniform?: boolean;
 }
+import { clampShape } from './shape';
 type Options = readonly (readonly [id: string, label: string])[];
 
 export const OUTFITS: Record<Gender, Options> = {
   female: [['suburban-mom', 'Футболка'], ['student-f', 'Кардиган'], ['van-cruiser-f', 'Джинсівка'], ['shop-clerk-f', 'Куртка'], ['commuter-f', 'Жакет'], ['session-player-f', 'Піджак'], ['power-suit-f', 'Костюм'], ['saloon-hostess', 'Довга сукня'], ['villager-f', 'Сукня з фартухом'], ['metalhead-f', 'Рокерський жилет'], ['apres-guest-f', 'Зимова куртка'], ['roller-skater-f', 'Спідниця'], ['barista', 'Фартух']],
   male: [['shop-clerk', 'Футболка'], ['trucker', 'Сорочка'], ['van-cruiser', 'Джинсівка'], ['student-m', 'Жилет і сорочка'], ['jazz-elder', 'Жилет із закотом'], ['professor', 'Твідовий піджак'], ['commuter', 'Костюм'], ['it-tech', 'Сорочка з краваткою'], ['metalhead', 'Рокерський жилет'], ['apres-guest', 'Зимова куртка'], ['suburban-dad', 'Шорти'], ['gym-member', 'Спортивний'], ['luthier', 'Фартух']],
 };
-export const HAIR: Options = [['commuter', 'Коротка'], ['commuter-f', 'Каре'], ['suburban-mom', 'Хвіст'], ['villager-f', 'Гулька'], ['power-suit-f', 'Хвилясте'], ['metalhead-f', 'Довге'], ['roller-skater-f', 'З обручем'], ['', 'Без волосся']];
+export const HAIR: Options = [['commuter', 'Коротка'], ['commuter-f', 'Каре'], ['suburban-mom', 'Хвіст'], ['villager-f', 'Гулька'], ['power-suit-f', 'Хвилясте'], ['metalhead-f', 'Довге'], ['roller-skater-f', 'З обручем'], ['', 'Без волосся'],
+  // Made in code (hairdo.ts), in the player's hair colour. After the pack's own, so seeds that pick by position stay the same.
+  ['g-buzz', 'Під нуль'], ['g-spikes', 'Їжачок'], ['g-quiff', 'Чуб'], ['g-mohawk', 'Ірокез'], ['g-afro', 'Афро'], ['g-buns', 'Два пучки'], ['g-sweep', 'Зачіс набік'], ['g-pigtails', 'Дві кіски']];
 export const HATS: Options = [['', 'Немає'], ['trucker', 'Кепка'], ['jazz-elder', 'Картуз'], ['apres-guest-f', 'Шапка'], ['bartender', 'Козирок'], ['session-player-f', 'Навушники']];
 export const GLASSES: Options = [['', 'Немає'], ['professor', 'Тонкі'], ['student-m', 'Квадратні'], ['van-cruiser', 'Темні']];
-export const BEARDS: Options = [['', 'Немає'], ['shop-clerk', 'Щетина'], ['van-cruiser', 'Вуса'], ['metalhead', 'Борода']];
+export const BEARDS: Options = [['', 'Немає'], ['shop-clerk', 'Щетина'], ['van-cruiser', 'Вуса'], ['metalhead', 'Борода'],
+  ['g-goatee', 'Козяча борідка'], ['g-cossack', 'Козацькі вуса'], ['g-sideburns', 'Бакенбарди'], ['g-patch', 'Мушка'], ['g-long', 'Довга борода'], ['g-full', 'Густа борода']];
 export const EXTRAS: Options = [['', 'Немає'], ['vinok', 'Віночок'], ['ears', 'Котячі вушка'], ['horns', 'Ріжки'], ['crown', 'Корона'], ['halo', 'Німб'], ['santa-hat', 'Ковпак Діда Мороза'], ['antlers', 'Оленячі роги'], ['snowflake', 'Сніжинка'],
   ['beanie', 'Шапка з помпоном'], ['beret', 'Берет'], ['top-hat', 'Циліндр'], ['party-hat', 'Святковий ковпачок'], ['bow', 'Бантик'], ['flower', 'Квітка'], ['earmuffs', 'Хутряні навушники']];
 /** Worn over the outfit, on top of a T-shirt or a shirt. The first four keep their places: random guests pick from them. */
@@ -51,6 +57,19 @@ export const SCARVES: Options = [['', 'Немає'], ['red', 'Червоний']
 /** Winter-event things: for sale only while the Christmas theme is on. Whoever owns them keeps them. */
 export const NEW_YEAR = new Set(['extra:santa-hat', 'extra:antlers', 'extra:snowflake', 'outer:santa', 'outer:xmas-trees', 'outer:xmas-snow', 'outer:xmas-deer', 'outer:xmas-candles', 'scarf:stripe', 'petHat:santa', 'petScarf:stripe', 'petCoat:xmas', 'petCoat:snow']);
 export const SKIN = ['#f0c8a6', '#eab38c', '#d9a07a', '#c58c64', '#96623e', '#6e4630'];
+/** A skin tone along the whole range of SKIN, from 0 (lightest) to 100 (darkest), as a colour. */
+export function skinAt(t: number): string {
+  const x = Math.max(0, Math.min(1, t / 100)) * (SKIN.length - 1), i = Math.min(SKIN.length - 2, Math.floor(x)), f = x - i;
+  const a = SKIN[i], b = SKIN[i + 1], ch = (c: string, k: number) => parseInt(c.slice(1 + 2 * k, 3 + 2 * k), 16);
+  return '#' + [0, 1, 2].map((k) => Math.round(ch(a, k) + (ch(b, k) - ch(a, k)) * f).toString(16).padStart(2, '0')).join('');
+}
+/** Where a skin colour sits on that range: the nearest tone. */
+export function toneOf(hex: string): number {
+  const ch = (c: string, k: number) => parseInt(c.slice(1 + 2 * k, 3 + 2 * k), 16);
+  let best = 0, gap = Infinity;
+  for (let t = 0; t <= 100; t++) { const c = skinAt(t), d = [0, 1, 2].reduce((n, k) => n + (ch(c, k) - ch(hex, k)) ** 2, 0); if (d < gap) { gap = d; best = t; } }
+  return best;
+}
 export const HAIR_COLORS = ['#1e1612', '#3a2a20', '#5a3a22', '#8a5a30', '#b07a3c', '#d8b46a', '#8a2a1e', '#b8b2a8', '#c94f7c', '#2f5fa8'];
 /** The last three are bought with stars from Задзеркалля (game/wear STAR_COLOURS). */
 export const CLOTHES = ['#f4f0e6', '#24262b', '#b3123d', '#2f5f86', '#3f7d5a', '#e0a93b', '#6a4a8a', '#d8705a', '#7a8088', '#b8a27a', '#f28ab8', '#5a3a2a', '#ffcf3f', '#5ff2c8', '#7b5cff'];
@@ -68,7 +87,7 @@ export function randomAppearance(rnd: () => number = Math.random, name = '', onl
   const gender = only ?? pick(['female', 'male'] as const), f = gender === 'female';
   const look: Appearance = {
     name, gender, outfit: pick(OUTFITS[gender])[0], hair: f ? pick(HAIR.slice(1, 7))[0] : pick([HAIR[0], HAIR[0], HAIR[0], HAIR[5], HAIR[7]])[0],
-    hat: rnd() < 0.2 ? pick(HATS.slice(1))[0] : '', glasses: rnd() < 0.25 ? pick(GLASSES.slice(1))[0] : '', beard: f || rnd() < 0.5 ? '' : pick(BEARDS.slice(1))[0], extra: '', outer: '', scarf: '',
+    hat: rnd() < 0.2 ? pick(HATS.slice(1))[0] : '', glasses: rnd() < 0.25 ? pick(GLASSES.slice(1))[0] : '', beard: f || rnd() < 0.5 ? '' : pick(BEARDS.slice(1, 4))[0], extra: '', outer: '', scarf: '',
     skin: pick(SKIN.slice(0, 5)), hairColor: pick(HAIR_COLORS.slice(0, 8)),
     topColor: rnd() < 0.3 ? pick(CLOTHES) : '', layerColor: '', bottomColor: '', shoeColor: '', outerColor: '', pet: '', petHat: '', petScarf: '', petCoat: '',
   };
@@ -82,6 +101,13 @@ export const PET_NAME = /^[A-Za-zЀ-ӿ][A-Za-zЀ-ӿ '’-]{0,15}$/;
 export const petNameOk = (l: Pick<Appearance, 'petName'>): boolean => !l.petName?.trim() || PET_NAME.test(l.petName.trim());
 const petNameOf = (r: Record<string, unknown>): { petName?: string } => { const n = typeof r.petName === 'string' ? r.petName.trim() : ''; return r.pet && PET_NAME.test(n) ? { petName: n } : {}; };
 
+/** Only the sizes that differ from the pack's body are kept, so a plain look stays as short as it was. */
+const shapeOf = (r: Record<string, unknown>): Pick<Appearance, 'height' | 'build' | 'muscle'> => {
+  const out: Pick<Appearance, 'height' | 'build' | 'muscle'> = {};
+  for (const k of ['height', 'build', 'muscle'] as const) { const v = clampShape(r[k]); if (v) out[k] = v; }
+  return out;
+};
+
 /** Looks also arrive from other players, so every field is checked. */
 export function sanitizeAppearance(raw: unknown): Appearance {
   const r = (typeof raw === 'object' && raw ? raw : {}) as Record<string, unknown>, d = DEFAULT_APPEARANCE;
@@ -92,6 +118,7 @@ export function sanitizeAppearance(raw: unknown): Appearance {
     name: String(r.name ?? '').slice(0, 25).trim() || d.name, gender, outfit: one('outfit', OUTFITS[gender], OUTFITS[gender][0][0]), hair: one('hair', HAIR, gender === 'male' ? HAIR[0][0] : d.hair),
     hat: one('hat', HATS, ''), glasses: one('glasses', GLASSES, ''), beard: one('beard', BEARDS, ''), extra: one('extra', EXTRAS, ''), outer: one('outer', OUTERS, ''), scarf: one('scarf', SCARVES, ''), skin: hex('skin', d.skin), hairColor: hex('hairColor', d.hairColor),
     topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), outerColor: hex('outerColor'), pet: isPet(r.pet) ? r.pet : '', ...petNameOf(r), petHat: one('petHat', PET_HATS, ''), petScarf: one('petScarf', PET_SCARVES, ''), petCoat: one('petCoat', PET_COATS, ''),
+    ...shapeOf(r),
     ...(r.admin === true ? { admin: true } : {}),
     ...(r.vip === true ? { vip: true } : {}),
     ...(sanitizeGear(r.gear) ? { gear: sanitizeGear(r.gear) } : {}),

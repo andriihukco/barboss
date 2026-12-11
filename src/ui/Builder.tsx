@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { STAR_COLOURS, WEAR, freeFirst, has, priceText, randomOwned } from '../game/wear';
 import { THEME } from '../game/theme';
 import { BEARDS, CLOTHES, EXTRAS, GLASSES, HAIR, HAIR_COLORS, HATS, LAYERED, NEW_YEAR, OUTERS, OUTFITS, SCARVES, SKIN, type Appearance, type Gender } from '../models/look';
+import { BodyFields } from './BodyFields';
 import { Dice } from './Nick';
 import { Shot } from './Shot';
 
 type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor' | 'outerColor';
 export type Choice = 'outfit' | 'outer' | 'scarf' | 'hair' | 'hat' | 'glasses' | 'beard' | 'extra';
 type Options = readonly (readonly [string, string])[];
-const TABS = ['Людина', 'Волосся', 'Одяг', 'Дрібниці'] as const;
+const TABS = ['Людина', 'Тіло', 'Волосся', 'Одяг', 'Дрібниці'] as const;
 const GENDERS: [Gender, string][] = [['female', 'Жінка'], ['male', 'Чоловік']];
 
 /** Every option is on the screen at once, in a grid or a wrapping row. Nothing slides sideways. */
@@ -62,6 +63,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra, startT
   const tabs = extra ? [...TABS, extra.label] : [...TABS];
   const by: Record<string, [string, ReactNode][]> = {
     'Людина': [['Шкіра', colours('Шкіра', 'skin', SKIN)]],
+    'Тіло': [['Тіло', <BodyFields look={look} onChange={onChange} />]],
     'Волосся': [['Зачіска', choices('Зачіска', 'hair', HAIR)], ['Колір', colours('Колір', 'hairColor', HAIR_COLORS)], ['Борода', choices('Борода й вуса', 'beard', BEARDS)]],
     'Одяг': [['Вбрання', choices('Вбрання', 'outfit', OUTFITS[look.gender])], ['Верх', colours('Верх', 'topColor', CLOTHES)], ...(LAYERED.has(look.outfit) ? [['Шар', colours('Верхній шар', 'layerColor', CLOTHES)] as [string, ReactNode]] : []), ['Низ', colours('Низ', 'bottomColor', CLOTHES)], ['Взуття', colours('Взуття', 'shoeColor', CLOTHES)], ['Куртка', choices('Верхній одяг', 'outer', OUTERS)], ...(look.outer ? [['Колір куртки', colours('Колір верхнього одягу', 'outerColor', CLOTHES)] as [string, ReactNode]] : []), ['Шарф', choices('Шарф', 'scarf', SCARVES)]],
     'Дрібниці': [['Головний убір', choices('Головний убір', 'hat', HATS)], ['Окуляри', choices('Окуляри', 'glasses', GLASSES)], ['Прикраси', choices('Прикраси', 'extra', EXTRAS)]],
