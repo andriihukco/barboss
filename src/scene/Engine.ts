@@ -279,7 +279,8 @@ export class Engine {
   constructor(private el0: HTMLElement, private cb: Callbacks) {
     addEventListener('pagehide', () => this.rememberSpot(0, true));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.rememberSpot(0, true); });
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setClearColor(0x000000, 1);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
@@ -1814,7 +1815,8 @@ export class Engine {
     return [{ pts, dist: Math.hypot(this.camera.position.x - TV.x, this.camera.position.z - TV.z) }, lounge];
   }
   /** The television's glass goes dark when a live picture is laid over it, so no snow shows round the edges. */
-  tvLive(on: boolean): void { this.back.tvLive(on); }
+  tvLive(on: boolean): void { this.tvOn = on; }
+  private tvOn = false; private tvHole = false;
   /** Puts a picture on the screen behind the stage without sending the player there (somebody else is singing). */
   tv(screen: HTMLCanvasElement | null): (() => void) | null {
     if (!screen) { if (!this.singing) this.stage.room.play(null); return null; }
@@ -2046,7 +2048,8 @@ export class Engine {
       if (this.cityMode) this.cityMode.render(this.renderer);
       else if (this.ride && this.cabin) this.cabin.render(this.renderer);
       else this.renderer.render(this.scene, this.camera);
-      this.onTv?.(...this.tvScreen());
+      const [tvGlass, tvLounge] = this.tvScreen(); this.onTv?.(tvGlass, tvLounge);
+      const hole = this.tvOn && !!tvGlass; if (hole !== this.tvHole) { this.tvHole = hole; this.back.tvLive(hole); }
     }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); const plan = !this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8 ? this.plan() : null; if (plan) this.stage.room.showPlan(plan); }

@@ -408,6 +408,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       const { rows } = await db.query('select enabled, links from public.bar_tv where one');
       const enabled = !!rows[0]?.enabled, links = (rows[0]?.links as string[] | undefined) ?? [];
       if (!tvLoaded) { tvLoaded = true; tv.set(links, Date.now()); }
+      if (enabled) await tv.learnLists(Date.now());
       const on = enabled ? tv.view(Date.now()) : { now: null, ask: [], videos: [] };
       return { enabled, links, ...on };
     }

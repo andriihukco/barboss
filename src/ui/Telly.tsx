@@ -22,7 +22,7 @@ export function Telly({ onClose, preview }: { onClose: () => void; preview?: TvS
   const act = (f: () => void) => (preview ? undefined : f);
   const pct = s.length > 0 ? Math.min(100, (s.time / s.length) * 100) : 0;
   return (
-    <Screen title="Телевізор" onClose={onClose} max={760} bare>
+    <Screen title="Телевізор" onClose={onClose} max={900} bare>
       <div className="telly">
         <div className="telly-glass" ref={preview ? undefined : tv.setGlass}>{preview && <TvLayer snap={preview} still />}</div>
         <div className="tv-deck">
