@@ -1,7 +1,7 @@
 import { NavGrid, type Point } from './logic';
 import { createNav } from './layout';
 import { THEME } from './theme';
-import { FLIGHTS, flightFrom, flightAt, flightLength, type Flight } from './flights';
+import { FLIGHTS, flightFrom, flightAt, flightLength, flightCut, type Flight } from './flights';
 import { Z0, buildPlan, roomExit, type FloorId, type FloorLayout, type FloorPlan, type GridSize } from './floor-layout';
 import { DEFAULT_LAYOUTS } from './floor-designs';
 import { MAZE_START, MAZE_Y } from './maze';
@@ -17,11 +17,11 @@ export const FLOOR_HEIGHT: Record<InteriorFloor, number> = { ground: 0, upper: 3
 export const STAIR_LANDING: Point = { x: 0, z: -16.2 };
 /** Where the player stands on arriving by the stairs: in the corridor on the ground floor, in the stairwell's front on the floors above and below. */
 export const landingFor = (floor: InteriorFloor): Point => (floor === 'maze' ? MAZE_START : room && floor === 'upper' ? roomExit(room) : floor === 'ground' ? STAIR_LANDING : { x: 0, z: -11.9 });
-export { FLIGHTS, FLIGHT_WIDTH, COIL_HALF, flightFrom, flightAt, flightLength, coilAxis, type Flight } from './flights';
+export { FLIGHTS, FLIGHT_WIDTH, COIL_HALF, flightFrom, flightAt, flightLength, flightCut, coilAxis, type Flight } from './flights';
 /** The flight a player at `p` stands in front of, if any. */
 export function stairAt(p: Point, floor: InteriorFloor): Flight | null {
   if (room && floor === 'upper') return null;
-  return FLIGHTS.find((f) => f.floor === floor && Math.abs(p.x - f.x) <= (f.coil ? 1.05 : 0.65) && p.z >= f.foot - 0.1 && p.z <= f.foot + (f.coil ? 1.3 : 0.9)) ?? null;
+  return FLIGHTS.find((f) => f.floor === floor && Math.abs(p.x - f.x) <= (f.coil ? 1.4 : 0.65) && p.z >= f.foot - 0.1 && p.z <= f.foot + (f.coil ? 1.3 : 0.9)) ?? null;
 }
 /** At the stairs: in front of a flight or, in a room of a player, on the pad just inside the south wall, which is the way out. */
 export function nearStairs(p: Point, floor: InteriorFloor): boolean {
@@ -38,17 +38,19 @@ export function stairWay(f: Flight, a: number, b: number): StairPoint[] {
 }
 /** The way from one floor to the next: `first` is walked, the picture fades, the hero is put at `jump` and walks `then` off the other
  *  floor's flight to its landing. Null when no stairs join the two (upstairs and the cellar are joined only through the ground floor). */
-export function stairTrip(from: InteriorFloor, to: InteriorFloor): { first: StairPoint[]; jump: StairPoint; then: StairPoint[] } | null {
+export function stairTrip(from: InteriorFloor, to: InteriorFloor): { first: StairPoint[]; jump: StairPoint; then: StairPoint[]; onto: 'rail' | 'floor' } | null {
   const out = flightFrom(from, to), back = flightFrom(to, from);
   if (!out || !back) return null;
-  const land = landingFor(to);
-  return { first: stairWay(out, 0, 1), jump: stairPoint(back, 1), then: [...stairWay(back, 1, 0), { x: land.x, y: FLOOR_HEIGHT[to], z: land.z }] };
+  const land = landingFor(to), end = { x: land.x, y: FLOOR_HEIGHT[to], z: land.z };
+  // The way off the flight has the same height as the way onto the other: no drop, no climb, no black screen between.
+  // Onto a coil (back to the ground floor) the hero keeps walking its far end; onto the upper floor or the cellar they stand on the floor in front of the flight.
+  return { first: stairWay(out, 0, flightCut(out) / flightLength(out)), jump: back.coil ? stairPoint(back, 1) : end, then: back.coil ? [...stairWay(back, 1, 0), end] : [end], onto: back.coil ? 'rail' : 'floor' };
 }
 /** The floor a hero at `p` walks to by pushing towards (dx, dz): only from right in front of a flight and mostly northwards, so walking
  *  along the corridor past the stairs does not take them. */
 export function stairEntry(p: Point, floor: InteriorFloor, dx: number, dz: number): InteriorFloor | null {
   const f = stairAt(p, floor), n = Math.hypot(dx, dz);
-  return f && n && dz <= -0.6 * n && Math.abs(p.x - f.x) <= (f.coil ? 0.95 : 0.5) && p.z <= f.foot + (f.coil ? 0.5 : 0.55) ? f.to : null;
+  return f && n && dz <= -0.35 * n && Math.abs(p.x - f.x) <= (f.coil ? 1.35 : 0.5) && p.z <= f.foot + (f.coil ? 0.95 : 0.55) ? f.to : null;
 }
 export type { FloorPlan, InteriorDoor, InteriorProp, InteriorRoom, InteriorWall } from './floor-layout';
 
