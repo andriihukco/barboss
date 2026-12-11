@@ -15,7 +15,7 @@ export function rig(humans: [string, Team][], fill = false): Rig {
   g.r = new RaidRound({ rnd: lcg(7), over: (m) => over.push(m) }, g.now);
   for (const [id, team] of humans) {
     inbox.set(id, []);
-    const p: RoundPlayer = { id, uid: `u-${id}`, nick: id, send: (text) => inbox.get(id)!.push(JSON.parse(text)) };
+    const p: RoundPlayer = { id, uid: `u-${id}`, nick: id, look: {}, send: (text) => inbox.get(id)!.push(JSON.parse(text)) };
     assert.ok(g.r.join(p, team));
   }
   g.r.begin(fill);

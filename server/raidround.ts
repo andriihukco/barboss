@@ -14,7 +14,7 @@ import { abilityOf, abilityReady, resolveRole, type Ability, type RoleId } from 
 import { PLAYER, WEAPONS, type WeaponId } from '../src/game/raid/rules';
 import type { RaidSnap } from '../src/game/raid/net';
 import { randomAppearance } from '../src/models/look';
-import { damageAt, ray, type Target } from '../src/game/raid/shoot';
+import { clear, damageAt, ray, type Target } from '../src/game/raid/shoot';
 
 export interface RoundPlayer { id: string; uid: string; nick: string; /** How the body looks, for the others to draw (bots get one made for them). */ look?: object; /** Takes the JSON text of a message, as a hall member does. */ send: (text: string) => void }
 export interface RoundHooks {
@@ -55,6 +55,8 @@ const BOT_SPEED = 4.5;
 /** The server's speed limit counts distance, not single steps: a body may bank this many seconds of walking, and no more. */
 const BANK = 0.25;
 /** How often reveals are sent, ms. */
+/** How far a body can be seen, metres. */
+const SIGHT = 28;
 const REVEAL_EVERY = 200;
 const SLOWED = 0.5;
 const other = (t: Team): Team => (t === 'a' ? 'b' : 'a');
@@ -116,14 +118,55 @@ export class RaidRound {
   }
   /** Tells the people in the match about the bots in it, so their browsers draw them. */
   private introduce(): void {
-    const people = this.seats.size;
-    for (const s of this.seats.values()) if (s.bot && s.p.look) this.each((o) => o.p.send(JSON.stringify({ t: 'in', id: s.p.id, a: s.p.look, people })));
+    // The people already know each other from the hall; everything else is shown only when it can be seen.
+    const humans = [...this.seats.values()].filter((s) => !s.bot);
+    for (const v of humans) this.seen.set(v.p.id, new Set(humans.filter((o) => o !== v).map((o) => o.p.id)));
+    this.sight();
     this.moveBots(true);
+  }
+  /** Bodies each person's browser has been told about right now (the browser draws only these). */
+  private seen = new Map<string, Set<string>>();
+  /** Enemies an echo shows each team now, whatever stands between. */
+  private echoSeen: Record<Team, Set<string>> = { a: new Set(), b: new Set() };
+  private lastSight = 0;
+  /** A body is seen by its own team, by whoever has a clear line to it within sight and no smoke in the way, and by a team whose echo reaches it. */
+  private canSee(v: Seat, t: Seat): boolean {
+    if (v.team === t.team) return true;
+    if (!t.alive) return false;
+    if (this.echoSeen[v.team].has(t.p.id)) return true;
+    return dist(v.pos, t.pos) <= SIGHT && !this.smoked(v.pos, t.pos) && clear(MIRROR_SEED, v.pos, t.pos);
+  }
+  /** Shows each person the bodies that came into sight and hides those that left it. */
+  private sight(): void {
+    for (const v of this.seats.values()) {
+      if (v.bot) continue;
+      const set = this.seen.get(v.p.id) ?? new Set<string>();
+      this.seen.set(v.p.id, set);
+      for (const t of this.seats.values()) {
+        if (t === v) continue;
+        const ok = this.canSee(v, t), had = set.has(t.p.id);
+        if (ok && !had) {
+          set.add(t.p.id);
+          if (t.p.look) v.p.send(JSON.stringify({ t: 'in', id: t.p.id, a: t.p.look, people: this.seats.size }));
+          v.p.send(this.placeOf(t));
+        } else if (!ok && had) {
+          set.delete(t.p.id);
+          v.p.send(JSON.stringify({ t: 'out', id: t.p.id, people: this.seats.size }));
+        }
+      }
+    }
+  }
+  private placeOf(s: Seat): string { return JSON.stringify({ t: 's', id: s.p.id, x: r2(s.pos.x), z: r2(s.pos.z), tx: r2(s.pos.x), tz: r2(s.pos.z), yaw: r2(s.yaw), h: 1, floor: 'maze', pose: s.alive ? 'walk' : 'stand', held: '' }); }
+  /** Passes a body's new place on to those who can see it. */
+  relay(id: string, text: string): void {
+    for (const v of this.seats.values()) if (!v.bot && v.p.id !== id && this.seen.get(v.p.id)?.has(id)) v.p.send(text);
   }
   /** A person who leaves mid-match: their body stays in the match as a bot, so the teams stay full. */
   release(id: string): void {
     const s = this.seats.get(id);
     if (!s || s.bot) return;
+    for (const set of this.seen.values()) set.delete(id);
+    this.seen.delete(id);
     s.bot = true; s.role = null; s.hold = null; s.mind = newRoundMind();
     s.p = { id, uid: '', nick: `${s.p.nick} (бот)`, look: s.p.look, send: () => undefined };
   }
@@ -143,7 +186,7 @@ export class RaidRound {
       s.mind = newRoundMind(); s.site = side === 'atk' ? (this.attackSite ??= this.hooks.rnd() < 0.5 ? 0 : 1) : s.nth % 2;
     }
     this.attackSite = null;
-    this.zones = []; this.decoys = []; this.echoes = [];
+    this.zones = []; this.decoys = []; this.echoes = []; this.echoSeen = { a: new Set(), b: new Set() };
     for (const team of ['a', 'b'] as Team[]) this.sendReveal(team, []);
     // Everybody is put back at their start, and told so: the browser moves the hero there.
     this.each((o) => o.p.send(JSON.stringify({ t: 'rb', x: r2(o.start.x), z: r2(o.start.z) } satisfies RoundBackMsg)));
@@ -288,6 +331,7 @@ export class RaidRound {
       this.moveBots(false);
       if (now - this.lastReveal >= REVEAL_EVERY) { this.lastReveal = now; this.reveals(); }
     }
+    if (now - this.lastSight >= 100) { this.lastSight = now; this.sight(); }
     if (now - this.lastSnap >= REVEAL_EVERY) { this.lastSnap = now; this.snapshots(); }
     let atk = 0, def = 0, planter: { id: string; site: number } | null = null, defuser: { id: string } | null = null;
     for (const s of this.seats.values()) {
@@ -308,14 +352,15 @@ export class RaidRound {
   /** What each team can see through walls: the enemies inside one of its echoes, and the fake bodies the other team has put down. */
   private reveals(): void {
     for (const team of ['a', 'b'] as Team[]) {
-      const foes = new Map<string, { id: string; x: number; z: number }>();
+      const foes = new Map<string, { id: string; x: number; z: number }>(), echoed = new Set<string>();
       for (const e of this.echoes) if (e.team === team) {
         const by = this.seats.get(e.by);
         if (!by?.alive) continue;
-        for (const o of this.seats.values()) if (o.alive && o.team !== team && dist(o.pos, by.pos) <= e.r) foes.set(o.p.id, { id: o.p.id, x: r2(o.pos.x), z: r2(o.pos.z) });
+        for (const o of this.seats.values()) if (o.alive && o.team !== team && dist(o.pos, by.pos) <= e.r) { foes.set(o.p.id, { id: o.p.id, x: r2(o.pos.x), z: r2(o.pos.z) }); echoed.add(o.p.id); }
       }
       // A bluff is shown to the other team whether it has an echo or not: that is what makes it a bluff.
       for (const d of this.decoys) if (d.team !== team) foes.set(d.id, { id: d.id, x: r2(d.x), z: r2(d.z) });
+      this.echoSeen[team] = echoed;
       this.sendReveal(team, [...foes.values()]);
     }
   }
@@ -372,7 +417,7 @@ export class RaidRound {
       if (!all && s.sent && dist(s.sent, s.pos) < 0.05) continue;
       s.sent = { ...s.pos };
       const text = JSON.stringify({ t: 's', id: s.p.id, x: r2(s.pos.x), z: r2(s.pos.z), tx: r2(s.pos.x), tz: r2(s.pos.z), yaw: r2(s.yaw), h: 1, floor: 'maze', pose: s.alive ? 'walk' : 'stand', held: '' });
-      this.each((o) => o.p.send(text));
+      this.relay(s.p.id, text);
     }
   }
   /** What each person is told about their own body, in the shape the raid's panel already reads (there are no medkits, bombs or monsters here, and the magazines refill for nothing). */

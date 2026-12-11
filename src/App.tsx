@@ -75,7 +75,7 @@ import { DebugTools } from './ui/DebugTools';
 import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
-import { counterBell, ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic, splash } from './ui/sound';
+import { counterBell, ding, doorbell, knock, level, mixer, muffle, raidSound, roomMusicOn, setDeaf, setMusic, setRoomMusic, splash } from './ui/sound';
 import { useFriends } from './ui/useFriends';
 import { Jukebox, hallSound } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
@@ -663,12 +663,13 @@ export default function App() {
   const [roundOn, setRoundOn] = useState(false), [phase, setPhase] = useState<(RoundPhaseMsg & { until: number }) | null>(null), [device, setDevice] = useState<RoundView['device']>(null), [readyAt, setReadyAt] = useState<[number, number]>([0, 0]), [role, setRole] = useState<RoleId | null>(null), [swap, setSwap] = useState(false), [roundEnd, setRoundEnd] = useState<RoundResultView | null>(null), [roundStats, setRoundStats] = useState<PlayerStats | null>(null);
   useEffect(() => {
     const on = (e: Event) => { const d = (e as CustomEvent<boolean>).detail; setRoundOn(d); if (!d) { setPhase(null); setDevice(null); setReadyAt([0, 0]); } };
-    const ph = (e: Event) => { const m = (e as CustomEvent<RoundPhaseMsg>).detail; setPhase((o) => { if (o && o.you !== m.you) { setSwap(true); setTimeout(() => setSwap(false), 2500); } return { ...m, until: Date.now() + m.left }; }); if (m.phase === 'prep') setDevice(null); };
+    const ph = (e: Event) => { const m = (e as CustomEvent<RoundPhaseMsg>).detail; setPhase((o) => { if (o && o.you !== m.you) { setSwap(true); raidSound('swap'); setTimeout(() => setSwap(false), 2500); } if (m.win && !o?.win) raidSound(m.win.you ? 'won' : 'lost'); return { ...m, until: Date.now() + m.left }; }); if (m.phase === 'prep') setDevice(null); };
     const site = (e: Event) => {
       const m = (e as CustomEvent<RoundSiteMsg>).detail;
+      raidSound(m.state === 'planting' || m.state === 'defusing' ? 'plant' : m.state === 'planted' ? 'planted' : m.state === 'defused' ? 'defused' : 'boom', m.state === 'stopped' ? 0 : 1);
       setDevice((o) => m.state === 'planting' ? { state: 'planting' } : m.state === 'planted' ? { state: 'planted', until: Date.now() + (m.left ?? 0) } : m.state === 'defusing' ? { state: 'defusing', until: o?.until } : m.state === 'stopped' ? (o?.state === 'defusing' ? { state: 'planted', until: o.until } : null) : null);
     };
-    const fx = (e: Event) => { const m = (e as CustomEvent<RoundEffectMsg & { mine: boolean }>).detail; if (m.mine && m.ready) setReadyAt((r) => (m.slot === 0 ? [Date.now() + m.ready!, r[1]] : [r[0], Date.now() + m.ready!])); };
+    const fx = (e: Event) => { const m = (e as CustomEvent<RoundEffectMsg & { mine: boolean }>).detail; if (m.mine) raidSound('ability'); if (m.mine && m.ready) setReadyAt((r) => (m.slot === 0 ? [Date.now() + m.ready!, r[1]] : [r[0], Date.now() + m.ready!])); };
     const ro = (e: Event) => setRole(((e as CustomEvent<string | null>).detail as RoleId | null) ?? null);
     addEventListener('bb-round', on); addEventListener('bb-round-phase', ph); addEventListener('bb-round-site', site); addEventListener('bb-round-effect', fx); addEventListener('bb-round-role', ro);
     return () => { removeEventListener('bb-round', on); removeEventListener('bb-round-phase', ph); removeEventListener('bb-round-site', site); removeEventListener('bb-round-effect', fx); removeEventListener('bb-round-role', ro); };
