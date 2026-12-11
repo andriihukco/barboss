@@ -211,9 +211,9 @@ export function pumpSound(kind: 'part' | 'lift' | 'fixed' | 'failed'): void {
   else if (kind === 'fixed') [523, 659, 784, 1046].forEach((f, i) => pluck(f, t + i * 0.1, 0.1, 0.6, fx));
   else { pluck(220, t, 0.1, 0.6, fx); pluck(165, t + 0.18, 0.1, 0.8, fx); }
 }
-export type RaidSoundKind = 'shot' | 'shotgun' | 'empty' | 'reload' | 'hurt' | 'pick' | 'heal' | 'boom' | 'storm' | 'exit';
+export type RaidSoundKind = 'shot' | 'shotgun' | 'empty' | 'reload' | 'hurt' | 'pick' | 'heal' | 'boom' | 'storm' | 'exit' | 'plant' | 'planted' | 'defused' | 'won' | 'lost' | 'swap' | 'ability';
 /** Least seconds between two sounds of a kind, so a burst of fire or a storm never stacks. */
-const RAID_GAP: Record<RaidSoundKind, number> = { shot: 0.06, shotgun: 0.12, empty: 0.2, reload: 0.4, hurt: 0.25, pick: 0.08, heal: 0.6, boom: 0.15, storm: 3.5, exit: 0.8 };
+const RAID_GAP: Record<RaidSoundKind, number> = { shot: 0.06, shotgun: 0.12, empty: 0.2, reload: 0.4, hurt: 0.25, pick: 0.08, heal: 0.6, boom: 0.15, storm: 3.5, exit: 0.8, plant: 0.12, planted: 0.5, defused: 0.5, won: 1, lost: 1, swap: 1, ability: 0.3 };
 const raidLast: Partial<Record<RaidSoundKind, number>> = {};
 /** The sounds of a raid, all synthesised. `near` (0 to 1) is how close it is: others' shots are quieter. Each has a visual twin on the raid panel or in the scene. */
 export function raidSound(kind: RaidSoundKind, near = 1): void {
@@ -236,6 +236,13 @@ export function raidSound(kind: RaidSoundKind, near = 1): void {
   else if (kind === 'heal') [523, 659, 784].forEach((f, i) => pluck(f, t + i * 0.09, 0.06 * k, 0.5, fx));
   else if (kind === 'boom') { burst(0.7, 0.2, 800, 60, 'lowpass'); pluck(55, t, 0.2 * k, 0.6, fx); }
   else if (kind === 'storm') { pluck(147, t, 0.05 * k, 0.9, fx); pluck(139, t + 0.1, 0.04 * k, 0.9, fx); }
+  else if (kind === 'plant') pluck(1100, t, 0.04 * k, 0.07, fx);
+  else if (kind === 'planted') { pluck(660, t, 0.07 * k, 0.3, fx); pluck(880, t + 0.12, 0.07 * k, 0.4, fx); }
+  else if (kind === 'defused') [880, 1046, 1318].forEach((f, i) => pluck(f, t + i * 0.08, 0.07 * k, 0.4, fx));
+  else if (kind === 'won') [523, 659, 784, 1046].forEach((f, i) => pluck(f, t + i * 0.1, 0.09 * k, 0.6, fx));
+  else if (kind === 'lost') [392, 330, 262].forEach((f, i) => pluck(f, t + i * 0.14, 0.08 * k, 0.5, fx));
+  else if (kind === 'swap') { pluck(784, t, 0.05 * k, 0.15, fx); pluck(587, t + 0.18, 0.05 * k, 0.2, fx); }
+  else if (kind === 'ability') { burst(0.18, 0.06, 1800, 500, 'bandpass'); pluck(440, t, 0.04 * k, 0.2, fx); }
   else [523, 659, 784, 1046].forEach((f, i) => pluck(f, t + i * 0.1, 0.09 * k, 0.6, fx));
 }
 /** Something hard meets something hard: billiard balls, a puck, a flipper. `force` goes from 0 to 1, `pitch` in hertz. */
