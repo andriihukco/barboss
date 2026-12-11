@@ -376,7 +376,8 @@ export default function App() {
     // The television's player is its own chunk: it loads when the lounge first asks for it.
     let tvOff = () => undefined as void, tvPlace: ((s: { pts: [number, number][]; dist: number } | null, l: boolean) => void) | null = null;
     void import('./ui/tvPlayer').then(({ tv }) => { tvPlace = (s, l) => tv.place(s, l); tvOff = tv.subscribe(() => en.tvLive(tv.snap.status === 'on')); });
-    en.onTv = (screen, lounge) => tvPlace?.(screen, lounge);
+    // The television must never stop the scene's frame.
+    en.onTv = (screen, lounge) => { try { tvPlace?.(screen, lounge); } catch (e) { console.error(e); } };
     en.cityOn = import.meta.env.DEV || import.meta.env.VITE_CITY_ON === '1';
     if (import.meta.env.DEV) Object.assign(window, { engine: en });
     let dead = false;
