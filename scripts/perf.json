@@ -34,14 +34,14 @@
   "city": {
     "phone": {
       "draws": 23,
-      "triangles": 72,
+      "triangles": 117,
       "cpuP50": 2.5,
       "cpuP95": 5,
       "buffers": 2285
     },
     "desktop": {
       "draws": 25,
-      "triangles": 73,
+      "triangles": 118,
       "cpuP50": 1.9,
       "cpuP95": 3.1,
       "buffers": 2344
