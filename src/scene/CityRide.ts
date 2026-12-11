@@ -28,8 +28,8 @@ const TURN_TAU      = 0.12;   // s — steering smoothing time constant
 const MAX_TURN_RATE = 2.2;    // rad/s at full stick
 
 // ---- camera -----------------------------------------------------------------
-const CAM_BACK = 6;    // m behind rider
-const CAM_UP   = 3;    // m above ground
+const CAM_BACK = 4;    // m behind rider
+const CAM_UP   = 2;    // m above ground
 const CAM_TAU  = 0.14; // s — follow lag time constant
 
 // ---- boundary ---------------------------------------------------------------

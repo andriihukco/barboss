@@ -18,6 +18,7 @@ import {
   SURF_PAVING,
   SURF_UNPAVED,
 } from '../game/osmTile';
+import { streetGeometry, STREET_PLAIN, STREET_SNOW } from './cityStreet';
 
 // ---- module-level temps (rule: allocate nothing per frame) ----
 const _cWall  = new THREE.Color();
@@ -48,7 +49,7 @@ function bldHex(type: number, winter: boolean): string {
 }
 
 const ROAD_HEX: Record<number, string> = {
-  [SURF_ASPHALT]:  '#44474d',
+  [SURF_ASPHALT]:  STREET_PLAIN.asphalt,
   [SURF_CONCRETE]: '#b9b6b0',
   [SURF_PAVING]:   '#cfc4b4',
   [SURF_UNPAVED]:  '#b7a888',
@@ -62,18 +63,45 @@ function waterHex(winter: boolean): string {
 }
 
 // ---- building geometry ----
+/** One storey of facade is 3.2 m high and one window bay 3 m wide, as in the bar's street. */
+const BAY_W = 3, FLOOR_H = 3.2;
+
+/** A tiling facade: a window with a sill on a plain wall. It is white where there is wall, so the wall colour of each building tints it. Roofs sample its plain corner. */
+function facadeTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); if (!x) return null;
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = '#bdb6aa'; x.fillRect(14, 12, 36, 40);   // the frame
+  x.fillStyle = '#516f8b'; x.fillRect(17, 15, 30, 31);   // the glass
+  x.fillStyle = '#7f9db6'; x.fillRect(17, 15, 30, 9);    // sky in the glass
+  x.fillStyle = '#d9d2c4'; x.fillRect(12, 50, 40, 4);    // the sill
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+let facade: THREE.Texture | null | undefined;
+function facadeMap(): THREE.Texture | null {
+  if (facade === undefined) { facade = facadeTexture(); if (facade) { buildingMat.map = facade; buildingMat.needsUpdate = true; } }
+  return facade;
+}
+
 function buildingGeo(b: BuildingTile, wallColor: string): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(b.w, b.h, b.d).rotateY(b.yaw).translate(b.x, b.h / 2, b.z);
-  const normals = g.getAttribute('normal');
+  const g = new THREE.BoxGeometry(b.w, b.h, b.d);
+  const normals = g.getAttribute('normal'), pos = g.getAttribute('position'), uv = g.getAttribute('uv');
   const n = normals.count;
   const c = new Float32Array(n * 3);
   _cWall.set(wallColor);
   _cRoof.set(wallColor).multiplyScalar(ROOF_FACTOR);
   for (let i = 0; i < n; i++) {
-    // normal.y > 0.5 identifies the top (roof) face; rotateY keeps ny === 1 for top
-    (normals.getY(i) > 0.5 ? _cRoof : _cWall).toArray(c, i * 3);
+    // normal.y > 0.5 identifies the top (roof) face
+    const roof = normals.getY(i) > 0.5, floor = normals.getY(i) < -0.5;
+    (roof ? _cRoof : _cWall).toArray(c, i * 3);
+    if (roof || floor) uv.setXY(i, 0.03, 0.03);
+    else if (Math.abs(normals.getX(i)) > 0.5) uv.setXY(i, (pos.getZ(i) + b.d / 2) / BAY_W, (pos.getY(i) + b.h / 2) / FLOOR_H);
+    else uv.setXY(i, (pos.getX(i) + b.w / 2) / BAY_W, (pos.getY(i) + b.h / 2) / FLOOR_H);
   }
-  g.deleteAttribute('uv');
+  g.rotateY(b.yaw).translate(b.x, b.h / 2, b.z);
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return g;
 }
@@ -146,13 +174,23 @@ export function buildTileMesh(tile: OsmTile, opts: { winter: boolean }): THREE.G
   const { winter } = opts;
   const group = new THREE.Group();
 
+  // ---- roads ----
+  const rGeos: THREE.BufferGeometry[] = [];
+  for (const r of tile.roads) {
+    const g = roadGeo(r, roadHex(r.surface, winter));
+    if (g) rGeos.push(g);
+  }
+  const dress = streetGeometry(tile.roads, winter ? STREET_SNOW : STREET_PLAIN);
+  if (dress) rGeos.push(dress);
+  const roadTris = rGeos.reduce((n, g) => n + (g.index ? g.index.count : g.getAttribute('position').count) / 3, 0);
+
   // ---- buildings ----
   const eligible = tile.buildings
     .filter(b => b.w * b.d >= MIN_FOOTPRINT)
     .sort((a, b) => (b.w * b.d) - (a.w * a.d)); // largest footprint first
 
   const accepted: BuildingTile[] = [];
-  let triTotal = 0;
+  let triTotal = roadTris + 300; // the water takes the rest of the tile's share
   let dropped  = 0;
   for (const b of eligible) {
     if (triTotal + 12 > MAX_TRIS) { dropped++; }
@@ -162,6 +200,7 @@ export function buildTileMesh(tile: OsmTile, opts: { winter: boolean }): THREE.G
     console.warn(`[cityTile] triangle cap: dropped ${dropped} buildings (${triTotal} tris in tile)`);
   }
 
+  facadeMap();
   const bGeos = accepted.map(b => buildingGeo(b, bldHex(b.type, winter)));
   if (bGeos.length) {
     const merged = mergeGeometries(bGeos);
@@ -174,12 +213,6 @@ export function buildTileMesh(tile: OsmTile, opts: { winter: boolean }): THREE.G
     }
   }
 
-  // ---- roads ----
-  const rGeos: THREE.BufferGeometry[] = [];
-  for (const r of tile.roads) {
-    const g = roadGeo(r, roadHex(r.surface, winter));
-    if (g) rGeos.push(g);
-  }
   if (rGeos.length) {
     const merged = mergeGeometries(rGeos);
     rGeos.forEach(g => g.dispose());
