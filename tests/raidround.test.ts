@@ -132,3 +132,20 @@ test('bots do not only run out the clock: over a match some round is decided by 
   }
   assert.ok(why.some((w) => w !== 'time_out'), `every round timed out: ${why.join(',')}`);
 });
+
+
+test('fog of war: a far body is hidden from the other team, shown when a clear line opens, hidden again behind a wall', () => {
+  const g = rig([['a', 'a'], ['d', 'b']]);
+  const told = (id: string, t: string, who: string) => g.inbox.get(id)!.filter((m: any) => m.t === t && m.id === who); // eslint-disable-line
+  assert.equal(told('d', 'out', 'a').length, 1, 'the people knew each other from the hall: the far one is taken off the screen');
+  toAction(g);
+  g.inbox.get('d')!.length = 0;
+  // Attackers walk out along their own lane until they see the defender's lane end to end.
+  const goal = { x: 14, z: g.r.at('d')!.z };
+  walk(g, 'a', goal);
+  const shown = told('d', 'in', 'a');
+  assert.ok(shown.length >= 1, 'the walker came into view');
+  assert.ok(told('d', 's', 'a').length > 0, 'and its moves are passed on');
+  walk(g, 'a', { x: -26, z: goal.z });
+  assert.ok(told('d', 'out', 'a').length >= 1, 'it is taken off the screen again when it walks away');
+});

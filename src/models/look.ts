@@ -14,6 +14,8 @@ export interface Appearance {
   skin: string; hairColor: string; topColor: string; layerColor: string; bottomColor: string; shoeColor: string;
   /** Colour of the outerwear. Empty means as designed. */
   outerColor: string;
+  /** Colour of the hat, when the hat has one to change. Empty or missing means the layer colour, as before. */
+  hatColor?: string;
   /** A dog or a cat that comes along; empty for none. */
   pet: string;
   /** Its hat, scarf and jumper; empty for none. */
@@ -118,6 +120,7 @@ export function sanitizeAppearance(raw: unknown): Appearance {
     name: String(r.name ?? '').slice(0, 25).trim() || d.name, gender, outfit: one('outfit', OUTFITS[gender], OUTFITS[gender][0][0]), hair: one('hair', HAIR, gender === 'male' ? HAIR[0][0] : d.hair),
     hat: one('hat', HATS, ''), glasses: one('glasses', GLASSES, ''), beard: one('beard', BEARDS, ''), extra: one('extra', EXTRAS, ''), outer: one('outer', OUTERS, ''), scarf: one('scarf', SCARVES, ''), skin: hex('skin', d.skin), hairColor: hex('hairColor', d.hairColor),
     topColor: hex('topColor'), layerColor: hex('layerColor'), bottomColor: hex('bottomColor'), shoeColor: hex('shoeColor'), outerColor: hex('outerColor'), pet: isPet(r.pet) ? r.pet : '', ...petNameOf(r), petHat: one('petHat', PET_HATS, ''), petScarf: one('petScarf', PET_SCARVES, ''), petCoat: one('petCoat', PET_COATS, ''),
+    ...(hex('hatColor') ? { hatColor: hex('hatColor') } : {}),
     ...shapeOf(r),
     ...(r.admin === true ? { admin: true } : {}),
     ...(r.vip === true ? { vip: true } : {}),

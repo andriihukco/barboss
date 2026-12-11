@@ -738,8 +738,8 @@ export class Halls {
       const at = run.round.at(m.id);
       if (!at || !run.round.alive(m.id)) return;
       m.last = { x: at.x, z: at.z, tx: cm(num(p.tx, 1000)), tz: cm(num(p.tz, 1000)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: 'maze', pose: String(p.pose).slice(0, 12), held: '' };
-      // Everybody is told, as in any raid: the browser hides the other team's bodies that are out of sight, unless an echo shows them.
-      this.tell(m, { t: 's', id: m.id, ...m.last });
+      // Only those who can see the body are told (server/raidround keeps the sight).
+      run.round.relay(m.id, JSON.stringify({ t: 's', id: m.id, ...m.last }));
       return;
     }
     const x = cm(num(p.x, 1000)), z = cm(num(p.z, 1000)), ok = checkMove(run.seed, r.last, { x, z }, now, r.start);

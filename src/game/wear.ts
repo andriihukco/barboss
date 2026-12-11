@@ -39,7 +39,7 @@ const starWord = (n: number) => { const t = n % 100, u = n % 10; return t > 10 &
 export const priceText = (item: string): string => { const w = WEAR[item]; return w?.stars ? `${w.stars} ${starWord(w.stars)}` : `${w?.price ?? 0} ₴`; };
 export const starsText = (n: number): string => `${n} ${starWord(n)}`;
 const SLOTS = ['outfit', 'outer', 'scarf', 'hat', 'glasses', 'extra', 'hair', 'beard', 'pet', 'petHat', 'petScarf', 'petCoat'] as const;
-const COLOURS = ['skin', 'hairColor', 'topColor', 'layerColor', 'bottomColor', 'shoeColor', 'outerColor'] as const;
+const COLOURS = ['skin', 'hairColor', 'topColor', 'layerColor', 'bottomColor', 'shoeColor', 'outerColor', 'hatColor'] as const;
 export const has = (owned: readonly string[], item: string) => !Object.hasOwn(WEAR, item) || owned.includes(item);
 
 /** Takes off what the player has not bought. */

@@ -61,17 +61,19 @@ test('a person alone plays against bots to the end, is paid for a win and goes b
   if (end.why === 'match_win') assert.deepEqual(b.paid, ['a']); else assert.deepEqual(b.paid, []);
 });
 
-test('a body that moves is shown to the others in the match', async () => {
-  const b = bar(), a1 = b.person('a1'), c1 = b.person('c1');
+test('a body that moves is shown to its team at once, and to the other team only once it is in sight', async () => {
+  const b = bar(), a1 = b.person('a1'), a2 = b.person('a2'), c1 = b.person('c1');
   const lobby = b.halls.lobby;
+  lobby.ask(a1.m, { do: 'invite', to: 'a2' }, 1); lobby.ask(a2.m, { do: 'yes' }, 1); lobby.ask(a2.m, { do: 'ready' }, 1);
   lobby.ask(a1.m, { do: 'queue' }, 1); lobby.ask(c1.m, { do: 'queue' }, 1);
   lobby.tick(1 + 30_000);
   await b.flush();
-  assert.ok(a1.m.hall >= 200000 && c1.m.hall === a1.m.hall, 'both are in one match');
+  assert.ok(a1.m.hall >= 200000 && c1.m.hall === a1.m.hall, 'both teams are in one match');
   for (let k = 0; k < 400 && a1.last('rp')?.phase !== 'action'; k++) b.step(50);
   assert.equal(a1.last('rp')?.phase, 'action');
-  c1.got.length = 0;
+  a2.got.length = 0; c1.got.length = 0;
   const at = a1.m.last as Any;
   a1.say({ t: 's', x: at.x, z: at.z, tx: 0, tz: 0, yaw: 0, floor: 'maze', pose: 'walk' });
-  assert.ok(c1.got.some((g) => g.t === 's' && g.id === 'a1'));
+  assert.ok(a2.got.some((g) => g.t === 's' && g.id === 'a1'), 'a teammate is told');
+  assert.ok(!c1.got.some((g) => g.t === 's' && g.id === 'a1'), 'the other team, far off and behind walls, is not');
 });
