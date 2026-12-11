@@ -12,12 +12,12 @@ import {
   type WaterTile,
   BUILD_RESIDENTIAL,
   BUILD_COMMERCIAL,
+  BUILD_INDUSTRIAL,
   SURF_ASPHALT,
   SURF_CONCRETE,
   SURF_PAVING,
   SURF_UNPAVED,
 } from '../game/osmTile';
-import { color } from '../ui/tokens';
 
 // ---- module-level temps (rule: allocate nothing per frame) ----
 const _cWall  = new THREE.Color();
@@ -41,23 +41,24 @@ const ROOF_FACTOR   = 0.78; // roof is slightly darker than walls
 // ---- colour helpers ----
 function bldHex(type: number, winter: boolean): string {
   if (winter) return '#f2efe9'; // cream2 + white tint for snow
-  if (type === BUILD_RESIDENTIAL) return color.cream2;
-  if (type === BUILD_COMMERCIAL)  return color.wood2;
-  return color.cream; // BUILD_GENERIC and BUILD_INDUSTRIAL
+  if (type === BUILD_RESIDENTIAL) return '#e6d9c4';
+  if (type === BUILD_COMMERCIAL)  return '#c8a27c';
+  if (type === BUILD_INDUSTRIAL)  return '#b5b1ab';
+  return '#dcd3c6'; // BUILD_GENERIC
 }
 
 const ROAD_HEX: Record<number, string> = {
-  [SURF_ASPHALT]:  '#2d2d30',
-  [SURF_CONCRETE]: '#c0bbb4',
-  [SURF_PAVING]:   '#b09880',
-  [SURF_UNPAVED]:  '#8a6848',
+  [SURF_ASPHALT]:  '#44474d',
+  [SURF_CONCRETE]: '#b9b6b0',
+  [SURF_PAVING]:   '#cfc4b4',
+  [SURF_UNPAVED]:  '#b7a888',
 };
 function roadHex(surface: number, winter: boolean): string {
   if (winter) return '#d4d0c8';
-  return ROAD_HEX[surface] ?? '#3a3830';
+  return ROAD_HEX[surface] ?? '#8e8f8a';
 }
 function waterHex(winter: boolean): string {
-  return winter ? '#7aada0' : color.leaf;
+  return winter ? '#7aada0' : '#2a7a9a'; // blue-grey water
 }
 
 // ---- building geometry ----
@@ -102,8 +103,8 @@ function roadGeo(road: RoadTile, hex: string): THREE.BufferGeometry | null {
       normals.push(0, 1, 0);
       _cFlat.toArray(cols, (base + j) * 3);
     }
-    // CCW winding when viewed from above
-    indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    // Counter-clockwise seen from above, so the face looks UP: (L0, R0, L1) and (R0, R1, L1). The old order faced down and the ground hid every road.
+    indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -117,14 +118,11 @@ function roadGeo(road: RoadTile, hex: string): THREE.BufferGeometry | null {
 function waterGeo(w: WaterTile, hex: string): THREE.BufferGeometry | null {
   if (w.points.length < 3) return null;
   _cFlat.set(hex);
-  // Build a Shape in the 2-D XY plane then lay it flat.
-  // Using moveTo(p.x, p.z) in shape space: rotateX(+PI/2) maps (x, y, 0) → (x, 0, y),
-  // so shape.y = tile.z — no negation needed for positions.
-  const shape = new THREE.Shape(w.points.map(p => new THREE.Vector2(p.x, p.z)));
+  // A shape in the XY plane (y = -z), laid flat with rotateX(-PI/2): (x, y, 0) lands on (x, 0, -y) = (x, 0, z) and the face looks up.
+  const shape = new THREE.Shape(w.points.map(p => new THREE.Vector2(p.x, -p.z)));
   const g = new THREE.ShapeGeometry(shape);
-  g.rotateX(Math.PI / 2);
+  g.rotateX(-Math.PI / 2);
   g.translate(0, WATER_Y, 0);
-  // rotateX(+PI/2) flips the ShapeGeometry normal to (0,-1,0); override to (0,1,0).
   const n = g.getAttribute('position').count;
   const nArr = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) nArr[i * 3 + 1] = 1;

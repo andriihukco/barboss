@@ -17,6 +17,8 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - [UI] Карта «Звідки гравці» поділена на 27 областей зі справжніми кордонами (Natural Earth, суспільне надбання, спрощені до малого числа кутів): область тим тепліша, чим більше в ній гравців. Торкнись області або рядка зі списку, щоб побачити її число. Кордони: scripts/build-oblasts.py.
 
 ## [FIX]
+- Містовий режим відкривається лише коли гравець на велосипеді врізається у стіну наприкінці вулиці зі швидкістю > 3 м/с; повільний заїзд або підхід пішки бар'єр не проламує.
+- Вихід із міста повертає героя і його велосипед точно до RIDE_Z (z = 5.8), без зміщення по X і без хибних подій «входу до бару».
 
 ## [GAME]
 - [3D] Підлога зали на рівні «Висока»: дубові дошки з річками, сучками й щілинами (нормалі, шорсткість) і м'яке відбиття кімнати; слабкі телефони лишаються на плоскому вигляді (перемикач `bb-graphics`). Перший етап «реалістичніших матеріалів».
@@ -50,6 +52,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Arcade machines (Вишнепад, Змійка, Пінбол): the screen fills the phone or desk in one of two fixed shapes, low-poly redraw in a cabinet frame, start card as a bottom sheet, visible flipper zones and control hints
 
 ## [3D]
+- Місто: справжній герой із велосипедом (Sim.holder + реальна модель байку) видний у 3D-місті замість процедурного силуету; вода стала синьо-сірою (#2a7a9a), підлога — бетонно-сірою (#a0a89a), дальність туману подовжена до 500 м.
 - Вид від першої особи: телефон і запальничка в руці гравця (права рука тримає, ліва підтримує телефон, полум'я запальнички світить із руки); порожні руки при ході, бігу, сидінні й спокої (src/scene/bareHands.ts); права рука тягнеться вперед, коли натиснуто «E» біля цілі; зброя рейду в руках від першої особи: пістолет у правій, дробовик у двох, віддача, перезарядка (src/scene/weaponHand.ts, видно лише у виді від першої особи); кидок бомби рукою: дістає, ліва висмикує чеку, замах, відпускає (src/scene/bombHand.ts); рейд від першої особи: перемикач «Від першої особи» (V), приціл, кнопка «Вогонь», постріл і бомба по напрямку погляду, вибір запам'ятовується; зброя рейду на тілі від третьої особи: поза прицілювання, хват у руці, віддача, інших гравців видно зі зброєю кілька секунд після пострілу (Sim.holdWeapon); план у docs/first-person-plan.md.
 - Lighter sits in the fist with the flame over the thumb, can be taken out on every floor, and the empty niche opposite the stair hall is walled in
 - Stair hall and corridor dressed: grass and rocks in the hall, runner, sconces and frames in the corridor, gates and soffits on the stairs, camera kept inside walls, no stairs sign

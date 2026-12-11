@@ -417,3 +417,15 @@ test('triangle budget: 3×3 real prebuilt tiles fit within 200 k', async t => {
   // Log for the report.
   console.log(`[triangle budget] ${loaded} tiles loaded, total tris: ${total.toLocaleString()}`);
 });
+
+test('steering: D turns the rider to the right, A to the left', () => {
+  // x east, z south: a positive yaw turns left, so D must lower it.
+  const turned = (turn: number): number => {
+    const ride = new CityRide({ loader: resolveEmpty, tileBuilder: noopBuilder });
+    const y0 = ride.riderYaw;
+    for (let i = 0; i < 120; i++) ride.update(0.016, { forward: 1, turn });
+    return ride.riderYaw - y0;
+  };
+  assert.ok(turned(1) < 0, 'D lowers the yaw (right)');
+  assert.ok(turned(-1) > 0, 'A raises the yaw (left)');
+});
