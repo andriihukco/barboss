@@ -340,7 +340,7 @@ export class Sim {
       this.animator.pose = this.pace > RUNS ? 'run' : 'walk';
       if (!this.path.length) { this.animator.pose = 'idle'; const f = this.arrive; this.arrive = null; f?.(); }
     } else if (this.timer > 0 && (this.timer -= dt) <= 0) { this.animator.pose = 'idle'; this.smoking = false; const f = this.done; this.done = null; this.letGo(); f?.(); }
-    if (!this.seat && !this.stairs && !this.stair && this.pos.z < 5) { const to = FLOOR_HEIGHT[this.floor] + (this.floor === 'ground' ? podiumY(this.pos.x, this.pos.z) : 0); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
+    if (!this.seat && !this.stairs && !this.stair && !this.railed && this.pos.z < 5) { const to = FLOOR_HEIGHT[this.floor] + (this.floor === 'ground' ? podiumY(this.pos.x, this.pos.z) : 0); if (this.pos.y !== to) this.pos.y += Math.abs(to - this.pos.y) < 0.004 ? to - this.pos.y : (to - this.pos.y) * (1 - Math.exp(-dt * 16)); }
     if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));

@@ -8,7 +8,7 @@ import { STAIRWELL } from '../game/floor-layout';
 import type * as THREE from 'three';
 
 export function groundStairs(pack: Pack, root: THREE.Group): void {
-  const b = new Builder(pack), H = STAIR_HALL, ceil = 4.8, wallZ = H.wallZ;
+  const b = new Builder(pack), H = STAIR_HALL, ceil = 6, wallZ = H.wallZ;
   const up = FLIGHTS.find((f) => f.floor === 'ground' && f.to === 'upper')!, down = FLIGHTS.find((f) => f.floor === 'ground' && f.to === 'basement')!;
   const box = (color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, glow = false) => b.box(color, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, glow);
   /** Treads round a pillar: wedges of plank, a light rim on the outer end; the way's handrail on the outside. */
@@ -29,7 +29,7 @@ export function groundStairs(pack: Pack, root: THREE.Group): void {
     const h = Math.abs(f.rise) + 0.6; b.cyl(tread[1], 0.14, 0.14, h, ax.x, bottom + h / 2, ax.z, 10);
   };
   // ---- the hall: floor with a round pit for the way down, walls, ceiling, light ----
-  const dax = coilAxis(down)!, uax = coilAxis(up)!, reach = down.coil!.r + COIL_HALF, deep = -3.7;
+  const dax = coilAxis(down)!, uax = coilAxis(up)!, reach = down.coil!.r + COIL_HALF, deep = -4.2;
   const slab = (color: string, x0: number, x1: number, z0: number, z1: number) => { if (x1 - x0 > 0.01 && z1 - z0 > 0.01) box(color, x0, x1, -0.06, 0, z0, z1); };
   slab('#c9a36a', H.x0, dax.x - reach, H.z0, wallZ); slab('#3a3640', dax.x + reach, H.x1, H.z0, wallZ); slab('#3a3640', dax.x - reach, dax.x + reach, H.z0, dax.z - reach); slab('#3a3640', dax.x - reach, dax.x + reach, dax.z + reach, wallZ);
   box('#4a3550', -1.4, 1.4, 0, 0.012, H.z0 + 0.4, wallZ - 0.1);
