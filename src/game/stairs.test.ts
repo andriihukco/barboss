@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLIGHTS, FLOOR_HEIGHT, landingFor, navForFloor, nearStairs, stairAt, stairEntry, stairPoint, stairTrip, type InteriorFloor } from './interior';
+import { FLIGHTS, FLOOR_HEIGHT, flightLength, COIL_HALF, landingFor, navForFloor, nearStairs, stairAt, stairEntry, stairPoint, stairTrip, type InteriorFloor } from './interior';
 
 const links: [InteriorFloor, InteriorFloor][] = [['ground', 'upper'], ['ground', 'basement'], ['upper', 'ground'], ['basement', 'ground']];
 
@@ -20,7 +20,9 @@ test('a trip leaves by one flight and comes off the matching one onto the landin
     assert.ok(up ? trip.first[1].y > trip.first[0].y : trip.first[1].y < trip.first[0].y, `${from}→${to} sets off the right way`);
     const last = trip.then.at(-1)!, land = landingFor(to);
     assert.deepEqual(last, { x: land.x, y: FLOOR_HEIGHT[to], z: land.z }, `${from}→${to} end`);
-    assert.ok(up ? trip.jump.y < FLOOR_HEIGHT[to] : trip.jump.y > FLOOR_HEIGHT[to], `${from}→${to} still going the same way after the fade`);
+    const gone = trip.first.at(-1)!;
+    assert.ok(Math.abs(gone.y - trip.jump.y) < 0.1, `${from}→${to}: the height is the same either side of the change (${gone.y} / ${trip.jump.y})`);
+    assert.equal(trip.onto, to === 'ground' ? 'rail' : 'floor');
     for (const p of [...trip.first, trip.jump, ...trip.then]) assert.ok(Math.abs(p.y) <= 3.8, 'a height the server passes on');
   }
   assert.equal(stairTrip('upper', 'basement'), null);
@@ -74,4 +76,23 @@ test('a lighter flame can only come from a bought lighter', async () => {
   const { lighterOf } = await import('./smoking');
   assert.equal(lighterOf({}), 'matches');
   assert.equal(lighterOf({ 'lighter-clip': 1 }), 'lighter-clip');
+});
+
+test('the ground stairs are tall: they climb a whole floor, with room for a hero\'s head over the turn below', () => {
+  const [up, down] = FLIGHTS.filter((f) => f.floor === 'ground');
+  assert.equal(up.rise, FLOOR_HEIGHT.upper);
+  assert.equal(down.rise, FLOOR_HEIGHT.basement);
+  for (const f of [up, down]) assert.ok(Math.abs(f.rise) / f.coil!.turns >= 2.4, 'height over one turn');
+});
+
+test('walking into a coil from the pad and from a little to the side takes it, with no wall before the first step', () => {
+  const nav = navForFloor('ground');
+  for (const f of FLIGHTS.filter((x) => x.coil)) {
+    for (const dx of [-1.2, -0.6, 0, 0.6, 1.2]) {
+      const at = { x: f.x + dx, z: f.foot + 0.8 };
+      assert.ok(nav.isFree(at.x, at.z), `${f.to}: free in front at ${dx}`);
+      assert.equal(stairEntry({ x: at.x, z: f.foot + 0.6 }, 'ground', 0, -1), f.to, `${f.to}: taken from ${dx} to the side`);
+    }
+    assert.ok(flightLength(f) > COIL_HALF);
+  }
 });
