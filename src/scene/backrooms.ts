@@ -122,6 +122,7 @@ export class Backrooms {
   }
   /** The crane's bulb flickers, and the television's snow moves. */
   update(dt: number): void { this.crane.update(dt); this.tv.update(dt); }
+  tvLive(on: boolean): void { this.tv.live(on); }
   /** A small tiled WC: a toilet in a corner, a basin with a mirror over it, a lamp that works. */
   private washroom(pack: Pack): void {
     const b = new Builder(pack, solidMaterial), w = WC.x1 - WC.x0, d = WC.z1 - WC.z0, cx = (WC.x0 + WC.x1) / 2, cz = (WC.z0 + WC.z1) / 2, tile = '#cfe3dd', dado = '#5f9a90';

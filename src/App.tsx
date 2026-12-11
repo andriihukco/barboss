@@ -16,6 +16,8 @@ import { adStore } from './net/ads';
 import { enterHall, type DuelMessage, type BarEvent, type PumpEvent, type Hall, type Karaoke as Sung, type LineMove } from './net/hall';
 import type { JukeboxState, LineState } from './game/queue';
 import { Watch } from './ui/Watch';
+import { TvLayer } from './ui/TvLayer';
+import { tv } from './ui/tvPlayer';
 import { Inventory } from './ui/Inventory';
 import { type Carried, STOCK_EFFECT } from './game/bag';
 import { DESIGNS, UPGRADE_NAME, levelOf, type Gear } from './game/upgrades';
@@ -372,6 +374,8 @@ export default function App() {
   useEffect(() => {
     const en = new Engine(mount.current!, { onMenu: setMenu, onEvent: (e) => onEvent.current(e), onHud: setHud, onHint: setHint });
     engine.current = en;
+    en.onTv = (screen, lounge) => tv.place(screen, lounge);
+    const lit = tv.subscribe(() => en.tvLive(tv.snap.status === 'on'));
     en.cityOn = import.meta.env.DEV || import.meta.env.VITE_CITY_ON === '1';
     if (import.meta.env.DEV) Object.assign(window, { engine: en });
     let dead = false;
@@ -395,7 +399,7 @@ export default function App() {
       loading.done();
       void adStore.current().then((list) => { if (!dead) { setAds(list); en.setAds(list); } });
     })().catch((e: unknown) => { console.error(e); if (!dead) loading.fail(); });
-    return () => { dead = true; en.dispose(); };
+    return () => { dead = true; lit(); en.onTv = null; tv.place(null, false); en.dispose(); };
   }, [say]);
 
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
@@ -736,6 +740,7 @@ export default function App() {
     <GameContext value={gameLink}>
     <main className="relative h-dvh w-screen overflow-hidden">
       <div ref={mount} className="absolute inset-0" />
+      {ready && <TvLayer />}
       {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || profile.tg_id != null, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError || tgIn.error} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} telegram={tgOn ? { href: tgIn.href, waiting: tgIn.waiting, onOpen: () => { setStartError(''); tgIn.open(); } } : undefined} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
       {ready && screen === 'quick' && <Suspense fallback={null}><Onboard guessCity={store.myCity} loadMap={store.playerMap} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={setEmail} telegram={tgRow} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} /></Suspense>}
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
