@@ -15,7 +15,7 @@ export function TvAdmin({ onError }: { onError: (message: string) => void }) {
   return (
     <section className="grid max-w-xl gap-3">
       <h2 className="text-xl font-black">Телевізор у лаунжі</h2>
-      <p className="font-bold text-wood/80">Вставте посилання на плейлист YouTube або на окремі ролики, по одному в рядку. Ролики йдуть у цьому порядку. Якщо є плейлист, грає тільки він.</p>
+      <p className="font-bold text-wood/80">Вставте посилання на плейлисти YouTube або на окремі ролики, по одному в рядку. Телевізор у лаунжі працює як музичний автомат: один ефір для всіх, ролики йдуть по колу в цьому порядку, а гості бачать однакову мить. Зміна посилань запускає ефір спочатку.</p>
       <label className="text-sm font-extrabold">Посилання
         <textarea className="field mt-1 w-full font-mono text-sm" rows={10} value={text} onChange={(e) => { setText(e.target.value); setSaved(''); }} placeholder="https://www.youtube.com/playlist?list=…" />
       </label>

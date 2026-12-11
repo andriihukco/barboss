@@ -25,6 +25,7 @@ import { card, iceServers, prepare } from './social';
 import { createTgLink, type TgLink, type TgLinkOptions } from './telegram-link';
 import { nickProblem } from '../src/game/names';
 import { cleanLinks } from '../src/game/tv';
+import { TvClock } from './tv';
 import { AURA, type PlayerStats } from '../src/game/ranks';
 import { DEFAULT_INTERIOR_CONFIG, sanitizeInteriorConfig } from '../src/game/interior-style';
 import { layoutProblems } from '../src/game/floor-layout';
@@ -111,6 +112,7 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
   };
   const tableCards = new Map<string, { png: Buffer; until: number }>();
   const halls = new Halls();
+  const tv = new TvClock(); let tvLoaded = false;
   halls.anySeason = testMoney;
   halls.findRoom = async (id) => {
     const { rows } = await db.query('select id, name, owner, kind, token_hash, layout, style from public.rooms where id = $1', [id]), r = rows[0] as Record<string, unknown> | undefined;
@@ -395,15 +397,30 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
       try { return sanitizeInteriorConfig(rows[0].config); } catch { return DEFAULT_INTERIOR_CONFIG; }
     }
     if (path === '/api/tv' || path === '/api/admin/tv') {
-      // The lounge television. Anybody reads the links; only the admin changes them, and only YouTube addresses are kept.
+      // The lounge television. Anybody reads the links and what is on air; only the admin changes them, and only YouTube addresses are kept.
       const admin = path === '/api/admin/tv';
       if (admin && !(await who(req, true))) throw new Refuse(403, 'not_admin');
       if (admin && req.method === 'POST') {
-        const v = JSON.parse((await body(req, 40_000)).toString() || '{}') as Record<string, unknown>;
-        await db.query('update public.bar_tv set enabled = $1, links = $2, updated_at = now() where one', [v.enabled === true, cleanLinks(v.links)]);
+        const v = JSON.parse((await body(req, 40_000)).toString() || '{}') as Record<string, unknown>, links = cleanLinks(v.links);
+        await db.query('update public.bar_tv set enabled = $1, links = $2, updated_at = now() where one', [v.enabled === true, links]);
+        tv.set(links, Date.now());
       } else if (req.method !== 'GET') throw new Refuse(404, 'not_found');
       const { rows } = await db.query('select enabled, links from public.bar_tv where one');
-      return { enabled: !!rows[0]?.enabled, links: (rows[0]?.links as string[] | undefined) ?? [] };
+      const enabled = !!rows[0]?.enabled, links = (rows[0]?.links as string[] | undefined) ?? [];
+      if (!tvLoaded) { tvLoaded = true; tv.set(links, Date.now()); }
+      const on = enabled ? tv.view(Date.now()) : { now: null, ask: [], videos: [] };
+      return { enabled, links, ...on };
+    }
+    if (path === '/api/tv/report') {
+      if (req.method !== 'POST') throw new Refuse(404, 'not_found');
+      if (!(await who(req))?.uid) throw new Refuse(401, 'no_auth');
+      const v = JSON.parse((await body(req, 8_000)).toString() || '{}') as Record<string, unknown>, d = v.duration as { id?: unknown; sec?: unknown } | undefined, l = v.list as { id?: unknown; ids?: unknown } | undefined;
+      tv.report({
+        ended: typeof v.ended === 'string' ? v.ended : undefined,
+        duration: d && typeof d.id === 'string' && typeof d.sec === 'number' ? { id: d.id, sec: d.sec } : undefined,
+        list: l && typeof l.id === 'string' && Array.isArray(l.ids) ? { id: l.id, ids: l.ids.filter((i): i is string => typeof i === 'string') } : undefined,
+      }, Date.now());
+      return { ok: true };
     }
     if (path === '/api/theme') {
       if (req.method !== 'GET') throw new Refuse(404, 'not_found');

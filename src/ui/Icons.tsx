@@ -124,6 +124,12 @@ const ART = {
   zoomOut: <>{facets([['29,29 33,25 43,35 39,39', '#8a4a16']])}<polygon points={octagon(20, 20, 14)} fill="#8fd2ee" /><polygon points={octagon(20, 20, 14)} fill="#58b6e6" opacity=".35" />{facets([['12,17 28,17 28,23 12,23', '#ffffff']])}</>,
   turnL: <><path d="M36 29a13 13 0 1 1-3-15" fill="none" stroke="#4aa8d8" strokeWidth="5" strokeLinecap="butt" />{facets([['27,5 40,15 26,21', '#2a7fb0']])}</>,
   turnR: <g transform="translate(48 0) scale(-1 1)"><path d="M36 29a13 13 0 1 1-3-15" fill="none" stroke="#4aa8d8" strokeWidth="5" strokeLinecap="butt" />{facets([['27,5 40,15 26,21', '#2a7fb0']])}</g>,
+  /** The television's controls: flat facets in two blues and a warm light, like the rest of the set. */
+  tvPlay: <>{facets([['12,7 40,24 12,24', '#7fd0ff'], ['12,24 40,24 12,41', '#2a8fd6']])}</>,
+  tvPause: <>{facets([['10,8 20,8 20,40 10,40', '#7fd0ff'], ['28,8 38,8 38,40 28,40', '#2a8fd6']])}</>,
+  tvNext: <>{facets([['8,8 30,24 8,24', '#7fd0ff'], ['8,24 30,24 8,40', '#2a8fd6'], ['33,8 40,8 40,40 33,40', '#ffd23f']])}</>,
+  tvPrev: <g transform="translate(48 0) scale(-1 1)">{facets([['8,8 30,24 8,24', '#7fd0ff'], ['8,24 30,24 8,40', '#2a8fd6'], ['33,8 40,8 40,40 33,40', '#ffd23f']])}</g>,
+  tvLive: <>{facets([['24,8 36,13 40,24 24,24', '#ff7a8f'], ['24,24 40,24 36,35 24,40', '#e0274f'], ['24,24 24,40 12,35 8,24', '#b3123d'], ['8,24 12,13 24,8 24,24', '#ff4d6e']])}</>,
   coin: <><polygon points={octagon(24, 24, 19)} fill="#e2a93b" /><polygon points={octagon(24, 24, 14)} fill="#ffd978" />{facets([['24,10 38,24 24,38', '#f2c14e'], ['21,16 27,16 27,20 31,20 31,26 27,26 27,32 21,32 21,26 17,26 17,20 21,20', '#b07a14']])}</>,
 } satisfies Record<string, ReactNode>;
 export type PolyName = keyof typeof ART;
