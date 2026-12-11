@@ -15,9 +15,9 @@ const ZEBRA_LEN = 3, STRIPE_D = 0.5, STRIPE_STEP = 0.95;
 /** Pieces of a road are cut this long, so a pavement can stop where another road crosses. */
 const PIECE = 4;
 
-export interface StreetColours { asphalt: string; pave: string; kerb: string; dash: string; zebra: string }
-export const STREET_PLAIN: StreetColours = { asphalt: '#55565a', pave: '#a49c90', kerb: '#c4bcae', dash: '#d8d2c2', zebra: '#f2efe6' };
-export const STREET_SNOW: StreetColours = { asphalt: '#8b9099', pave: '#e9eef2', kerb: '#f8fafc', dash: '#c9ced6', zebra: '#ffffff' };
+export interface StreetColours { trunk: string; leaf: string; pole: string; asphalt: string; pave: string; kerb: string; dash: string; zebra: string }
+export const STREET_PLAIN: StreetColours = { trunk: '#6b4a2f', leaf: '#5f8f4c', pole: '#3b3f45', asphalt: '#55565a', pave: '#a49c90', kerb: '#c4bcae', dash: '#d8d2c2', zebra: '#f2efe6' };
+export const STREET_SNOW: StreetColours = { trunk: '#5a4630', leaf: '#dfe8ee', pole: '#3b3f45', asphalt: '#8b9099', pave: '#e9eef2', kerb: '#f8fafc', dash: '#c9ced6', zebra: '#ffffff' };
 
 type P = { x: number; z: number };
 
@@ -34,6 +34,16 @@ class Mesh {
     for (const v of [a, b, c, d]) { this.pos.push(v.x, v.y, v.z); this.nor.push(n.x, n.y, n.z); this.col.push(this.c.r, this.c.g, this.c.b); }
     if (flip) this.idx.push(base, base + 3, base + 2, base, base + 2, base + 1);
     else this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  /** An upright box, axis-aligned: trees and lamp posts. */
+  box(cx: number, y0: number, cz: number, sx: number, sy: number, sz: number, hex: string): void {
+    const x0 = cx - sx / 2, x1 = cx + sx / 2, z0 = cz - sz / 2, z1 = cz + sz / 2, y1 = y0 + sy;
+    const q = (a: number[], b: number[], c: number[], d: number[], up: number[]) => this.quad(v(a[0], a[1], a[2]), v(b[0], b[1], b[2]), v(c[0], c[1], c[2]), v(d[0], d[1], d[2]), hex, v(up[0], up[1], up[2]));
+    q([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0]);
+    q([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1]);
+    q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]);
+    q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0]);
+    q([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0]);
   }
   geometry(): THREE.BufferGeometry | null {
     if (!this.idx.length) return null;
@@ -100,6 +110,21 @@ export function streetGeometry(roads: RoadTile[], colours: StreetColours): THREE
         m.quad(at(ax, az, e1, PAVE_Y), at(bx, bz, e1, PAVE_Y), at(bx, bz, e2, PAVE_Y), at(ax, az, e2, PAVE_Y), colours.pave, UP);
         m.quad(at(ax, az, e0, ROAD_Y), at(bx, bz, e0, ROAD_Y), at(bx, bz, e0, PAVE_Y), at(ax, az, e0, PAVE_Y), colours.kerb, v(px * side, 0, pz * side));
       }
+    }
+    // ---- trees on one pavement, lamps on the other, as along the bar's street ----
+    const mid = half + KERB_W + PAVE_W / 2;
+    for (const s of walk(r.points, 14)) {
+      const at = { x: s.x - s.dz * mid, z: s.z + s.dx * mid };
+      if (nearOther(r, at, 4)) continue;
+      m.box(at.x, PAVE_Y, at.z, 0.3, 2.2, 0.3, colours.trunk);
+      m.box(at.x, PAVE_Y + 2.2, at.z, 2.2, 1.6, 2.2, colours.leaf);
+      m.box(at.x, PAVE_Y + 3.8, at.z, 1.4, 1, 1.4, colours.leaf);
+    }
+    for (const s of walk(r.points, 28)) {
+      const at = { x: s.x + s.dz * mid, z: s.z - s.dx * mid };
+      if (nearOther(r, at, 4)) continue;
+      m.box(at.x, PAVE_Y, at.z, 0.14, 5.5, 0.14, colours.pole);
+      m.box(at.x, PAVE_Y + 5.4, at.z, 0.5, 0.2, 0.5, '#f4e9b8');
     }
     // ---- dashes down the middle of a road with two ways ----
     if (r.width >= 6) {
