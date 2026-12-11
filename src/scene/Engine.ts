@@ -1029,6 +1029,8 @@ export class Engine {
     if (this.disposed) { this.cityEntering = false; return; }
     const { clientWidth: w, clientHeight: h } = this.el0;
     this.cityMode = new CityMode(w / h);
+    // Reparent the player's holder into the city scene so the real hero appears on the bike.
+    this.cityMode.attachHero(this.player.holder, this.scene);
     this.cityMode.onExit(() => void this.doExitCity());
     this.cityMode.onState((s) => {
       const failed = s.failedTiles.length;
@@ -1053,11 +1055,14 @@ export class Engine {
     await this.flash(true, 300, true);
     const mode = this.cityMode;
     this.cityMode = null;
+    // Restore hero to bar scene before dispose() clears the city scene.
+    mode.detachHero(this.scene);
     mode.dispose();
     this.cityPrevFailed = 0;
     // Return player to the bar's barrier position.
     this.player.stop(); this.player.pace = 0;
-    if (this.player.pos.z < RIDE_Z) this.player.pos.z = RIDE_Z + 0.1;
+    this.player.pos.set(0, 0, RIDE_Z + 0.1); // reset x/z; y is managed by Sim.update floor snap
+    this.wasOut = true; // prevent spurious bar-enter event from city coordinate mismatch
     this.cb.onEvent({ type: 'city', on: false });
     if (!this.disposed) void this.flash(false, 300, true);
     this.cityExiting = false;
@@ -1994,7 +1999,11 @@ export class Engine {
     this.crowd.keepers[0].speak(this.keeperTalks && (this.crowd.barman.hosting || (this.crowd.barman.duty === 'duty' && !this.crowd.counterTaken)));
     this.player.speak(this.talking.has(ME) && !this.staff); for (const [id, r] of this.remotes) r.sim.speak(this.talking.has(id));
     const hell = this.currentFloor === 'maze' && this.stage.hell, dread = this.currentFloor === 'basement' || hell; this.updateLighter(dt, this.lighterHere() && !this.passing); this.heldHandUpdate(dt); this.weaponHandUpdate(dt); if (dread && !this.shades && !this.shadesLoading) { this.shadesLoading = true; void import('./shades').then(({ Shades: S }) => { this.shades = new S(); this.scene.add(this.shades.root); }, () => { this.shadesLoading = false; }); } this.shades?.update(dt, dread && !this.climb && !this.passing, this.nav, this.player.pos, this.camera, hell); if ((this.cellarIn -= dt) <= 0) { this.cellarIn = 1; this.shades?.bed(dread); }
-    this.pianoKeys.update(dt); this.player.update(dt); this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
+    this.pianoKeys.update(dt); this.player.update(dt);
+    // While city is active the holder lives in the city scene; pin its position
+    // to the city rider's coords after Sim.update() may have adjusted pos.y.
+    if (this.cityMode) { const p = this.cityMode.ride.riderPos; this.player.holder.position.set(p.x, 0, p.z); this.player.holder.rotation.y = this.cityMode.riderYaw; }
+    this.footsteps(); this.crowd.update(dt, cam); this.cat.update(dt);
     if (this.waiting.size) buildWaiting(this.remotes, this.waiting, this.remoteEnv);
     for (const [id, r] of this.remotes) if (performance.now() - r.seen > 240000) this.leave(id); else r.sim.update(dt, r.sim.pos.distanceTo(cam));
     this.puffs.update(dt);
@@ -2015,7 +2024,8 @@ export class Engine {
     else if (this.pumpWorld?.root.visible && this.pumpWorld.update(dt, CALM())) pumpSound('lift');
     if (!this.inMaze) { const m = this.currentFloor === 'upper' || this.currentFloor === 'basement' ? this.mirrors.get(this.currentFloor) : null; m?.mirror.update(dt, this.player.pos, CALM()); }
     this.interior.update(dt, this.currentFloor, play && !this.riding && nearStairs(this.player.pos, this.currentFloor), this.pick(this.onFloor, everyone, (s) => s.floor === this.currentFloor && s.holder.visible), this.player.pos.z);
-    if (this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
+    // Skip bar-enter/leave tracking while city mode holds the holder in its own scene.
+    if (!this.cityMode && this.outside !== this.wasOut) { this.wasOut = this.outside; if (!this.wasOut) this.did('enter'); }
     if (!this.player.moving && !this.walkingKeys) this.crossing = false;
     this.barrier.update(dt); this.bumpIn -= dt;
     this.point(t);
