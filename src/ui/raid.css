@@ -182,3 +182,11 @@ button.rk-ask:active:not(:disabled) { background: rgba(63, 157, 74, .22); }
 .round-role:disabled { cursor: progress; opacity: .6; }
 @keyframes round-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .round-role[data-shake='true'] { animation: none; outline: 3px solid var(--raid-loss); } .round-hold[aria-pressed='true'] { transform: none; } }
+
+/* The board of matches: the one big action at the bottom middle while the hero stands before it. */
+.raid-board { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 96px); z-index: var(--layer-popover); min-height: 60px; min-width: 240px; max-width: calc(100% - 24px); gap: 12px; justify-content: flex-start; text-align: left; }
+.raid-board span { display: flex; flex-direction: column; line-height: 1.15; }
+.raid-board b { font-size: 16px; font-weight: 800; }
+.raid-board small { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
+.raid-board[data-queued='true'] { animation: raid-pulse 1.6s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .raid-board[data-queued='true'] { animation: none; } }

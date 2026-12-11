@@ -805,7 +805,7 @@ export default function App() {
           {lobby.invite && <RaidInvite from={lobby.invite.nick} onYes={() => { hall.current?.raid('yes'); setLobbyOpen(true); }} onNo={() => hall.current?.raid('no')} />}
           {lobbyOpen
             ? <RaidLobby v={lobby} onAct={(a, to) => hall.current?.raid(a, to)} onClose={() => setLobbyOpen(false)} bench={{ bank: bench, busy: benchBusy, error: benchErr, onBuy: buyBench }} round={lobby.round && roundStats ? { stats: roundStats, role, onRole: (r) => { setRole(r); hall.current?.raid('role', r ?? undefined); } } : undefined} />
-            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor queued={!!lobby.team?.queued} until={lobby.until} teams={lobby.team?.teams ?? 0} onOpen={() => { setLobbyOpen(true); }} /> : null}
+            : (atRaidDoor || lobby.team?.queued) ? <RaidDoor round={lobby.round} queued={!!lobby.team?.queued} until={lobby.until} teams={lobby.team?.teams ?? 0} onOpen={() => { setLobbyOpen(true); }} /> : null}
         </Suspense>)}
       {roundOn && raidView && phase && playing && <Suspense fallback={null}>
         <RoundHud v={{ round: phase.round, phase: phase.phase, you: phase.you, mine: phase.mine, theirs: phase.theirs, alive: phase.alive, until: phase.until, win: phase.win ? { you: phase.win.you, why: phase.win.why } : undefined, over: phase.over, device, hp: raidView.hp, mag: raidView.mag, size: raidView.size, reloading: raidView.reloading, weapon: raidView.weapon, dead: raidView.alive === false, shotgun: raidView.shotgun, role, ready: readyAt, swap, at: { x: raidView.x, z: raidView.z } }}

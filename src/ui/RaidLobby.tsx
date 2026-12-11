@@ -139,8 +139,14 @@ export function RaidBench({ bank, busy, error, onBuy }: BenchProps) {
 }
 
 /** The button that opens the lobby, a door and a word; while a queue is on it shows the wait to the start and how many teams are in it. */
-export function RaidDoor({ queued, onOpen, until = 0, teams = 0 }: { queued: boolean; onOpen: () => void; /** The start of the queue by this device's clock. */ until?: number; teams?: number }) {
+export function RaidDoor({ queued, onOpen, until = 0, teams = 0, round = false }: { /** The board of the mirror bar: a big button in the middle instead of the small door chip. */ round?: boolean; queued: boolean; onOpen: () => void; /** The start of the queue by this device's clock. */ until?: number; teams?: number }) {
   const wait = useWait(until, queued);
+  if (round) return (
+    <button className="btn btn-primary raid-board" data-queued={queued} onClick={onOpen} aria-label={queued ? 'Дошка матчів: йде пошук' : 'Дошка матчів: відкрити команду й пошук матчу'}>
+      <RaidIcon name={queued ? 'search' : 'target'} size={26} />
+      <span><b>{queued ? 'Пошук матчу' : 'Дошка матчів'}</b><small>{queued ? `${clock(wait)}${teams > 0 ? ` · команд ${teams}` : ''}` : 'Шукати матч або зібрати команду'}</small></span>
+    </button>
+  );
   return (
     <button className={`hud-key raid-door${queued ? ' main' : ''}`} data-queued={queued} onClick={onOpen} aria-label={queued ? 'Рейд: йде пошук' : 'Рейд у Задзеркаллі'}>
       <RaidIcon name={queued ? 'search' : 'door'} size={30} />

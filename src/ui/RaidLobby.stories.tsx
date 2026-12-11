@@ -58,3 +58,7 @@ export const BenchMaxed: Story = { render: () => <div style={{ background: '#6d7
 export const Round: Story = { args: { round: { stats: { ...EMPTY_STATS, acts: { song_sung: 30 } }, role: 'singer', onRole: no }, v: { ...base, round: true } } };
 /** The same with no role open yet. */
 export const RoundNoRoles: Story = { args: { round: { stats: EMPTY_STATS, role: null, onRole: no }, v: { ...base, round: true, team: team({ size: 3 }) } } };
+
+/** The board of the mirror bar: one big button in the middle while the hero stands before it. */
+export const Board: StoryObj<typeof RaidDoor> = { render: () => <AtDoor><RaidDoor round queued={false} onOpen={no} /></AtDoor> };
+export const BoardSearching: StoryObj<typeof RaidDoor> = { render: () => <AtDoor><RaidDoor round queued onOpen={no} until={Date.now() + 25_000} teams={1} /></AtDoor> };
