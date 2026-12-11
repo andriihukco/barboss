@@ -2,11 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { STAR_COLOURS, WEAR, freeFirst, has, priceText, randomOwned } from '../game/wear';
 import { THEME } from '../game/theme';
 import { BEARDS, CLOTHES, EXTRAS, GLASSES, HAIR, HAIR_COLORS, HATS, LAYERED, NEW_YEAR, OUTERS, OUTFITS, SCARVES, SKIN, type Appearance, type Gender } from '../models/look';
+import { CustomColour } from './CustomColour';
 import { BodyFields } from './BodyFields';
 import { Dice } from './Nick';
 import { Shot } from './Shot';
 
-type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor' | 'outerColor';
+type Colour = 'skin' | 'hairColor' | 'topColor' | 'layerColor' | 'bottomColor' | 'shoeColor' | 'outerColor' | 'hatColor';
 export type Choice = 'outfit' | 'outer' | 'scarf' | 'hair' | 'hat' | 'glasses' | 'beard' | 'extra';
 type Options = readonly (readonly [string, string])[];
 const TABS = ['Людина', 'Тіло', 'Волосся', 'Одяг', 'Дрібниці'] as const;
@@ -53,6 +54,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra, startT
     return (
       <Group title={title}>
         {!['skin', 'hairColor'].includes(key) && <button className="chip" aria-pressed={!look[key]} onClick={() => onChange({ ...look, [key]: '' })}>Як є</button>}
+        <CustomColour title={title} value={look[key] ?? ''} active={!!look[key] && !list.includes(look[key]!)} onPick={(hex) => onChange({ ...look, [key]: hex })} />
         {sorted.map((c) => { const own = has(owned, `colour:${c}`), blocked = lockPaid && !own; return <button key={c} disabled={blocked} aria-label={`${title}: ${c}${own ? '' : `, ${priceText(`colour:${c}`)}`}`} aria-pressed={look[key] === c} className="swatch" style={{ background: c, ...(own ? {} : { outline: `2px dashed ${STAR_COLOURS[c] ? '#c99a2c' : '#b3123d'}`, outlineOffset: 1, opacity: blocked ? 0.55 : 1 }) }} title={own ? undefined : `${priceText(`colour:${c}`)}${STAR_COLOURS[c] ? ' із Задзеркалля' : ''}`} onClick={() => onChange({ ...look, [key]: c })} />; })}
       </Group>
     );
@@ -66,7 +68,7 @@ export function Builder({ look, owned, onChange, lockPaid = false, extra, startT
     'Тіло': [['Тіло', <BodyFields look={look} onChange={onChange} />]],
     'Волосся': [['Зачіска', choices('Зачіска', 'hair', HAIR)], ['Колір', colours('Колір', 'hairColor', HAIR_COLORS)], ['Борода', choices('Борода й вуса', 'beard', BEARDS)]],
     'Одяг': [['Вбрання', choices('Вбрання', 'outfit', OUTFITS[look.gender])], ['Верх', colours('Верх', 'topColor', CLOTHES)], ...(LAYERED.has(look.outfit) ? [['Шар', colours('Верхній шар', 'layerColor', CLOTHES)] as [string, ReactNode]] : []), ['Низ', colours('Низ', 'bottomColor', CLOTHES)], ['Взуття', colours('Взуття', 'shoeColor', CLOTHES)], ['Куртка', choices('Верхній одяг', 'outer', OUTERS)], ...(look.outer ? [['Колір куртки', colours('Колір верхнього одягу', 'outerColor', CLOTHES)] as [string, ReactNode]] : []), ['Шарф', choices('Шарф', 'scarf', SCARVES)]],
-    'Дрібниці': [['Головний убір', choices('Головний убір', 'hat', HATS)], ['Окуляри', choices('Окуляри', 'glasses', GLASSES)], ['Прикраси', choices('Прикраси', 'extra', EXTRAS)]],
+    'Дрібниці': [['Головний убір', choices('Головний убір', 'hat', HATS)], ...(look.hat ? [['Колір убору', colours('Колір головного убору', 'hatColor', CLOTHES)] as [string, ReactNode]] : []), ['Окуляри', choices('Окуляри', 'glasses', GLASSES)], ['Прикраси', choices('Прикраси', 'extra', EXTRAS)]],
   };
   const sections = by[tab] ?? (extra ? [[extra.label, extra.node] as [string, ReactNode]] : []);
   return (
