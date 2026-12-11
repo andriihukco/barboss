@@ -195,3 +195,11 @@ canvas {
 .admin-embed td { padding: 10px 12px 10px 0; border-top: 1px solid rgba(59, 36, 24, 0.12); }
 .pin-shake { animation: pin-shake .35s; }
 @keyframes pin-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+/* The sliders of the body screen: a 44 px touch row, a thin track (or the skin gradient) and a square thumb like the rest of the game. */
+.body-range { appearance: none; background: transparent; cursor: pointer; --track: #e3dccf; }
+.body-range::-webkit-slider-runnable-track { height: 10px; border-radius: 3px; background: var(--track); border: 1px solid rgb(26 26 28 / 0.25); }
+.body-range::-moz-range-track { height: 10px; border-radius: 3px; background: var(--track); border: 1px solid rgb(26 26 28 / 0.25); }
+.body-range::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 6px; background: var(--color-cherry); border: 2px solid var(--color-cream); box-shadow: 0 0 0 1.5px #1a1a1c; }
+.body-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 6px; background: var(--color-cherry); border: 2px solid var(--color-cream); box-shadow: 0 0 0 1.5px #1a1a1c; }
+.body-range:focus-visible { outline: 2px solid var(--color-cherry); outline-offset: 2px; }
