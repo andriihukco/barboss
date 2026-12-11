@@ -1,0 +1,91 @@
+# Brief: city-ride (вільна їзда містом)
+
+Status: draft for approval. Written by `game-designer`, facts checked against code on `feat/city-ride`.
+
+## Goal and loop
+
+A player on a bicycle (snowmobile when `THEME.christmas`) rides to the end of the bar street, breaks the barrier and rides solo through a block-style 3D city from OpenStreetMap for the profile city (default: central Kyiv). No money, aura, tasks, rewards or other players.
+
+Loop: mount, ride to the barrier, barrier breaks, city loads, ride within 2 km of the centre, exit by button or Escape, back at the barrier on foot. Interruptible at any moment with no loss.
+
+Server decides the city (from `profile.city`, via `cityUk`; empty or unlisted gives Kyiv silently). Vehicle ownership stays server-managed.
+
+## Verified facts
+
+- `RIDE_Z = 5.7` (`src/game/layout.ts:312`); `Engine.ts` calls `getOff()` there today and `barrier.touch()` in `bump()`.
+- `Barrier` is only a ripple shader (`LIFE = 1.7 s`); no transition logic exists.
+- `RIDE = 6.5 m/s` for both vehicles (`src/scene/constants.ts`). `Stick.tsx` is reusable unchanged.
+- Escape is not bound in `src/scene/input.ts`; it must be handled in the Engine while in the city.
+- `Engine.veil` (fade to black) is reusable.
+- `src/ui/sound.ts` has the `fx` channel but no `confirm`, `fail`, `tap` or `notification` sounds; they must be added there.
+
+## Flow
+
+1. Mount ("Поїхати на велосипеді" / "Поїхати на снігоході", existing).
+2. Ride to the wall. Reaching `RIDE_Z`: ripple, confirm sound, vibrate(40), veil fades in.
+3. Veil black within 300 ms; tile request fires at once; a skeleton grid shows within 100 ms. City appears in under 2 s, veil cross-fades out. After 5 s without tiles: error and retry, never a dead black screen.
+4. Ride freely; the 3x3 tile grid (200 m) follows the rider.
+5. At the 2 km edge: ripple, recoil 1 m (400 ms), chip "Межа міста" for 1.5 s.
+6. "Вийти з міста" (bottom-right) or Escape: 300 ms veil, back on the street at the barrier, dismounted.
+7. "© OpenStreetMap contributors" always visible, bottom-left, links to https://www.openstreetmap.org/copyright.
+
+## States
+
+| State | Sees | Hears | Haptic |
+|---|---|---|---|
+| Riding in the bar street | street, Stick, hint chip | existing ambience | none |
+| Approaching barrier (< 3 m) | faint shimmer | silent (too frequent) | none |
+| Barrier break | ripple 1.7 s, veil in from 0.5 s | confirm: two rising notes, 200 ms | vibrate(40) |
+| Loading city | black veil, skeleton grid, "Завантажуємо місто…" | silent | none |
+| Riding | city blocks, Stick, exit button, attribution | soft wind hum, gain by speed | none |
+| Tile loading | hatched placeholder cell | silent | none |
+| Tile failed | cherry-tinted cell, no-network icon, chip | one low soft note | none |
+| 2 km edge | ripple, recoil, chip | two falling notes, 200 ms | vibrate(40) |
+| Exit | button 0.96 on press, 300 ms veil | short tick | none |
+| Reconnect inside | chip from top, fades after 2 s | two-tone notification | none |
+
+Every sound has a visual twin. Reduced motion: fades are instant and the ripple is opacity-only. With sound off the chips carry the message.
+
+## Controls
+
+- Keyboard: W/S/A/D and arrows as in the bar; Escape exits.
+- Touch (main device): `Stick` bottom-left; "Вийти з міста" bottom-right, 44 px (`TOUCH`), same corner for the whole session; attribution chip above the stick, never overlapping controls.
+- All colours, glass and layers from `src/ui/tokens.ts`.
+
+## Bicycle and snowmobile
+
+Same speed. Difference is visual and tonal: summer palette (cream, cream2, leaf) against winter (cream2 with a white overlay); hum 220-440 Hz on a bicycle, 110-220 Hz on a snowmobile.
+
+## Copy (Ukrainian)
+
+| Moment | Text |
+|---|---|
+| Exit button | Вийти з міста |
+| Loading | Завантажуємо місто… |
+| Load timeout | Не вдалося завантажити місто. Спробувати ще раз |
+| Tile failed | Немає зв'язку. Повторити |
+| Boundary | Межа міста |
+| Reconnect | З'єднання відновлено |
+| Attribution | © OpenStreetMap contributors |
+| Accessible name | Вільна їзда — {місто} |
+
+## Open questions (defaults proposed)
+
+1. Load timeout with a retry button after 5 s? Default: yes.
+2. Show the city name in a centred chip for 2 s on entry? Default: yes.
+3. Vehicle while the player is in the city: stays at the barrier as taken (`by: 'me'`)? Default: yes.
+
+## Acceptance checklist
+
+- [ ] Riding to `RIDE_Z` starts the city transition, not `getOff()`.
+- [ ] Confirm sound within 100 ms of contact; sound off suppresses it.
+- [ ] Veil within 100 ms; skeleton during load; city appears before the veil lifts.
+- [ ] Exit button bottom-right, at least 44 px, from the first frame; Escape does the same.
+- [ ] Attribution visible at all times, linked.
+- [ ] Tile failure shows the cherry cell and the chip; retry works.
+- [ ] The 2 km boundary holds; chip for 1.5 s.
+- [ ] Reduced motion and sound off behave as specified.
+- [ ] Snowmobile uses the winter palette and lower hum.
+- [ ] Empty or unlisted city loads Kyiv with no error.
+- [ ] No money, aura, tasks, rewards or other avatars inside.
+- [ ] `npm run check:stories` passes with Default, Loading, TileFailed, Boundary, Exit.

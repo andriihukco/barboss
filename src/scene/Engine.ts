@@ -52,7 +52,8 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, pumpSound, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, cityBoundary, cityConfirm, cityFail, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, pumpSound, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import type { CityMode } from './cityMode';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -98,7 +99,9 @@ const BAR0 = STATIONS.find((s) => s.id === 'bar0')!.spot;
 /** What the hint in front of a flight says. */
 const STAIR_HINT: Record<string, string> = { 'ground>upper': 'Піднятися в Haven', 'ground>basement': 'Спуститися в Hell', 'upper>ground': 'Спуститися з Haven', 'basement>ground': 'Піднятися з Hell' };
 const CALM = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'security' | 'tv' | 'handwash' | 'looks' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType };
+export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'security' | 'tv' | 'handwash' | 'looks' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType }
+  | { type: 'city'; on: boolean }
+  | { type: 'cityRide'; loading: boolean; failedTiles: [number, number][]; atBoundary: boolean };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -241,6 +244,13 @@ export class Engine {
   private adWatch = new AdWatcher();
   /** A game fills the whole screen: the bar goes on, but nobody needs to draw it. */
   covered = false;
+  /** City-ride mode is available (set by App after construction; default off in production). */
+  cityOn = false;
+  private cityMode: CityMode | null = null;
+  private cityEntering = false;
+  private cityExiting = false;
+  /** Previous failed-tile count — used to play cityFail() only on new failures. */
+  private cityPrevFailed = 0;
   /** Lists refilled in place every frame, so the loop makes no garbage. */
   private all: Sim[] = []; private riders: Sim[] = []; private onGround: Sim[] = []; private onFloor: Sim[] = []; private seen: Sim[] = []; private loose: Bike[] = []; private introIn = 0;
   private hints!: Hints; private hinted = ''; private led = 0; private spot = new THREE.Vector3();
@@ -426,11 +436,11 @@ export class Engine {
   }
 
   private bind(): void {
-    bindInput(this.renderer.domElement, { keys: this.keys, stage: this.stage, turn: (dx) => { this.player.yaw += dx; }, act: () => this.act(), key: (code) => this.raid?.key(code), click: (x, y) => this.click(x, y), resize: () => this.resize(), singing: () => this.singing, aim: (phase, x, y) => this.aim(phase, x, y) }, this.off.signal);
+    bindInput(this.renderer.domElement, { keys: this.keys, stage: this.stage, turn: (dx) => { this.player.yaw += dx; }, act: () => this.act(), key: (code) => { if (this.cityMode?.handleKey(code)) return; this.raid?.key(code); }, click: (x, y) => this.click(x, y), resize: () => this.resize(), singing: () => this.singing, aim: (phase, x, y) => this.aim(phase, x, y) }, this.off.signal);
   }
   private get camera() { return this.stage.camera; }
   private get outside() { return this.currentFloor === 'ground' && this.player.pos.z > OUT_Z; }
-  private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  private resize(): void { const w = this.el0.clientWidth, h = this.el0.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.cityMode?.resize(w, h); }
 
   private click(x: number, y: number): void {
     if (this.raidOn) return this.stage.eyes ? this.raid?.fireYaw(this.stage.heading) : this.raid?.fire(x, y);
@@ -979,13 +989,81 @@ export class Engine {
     p.ride(null); p.stop(); p.pace = 0; this.vel = { x: 0, z: 0 };
     for (const s of [0.55, -0.55]) { const x = at.x + Math.cos(at.yaw) * s, z = at.z - Math.sin(at.yaw) * s; if (this.nav.isFree(x, z) && z > RIDE_Z) { p.place({ x, z }, at.yaw); break; } }
   }
+  /** Public exit hook used by CityRideHud's exit button. */
+  exitCity(): void { void this.doExitCity(); }
+  /** Retry a failed city tile (called from CityRideHud). */
+  retryTile(tz: number, tx: number): void { this.cityMode?.retry(tz, tx); }
+
+  // ---- perf-harness helpers (staging / dev builds only) ----------------------
+
+  /** Enter city-ride mode without riding to the barrier.  For the perf harness. */
+  enterCityDev(): void { if (!this.cityOn) this.cityOn = true; if (!this.cityMode && !this.cityEntering) void this.enterCity(); }
+  /** Teleport the city rider to world-space (x, z).  For the perf harness. */
+  teleportRider(x: number, z: number): void { this.cityMode?.setRiderPos(x, z); }
+  /** Number of fully-loaded city tiles.  For the perf harness. */
+  cityLoadedTileCount(): number { return this.cityMode?.loadedTileCount ?? 0; }
+  /** Number of city tiles still loading.  For the perf harness. */
+  cityInflightTileCount(): number { return this.cityMode?.inflightTileCount ?? 0; }
+
+  private async enterCity(): Promise<void> {
+    if (this.cityEntering || this.cityMode) return;
+    this.cityEntering = true;
+    // Clear any stale bar hint immediately (100 ms local response).
+    this.cb.onHint('');
+    // Barrier ripple + sound first (100 ms response), then veil.
+    this.bump(this.player.yaw);
+    cityConfirm();
+    await this.flash(true, 300, true);
+    if (this.disposed) { this.cityEntering = false; return; }
+    // The city code (tiles, ride, meshes) loads only when a player breaks the barrier, so the first screen does not carry it.
+    const { CityMode } = await import('./cityMode');
+    if (this.disposed) { this.cityEntering = false; return; }
+    const { clientWidth: w, clientHeight: h } = this.el0;
+    this.cityMode = new CityMode(w / h);
+    this.cityMode.onExit(() => void this.doExitCity());
+    this.cityMode.onState((s) => {
+      const failed = s.failedTiles.length;
+      if (failed > this.cityPrevFailed) cityFail();
+      this.cityPrevFailed = failed;
+      this.cb.onEvent({ type: 'cityRide', ...s });
+    });
+    this.cityMode.onBoundary(() => {
+      cityBoundary();
+      if (this.cityMode) this.cb.onEvent({ type: 'cityRide', ...this.cityMode.rideState, atBoundary: true });
+    });
+    this.cityMode.resize(w, h);
+    this.cb.onEvent({ type: 'city', on: true });
+    void this.flash(false, 300, true);
+    this.cityEntering = false;
+  }
+
+  private async doExitCity(): Promise<void> {
+    if (!this.cityMode || this.cityExiting) return;
+    this.cityExiting = true;
+    cityConfirm();
+    await this.flash(true, 300, true);
+    const mode = this.cityMode;
+    this.cityMode = null;
+    mode.dispose();
+    this.cityPrevFailed = 0;
+    // Return player to the bar's barrier position.
+    this.player.stop(); this.player.pace = 0;
+    if (this.player.pos.z < RIDE_Z) this.player.pos.z = RIDE_Z + 0.1;
+    this.cb.onEvent({ type: 'city', on: false });
+    if (!this.disposed) void this.flash(false, 300, true);
+    this.cityExiting = false;
+  }
+
   /** A bicycle turns in an arc and rolls on for a moment. `push` is how hard the player pedals. */
   private pedal(dt: number, dx: number, dz: number, push: number): void {
     const p = this.player, x = p.pos.x, z = p.pos.z, off = push ? Math.atan2(Math.sin(Math.atan2(dx, dz) - p.yaw), Math.cos(Math.atan2(dx, dz) - p.yaw)) : 0, turn = 3.4 * dt;
     const yaw = p.yaw + Math.max(-turn, Math.min(turn, off)), want = RIDE * push * (Math.abs(off) > 1.2 ? 0.35 : 1);
     let v = p.pace + Math.max(-9 * dt, Math.min(5 * dt, want - p.pace));
     p.step(this.nav, Math.sin(yaw), Math.cos(yaw), v * dt);
-    if (p.pos.z < RIDE_Z) p.pos.z = Math.max(z, RIDE_Z);
+    if (p.pos.z < RIDE_Z) {
+      p.pos.z = Math.max(z, RIDE_Z);
+      if (this.cityOn && !this.cityMode && !this.cityEntering) void this.enterCity();
+    }
     // Against a wall or a tree the bicycle stops.
     if (dt > 0) v = Math.min(v, Math.hypot(p.pos.x - x, p.pos.z - z) / dt + 0.6);
     p.yaw = yaw; p.speed = p.pace = v;
@@ -1282,6 +1360,13 @@ export class Engine {
   /** Walking with the keyboard, relative to the camera. */
   private drive(dt: number): void {
     if (this.rail) return this.driveRail(dt);
+    if (this.cityMode) {
+      let ix = this.stick.x, iz = this.stick.y;
+      for (const k of this.keys) if (KEYS[k]) { ix += KEYS[k][0]; iz += KEYS[k][1]; }
+      const n = Math.hypot(ix, iz) || 1, on = ix !== 0 || iz !== 0;
+      this.cityMode.update(dt, { forward: on ? (iz / n) * Math.min(1, n) : 0, turn: on ? ix / n : 0 });
+      return;
+    }
     if (this.staff || this.locked || this.passing || this.pianoKeys.active || this.climb) return;
     let x = this.stick.x, z = this.stick.y;
     for (const k of this.keys) if (KEYS[k]) { x += KEYS[k][0]; z += KEYS[k][1]; }
@@ -1760,6 +1845,11 @@ export class Engine {
   }
   state(id: string): PlayerState {
     if (this.staff) return { id, x: this.staff.x, z: this.staff.z, tx: this.staff.x, tz: this.staff.z, yaw: 0, pose: 'idle', h: 0, floor: 'ground' };
+    if (this.cityMode) {
+      const p = this.player, r = (n: number) => Math.round(n * 100) / 100;
+      // Floor 'city' is not in InteriorFloor; the server accepts it and skips broadcast (city-disabled) or broadcasts with pose='away' (city-enabled). Other clients fall back to 'ground' and hide via pose='away'.
+      return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(p.pos.x), tz: r(p.pos.z), yaw: r(p.yaw), pose: 'away' as PlayerState['pose'], h: 0, floor: 'city' as unknown as PlayerState['floor'] };
+    }
     const p = this.player, r = (n: number) => Math.round(n * 100) / 100, to = p.seat ?? p.dest ?? (this.walkingKeys ? { x: p.pos.x + Math.sin(p.yaw) * p.speed * 0.4, z: p.pos.z + Math.cos(p.yaw) * p.speed * 0.4 } : p.pos);
     return { id, x: r(p.pos.x), z: r(p.pos.z), tx: r(to.x), tz: r(to.z), yaw: r(p.yaw), pose: this.ride ? ('away' as PlayerState['pose']) : p.moving || this.walkingKeys ? 'idle' : p.animator.pose, h: p.seat?.h ?? 0, floor: this.currentFloor, held: heldOf(p.holding, p.glass), ...(this.climb ? { st: r(p.pos.y) } : {}) };
   }
@@ -1923,7 +2013,11 @@ export class Engine {
       scr.visible = true; card.visible = true;
     }
     this.drawFeeds(dt);
-    if (!this.covered) { if (this.ride && this.cabin) this.cabin.render(this.renderer); else this.renderer.render(this.scene, this.camera); }
+    if (!this.covered) {
+      if (this.cityMode) this.cityMode.render(this.renderer);
+      else if (this.ride && this.cabin) this.cabin.render(this.renderer);
+      else this.renderer.render(this.scene, this.camera);
+    }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); const plan = !this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8 ? this.plan() : null; if (plan) this.stage.room.showPlan(plan); }
   }
@@ -1947,5 +2041,5 @@ export class Engine {
     return this.currentRoomType;
   }
 
-  dispose(): void { this.disposed = true; this.off.abort(); this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.hand?.dispose(); this.held?.hand.dispose(); this.bare?.dispose(); this.gun?.dispose(); this.bombHand?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose(): void { this.disposed = true; this.off.abort(); this.cityMode?.dispose(); this.cityMode = null; this.neonSign?.dispose(); disposeStreetNeon(this.streetNeon); this.cat?.pet.dispose(); this.cabin?.dispose(); this.hand?.dispose(); this.held?.hand.dispose(); this.bare?.dispose(); this.gun?.dispose(); this.bombHand?.dispose(); this.roomManager?.dispose(); this.portalManager?.dispose(); this.renderer.setAnimationLoop(null); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }

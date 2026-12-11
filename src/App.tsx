@@ -114,6 +114,7 @@ const RaidResult = lazy(() => import('./ui/RaidHud').then((m) => ({ default: m.R
 const RoundHud = lazy(() => import('./ui/RaidRound').then((m) => ({ default: m.RoundHud })));
 const RoundResult = lazy(() => import('./ui/RaidRound').then((m) => ({ default: m.RoundResult })));
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
+const CityRideHud = lazy(() => import('./ui/CityRideHud').then((m) => ({ default: m.CityRideHud })));
 // Screens behind a door: each loads when it is first opened, so the first screen stays small.
 const DrinkMenu = lazy(() => import('./ui/DrinkMenu').then((m) => ({ default: m.DrinkMenu })));
 const Pharmacy = lazy(() => import('./ui/Pharmacy').then((m) => ({ default: m.Pharmacy })));
@@ -174,7 +175,7 @@ export default function App() {
   const [machine, setMachine] = useState<JukeboxState | null>(null), [line, setLine] = useState<LineState | null>(null), [ordering, setOrdering] = useState<number | null>(null), [orderError, setOrderError] = useState(''), [lineBusy, setLineBusy] = useState(false), [lineError, setLineError] = useState('');
   const heard = useSyncExternalStore(jukebox.subscribe, () => jukebox.now), muted = useSyncExternalStore(jukebox.subscribe, () => jukebox.muted);
   const [watching, setWatching] = useState<Sung | null>(null);
-  useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
+  useEffect(() => { if (import.meta.env.DEV || import.meta.env.VITE_APP_ENV === 'staging') Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
   useEffect(() => { engine.current?.phone(phone); return () => engine.current?.phone(false); }, [phone]);
   const [toast, setToast] = useState('');
   const [playerCard, setPlayerCard] = useState<{ simId: string; profile: PublicProfile | null; loading: boolean; error: string; asking?: boolean; friendError?: string } | null>(null);
@@ -284,6 +285,8 @@ export default function App() {
   useEffect(() => { if (open || inGame) setPhone(false); }, [open, inGame]);
   const full = inGame || open?.type === 'puzzle' || open?.type === 'menu' || open?.type === 'table' || open?.type === 'invite' || open?.type === 'vs' || open?.type === 'dice' || open?.type === 'atm' || open?.type === 'timetable' || open?.type === 'dishwash' || open?.type === 'tv' || (!!open && isSolo(open.type));
   useEffect(() => { if (engine.current) engine.current.covered = full; }, [full]);
+  const [inCity, setInCity] = useState(false);
+  const [cityRideState, setCityRideState] = useState<{ loading: boolean; failedTiles: [number, number][]; atBoundary: boolean } | null>(null);
   const reload = useCallback(() => { void store.load().then(setProfile, () => undefined); }, []);
   useEffect(() => { if (game.end) { engine.current?.feed({ fun: 15, social: 10 }); if (game.end.prize) { ding(); track.earn(game.end.prize); reload(); } } }, [game.end, reload]);
   useEffect(() => { const f = (e: Event) => { const pay = (e as CustomEvent<{ pay: number }>).detail.pay; if (pay > 0) { ding(); track.earn(pay); reload(); } }; addEventListener('bb-piano-pay', f); return () => removeEventListener('bb-piano-pay', f); }, [reload]);
@@ -303,6 +306,8 @@ export default function App() {
   const onEvent = useRef<(e: GameEvent) => void>(() => undefined);
   const learn = (list: Goal[]) => { setLearned(list); saveGuide(list); };
   onEvent.current = (e) => {
+    if (e.type === 'city') { setInCity(e.on); if (!e.on) setCityRideState(null); return; }
+    if (e.type === 'cityRide') { setCityRideState({ loading: e.loading, failedTiles: e.failedTiles, atBoundary: e.atBoundary }); return; }
     if (maze.onEvent(e)) return;
     if (e.type === 'door') return doorbell();
     if (e.type === 'profile') return void showPlayerCard(e.simId);
@@ -367,6 +372,7 @@ export default function App() {
   useEffect(() => {
     const en = new Engine(mount.current!, { onMenu: setMenu, onEvent: (e) => onEvent.current(e), onHud: setHud, onHint: setHint });
     engine.current = en;
+    en.cityOn = import.meta.env.DEV || import.meta.env.VITE_CITY_ON === '1';
     if (import.meta.env.DEV) Object.assign(window, { engine: en });
     let dead = false;
     void (async () => {
@@ -735,16 +741,16 @@ export default function App() {
       {welcome && welcome !== 'walk' && <Welcome look={look} passport={passport} details={details} beat={welcome} drinking={sipping} onDrink={() => { engine.current?.barmanTalks(false); setSipping(true); engine.current?.welcomeDrink(COCKTAILS[0]); setTimeout(() => setSipping(false), 3500); }} onDone={finishWelcome} />}
       {ready && screen === 'edit' && profile && <Editor look={look} profile={profile} details={details} passport={passport} onPassport={setPassport} onDetailsChange={setDetails} busy={busy} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onChange={change} onDone={() => (editFrom === 'quick' ? go('quick') : void done())} doneLabel={editFrom === 'quick' ? 'Готово' : 'Зберегти'} stats={myStats} onAccount={() => setSaving(true)} onBack={() => { if (editFrom === 'play' && profile.appearance) { const a = { ...profile.appearance, name: profile.nick ?? look.name }; setLook(a); setDetails(profile); engine.current?.setAppearance(a); } go(editFrom); }} />}
       {ready && !agreed && screen !== 'title' && <Rules onAccept={() => { saveRules(); setAgreed(true); }} />}
-      {goal && !open && !inGame && !bare && !office && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
-      {playing && !bare && !office && open?.type !== 'piano' && hud && profile && (
+      {goal && !open && !inGame && !bare && !office && !inCity && <Guide goal={goal} onSkip={() => learn(ALL_GOALS)} />}
+      {playing && !bare && !office && !inCity && open?.type !== 'piano' && hud && profile && (
         <Hud hud={hud} profile={profile} look={look} music={music} calm={goal === 'enter'} canTime={isAdmin || TEST} mic={mic} onMic={() => void toggleMic()} onGestures={gestures} onAdmin={isAdmin ? () => { setOpen(null); setBackRoom('office'); engine.current?.enterOffice(); } : undefined} unread={unread} called={called} onChat={() => (chatOpen ? setChatOpen(false) : openChat())} onBag={() => setOpen({ type: 'inventory' })}
           onMusic={toggleMusic} ear={ear} onSound={toggleSound} onAds={() => setOpen({ type: 'bid', slot: 1 })} onJukebox={() => setOpen({ type: 'music' })} onTime={(ms) => engine.current?.setTime(ms)} friends={friends}
           first={first} onView={() => setFirst((v) => !v)} phone={phone} onPhone={setPhone} onEdit={dress} onInvite={() => setInviting(true)} onRoom={() => setOpen({ type: 'myroom' })} onWallet={() => setWalletOpen(true)} onWish={(n) => { setMenu(null); engine.current?.wish(n); }} onTurn={(d) => engine.current?.turn(d)} onZoom={(k) => engine.current?.zoom(k)}
           onUse={(s) => void run(() => store.use(s)).then((p) => p && engine.current?.feed(STOCK_EFFECT[s === 'coffee' ? 'coffee' : 'snack']))} />
       )}
-      {playing && !bare && !office && chatOpen && <Chat lines={chatLines} me={profile?.nick ?? ''} names={[...new Set(chatLines.filter((l) => l.kind !== 'sys').map((l) => l.from))]} onSend={(t) => hall.current?.chat(t)} onClose={() => setChatOpen(false)} />}
-      {playing && !bare && !office && currentRoom && <RoomStatus currentRoom={currentRoom} onOpenNav={() => setShowRoomNav(true)} />}
-      {showRoomNav && (
+      {playing && !bare && !office && !inCity && chatOpen && <Chat lines={chatLines} me={profile?.nick ?? ''} names={[...new Set(chatLines.filter((l) => l.kind !== 'sys').map((l) => l.from))]} onSend={(t) => hall.current?.chat(t)} onClose={() => setChatOpen(false)} />}
+      {playing && !bare && !office && !inCity && currentRoom && <RoomStatus currentRoom={currentRoom} onOpenNav={() => setShowRoomNav(true)} />}
+      {!inCity && showRoomNav && (
         <RoomNav
           currentRoom={currentRoom}
           onRoomSelect={(room) => {
@@ -754,18 +760,19 @@ export default function App() {
           onClose={() => setShowRoomNav(false)}
         />
       )}
-      {playing && !bare && !office && !open && !rival && !inGame && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
+      {playing && !bare && !office && !open && !rival && !inGame && !inCity && TOUCH && <Stick onMove={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} />}
+      {inCity && playing && <Suspense fallback={null}><CityRideHud loading={cityRideState?.loading ?? true} failedTiles={cityRideState?.failedTiles ?? []} atBoundary={cityRideState?.atBoundary ?? false} touch={TOUCH} onExit={() => engine.current?.exitCity()} onRetry={(tz, tx) => engine.current?.retryTile(tz, tx)} onStick={(x, y) => { if (engine.current) engine.current.stick = { x, y }; }} /></Suspense>}
       {playing && TEST && engine.current && <TestPanel engine={engine.current} />}
-      {playing && hud?.cig && <SmokeBar cig={hud.cig} pack={profile?.cigarettes} onDraw={(on) => engine.current?.draw(on)} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} onPutAway={() => engine.current?.putAway()}
+      {playing && !inCity && hud?.cig && <SmokeBar cig={hud.cig} pack={profile?.cigarettes} onDraw={(on) => engine.current?.draw(on)} onTap={() => engine.current?.tapAsh()} onAim={(on) => engine.current?.aimButt(on)} onPutAway={() => engine.current?.putAway()}
         onTake={takeCig} onLighter={() => engine.current?.takeLighter()} onStrike={() => engine.current?.strike()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
-      {playing && !welcome && !hud?.cig && !hud?.glass && hud?.counter && !open && !menu && <Bell counter={hud.counter} onRing={() => { counterBell(); engine.current?.ringBell(); }} />}
-      {playing && !welcome && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
-      {playing && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
+      {playing && !inCity && !welcome && !hud?.cig && !hud?.glass && hud?.counter && !open && !menu && <Bell counter={hud.counter} onRing={() => { counterBell(); engine.current?.ringBell(); }} />}
+      {playing && !inCity && !welcome && hud?.glass && <DrinkBar glass={hud.glass} onSip={() => engine.current?.sip()} onPut={() => engine.current?.putGlass()} keys={!open && !menu && !chatOpen && !walletOpen && !inviting} />}
+      {playing && !inCity && !open && !rival && !office && <button className="hud-eye" aria-pressed={bare} aria-label={bare ? 'Показати інтерфейс (H)' : 'Сховати інтерфейс (H)'} title="H" onClick={() => setBare((b) => !b)}><Poly name="eye" size={24} /></button>}
       {open?.type === 'staff' && <StaffDoor onClose={close} onIn={() => { setOpen(null); setIsAdmin(true); setBackRoom('office'); engine.current?.enterOffice(); }} />}
       {backRoom === 'guard' && <Suspense fallback={null}><Cameras onView={(i) => engine.current?.watchCamera(i)} onPreview={(i, el) => engine.current?.cameraPreview(i, el)} onWall={(open) => { if (engine.current) engine.current.onWallScreen = open; }} onExit={() => { setBackRoom(null); engine.current?.leaveOffice(); }} /></Suspense>}
       {open?.type === 'tv' && <Suspense fallback={null}><Telly onClose={close} /></Suspense>}
       {backRoom === 'office' && <AdminRoom onExit={() => { setBackRoom(null); setIsAdmin(false); engine.current?.leaveOffice(); }} />}
-      {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
+      {playing && hint && !menu && !open && !rival && !office && !inGame && !bare && !walletOpen && !inviting && !inCity && <Hint text={hint} touch={TOUCH} onAct={() => engine.current?.act()} />}
       {menu && playing && <Wheel key={menu.title + menu.x} menu={menu} onClose={() => setMenu(null)} />}
       {profile && open && (open.type === 'order' || open.type === 'treat') && <Suspense fallback={null}><DrinkMenu title={open.type === 'treat' ? 'Чим пригостити?' : 'Меню бару'} profile={profile} busy={busy} dry={!!pump} guests={open.type === 'order' ? engine.current?.nearbyGuests() ?? 0 : 0} onBuy={(c) => void buyDrink(c)} onRound={(c, n) => void buyRound(c, n)} onBrew={open.type === 'order' ? (sc) => void brewSecret(sc) : undefined} onClose={close} /></Suspense>}
       {profile && open?.type === 'shop' && <Suspense fallback={null}><Vending profile={profile} busy={busy} onClose={close} onUpgrade={(item, level) => { engine.current?.press(); void run(() => store.upgradeGear(item, level)).then((p) => { if (p) { ding(); track.buy(item); say(`${UPGRADE_NAME[item]}: ${DESIGNS[level]}`); } }); }} onBuy={(cart) => { engine.current?.press(); return run(() => store.buyCart(cart)).then((p) => { if (p) { ding(); for (const id of Object.keys(cart)) track.buy(id); say('У інвентарі') } return !!p; }); }} /></Suspense>}
