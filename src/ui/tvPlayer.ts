@@ -29,6 +29,8 @@ const youtube = (): Promise<YTApi> => apiReady ??= new Promise((ok, no) => {
   window.onYouTubeIframeAPIReady = () => ok(window.YT!); s.onerror = () => { apiReady = null; no(new Error('youtube')); };
   document.head.append(s);
 });
+/** The wall picture is a little larger than the glass: the set's frame (drawn over it) hides the rim, so no gap shows. */
+const swell = (p: [number, number][]): [number, number][] => { const cx = p.reduce((a, q) => a + q[0], 0) / 4, cy = p.reduce((a, q) => a + q[1], 0) / 4; return p.map(([x, y]) => [cx + (x - cx) * 1.06, cy + (y - cy) * 1.06]); };
 const HOST = 'https://www.youtube-nocookie.com', ENDED = 0, PLAYING = 1, PAUSED = 2;
 const read = (k: string, d: number): number => { try { const v = Number(localStorage.getItem(k)); return localStorage.getItem(k) === null || !Number.isFinite(v) ? d : v; } catch { return d; } };
 const save = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* private mode: the level holds until the page closes */ } };
@@ -73,7 +75,7 @@ class Tv {
     const L = this.layer, w = this.where();
     if (!L || L.dataset.still) return;
     if (!w || this.wants === 0) { L.style.visibility = 'hidden'; return; }
-    L.style.visibility = 'visible'; L.style.zIndex = w.front ? '50' : '0'; L.style.transform = quad(w.pts, 640, 480);
+    L.style.visibility = 'visible'; L.style.zIndex = w.front ? '50' : '0'; L.style.transform = quad(w.front ? w.pts : swell(w.pts), 640, 480);
   }
   /** Where to put the layer: `glass` is a rectangle, the wall a four-cornered shape. */
   where(): { pts: [number, number][]; front: boolean } | null {
@@ -172,11 +174,16 @@ class Tv {
 
   private async describe(list: string): Promise<void> {
     try {
-      const api = await youtube(), box = document.createElement('div'); box.style.cssText = 'position:fixed;width:2px;height:2px;left:-9px;top:-9px;overflow:hidden'; document.body.append(box);
+      const api = await youtube(), box = document.createElement('div');
+      // YouTube wants a player of a fair size; it is kept out of sight, not squeezed.
+      box.style.cssText = 'position:fixed;width:240px;height:240px;left:-1000px;top:0;pointer-events:none'; document.body.append(box);
       const inner = document.createElement('div'); box.append(inner);
-      const done = (ids: string[]) => { try { pl.destroy(); } catch { /* gone */ } box.remove(); if (ids.length) void tell({ list: { id: list, ids } }).then(() => this.tune()); };
-      const timer = setTimeout(() => done([]), 15_000);
-      const pl = new api.Player(inner, { host: HOST, playerVars: { listType: 'playlist', list, controls: 0, enablejsapi: 1, origin: location.origin }, events: { onStateChange: () => { const ids = pl.getPlaylist?.(); if (ids?.length) { clearTimeout(timer); done(ids); } }, onError: () => { clearTimeout(timer); done([]); } } });
+      let pl: YTPlayer | null = null, poll = 0;
+      const done = (ids: string[]) => { clearInterval(poll); clearTimeout(timer); try { pl?.destroy(); } catch { /* gone */ } box.remove(); if (ids.length) void tell({ list: { id: list, ids } }).then(() => this.tune()); };
+      const timer = setTimeout(() => done([]), 20_000);
+      const look = () => { const ids = pl?.getPlaylist?.(); if (ids?.length) done(ids); };
+      pl = new api.Player(inner, { host: HOST, playerVars: { listType: 'playlist', list, controls: 0, enablejsapi: 1, origin: location.origin }, events: { onReady: look, onStateChange: look, onError: () => done([]) } });
+      poll = window.setInterval(look, 700);
     } catch { /* the playlist stays unknown; the next viewer tries again */ }
   }
 }
