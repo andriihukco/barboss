@@ -75,7 +75,7 @@ import { DebugTools } from './ui/DebugTools';
 import { DEBUG } from './env';
 import { AdminRoom, StaffDoor } from './ui/Staff';
 import { api as adminApi } from './admin/api';
-import { counterBell, ding, doorbell, knock, level, mixer, muffle, roomMusicOn, setDeaf, setMusic, setRoomMusic, splash } from './ui/sound';
+import { counterBell, ding, doorbell, knock, level, mixer, muffle, raidSound, roomMusicOn, setDeaf, setMusic, setRoomMusic, splash } from './ui/sound';
 import { useFriends } from './ui/useFriends';
 import { Jukebox, hallSound } from './ui/Jukebox';
 import { MyRoom } from './ui/MyRoom';
@@ -101,6 +101,7 @@ const InfoBoard = lazy(() => import('./ui/InfoBoard').then((m) => ({ default: m.
 const Party = lazy(() => import('./ui/Party').then((m) => ({ default: m.Party })));
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Cameras = lazy(() => import('./ui/Cameras').then((m) => ({ default: m.Cameras })));
+const TvLayer = lazy(() => import('./ui/TvLayer').then((m) => ({ default: m.TvLayer })));
 const Telly = lazy(() => import('./ui/Telly').then((m) => ({ default: m.Telly })));
 const Piano = lazy(() => import('./ui/Piano').then((m) => ({ default: m.Piano })));
 const RaidHud = lazy(() => import('./ui/RaidHud').then((m) => ({ default: m.RaidHud })));
@@ -372,6 +373,11 @@ export default function App() {
   useEffect(() => {
     const en = new Engine(mount.current!, { onMenu: setMenu, onEvent: (e) => onEvent.current(e), onHud: setHud, onHint: setHint });
     engine.current = en;
+    // The television's player is its own chunk: it loads when the lounge first asks for it.
+    let tvOff = () => undefined as void, tvPlace: ((s: { pts: [number, number][]; dist: number } | null, l: boolean) => void) | null = null;
+    void import('./ui/tvPlayer').then(({ tv }) => { tvPlace = (s, l) => tv.place(s, l); tvOff = tv.subscribe(() => en.tvLive(tv.snap.status === 'on')); });
+    // The television must never stop the scene's frame.
+    en.onTv = (screen, lounge) => { try { tvPlace?.(screen, lounge); } catch (e) { console.error(e); } };
     en.cityOn = import.meta.env.DEV || import.meta.env.VITE_CITY_ON === '1';
     if (import.meta.env.DEV) Object.assign(window, { engine: en });
     let dead = false;
@@ -395,7 +401,7 @@ export default function App() {
       loading.done();
       void adStore.current().then((list) => { if (!dead) { setAds(list); en.setAds(list); } });
     })().catch((e: unknown) => { console.error(e); if (!dead) loading.fail(); });
-    return () => { dead = true; en.dispose(); };
+    return () => { dead = true; tvOff(); en.onTv = null; tvPlace?.(null, false); en.dispose(); };
   }, [say]);
 
   const live = ready && agreed && screen === 'play', playing = live && !hud?.over, goal = playing && !welcome ? nextGoal(learned) : null;
@@ -669,12 +675,13 @@ export default function App() {
   const [roundOn, setRoundOn] = useState(false), [phase, setPhase] = useState<(RoundPhaseMsg & { until: number }) | null>(null), [device, setDevice] = useState<RoundView['device']>(null), [readyAt, setReadyAt] = useState<[number, number]>([0, 0]), [role, setRole] = useState<RoleId | null>(null), [swap, setSwap] = useState(false), [roundEnd, setRoundEnd] = useState<RoundResultView | null>(null), [roundStats, setRoundStats] = useState<PlayerStats | null>(null);
   useEffect(() => {
     const on = (e: Event) => { const d = (e as CustomEvent<boolean>).detail; setRoundOn(d); if (!d) { setPhase(null); setDevice(null); setReadyAt([0, 0]); } };
-    const ph = (e: Event) => { const m = (e as CustomEvent<RoundPhaseMsg>).detail; setPhase((o) => { if (o && o.you !== m.you) { setSwap(true); setTimeout(() => setSwap(false), 2500); } return { ...m, until: Date.now() + m.left }; }); if (m.phase === 'prep') setDevice(null); };
+    const ph = (e: Event) => { const m = (e as CustomEvent<RoundPhaseMsg>).detail; setPhase((o) => { if (o && o.you !== m.you) { setSwap(true); raidSound('swap'); setTimeout(() => setSwap(false), 2500); } if (m.win && !o?.win) raidSound(m.win.you ? 'won' : 'lost'); return { ...m, until: Date.now() + m.left }; }); if (m.phase === 'prep') setDevice(null); };
     const site = (e: Event) => {
       const m = (e as CustomEvent<RoundSiteMsg>).detail;
+      raidSound(m.state === 'planting' || m.state === 'defusing' ? 'plant' : m.state === 'planted' ? 'planted' : m.state === 'defused' ? 'defused' : 'boom', m.state === 'stopped' ? 0 : 1);
       setDevice((o) => m.state === 'planting' ? { state: 'planting' } : m.state === 'planted' ? { state: 'planted', until: Date.now() + (m.left ?? 0) } : m.state === 'defusing' ? { state: 'defusing', until: o?.until } : m.state === 'stopped' ? (o?.state === 'defusing' ? { state: 'planted', until: o.until } : null) : null);
     };
-    const fx = (e: Event) => { const m = (e as CustomEvent<RoundEffectMsg & { mine: boolean }>).detail; if (m.mine && m.ready) setReadyAt((r) => (m.slot === 0 ? [Date.now() + m.ready!, r[1]] : [r[0], Date.now() + m.ready!])); };
+    const fx = (e: Event) => { const m = (e as CustomEvent<RoundEffectMsg & { mine: boolean }>).detail; if (m.mine) raidSound('ability'); if (m.mine && m.ready) setReadyAt((r) => (m.slot === 0 ? [Date.now() + m.ready!, r[1]] : [r[0], Date.now() + m.ready!])); };
     const ro = (e: Event) => setRole(((e as CustomEvent<string | null>).detail as RoleId | null) ?? null);
     addEventListener('bb-round', on); addEventListener('bb-round-phase', ph); addEventListener('bb-round-site', site); addEventListener('bb-round-effect', fx); addEventListener('bb-round-role', ro);
     return () => { removeEventListener('bb-round', on); removeEventListener('bb-round-phase', ph); removeEventListener('bb-round-site', site); removeEventListener('bb-round-effect', fx); removeEventListener('bb-round-role', ro); };
@@ -734,6 +741,7 @@ export default function App() {
   return (
     <GameContext value={gameLink}>
     <main className="relative h-dvh w-screen overflow-hidden">
+      {ready && <Suspense fallback={null}><TvLayer /></Suspense>}
       <div ref={mount} className="absolute inset-0" />
       {ready && screen === 'title' && <Start inviter={inviter} badge={profile?.appearance && profile.nick ? { incomplete: firstGap(passport) !== LAST, look: { ...profile.appearance, name: profile.nick }, nick: profile.nick, aura: profile.aura, saved: !!email || profile.tg_id != null, passport, telegram: profile.tg_username ?? null } : null} busy={entering} error={startError || tgIn.error} elsewhere={elsewhere} onEnter={() => void enterBar()} onCreate={() => go('quick')} onNewGuest={() => void leave(true)} onSignIn={() => setSignin(true)} telegram={tgOn ? { href: tgIn.href, waiting: tgIn.waiting, onOpen: () => { setStartError(''); tgIn.open(); } } : undefined} onSave={() => setSaving(true)} onLogout={() => void leave(false)} />}
       {ready && screen === 'quick' && <Suspense fallback={null}><Onboard guessCity={store.myCity} loadMap={store.playerMap} step={firstStep} look={look} owned={profile?.owned ?? []} wallet={profile?.wallet ?? 1000} ownNick={profile?.nick ?? null} details={details} passport={passport} busy={busy} email={email} onEmail={setEmail} telegram={tgRow} onChange={change} onDetails={setDetails} onPassport={setPassport} onBuy={(item) => void run(() => store.buyWear(item)).then((p) => p && ding())} onSheet={(f) => engine.current?.setSheet(f)} onDone={() => void done()} /></Suspense>}

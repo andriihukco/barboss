@@ -3,10 +3,10 @@ import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
-import { BAR_GATE, BOARD, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BAR_GATE, BOARD, TV, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
-import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, coilAxis, COIL_HALF, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
+import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, flightCut, coilAxis, COIL_HALF, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
 import { ROOM_GRID, roomExit } from '../game/floor-layout';
 import { sanitizeInteriorConfig, type InteriorConfig } from '../game/interior-style';
 import type { RoomView } from '../game/room';
@@ -279,7 +279,8 @@ export class Engine {
   constructor(private el0: HTMLElement, private cb: Callbacks) {
     addEventListener('pagehide', () => this.rememberSpot(0, true));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.rememberSpot(0, true); });
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setClearColor(0x000000, 1);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
@@ -518,18 +519,22 @@ export class Engine {
     this.endWork(); this.player.stop(); this.walkingKeys = false; this.crossing = false; this.vel = { x: 0, z: 0 }; this.marker.visible = false; this.cb.onMenu(null);
     const out = flightFrom(from, to)!, back = flightFrom(to, from)!;
     this.climb = to; this.stairRest = true; this.stage.stairs = out; this.stepHeard = this.player.pos.y; knock();
-    /** At the far end: the picture fades and the hero is on the other floor's flight, at its far end, free to walk back down it. */
+    /** At the end of the flight the floors change in the same frame, with no veil: the hero keeps walking, on the matching coil or off the stairs onto the floor. */
     const arrive = async () => {
       this.rail = null;
-      await this.flash(true, 260, true);
-      if (this.climb !== to) return void this.flash(false, 200, true);
+      if (this.climb !== to) return;
       this.currentFloor = to; this.player.floor = to; this.nav = navForFloor(to, this.stage.room.stage); this.interior.setFloor(to); this.stage.setMood(to); this.stage.shadowDirty = true;
-      this.player.pos.set(trip.jump.x, trip.jump.y, trip.jump.z); this.stepHeard = trip.jump.y;
-      this.stage.stairs = back; this.stage.snap = true;
-      this.stage.stairDir = -1;
+      this.stepHeard = trip.jump.y; this.stage.snap = true;
+      if (trip.onto === 'floor') {
+        // Upstairs or in the cellar: out of the flight onto the floor in front of it, free at once (keys still held do not take the flight again).
+        this.climb = null; this.stage.stairs = null; this.player.unclimb(); this.player.railed = false; this.stairRest = true;
+        this.changeFloor(to, true, true); this.player.yaw = 0;
+        return;
+      }
+      this.player.pos.set(trip.jump.x, trip.jump.y, trip.jump.z);
+      this.stage.stairs = back; this.stage.stairDir = -1;
       this.rail = { f: back, to, a: back.coil ? railAngle(back, trip.jump.x, trip.jump.z, (flightLength(back) - back.run) / back.coil.r) : flightLength(back), arriving: true, then: arrive };
       this.player.railed = true;
-      await this.wait(80); void this.flash(false, 360, true);
     };
     this.stage.stairDir = 1;
     this.rail = { f: out, to, a: railAngle(out, this.player.pos.x, this.player.pos.z, 0), arriving: false, then: arrive };
@@ -581,13 +586,17 @@ export class Engine {
     p.pos.set(nx, m.y, nz);
     if (n > 0.05 && (dx || dz)) p.yaw = Math.atan2(dx, dz);
     p.animator.pose = n > 0.05 ? 'walk' : 'idle'; p.pace = n > 0.05 ? speed : 0;
-    if (!r.arriving && s >= total - 0.05 && s > sPrev) return void r.then();
-    if (s <= 0.02 && dz > 0.3) {
-      // Off the first step: the floor is the hero's again, with the controls they were using.
+    if (!r.arriving && s >= flightCut(f) - 0.05 && s > sPrev) return void r.then();
+    if (s <= 0.02 && (r.arriving ? s < sPrev : dz > 0.3)) {
+      // Off the first step: the floor is the hero's again, with the controls they were using. Coming down a coil, the foot is the end of the way: no need to turn round first.
       const to = r.to; this.rail = null; p.railed = false;
       if (r.arriving) { this.changeFloor(to, true, false); this.stage.snap = false; }
       else { this.climb = null; this.stage.stairs = null; this.stairRest = true; this.stage.snap = false; p.pos.y = FLOOR_HEIGHT[f.floor]; }
-      if (!this.nav.isFree(p.pos.x, p.pos.z)) p.place(r.arriving ? { x: f.x, z: f.foot + 0.9 } : { x: f.x, z: f.foot + 0.9 }, p.yaw);
+      if (!this.nav.isFree(p.pos.x, p.pos.z)) {
+        // The treads reach a little further than the floor one can stand on: step out to the nearest free spot in front of them.
+        let z = p.pos.z; while (z < f.foot + 1.6 && !this.nav.isFree(p.pos.x, z)) z += 0.05;
+        p.place(this.nav.isFree(p.pos.x, z) ? { x: p.pos.x, z } : { x: f.x, z: f.foot + 0.9 }, p.yaw);
+      }
       p.animator.pose = 'idle';
     }
   }
@@ -1232,7 +1241,7 @@ export class Engine {
     // In front of a flight, on any floor: the stairs are the thing to use, and the hint says where they lead.
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
-    const f = this.hints.focus, dark = this.lighterHere() && (this.currentFloor === 'basement' || !!this.lighterKind || this.lighter.on) && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     // The matches are entered from the board in the first room behind the mirror; the page shows its button while the hero stands in front of it.
     const pp = this.player.pos, atDoor = play && this.currentFloor === 'maze' && !this.riding && !this.climb && !this.passing && !this.raidOn && !this.death && Math.hypot(pp.x - MAZE_BOARD.x, pp.z - (MAZE_BOARD.z + 1.1)) < 1.7;
     // In front of a portrait in the hall of fame the page offers that player's profile.
@@ -1793,6 +1802,26 @@ export class Engine {
   }
   /** The singer's voice reaches the hall: `level` goes from 0 to 1. */
   heard(level: number): void { this.crowd.listen(level, SING); }
+  /** Told every frame where the lounge television's glass is on the stage (null when it is out of sight) and whether the player is in the lounge. */
+  onTv: ((screen: { pts: [number, number][]; dist: number } | null, lounge: boolean) => void) | null = null;
+  private readonly tvCorner = new THREE.Vector3();
+  private tvScreen(): [{ pts: [number, number][]; dist: number } | null, boolean] {
+    const p = this.player.pos, dist = Math.hypot(p.x - TV.x, p.z - TV.z), lounge = dist < 9 && !this.outside && this.currentFloor === 'ground' && this.back.root.visible && this.stage.mode === 'play';
+    if (!lounge || this.camera.position.z > TV.z - 0.3) return [null, lounge];
+    const w = this.el0.clientWidth, h = this.el0.clientHeight, pts: [number, number][] = [];
+    // The glass of the set (see tvset.ts): 0.84 wide and 0.62 high, facing -z, so the viewer's left is +x.
+    for (const [dx, dy] of [[0.42, 0.31], [-0.42, 0.31], [-0.42, -0.31], [0.42, -0.31]] as const) {
+      this.tvCorner.set(TV.x - 0.12 + dx, 0.9 + dy, TV.z - 0.205).project(this.camera);
+      if (this.tvCorner.z > 1 || this.tvCorner.z < -1) return [null, lounge];
+      pts.push([(this.tvCorner.x + 1) / 2 * w, (1 - this.tvCorner.y) / 2 * h]);
+    }
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    if (Math.max(...xs) < 0 || Math.min(...xs) > w || Math.max(...ys) < 0 || Math.min(...ys) > h) return [null, lounge];
+    return [{ pts, dist: Math.hypot(this.camera.position.x - TV.x, this.camera.position.z - TV.z) }, lounge];
+  }
+  /** The television's glass goes dark when a live picture is laid over it, so no snow shows round the edges. */
+  tvLive(on: boolean): void { this.tvOn = on; }
+  private tvOn = false; private tvHole = false;
   /** Puts a picture on the screen behind the stage without sending the player there (somebody else is singing). */
   tv(screen: HTMLCanvasElement | null): (() => void) | null {
     if (!screen) { if (!this.singing) this.stage.room.play(null); return null; }
@@ -2029,6 +2058,8 @@ export class Engine {
       if (this.cityMode) this.cityMode.render(this.renderer);
       else if (this.ride && this.cabin) this.cabin.render(this.renderer);
       else this.renderer.render(this.scene, this.camera);
+      const [tvGlass, tvLounge] = this.tvScreen(); this.onTv?.(tvGlass, tvLounge);
+      const hole = this.tvOn && !!tvGlass; if (hole !== this.tvHole) { this.tvHole = hole; this.back.tvLive(hole); }
     }
     this.watchAds(dt); this.streetSound(dt);
     if ((this.hudIn -= dt) < 0) { this.hudIn = 0.4; setRoomHere(!this.outside && this.currentFloor === 'ground' && zoneOf(this.player.pos.x, this.player.pos.z)?.group === 'games'); if (play || this.stage.mode === 'title') this.grow(); for (const [id, r] of this.remotes) r.sim.label(this.talking.has(id), this.av.get(id) ?? { mic: false, ear: true }); this.pushHud(); const plan = !this.outside && Math.hypot(this.player.pos.x - BOARD[0], this.player.pos.z - BOARD[2]) < 8 ? this.plan() : null; if (plan) this.stage.room.showPlan(plan); }

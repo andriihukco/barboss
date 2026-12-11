@@ -3,6 +3,7 @@
 One line per finished task, under its type. `/cut-release` moves these into CHANGELOG.md.
 
 ## [FEAT]
+- Телевізор у лаунжі йде безперервно, як музичний автомат: сервер тримає один ефір для всіх (TvClock), гості бачать однакову мить, довжини роликів і вміст плейлистів повідомляють браузери; картинка лежить на 3D-екрані з ефектом VHS, натиск на телевізор відкриває його зі своїми кнопками (пауза, ролики, перемотка, гучність, «До ефіру»), кнопки шуму немає.
 - Вільна їзда містом з OpenStreetMap: бриф готовий (docs/briefs/city-ride.md); сервер і сцена далі, по кроках.
 - Місто з OpenStreetMap, крок 1 (сервер): двійковий формат тайлів, завантаження з Overpass з кешем і захистом від збоїв, маршрут GET /api/osm/:z/:x (місто з профілю гравця, не з адреси).
 - Місто з OpenStreetMap, крок 2 (офлайн-тайли): скрипт build-osm-tiles.mjs перетворює PBF-дамп у 360 готових тайлів Києва; сервер спочатку звертається до .data/osm-prebuilt/, Overpass більше не потрібен.
@@ -19,6 +20,9 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [FIX]
 - Містовий режим відкривається лише коли гравець на велосипеді врізається у стіну наприкінці вулиці зі швидкістю > 3 м/с; повільний заїзд або підхід пішки бар'єр не проламує.
 - Вихід із міста повертає героя і його велосипед точно до RIDE_Z (z = 5.8), без зміщення по X і без хибних подій «входу до бару».
+- [FIX] Сходи між поверхами: гвинтові сходи піднімаються на цілий поверх (3,8 м) і лишають місце над головою, герой більше не «тоне» в щаблях, підхід до першого щабля без невидимої стіни, вихід угору й униз у правильному місці, перехід між поверхами без затемнення й спалаху. На сходах камера завжди зі сторони (не від першої особи), тож рух відгукується; підказка про запальничку лише в підвалі.
+- У караоке співак тримає мікрофон у піднятому кулаку біля рота (раніше була лише стиснута рука без мікрофона).
+- [GAME] У «Дзеркальному барі» ворога видно лише з прямої видимості (до 28 м, без диму) або через «Відлуння»; решту сервер не надсилає. Звуки закладки, знешкодження, виграшу, програшу, зміни сторін і здібності
 
 ## [GAME]
 - [3D] Підлога зали на рівні «Висока»: дубові дошки з річками, сучками й щілинами (нормалі, шорсткість) і м'яке відбиття кімнати; слабкі телефони лишаються на плоскому вигляді (перемикач `bb-graphics`). Перший етап «реалістичніших матеріалів».
@@ -58,12 +62,14 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Stair hall and corridor dressed: grass and rocks in the hall, runner, sconces and frames in the corridor, gates and soffits on the stairs, camera kept inside walls, no stairs sign
 
 ## [CHAR]
+- [CHAR] Свій колір: під кольорами верху, шару, низу, взуття, куртки, волосся і нового кольору головного убору є кругла кнопка з палітрою, тож можна вибрати будь-який відтінок. Це безкоштовно, платні готові кольори лишаються. Сервер приймає лише шестизначний hex.
 - [CHAR] Нові зачіски і бороди: 8 зачісок (під нуль, їжачок, чуб, ірокез, афро, два пучки, зачіс набік, дві кіски) і 6 борід та вусів (козяча борідка, козацькі вуса, бакенбарди, мушка, довга і густа борода). Вони у кольорі волосся героя, ціни як у решти, перші безкоштовні в наборі.
 - [CHAR] Налаштування тіла: нова вкладка «Тіло» в редакторі героя і сторінка «Тіло» в профілі. Зріст (±8 %, показано в сантиметрах), статура XS, S, M, L, XL, м’язи від −100 до 100 і плавний тон шкіри. Форма змінюється самою сіткою тіла, тож ходьба, сидіння і верхній одяг працюють без змін. Усе безкоштовно; сервер залишає лише цілі числа від −100 до 100.
 
 ## [TG]
 
 ## [HOTFIX]
+- Телевізор у лаунжі більше не заморожує персонажа: плеєр викликався до готовності й кидав помилку в кадрі сцени; тепер кадр захищений і гучність надсилається лише при зміні.
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 0-2: raid icon set, IconButton/Bar/Chip primitives, raid tokens, door with queue timer, result card with «Ще раз» | src/ui/RaidIcons.tsx, src/ui/RaidKit.tsx, src/ui/RaidLobby.tsx, src/ui/RaidHud.tsx, src/ui/raid.css, src/ui/tokens.ts, src/App.tsx, docs/raid-ui-audit.md
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 3: bottom of the raid HUD in the menu skin: health bar, weapon, switch, medkit and bomb slots with key hints and states | src/ui/RaidHud.tsx, src/ui/RaidKit.tsx, src/ui/raid.css, src/ui/RaidKit.stories.tsx, src/ui/RaidHud.stories.tsx
 2026-12-10 | [UI] | [SCOPE: BIG] | Release: unreleased | Raid UI step 4: top of the raid HUD in the menu skin (time, storm countdown, scrap, kills chips, storm and low-health strips, exit bar) and a KillFeed component (not wired to the server yet) | src/ui/RaidHud.tsx, src/ui/RaidKit.tsx, src/ui/RaidIcons.tsx, src/ui/raid.css, src/App.tsx

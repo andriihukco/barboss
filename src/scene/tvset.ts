@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Pack } from '../models/pack';
 import { Builder, solidMaterial } from './build';
 
-export interface TvSet { root: THREE.Group; update(dt: number): void }
+export interface TvSet { root: THREE.Group; update(dt: number): void; /** A live picture shows through the glass from behind the canvas; the worn tape is hidden. */ live(on: boolean): void }
 const CALM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** An old wooden television on a low stand. Its screen shows a worn tape: snow, a rolling bar and the channel's name. It faces -z. */
@@ -19,7 +19,10 @@ export function tvSet(pack: Pack): TvSet {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.62), new THREE.MeshBasicMaterial({ map: tex }));
   screen.position.set(-0.12, 0.9, -0.205); screen.rotation.y = Math.PI; root.add(screen);
-  let wait = 0, roll = 0;
+  // A live picture is a page layer behind the canvas: the glass is cut out of the canvas (it writes nothing, not even opacity), so people and furniture in front of the set stay in front of the picture.
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.62), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor }));
+  hole.position.copy(screen.position); hole.rotation.copy(screen.rotation); hole.visible = false; root.add(hole);
+  let wait = 0, roll = 0, lit = false;
   const draw = () => {
     x.fillStyle = '#1b2433'; x.fillRect(0, 0, 128, 96);
     for (let i = 0; i < 420; i++) { const v = 90 + Math.random() * 150; x.fillStyle = `rgb(${v},${v},${v + 12})`; x.fillRect(Math.random() * 128, Math.random() * 96, 1 + Math.random() * 3, 1); }
@@ -30,5 +33,5 @@ export function tvSet(pack: Pack): TvSet {
   };
   draw();
   // Eight pictures a second is how a bad tape looks anyway; with reduced motion the picture stands still.
-  return { root, update: (dt) => { if ((wait -= dt) > 0 || CALM()) return; wait = 0.125; draw(); } };
+  return { root, live: (on) => { lit = on; hole.visible = on; screen.visible = !on; if (!on) draw(); }, update: (dt) => { if (lit || (wait -= dt) > 0 || CALM()) return; wait = 0.125; draw(); } };
 }
