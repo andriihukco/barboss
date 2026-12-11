@@ -182,3 +182,14 @@ export function phoneMesh(): THREE.Group {
   g.add(m(p.body, p.frame), m(p.screen, p.lit), m(p.bump, p.back), m(p.lens0, p.glassBlack), m(p.lens1, p.glassBlack));
   return g;
 }
+
+/** A handheld microphone: a slim handle with a round grille on top, in metres, standing along +y with its middle at the origin. */
+export const MIC = { handle: 0.15, r: 0.016, head: 0.024 };
+export function micMesh(): THREE.Group {
+  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.5, metalness: 0.4 }), grille = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.35, metalness: 0.7 });
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(MIC.r * 0.85, MIC.r, MIC.handle, 12), body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(MIC.head, 14, 10), grille); head.position.y = MIC.handle / 2 + MIC.head * 0.6;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(MIC.r * 1.25, MIC.r * 1.25, 0.008, 12), body); ring.position.y = MIC.handle / 2;
+  g.add(handle, head, ring);
+  return g;
+}
