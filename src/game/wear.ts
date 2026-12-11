@@ -26,7 +26,7 @@ export const WEAR: Record<string, { price: number; aura?: number; stars?: number
 const FREE_HAIR = ['commuter', 'suburban-mom', ''], FREE_COLOURS = 4;
 const price = (item: string, p: number) => { WEAR[item] = { price: p }; };
 HAIR.forEach(([id], i) => { if (!FREE_HAIR.includes(id)) price(`hair:${id}`, 90 + (i % 3) * 30); });
-BEARDS.forEach(([id], i) => { if (id) price(`beard:${id}`, 100 + i * 40); });
+BEARDS.forEach(([id], i) => { if (id) price(`beard:${id}`, id.startsWith('g-') ? 100 + (i - 4) * 15 : 100 + i * 40); });
 price('hat:trucker', 100); price('glasses:student-m', 100);
 PETS.forEach(([id]) => { if (id) price(`pet:${id}`, id.startsWith('dog') ? 250 : 220); });
 HAIR_COLORS.slice(FREE_COLOURS).forEach((c) => price(`colour:${c}`, 60));
