@@ -165,7 +165,7 @@ export default function App() {
   const [machine, setMachine] = useState<JukeboxState | null>(null), [line, setLine] = useState<LineState | null>(null), [ordering, setOrdering] = useState<number | null>(null), [orderError, setOrderError] = useState(''), [lineBusy, setLineBusy] = useState(false), [lineError, setLineError] = useState('');
   const heard = useSyncExternalStore(jukebox.subscribe, () => jukebox.now), muted = useSyncExternalStore(jukebox.subscribe, () => jukebox.muted);
   const [watching, setWatching] = useState<Sung | null>(null);
-  useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
+  useEffect(() => { if (import.meta.env.DEV || import.meta.env.VITE_APP_ENV === 'staging') Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
   useEffect(() => { engine.current?.phone(phone); return () => engine.current?.phone(false); }, [phone]);
   const [toast, setToast] = useState('');
   const [playerCard, setPlayerCard] = useState<{ simId: string; profile: PublicProfile | null; loading: boolean; error: string; asking?: boolean; friendError?: string } | null>(null);

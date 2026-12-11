@@ -30,5 +30,21 @@
         "cpuP50": 3.1
       }
     }
+  },
+  "city": {
+    "phone": {
+      "draws": 23,
+      "triangles": 13,
+      "cpuP50": 2.5,
+      "cpuP95": 5,
+      "buffers": 2285
+    },
+    "desktop": {
+      "draws": 25,
+      "triangles": 14,
+      "cpuP50": 1.9,
+      "cpuP95": 3.1,
+      "buffers": 2344
+    }
   }
 }

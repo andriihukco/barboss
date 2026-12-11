@@ -279,6 +279,13 @@ export class CityRide {
   /** Manually retry a failed tile. */
   retry(tz: number, tx: number): void { this.mgr.retry(tz, tx); }
 
+  /** Teleport the rider to world-space (x, z).  For the perf harness only. */
+  setRiderPos(x: number, z: number): void {
+    this.px = x; this.pz = z;
+    this._syncRiderMesh();
+    this.mgr.update(this._rtz(), this._rtx());
+  }
+
   get riderPos():  { x: number; z: number }         { return { x: this.px, z: this.pz }; }
   get riderTile(): { tz: number; tx: number }        { return { tz: this._rtz(), tx: this._rtx() }; }
   get loadedTileCount(): number                      { return this.mgr.loadedCount; }

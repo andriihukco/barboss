@@ -56,6 +56,12 @@ export class CityMode {
 
   retry(tz: number, tx: number): void { this.ride.retry(tz, tx); }
 
+  get loadedTileCount():  number { return this.ride.loadedTileCount; }
+  get inflightTileCount(): number { return this.ride.inflightTileCount; }
+
+  /** Teleport the rider to world-space (x, z).  For the perf harness only. */
+  setRiderPos(x: number, z: number): void { this.ride.setRiderPos(x, z); }
+
   /** True when the Escape key (or the exit button) was pressed. */
   handleKey(code: string): boolean {
     if (code === 'Escape') { this._onExit?.(); return true; }

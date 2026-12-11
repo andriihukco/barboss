@@ -988,6 +988,17 @@ export class Engine {
   /** Retry a failed city tile (called from CityRideHud). */
   retryTile(tz: number, tx: number): void { this.cityMode?.retry(tz, tx); }
 
+  // ---- perf-harness helpers (staging / dev builds only) ----------------------
+
+  /** Enter city-ride mode without riding to the barrier.  For the perf harness. */
+  enterCityDev(): void { if (!this.cityOn) this.cityOn = true; if (!this.cityMode && !this.cityEntering) void this.enterCity(); }
+  /** Teleport the city rider to world-space (x, z).  For the perf harness. */
+  teleportRider(x: number, z: number): void { this.cityMode?.setRiderPos(x, z); }
+  /** Number of fully-loaded city tiles.  For the perf harness. */
+  cityLoadedTileCount(): number { return this.cityMode?.loadedTileCount ?? 0; }
+  /** Number of city tiles still loading.  For the perf harness. */
+  cityInflightTileCount(): number { return this.cityMode?.inflightTileCount ?? 0; }
+
   private async enterCity(): Promise<void> {
     if (this.cityEntering || this.cityMode) return;
     this.cityEntering = true;
