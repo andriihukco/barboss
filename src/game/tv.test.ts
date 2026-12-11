@@ -48,3 +48,14 @@ test('the clock learns a playlist only when it is on the channel', () => {
   assert.deepEqual(t.view(0).ask, []);
   assert.equal(t.view(0).now?.id, A);
 });
+test('the clock learns a playlist from the feed once a minute, and a longer report replaces it', async () => {
+  const t = new TvClock(); let asked = 0;
+  t.set(['https://www.youtube.com/playlist?list=PLabcdefghijkl'], 0);
+  await t.learnLists(0, () => { asked++; return Promise.resolve([]); });
+  await t.learnLists(30_000, () => { asked++; return Promise.resolve([A]); });
+  assert.equal(asked, 1);
+  await t.learnLists(61_000, () => { asked++; return Promise.resolve([A]); });
+  assert.equal(t.view(0).now?.id, A);
+  t.report({ list: { id: 'PLabcdefghijkl', ids: [A, B, C] } }, 0);
+  assert.deepEqual(t.view(0).videos, [A, B, C]);
+});

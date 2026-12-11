@@ -40,3 +40,16 @@
 .tv-seek::-webkit-slider-thumb { appearance: none; width: 18px; height: 26px; margin-top: -8px; background: #fff; border: 3px solid #2563eb; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
 .tv-seek:focus-visible { outline: 3px solid #ffd66b; outline-offset: 2px; }
 .tv-seek:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Small screens: tighter deck, and a phone on its side puts the picture and the keys side by side. */
+.tv-deck .tv-key { min-height: 48px; }
+@media (max-width: 480px) {
+  .tv-deck { gap: 8px; padding: 10px; }
+  .tv-row.tv-split { justify-content: center; }
+  .tv-key { padding: 0 12px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .telly { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px; }
+  .telly-glass { width: min(100%, calc((100dvh - 110px) * 4 / 3)); }
+  .tv-deck { margin-top: 0; }
+}
