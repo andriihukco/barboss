@@ -53,7 +53,7 @@ import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
 import { carPass, cityBoundary, cityConfirm, cityFail, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, pumpSound, setRoomHere, sleighBells, streetBed } from '../ui/sound';
-import { CityMode } from './cityMode';
+import type { CityMode } from './cityMode';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
 import { createStreetNeon, disposeStreetNeon, updateStreetNeon, type NeonDecoration } from './NeonDecorations';
@@ -1014,6 +1014,9 @@ export class Engine {
     this.bump(this.player.yaw);
     cityConfirm();
     await this.flash(true, 300, true);
+    if (this.disposed) { this.cityEntering = false; return; }
+    // The city code (tiles, ride, meshes) loads only when a player breaks the barrier, so the first screen does not carry it.
+    const { CityMode } = await import('./cityMode');
     if (this.disposed) { this.cityEntering = false; return; }
     const { clientWidth: w, clientHeight: h } = this.el0;
     this.cityMode = new CityMode(w / h);
