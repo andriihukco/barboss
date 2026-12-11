@@ -11,7 +11,7 @@ import type { Pack } from '../models/pack';
 import { nearestHand, reach, tread, type Side } from '../models/reach';
 import { Person, personMaterial, personOutside } from '../models/Person';
 import { GLASS_SCALE, glassMesh, glassSize, gripAt, offSaucer, vesselTilt, vesselShape } from './glass';
-import { PHONE, SNOW, phoneMesh, smokable, snowball } from './props';
+import { PHONE, SNOW, micMesh, phoneMesh, smokable, snowball } from './props';
 import type { Smokable } from '../game/smoking';
 import { levelOf, type Gear } from '../game/upgrades';
 import type { HandShape } from '../models/hands';
@@ -69,6 +69,17 @@ export class Sim {
   private timer = 0;
   private done: (() => void) | null = null;
   private prop: THREE.Object3D | null = null;
+  /** The microphone in the singing fist: it is there while the pose is `sing` and the right hand is free. */
+  private micProp: THREE.Object3D | null = null;
+  private micCheck(): void {
+    const want = this.animator.pose === 'sing' && !this.holding && !this.handItem && !this.weapon;
+    if (want && !this.micProp) {
+      // Upright in the fist along the thumb (+z in the hand bone's frame), the grille out past the thumb, towards the mouth.
+      const f = 1 / this.person.fit, m = micMesh(); m.scale.setScalar(f); m.position.set(-0.045 * f, -0.03 * f, 0);
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)));
+      this.micProp = m; this.person.bones.RightHand.add(m);
+    } else if (!want && this.micProp) { this.micProp.removeFromParent(); this.micProp = null; }
+  }
   private glassProp: THREE.Object3D | null = null;
   private glassInfo: GlassGrip | null = null;
   /** Hands placed on purpose: a glass to the lips, a phone before the eyes. */
@@ -113,7 +124,7 @@ export class Sim {
 
   setAppearance(a: Appearance): void {
     const old = this.animator;
-    this.person?.dispose(); this.prop = null;
+    this.person?.dispose(); this.prop = null; this.micProp = null;
     this.person = new Person(this.pack, a);
     this.hands = new Hands();
     this.animator = new Animator(this.pack, this.person);
@@ -302,7 +313,7 @@ export class Sim {
   /** People far from the camera move their limbs less often. */
   update(dt: number, far = 0): void {
     if (this.said) { if (performance.now() > this.said.until) this.unsay(); else this.said.sprite.position.y = (this.seat ? this.seat.h + 1.05 : this.person.height) + (this.tag ? 0.03 : 0.3); }
-    this.pushing -= dt;
+    this.pushing -= dt; this.micCheck();
     if (this.glow) { const on = this.holding === 'phone' ? 1.4 : 0; this.glow.intensity += (on - this.glow.intensity) * Math.min(1, dt * 8); this.glow.position.set(0, this.person.height - 0.12, 0.38); }
     if (this.stair) {
       const s = this.stair, dx = s.x - this.pos.x, dy = s.y - this.pos.y, dz = s.z - this.pos.z, d = Math.hypot(dx, dy, dz);

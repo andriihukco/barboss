@@ -1068,9 +1068,11 @@ export class Engine {
     const yaw = p.yaw + Math.max(-turn, Math.min(turn, off)), want = RIDE * push * (Math.abs(off) > 1.2 ? 0.35 : 1);
     let v = p.pace + Math.max(-9 * dt, Math.min(5 * dt, want - p.pace));
     p.step(this.nav, Math.sin(yaw), Math.cos(yaw), v * dt);
-    if (p.pos.z < RIDE_Z) {
-      p.pos.z = Math.max(z, RIDE_Z);
-      if (this.cityOn && !this.cityMode && !this.cityEntering) void this.enterCity();
+    if (p.pos.z < RIDE_Z) p.pos.z = Math.max(z, RIDE_Z);
+    // The invisible wall at the end of the street: a rider who rides into it at speed breaks through into the city.
+    if (this.cityOn && !this.cityMode && !this.cityEntering && this.outside && v > 3) {
+      const e = this.nav.edge(p.pos.x + Math.sin(yaw) * 0.3, p.pos.z + Math.cos(yaw) * 0.3);
+      if (e !== null && Math.sin(yaw) * Math.sin(e) + Math.cos(yaw) * Math.cos(e) > 0.6) void this.enterCity();
     }
     // Against a wall or a tree the bicycle stops.
     if (dt > 0) v = Math.min(v, Math.hypot(p.pos.x - x, p.pos.z - z) / dt + 0.6);
