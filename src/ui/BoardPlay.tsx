@@ -11,6 +11,8 @@ import { MATCHES, settingsOf, type BoardGame } from '../game/games';
 import { GameEnd, GameScreen } from './GameScreen';
 import { GameContext } from './gameLink';
 import { Seat, Seats } from './Seat';
+import { LocalEnd, LocalSeats } from './Local';
+import { PLAYER } from '../game/hotseat';
 import { clack } from './sound';
 import './boardplay.css';
 
@@ -19,6 +21,8 @@ export interface BoardPlayProps {
   state: Base;
   /** The side of the player looking: their pieces are at the bottom. */
   side: Side;
+  /** Two people share this screen: the text does not speak to «you». */
+  local?: boolean;
   mine: boolean;
   onMove?: (m: Move) => void;
   /** A picture of the board with nothing to press, for the launcher. */
@@ -32,14 +36,14 @@ const NAMES: Record<PieceKind, string> = { p: 'пішак', n: 'кінь', b: '�
 /** One glyph for both colours; the variation selector keeps phones from drawing an emoji. */
 const GLYPH: Record<PieceKind, string> = { k: '♚︎', q: '♛︎', r: '♜︎', b: '♝︎', n: '♞︎', p: '♟︎' };
 
-export function BoardPlay({ game, state, side, mine, onMove, still }: BoardPlayProps) {
+export function BoardPlay({ game, state, side, mine, onMove, still, local }: BoardPlayProps) {
   const [sent, setSent] = useState<number | null>(null), can = mine && !still && state.winner === null && sent === null;
   useEffect(() => { setSent(null); }, [state]);
   const moved = state.last.join();
   useEffect(() => { if (!still && moved) clack(0.5, 700); }, [moved, still]);
   // The press shows at once; the board changes when the server answers.
   const send = (m: Move, at = -1) => { setSent(at); onMove?.(m); };
-  const p = { side, mine: can, still, send, sent };
+  const p = { side, mine: can, still, local, send, sent };
   return (
     <div className="bp" data-still={still} data-game={game}>
       {game === 'chess' ? <Chess {...p} s={state as ChessState} />
@@ -83,7 +87,7 @@ function Squares({ flip, still, cell }: { flip: boolean; still?: boolean; cell: 
   );
 }
 
-function Chess({ s, side, mine, still, send, sent }: Props<ChessState>) {
+function Chess({ s, side, mine, still, local, send, sent }: Props<ChessState>) {
   const [from, setFrom] = useState<number | null>(null), [promo, setPromo] = useState<number | null>(null);
   useEffect(() => { setFrom(null); setPromo(null); }, [s]);
   const moves = mine && from !== null ? chessTargets(s, from) : [];
@@ -104,7 +108,7 @@ function Chess({ s, side, mine, still, send, sent }: Props<ChessState>) {
       {promo !== null && from !== null && <div className="bp-choice" role="group" aria-label="Нова фігура">
         {(['q', 'r', 'b', 'n'] as const).map((k) => <button key={k} className="btn btn-ghost" onClick={() => { setPromo(null); send({ from, to: promo, promo: k }, promo); }}><i aria-hidden>{GLYPH[k]}</i>{NAMES[k]}</button>)}
       </div>}
-      <Note still={still}>{s.check && s.winner === null ? 'Шах. ' : ''}Ви граєте {side === s.white ? 'білими' : 'чорними'}</Note>
+      <Note still={still}>{s.check && s.winner === null ? 'Шах. ' : ''}{local ? 'Ходять' : 'Ви граєте'} {side === s.white ? 'білими' : 'чорними'}</Note>
     </>
   );
 }
@@ -279,6 +283,19 @@ export function BoardVsComputer({ game, opts, onClose }: { game: BoardGame; opts
         <button className="btn btn-primary mb-2 w-full" autoFocus onClick={() => setS(fresh())}>Ще раз</button>
         <button className="btn btn-ghost w-full" onClick={onClose}>Вийти</button>
       </GameEnd>}
+    </GameScreen>
+  );
+}
+
+/** A board game for two on one device: the board turns to whoever has the move. Games with a hidden side (sea battle) are not offered. */
+export function BoardLocal({ game, opts, onClose }: { game: BoardGame; opts: Record<string, string>; onClose: () => void }) {
+  const rules = RULES[game], fresh = () => rules.start(settingsOf(game, opts), Math.random, 0), [s, setS] = useState<Base>(fresh);
+  const over = s.winner !== null;
+  return (
+    <GameScreen title={`${MATCHES[game].title}: удвох`} game={game} voice={[]} onClose={onClose} seats={<LocalSeats turn={over ? null : (s.turn as 0 | 1)} />}>
+      <BoardPlay game={game} state={s} side={s.turn as Side} mine={!over} local onMove={(m) => setS((now) => rules.play(now, now.turn as Side, m, Math.random) ?? now)} />
+      {!over && <p className="sr-only" role="status">Хід: {PLAYER[s.turn as 0 | 1]}</p>}
+      {over && <LocalEnd winner={s.winner === 'draw' ? 'draw' : (s.winner as 0 | 1)} onAgain={() => setS(fresh())} onClose={onClose} />}
     </GameScreen>
   );
 }

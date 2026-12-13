@@ -82,7 +82,7 @@ export function snake(shape: Shape = 'tall'): Machine {
   const mx = Math.floor(cols / 2), my = Math.floor(rows / 2);
   let body = [[mx, my], [mx - 1, my], [mx - 2, my]], dir = [1, 0], want = dir, wait = 0, food = [mx + 4, my], foodTime = 0;
   return {
-    title: 'Змійка', help: 'Стрілки або проведіть пальцем. 12 вишень до призу', goal: 12, score: 0, over: false, w: W, h: H, sound: null,
+    title: 'Змійка', help: 'Стрілки або проведіть пальцем. Збирайте вишні', goal: 12, score: 0, over: false, w: W, h: H, sound: null,
     update(dt, i) {
       if (i.x && !dir[0]) want = [Math.sign(i.x), 0]; else if (i.y && !dir[1]) want = [0, Math.sign(i.y)];
       foodTime += dt;

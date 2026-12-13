@@ -14,7 +14,7 @@ export function pickSettings(settings: Setting[], raw: unknown): Record<string, 
   return Object.fromEntries(settings.map((s) => [s.id, s.values.some(([v]) => v === given[s.id]) ? String(given[s.id]) : s.values[0][0]]));
 }
 /** The choices of a machine played alone. They stay on this device and never change a record. */
-export const ARCADE_SETTINGS: Setting[] = [{ id: 'sound', title: 'Звук гри', values: [['on', 'Є'], ['off', 'Немає']] }];
+export const ARCADE_SETTINGS: Setting[] = [{ id: 'players', title: 'Гравців', values: [['1', '1'], ['2', '2 по черзі']] }, { id: 'sound', title: 'Звук гри', values: [['on', 'Є'], ['off', 'Немає']] }];
 /** Seconds for one move, the first being the default. */
 const clock = (...s: number[]): Setting => ({ id: 'clock', title: 'Час на хід', values: s.map((v) => [String(v), v < 60 ? `${v} с` : `${v / 60} хв`]) });
 export const MATCHES: Record<MatchGame, { title: string; help: string; reward: Reward; /** Seconds for one move. */ clock: number; settings?: Setting[] }> = {

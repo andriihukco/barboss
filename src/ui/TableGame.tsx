@@ -14,9 +14,12 @@ import { Pool } from './Pool';
 import { GameContext } from './gameLink';
 import { ballGroup } from './Match';
 import { Seat, Seats, type SeatInfo } from './Seat';
+import { LocalEnd, LocalSeats } from './Local';
+import { canHotseat } from '../game/hotseat';
 import { match, type Player } from '../net/match';
 
 const BoardVsComputer = lazy(() => import('./BoardPlay').then((m) => ({ default: m.BoardVsComputer })));
+const BoardLocal = lazy(() => import('./BoardPlay').then((m) => ({ default: m.BoardLocal })));
 
 export type TableKind = MatchGame;
 type Level = 0 | 1 | 2;
@@ -47,7 +50,8 @@ export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onCl
           <Mode tone="guests" focus title="Покликати гравців" note={"Оберіть, кого запросити, або покличте всіх"} disabled={busy} onGo={onGuests} />
           <Mode tone="link" title="Посилання для друга" note="Друг відкриє його й сяде проти вас" disabled={busy} onGo={onLink} />
           {game === 'dice' ? <Mode tone="pc" title="Проти бару" note="Ставка 10, 25 або 50 ₴. Більша сума забирає ставку" disabled={busy} onGo={onComputer} />
-            : <Mode tone="pc" title="З комп’ютером" note="Можна потренуватися" disabled={busy} onGo={onComputer} />}
+            : canHotseat(game) ? <Mode tone="pc" title="На цьому пристрої" note="Удвох за одним екраном або проти комп’ютера. Без призу" disabled={busy} onGo={onComputer} />
+              : <Mode tone="pc" title="З комп’ютером" note="Можна потренуватися" disabled={busy} onGo={onComputer} />}
         </div>
         <div className="modes-info"><div className="panel modes-board"><Leaders game={game} wins /></div></div>
       </div>
@@ -97,7 +101,20 @@ export const verdict = (game: 'ttt' | 'four', cells: readonly Cell[], discs: rea
 
 /** A game at the table against the computer. It is played in the browser and pays nothing: prizes are only for games between people. */
 export function VsComputer({ game, onClose }: { game: TableKind; onClose: () => void }) {
-  const [level, setLevel] = useState<Level | null>(null);
+  const [level, setLevel] = useState<Level | null>(null), [who, setWho] = useState<'pc' | 'friend' | null>(canHotseat(game) ? null : 'pc');
+  if (who === null) return (
+    <GameScreen title={MATCHES[game].title} game={game} voice={[]} onClose={onClose}>
+      <div className="game-over"><div className="panel">
+        <h3 className="text-xl font-black">З ким грати?</h3>
+        <p className="my-2 text-sm font-semibold">{MATCHES[game].help}. Без призу й рекордів.</p>
+        <div className="grid gap-2">
+          <button className="btn btn-primary !justify-start !py-2 text-left" autoFocus onClick={() => setWho('friend')}><span>Удвох на одному пристрої<br /><span className="text-sm font-semibold">Ходите по черзі, передаючи екран</span></span></button>
+          <button className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => setWho('pc')}><span>Проти комп’ютера<br /><span className="text-sm font-semibold">Три рівні складності</span></span></button>
+        </div>
+      </div></div>
+    </GameScreen>
+  );
+  if (who === 'friend') return isBoard(game) ? <Suspense fallback={null}><BoardLocal game={game} opts={match.wanted(game)} onClose={onClose} /></Suspense> : <LocalTable game={game as 'ttt' | 'four'} onClose={onClose} />;
   if (isBoard(game)) return <Suspense fallback={null}><BoardVsComputer game={game} opts={match.wanted(game)} onClose={onClose} /></Suspense>;
   if (game === 'ttt' || game === 'four') return <BoardVs game={game} onClose={onClose} />;
   if (level === null) return (
@@ -178,6 +195,25 @@ function BoardVs({ game, onClose }: { game: 'ttt' | 'four'; onClose: () => void 
       <div className="game-table">{game === 'ttt' ? <TicTacToe cells={cells} mine={mine && !end} onMove={move} /> : <Four discs={discs} mine={mine && !end} onMove={move} />}</div>
       {!end && <p className="sr-only" role="status">{mine ? 'Ваш хід' : 'Комп’ютер думає…'}</p>}
       {end && <Result won={end === 'draw' ? null : end === 'won'} onAgain={again} onClose={onClose} />}
+    </GameScreen>
+  );
+}
+
+/** Noughts and crosses or four in a row for two on one device: the first player has crosses (or the first colour), then they take turns. */
+function LocalTable({ game, onClose }: { game: 'ttt' | 'four'; onClose: () => void }) {
+  const [cells, setCells] = useState<Cell[]>(() => Array(9).fill(null)), [discs, setDiscs] = useState<Disc[]>(emptyFour), [turn, setTurn] = useState<0 | 1>(0);
+  const end = verdict(game, cells, discs), winnerSeat: 0 | 1 | 'draw' | null = end === null ? null : end === 'draw' ? 'draw' : end === 'won' ? 0 : 1;
+  const move = (at: number) => {
+    if (end) return;
+    if (game === 'ttt') { if (cells[at]) return; setCells(cells.map((v, k) => (k === at ? (turn === 0 ? 'X' : 'O') : v))); } else { const n = at >= 0 && at < COLS ? drop(discs, at, turn === 0 ? 1 : 2) : null; if (!n) return; setDiscs(n); }
+    setTurn((turn === 0 ? 1 : 0));
+  };
+  const again = () => { setCells(Array(9).fill(null)); setDiscs(emptyFour()); setTurn(0); };
+  return (
+    <GameScreen title={`${MATCHES[game].title}: удвох`} game={game} voice={[]} onClose={onClose} seats={<LocalSeats turn={end ? null : turn} />}>
+      <div className="game-table">{game === 'ttt' ? <TicTacToe cells={cells} mine={!end} onMove={move} /> : <Four discs={discs} mine={!end} onMove={move} />}</div>
+      {!end && <p className="sr-only" role="status">Хід: {turn === 0 ? 'Гравець 1' : 'Гравець 2'}</p>}
+      {winnerSeat !== null && <LocalEnd winner={winnerSeat} onAgain={again} onClose={onClose} />}
     </GameScreen>
   );
 }
