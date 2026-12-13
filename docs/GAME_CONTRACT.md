@@ -28,7 +28,7 @@ What every game of the launcher does the same way, and where a game still differ
 | Table games | ttt, four, chess, checkers, reversi, gomoku, kalah, hex | 2 online (hall call, hall seek or link), 2 on one device, or computer | yes | no (people) | yes, online only | boards: variant, size, clock; ttt and four: none | `InviteLink` with slots | wins |
 | Sea battle | sea | 2 online or computer. Not on one device: fleets are hidden | yes | no | yes, online only | fire again, clock | same | wins |
 | Real-time tables | pool, hockey | 2 online or computer. Pool has practice. Not on one device | yes | no | yes, online only | none | same | wins |
-| Dice | dice | 2 online, or against the bar (a stake, not a prize) | online: yes. Against the bar: no | no | yes, online only | clock | same | wins |
+| Dice | dice | 2 online, or against the bar (a stake, not a prize) | online: yes. Against the bar: no | no | yes, online only | none | same | wins |
 | Company | durak, words, phone, codes, quiz, cities, spy, hang, who, jest, bluff, shed | 2 to 10 online (see `PARTY` for each) | yes | no (people) | yes, while in play | host chooses in the lobby, everyone sees it | `InviteLink` in the lobby, hall tables | no |
 
 Controls are not the same everywhere and cannot be: they are written per game in `howto.ts`. The exit key, the help key and the result screen are the same everywhere.
