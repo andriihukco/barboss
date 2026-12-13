@@ -74,7 +74,7 @@ export function Duel({ rival, send, inbox, onWin, onClose }: { rival: Rival; sen
             : !ready ? <p className="duel-big">{note || `Чекаємо на відповідь від ${rival.name}`}</p>
             : <>
               {note && <p className="duel-note">{note}</p>}
-              {over ? <p className="duel-big">{score[0] > score[1] ? `Перемога.${rival.real || prize === null ? '' : prize > 0 ? ` +${prize} ₴` : ' Без нагороди: пауза або денний ліміт'}` : 'Програш'}</p>
+              {over ? <p className="duel-big">{score[0] > score[1] ? `Перемога.${rival.real || prize === null ? '' : ''}` : 'Програш'}</p>
                 : <p className="duel-big">{mine !== null ? 'Суперник думає…' : `Раунд ${round + 1}`}</p>}
             </>}
         </div>

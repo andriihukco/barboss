@@ -263,7 +263,7 @@ export function BoardVsComputer({ game, opts, onClose }: { game: BoardGame; opts
     return () => clearTimeout(t);
   }, [s, level]); // eslint-disable-line react-hooks/exhaustive-deps
   if (level === null) return (
-    <GameScreen title={title} voice={[]} onClose={onClose}>
+    <GameScreen title={title} game={game} voice={[]} onClose={onClose}>
       <div className="game-over"><div className="panel">
         <h3 className="text-xl font-black">Який суперник?</h3>
         <p className="my-2 text-sm font-semibold">{MATCHES[game].help}. Гра з комп’ютером без призу.</p>
@@ -273,7 +273,7 @@ export function BoardVsComputer({ game, opts, onClose }: { game: BoardGame; opts
   );
   const over = s.winner !== null, my = !over && (s.setup || s.turn === 0);
   return (
-    <GameScreen title={title} voice={[]} onClose={onClose} seats={<Seats><Seat role="me" name={me?.name || 'Ви'} look={me?.look} turn={!over && !s.setup && s.turn === 0} /><Seat role="computer" name="Комп’ютер" turn={!over && !s.setup && s.turn === 1} /></Seats>}>
+    <GameScreen title={title} game={game} voice={[]} onClose={onClose} seats={<Seats><Seat role="me" name={me?.name || 'Ви'} look={me?.look} turn={!over && !s.setup && s.turn === 0} /><Seat role="computer" name="Комп’ютер" turn={!over && !s.setup && s.turn === 1} /></Seats>}>
       <BoardPlay game={game} state={shown} side={0} mine={my} onMove={(m) => play(0, m)} />
       {over && <GameEnd outcome={s.winner === 'draw' ? 'draw' : s.winner === 0 ? 'won' : 'lost'} note="Гра з комп’ютером без призу">
         <button className="btn btn-primary mb-2 w-full" autoFocus onClick={() => setS(fresh())}>Ще раз</button>

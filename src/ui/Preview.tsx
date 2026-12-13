@@ -6,6 +6,7 @@ import type { Base } from '../game/board/types';
 import { emptyFour, drop } from '../game/boards';
 import { isBoard, isSolo, settingsOf, type BoardGame, type MatchGame, type SoloGame } from '../game/games';
 import type { PartyGame } from '../game/party';
+import type { DuelGame } from '../net/hall';
 import type { PuzzleGame } from '../game/puzzles';
 import { BoardPlay } from './BoardPlay';
 import { Four, TicTacToe } from './Boards';
@@ -14,7 +15,7 @@ import { hockeyStill } from './Hockey';
 import { poolStill } from './Pool';
 import './company.css';
 
-export type PreviewGame = SoloGame | MatchGame | PartyGame | PuzzleGame;
+export type PreviewGame = SoloGame | MatchGame | PartyGame | PuzzleGame | DuelGame;
 
 const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** A few moves into a game, always the same ones. */
@@ -93,6 +94,9 @@ function Picture({ game }: { game: PreviewGame }) {
     case 'jest': return <Rows ask="Найгірша назва для бару" rows={['«Понеділок»', '«Тверезий лис»', '«Каса»']} on={1} />;
     case 'bluff': return <Hand cards={[['К', '♠', 'black'], ['К', '♥', 'red'], ['9', '♣', 'black'], ['Т', '♦', 'red']]} />;
     case 'shed': return <Hand cards={[['7', '●', 'fred'], ['+2', '▲', 'yellow'], ['Назад', '■', 'green'], ['3', '◆', 'blue']]} />;
+    case 'rps': return <Rows ask="Ваш знак" rows={['Камінь', 'Папір', 'Ножиці']} on={1} />;
+    case 'arm': return <Big label="Хто більше натисне" big="×24" />;
+    case 'quick': return <Big label="Швидка рука" big="ЗАРАЗ" />;
     case 'words': return <div className="shot-paper"><small>Поясніть слово</small><b>МАЯК</b></div>;
     case 'phone': return <div className="shot-paper"><svg viewBox="0 0 90 56" fill="none" stroke="#2a1712" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 46h66M24 46V26l16-13 16 13v20M36 46V34h9v12" /><circle cx="72" cy="14" r="6" /></svg></div>;
   }

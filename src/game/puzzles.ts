@@ -1,5 +1,5 @@
 /** Puzzles played alone for a place on the board of records. What both sides know: names and settings. The rules live on the server. */
-import type { Setting } from './games';
+import { pickSettings, type Setting } from './games';
 
 export type PuzzleGame = 'daily' | 'sudoku' | 'mines' | 'merge' | 'nono' | 'fifteen' | 'anagram' | 'sprint';
 const set = (id: string, title: string, ...values: [string, string][]): Setting => ({ id, title, values });
@@ -16,6 +16,5 @@ export const PUZZLES: Record<PuzzleGame, { title: string; help: string; /** What
 export const isPuzzle = (g: unknown): g is PuzzleGame => typeof g === 'string' && Object.hasOwn(PUZZLES, g);
 /** Only the values a game offers; anything else falls back to the default. */
 export function puzzleOpts(game: PuzzleGame, raw: unknown): Record<string, string> {
-  const given = typeof raw === 'object' && raw ? raw as Record<string, unknown> : {};
-  return Object.fromEntries(PUZZLES[game].settings.map((s) => [s.id, s.values.some(([v]) => v === given[s.id]) ? String(given[s.id]) : s.values[0][0]]));
+  return pickSettings(PUZZLES[game].settings, raw);
 }

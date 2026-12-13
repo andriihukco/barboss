@@ -47,7 +47,8 @@ class PartyClient {
   decline(): void { this.call = null; this.subs.forEach((f) => f()); }
   team(team: number): void { this.say({ do: 'team', team }); }
   mix(): void { this.say({ do: 'mix' }); }
-  choose(id: string, value: string): void { this.say({ do: 'set', id, value }); }
+  /** A setting the host changed. «bots» is not a game setting but the number of computer guests, and travels in its own message. */
+  choose(id: string, value: string): void { this.say(id === 'bots' ? { do: 'bots', n: Number(value) } : { do: 'set', id, value }); }
   start(): void { this.set({ no: null }); this.say({ do: 'start' }); }
   again(): void { this.say({ do: 'again' }); }
   move(m: object): void { this.set({ sending: true }); this.say({ do: 'act', move: m }); }

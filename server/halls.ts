@@ -93,6 +93,8 @@ export class Halls {
   /** Called for a paid song that will never play (the hall emptied): the server gives the money back. */
   refund: (uid: string, song: number) => void = () => undefined;
   /** Pays for a song played on the piano; answers with the amount (0 when it was paid a moment ago). */
+  /** Somebody who sits with this player at one game table or in one game for two, in whatever hall (set by the app). */
+  mate: (m: Member, id: string) => Member | undefined = () => undefined;
   pianoPay: (uid: string, kind: string) => Promise<number> = () => Promise.resolve(0);
   /** Pays for a song sung on the karaoke stage, and for a drink served against an order the server handed out. Each answers with the amount (0 when refused). */
   karaokePay: (uid: string) => Promise<number> = () => Promise.resolve(0);
@@ -530,7 +532,8 @@ export class Halls {
       m.ball = now; this.tell(m, { t: 'sb', id: m.id, x, z, tx, tz, ty });
     } else if (p?.t === 'v') {
       // Voice: one player's browser introduces itself to another; the sound itself never comes here.
-      const to = this.halls.get(m.hall)?.get(String(p.to));
+      // Somebody at the same game table may be in another hall: their voices still meet.
+      const to = this.halls.get(m.hall)?.get(String(p.to)) ?? this.mate(m, String(p.to));
       if (!to || to === m || !['offer', 'answer', 'bye'].includes(String(p.kind))) return;
       to.send(JSON.stringify({ t: 'v', from: m.id, kind: p.kind, dir: p.dir === 'in' ? 'in' : 'out', sdp: String(p.sdp ?? '').slice(0, 6500) })); this.sent++;
     } else if (p?.t === 'k') {
