@@ -106,6 +106,20 @@ test('air hockey: the puck never gets lost, and seven goals win', () => {
   assert.ok(s.winner !== null && goals >= 7, `${goals} goals`); assert.deepEqual(unpack(pack(s)).score, s.score);
 });
 
+test('a friend who opens a link that does not work is told why', async () => {
+  const a = await player('Link0001'), b = await player('Link0002'), c = await player('Link0003');
+  b.say({ do: 'join', code: 'nosuchco' });
+  assert.equal((await b.is('no')).why, 'gone', 'no such link');
+  a.say({ do: 'link', game: 'ttt' }); const { code } = await a.is('link');
+  a.say({ do: 'join', code });
+  assert.equal((await a.is('no')).why, 'self', 'their own link');
+  // A link that works still works after the failures, and is used once.
+  b.say({ do: 'join', code }); await a.is('start'); await b.is('start');
+  c.say({ do: 'join', code });
+  assert.equal((await c.is('no')).why, 'gone', 'used already');
+  a.ws.close(); b.ws.close(); c.ws.close();
+});
+
 test('dice for two by a link: the server throws, the winner of two rounds is paid by the bar, the loser pays nothing', async () => {
   const a = await player('Dice0001'), b = await player('Dice0002');
   a.say({ do: 'link', game: 'dice' }); const { code } = await a.is('link');

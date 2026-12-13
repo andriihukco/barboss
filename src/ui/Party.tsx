@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect } from 'react';
 import { PARTY } from '../game/party';
 import type { Screen } from '../game/company/screen';
 import type { Appearance } from '../models/look';
@@ -10,6 +10,7 @@ import { GameContext } from './gameLink';
 import { Seat, Seats, type SeatInfo } from './Seat';
 import { GameScreen } from './GameScreen';
 import { GameSettings } from './GameSettings';
+import { InviteLink } from './InviteLink';
 import { named } from './named';
 import { Reel, Telephone, type TelephoneView } from './Telephone';
 import { TEAM, Words, type WordsView } from './Words';
@@ -126,10 +127,7 @@ function End({ s, me, onAgain, onClose }: { s: PartyState; me: string; onAgain: 
 
 /** The table's link for friends outside the hall. */
 function ShareLink({ code, title, players, nick, look }: { code: string; title: string; players: string; nick: string; look?: Appearance }) {
-  const url = tableUrl(code), [done, setDone] = useState(false);
   // Only the host's card is kept: the server refuses the others.
   useEffect(() => { if (look) void drawGameCard({ nick: nick || look.name, look, title, players, table: true }).then((png) => png && saveTableCard(code, png)); }, [code, !!look]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!done) return; const k = setTimeout(() => setDone(false), 2000); return () => clearTimeout(k); }, [done]);
-  const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text: `Зіграємо в «${title}» у BarBoss?`, url }).catch(() => undefined); else void navigator.clipboard.writeText(url).then(() => setDone(true), () => undefined); };
-  return <button className="btn btn-ghost w-full" onClick={share}>{done ? 'Посилання скопійовано' : 'Покликати друга за посиланням'}</button>;
+  return <InviteLink url={tableUrl(code)} text={`Зіграємо в «${title}» у BarBoss?`} hint="Покличте друга за посиланням" />;
 }
