@@ -12,6 +12,7 @@ import { Hockey } from './Hockey';
 import { Pool } from './Pool';
 import { GameContext } from './gameLink';
 import { Seat, Seats } from './Seat';
+import { InviteLink, JOIN_NO } from './InviteLink';
 import { DiceTable, type Roll } from './DiceTable';
 
 /** The boards and their rules are downloaded when a board game is first played. */
@@ -37,10 +38,10 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
     <Seat role={own ? 'me' : 'rival'} name={own ? me || link?.me.name || 'Ви' : rivalName} look={own ? look ?? link?.me.look : s.rival ? link?.person(s.rival.id, rivalName).look : undefined}
       score={s.game === 'hockey' ? score[side] : s.game === 'dice' ? s.dice?.score[side] ?? 0 : undefined} note={s.pool ? ballGroup(s.pool, side) : undefined}
       turn={turn} seconds={turn && !film && clock <= 60 ? clock : undefined} />); };
-  const idle = s.phase === 'wait', train2 = idle && (s.game === 'pool' || s.game === 'hockey');
+  const idle = s.phase === 'wait', joining = s.viaLink && idle, train2 = idle && (s.game === 'pool' || s.game === 'hockey');
   const note = idle || isBoard(s.game) ? null : s.game === 'hockey' || s.game === 'dice' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
   return (
-    <GameScreen title={info.title} onClose={onClose} voice={s.rival && s.phase !== 'wait' ? [s.rival] : []} seats={s.phase !== 'wait' && <Seats>{seat(s.side)}{seat(foe)}</Seats>}>
+    <GameScreen title={joining ? 'Гра за запрошенням' : info.title} game={joining ? undefined : s.game} leaveNote={play ? 'Вихід зараховується як поразка: суперник виграє.' : undefined} onClose={onClose} voice={s.rival && s.phase !== 'wait' ? [s.rival] : []} seats={s.phase !== 'wait' && <Seats>{seat(s.side)}{seat(foe)}</Seats>}>
       {s.game === 'pool' ? (idle ? <Pool key="drill" state={drill.state.winner === null ? drill.state : rack()} mine film={drill.film} onShot={train} onRest={() => setDrill((d) => (d.state.winner === null ? d : { state: rack(), film: d.film }))} />
         : s.pool && <Pool key="match" state={s.pool} mine={my} film={s.shot} onShot={onMove} onRest={() => setFilm(false)} />)
         : isBoard(s.game) ? <div className="game-table">{s.board && <Suspense fallback={<p className="bp-wait" role="status">Розкладаємо дошку…</p>}><BoardPlay game={s.game} state={s.board} side={s.side} mine={play && (!!s.board.setup || my)} onMove={onMove} /></Suspense>}</div>
@@ -51,11 +52,11 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
       {note && <p className={s.game === 'pool' ? 'game-note' : 'sr-only'} role="status">{note}</p>}
       {train2 && !s.refused && <p className="game-note" role="status">{s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}. {s.game === 'pool' ? 'Тренування: потягніть кий і відпустіть' : 'Поки що тренуйтеся'}</p>}
       {idle && (!train2 || s.refused) && <div className="game-over"><div className="panel">
-        <h3 className="text-xl font-black" role="status">{s.refused ? (s.invited.includes(', ') ? 'Ніхто не погодився' : `${s.invited || 'Суперник'} зараз не грає`) : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
-        <p className="my-3">{s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. Перемога приносить гривні. ${info.help}.${settingsText(s.game, s.opts) ? ` Налаштування: ${settingsText(s.game, s.opts)}.` : ''}`}</p>
-        {s.refused ? <button className="btn btn-primary mb-4 w-full" onClick={() => onSeek(s.game)}>Шукати суперника</button> : null}
-        {!s.refused && s.link && <TableLink code={s.link} title={info.title} nick={me} look={look} />}
-        <Leaders game={s.game} wins />
+        <h3 className="text-xl font-black" role="status">{joining ? (s.refused ? JOIN_NO[s.why || 'gone'][0] : 'Заходимо до гри') : s.refused ? (s.invited.includes(', ') ? 'Ніхто не погодився' : `${s.invited || 'Суперник'} зараз не грає`) : s.invited ? `Чекаємо на відповідь: ${s.invited}` : 'Шукаємо суперника'}</h3>
+        <p className="my-3">{joining ? (s.refused ? JOIN_NO[s.why || 'gone'][1] : 'Ще мить: сідаємо за стіл') : s.refused ? 'Можна пошукати когось іншого.' : `Тут грають лише живі люди. ${info.help}.${settingsText(s.game, s.opts) ? ` Налаштування: ${settingsText(s.game, s.opts)}.` : ''}`}</p>
+        {joining ? (s.refused ? <button className="btn btn-primary mb-4 w-full" autoFocus onClick={onClose}>Закрити</button> : null) : s.refused ? <button className="btn btn-primary mb-4 w-full" onClick={() => onSeek(s.game)}>Шукати суперника</button> : null}
+        {!joining && !s.refused && s.link && <TableLink code={s.link} title={info.title} nick={me} look={look} />}
+        {!joining && <Leaders game={s.game} wins />}
       </div></div>}
       {done && <GameEnd outcome={s.end!.winner === null ? (s.end!.why === 'draw' ? 'draw' : 'stopped') : won ? 'won' : 'lost'} note={[s.end!.winner === null && s.end!.why === 'left' ? 'Зв’язок зник' : won || s.end!.why === 'time' ? WHY[s.end!.why] : '', s.end!.prize ? `+${s.end!.prize} ₴` : ''].filter(Boolean).join(' · ')}>
         <div className="mb-4 mt-3 grid grid-cols-2 gap-2"><button className="btn btn-primary !px-2" onClick={onAgain}>Реванш</button><button className="btn btn-ghost !px-2" onClick={() => onSeek(s.game)}>Інший суперник</button></div>
@@ -102,19 +103,7 @@ export function CallCard({ call, onYes, onNo }: { call: Call; onYes: () => void;
 
 /** The friend's link of a table: copy it or send it on. The game starts when the friend opens it. */
 function TableLink({ code, title, nick, look }: { code: string; title: string; nick: string; look?: Appearance }) {
-  const url = tableUrl(code), [done, setDone] = useState(false);
   // The card messengers show next to the link: drawn as soon as there is a link, before it is sent anywhere.
-  useEffect(() => { if (look) void drawGameCard({ nick: nick || look.name, look, title, players: 'Гра на двох', table: false }).then((png) => png && saveTableCard(code, png)); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
-  const copy = () => navigator.clipboard.writeText(url).then(() => setDone(true), () => setDone(false));
-  const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text: `Зіграємо в ${title.toLowerCase()} у BarBoss?`, url }).catch(() => undefined); else void copy(); };
-  return (
-    <div className="mb-4 text-left">
-      <p className="mb-2 text-sm font-semibold">Надішліть посилання другові. Воно діє 10 хвилин, поки ви тут.</p>
-      <div className="flex items-center gap-2 rounded-xl border border-wood/20 bg-cream-2 p-2">
-        <input readOnly value={url} aria-label="Посилання на гру" onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none" />
-        <button className="btn btn-primary" onClick={() => void copy()}>{done ? 'Готово' : 'Копіювати'}</button>
-      </div>
-      <button className="btn btn-ghost mt-2 w-full" onClick={share}>Поділитися…</button>
-    </div>
-  );
+  useEffect(() => { if (code && look) void drawGameCard({ nick: nick || look.name, look, title, players: 'Гра на двох', table: false }).then((png) => png && saveTableCard(code, png)); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="mb-4"><InviteLink url={code ? tableUrl(code) : null} text={`Зіграємо в ${title.toLowerCase()} у BarBoss?`} hint="Надішліть посилання другові. Воно діє 10 хвилин, поки ви тут." slots={{ n: 1, max: 2 }} /></div>;
 }

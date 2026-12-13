@@ -56,6 +56,8 @@ export class Matches {
   get playing(): number { return this.busy.size; }
 
   private tell(m: Member, what: Message): void { m.send(JSON.stringify({ t: 'g', ...what })); }
+  /** The other player in the game `m` is in, by id. */
+  mate(m: Member, id: string): Member | undefined { return this.busy.get(m)?.who.find((x) => x.id === id && x !== m); }
   private both(x: Match, what: Message): void { for (const m of x.who) this.tell(m, what); }
   private name(m: Member): string { return m.card.nick ?? 'Гість'; }
   /** What a friend's link stands for while it still works (for its link card): the game and who waits at it. */
@@ -125,7 +127,9 @@ export class Matches {
   /** Somebody opened a friend's link: if the host still waits at the table, the game begins. */
   private joinLink(m: Member, code: string, now: number): void {
     const l = this.links.get(code);
-    if (!l || l.until < now || this.online.get(l.host.id) !== l.host || this.busy.has(l.host) || this.busy.has(m) || l.host === m || l.host.uid === m.uid) return this.tell(m, { is: 'no' });
+    // The friend is told why the link did not work: it is old, the author is busy, it is their own, or they are in a game themselves.
+    const why = !l || l.until < now || this.online.get(l.host.id) !== l.host ? 'gone' : l.host === m || l.host.uid === m.uid ? 'self' : this.busy.has(m) ? 'mine' : this.busy.has(l.host) ? 'busy' : null;
+    if (!l || why) return this.tell(m, { is: 'no', why: why ?? 'gone' });
     this.links.delete(code);
     this.start(l.game, l.host, m, l.opts);
   }

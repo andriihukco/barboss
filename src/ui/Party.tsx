@@ -1,5 +1,6 @@
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
-import { PARTY } from '../game/party';
+import { lazy, Suspense, useContext, useEffect } from 'react';
+import type { Setting } from '../game/games';
+import { MOST_BOTS, PARTY, isBot } from '../game/party';
 import type { Screen } from '../game/company/screen';
 import type { Appearance } from '../models/look';
 import { saveTableCard, tableUrl } from '../net/invite';
@@ -9,6 +10,8 @@ import { Durak, durakSeat, type DurakView } from './Durak';
 import { GameContext } from './gameLink';
 import { Seat, Seats, type SeatInfo } from './Seat';
 import { GameScreen } from './GameScreen';
+import { GameSettings } from './GameSettings';
+import { InviteLink } from './InviteLink';
 import { named } from './named';
 import { Reel, Telephone, type TelephoneView } from './Telephone';
 import { TEAM, Words, type WordsView } from './Words';
@@ -26,12 +29,12 @@ export interface PartyActions { onOpen: () => void; onSit: (id: string) => void;
 export function Party({ state: s, look, nick = '', ...a }: { state: PartyState; look?: Appearance; nick?: string } & PartyActions) {
   const me = s.me, info = PARTY[s.game], t = s.table, host = t?.host === me, names = t?.seats.map((x) => x.name) ?? [];
   const title = t && t.phase !== 'lobby' ? info.title : `${info.title}: стіл`;
-  const link = useContext(GameContext), others = t?.people.filter((p) => p.id !== me) ?? [];
+  const link = useContext(GameContext), others = t?.people.filter((p) => p.id !== me && !isBot(p.id)) ?? [];
   /** Name, face and «Ви» for anybody at this table; the looks are known only for people in this hall. */
-  const face = (id: string, name: string): SeatInfo => (id === me ? { name, role: 'me', look: look ?? link?.me.look } : { name, look: link?.person(id, name).look });
+  const face = (id: string, name: string): SeatInfo => (isBot(id) ? { name, role: 'computer' } : id === me ? { name, role: 'me', look: look ?? link?.me.look } : { name, look: link?.person(id, name).look });
   const inPlay = t?.phase === 'play' && !!s.view;
   return (
-    <GameScreen title={title} onClose={a.onClose} voice={others} seats={inPlay && <Seats>{t.seats.map((x, i) => <Seat key={x.id} {...face(x.id, x.name)} host={x.id === t.host} {...playing(s.game, s.view!, i)} />)}</Seats>}>
+    <GameScreen title={title} game={s.game} leaveNote={t?.phase === 'play' ? 'Гра піде далі без вас.' : undefined} onClose={a.onClose} voice={others} seats={inPlay && <Seats>{t.seats.map((x, i) => <Seat key={x.id} {...face(x.id, x.name)} host={x.id === t.host} {...playing(s.game, s.view!, i)} />)}</Seats>}>
       <div className="party" data-phase={t?.phase ?? 'pick'}>
         {s.no && <p className="party-no" role="alert">{NO[s.no]}</p>}
         {s.phase === 'pick' && <Pick s={s} {...a} />}
@@ -79,7 +82,10 @@ function Pick({ s, onOpen, onSit, onRefresh }: { s: PartyState } & Pick<PartyAct
 
 function Lobby({ s, me, host, nick, look, face, onTeam, onMix, onStart, onSet }: { s: PartyState; me: string; host: boolean; nick: string; look?: Appearance; face: (id: string, name: string) => SeatInfo } & Pick<PartyActions, 'onTeam' | 'onMix' | 'onStart' | 'onSet'>) {
   const t = s.table!, info = PARTY[t.game], n = t.people.length, need = Math.max(0, info.min - n);
-  const counts = [0, 1].map((k) => t.people.filter((p) => p.team === k).length), teamsOk = !info.teams || Math.min(...counts) >= 2;
+  const counts = [0, 1].map((k) => t.people.filter((p) => p.team === k).length), teamMin = info.teamMin ?? 2, teamsOk = !info.teams || Math.min(...counts) >= teamMin;
+  const bots = t.people.filter((p) => isBot(p.id)).length, humans = n - bots, room = Math.min(MOST_BOTS, info.max - humans);
+  const botSetting: Setting = { id: 'bots', title: 'Комп’ютерні гравці', values: Array.from({ length: Math.max(room, bots) + 1 }, (_, i): [string, string] => [String(i), i ? String(i) : 'Немає']) };
+  const settings = [...(info.settings ?? []), ...(info.bots ? [botSetting] : [])];
   const hostName = t.people.find((p) => p.id === t.host)?.name ?? 'Господар';
   const row = (p: (typeof t.people)[number]) => <Seat key={p.id} {...face(p.id, p.name)} host={p.id === t.host} />;
   return (
@@ -94,13 +100,8 @@ function Lobby({ s, me, host, nick, look, face, onTeam, onMix, onStart, onSet }:
         : <ul className="party-people" aria-label="За столом">{t.people.map(row)}</ul>}
       </div>
       <div className="party-side">
-      <p className="text-sm" role="status">{n} з {info.max}. {need ? `Потрібно ще ${need}` : !teamsOk ? 'У кожній команді має бути двоє' : host ? 'Можна починати' : `Почне ${hostName}`}</p>
-      {info.settings && <div className="party-settings">{info.settings.map((o) => {
-        const now = t.opts?.[o.id] ?? o.values[0][0];
-        // Everybody sees what was chosen; only the host can change it.
-        return host ? <fieldset key={o.id} className="setting"><legend>{o.title}</legend><div role="radiogroup" aria-label={o.title}>{o.values.map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={v === now} onClick={() => onSet(o.id, v)}>{label}</button>)}</div></fieldset>
-          : <p key={o.id} className="text-sm">{o.title}: <b>{o.values.find(([v]) => v === now)?.[1]}</b></p>;
-      })}</div>}
+      <p className="text-sm" role="status">{n} з {info.max}. {need ? `Потрібно ще ${need}${host && info.bots ? '. Додайте комп’ютерних гравців' : ''}` : !teamsOk ? teamMin > 1 ? 'У кожній команді має бути двоє' : 'У кожній команді має бути гравець' : host ? 'Можна починати' : `Почне ${hostName}`}</p>
+      {settings.length > 0 && <GameSettings settings={settings} value={{ ...t.opts, bots: String(bots) }} onChange={onSet} readOnly={!host} />}
       <ShareLink code={t.code} title={info.title} players={`${info.min}–${info.max} гравців`} nick={nick} look={host ? look : undefined} />
       {host && info.teams && n > 2 && <button className="btn btn-ghost w-full" onClick={onMix}>Перемішати команди</button>}
       {host ? <button className="btn btn-primary party-main" disabled={!!need || !teamsOk} onClick={onStart}>{need ? `Чекаємо ще ${need}` : 'Почати'}</button>
@@ -130,10 +131,7 @@ function End({ s, me, onAgain, onClose }: { s: PartyState; me: string; onAgain: 
 
 /** The table's link for friends outside the hall. */
 function ShareLink({ code, title, players, nick, look }: { code: string; title: string; players: string; nick: string; look?: Appearance }) {
-  const url = tableUrl(code), [done, setDone] = useState(false);
   // Only the host's card is kept: the server refuses the others.
   useEffect(() => { if (look) void drawGameCard({ nick: nick || look.name, look, title, players, table: true }).then((png) => png && saveTableCard(code, png)); }, [code, !!look]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!done) return; const k = setTimeout(() => setDone(false), 2000); return () => clearTimeout(k); }, [done]);
-  const share = () => { if (navigator.share) void navigator.share({ title: 'BarBoss', text: `Зіграємо в «${title}» у BarBoss?`, url }).catch(() => undefined); else void navigator.clipboard.writeText(url).then(() => setDone(true), () => undefined); };
-  return <button className="btn btn-ghost w-full" onClick={share}>{done ? 'Посилання скопійовано' : 'Покликати друга за посиланням'}</button>;
+  return <InviteLink url={tableUrl(code)} text={`Зіграємо в «${title}» у BarBoss?`} hint="Покличте друга за посиланням" />;
 }

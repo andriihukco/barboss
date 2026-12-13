@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bluff, shed, type Bluff, type Shed } from '../src/game/company/cards';
+import { BOTS } from '../src/game/company/bots';
 import { CITIES, PEOPLE, PLACES, QUIZ } from '../src/game/company/content';
 import type { Screen } from '../src/game/company/screen';
 import { hang, jest, spy, who, type Hang, type Jest, type Spy, type Who } from '../src/game/company/talk';
 import { cities, codes, quiz, type Cities, type Codes, type Quiz } from '../src/game/company/teams';
 import { PARTY, partyOpts, type PartyGame, type PartyRules } from '../src/game/party';
+import { durak } from '../src/game/durak';
+import { phone } from '../src/game/phone';
 import { WORDS } from '../src/game/wordlist';
 import { norm } from '../src/game/words';
 import { Parties } from '../server/party';
@@ -203,5 +206,100 @@ test('at the table only the host changes settings, and the game starts with them
   const n = got.b.length;
   tables.receive(b, { do: 'act', move: { do: 'nonsense' } });
   assert.equal(got.b[n].is, 'state');
+  tables.close();
+});
+
+test('two people can play the telephone game, and each chain ends with a guess', () => {
+  const s = phone.start(2, { teams: [0, 1], rand: seeded(3), now: 0 }) as Any;
+  assert.equal(s.steps, 3);
+  const turn = (p: number, kind: string) => assert.ok(phone.act(s, p, kind === 'draw' ? { do: 'give', draw: [[0, 1, 10, 10, 90, 90]] } : { do: 'give', text: `фраза ${p}` }, 0), kind);
+  for (const kind of ['write', 'draw', 'write']) { turn(0, kind); turn(1, kind); }
+  assert.equal(s.phase, 'show');
+  assert.deepEqual(s.chains.map((c: Any[]) => c.map((e) => e.by)), [[0, 1, 0], [1, 0, 1]]);
+  for (let i = 0; i < 20 && !phone.result(s); i++) phone.act(s, 0, { do: 'next' }, 0);
+  assert.ok(phone.result(s));
+});
+
+test('a quiz and a game of cities start with one person in each team; code words still need two', () => {
+  const got: Record<string, Any[]> = {};
+  const member = (id: string) => { got[id] = []; return { id, uid: `u${id}`, hall: 1, card: { nick: id }, send: (s: string) => got[id].push(JSON.parse(s)) } as unknown as Member; };
+  const tables = new Parties(async () => 0, () => false, seeded(9), () => 0);
+  const a = member('a'), b = member('b');
+  tables.join(a); tables.join(b);
+  const last = (id: string, is: string): Any => [...got[id]].reverse().find((m: Any) => m.is === is);
+  for (const [game, ok] of [['quiz', true], ['cities', true], ['codes', false]] as const) {
+    tables.receive(a, { do: 'open', game });
+    tables.receive(b, { do: 'sit', id: last('a', 'table').table.id });
+    assert.deepEqual(last('a', 'table').table.people.map((p: Any) => p.team), [0, 1], game);
+    tables.receive(a, { do: 'start' });
+    assert.equal(last('a', 'table').table.phase === 'play', ok, game);
+    tables.receive(a, { do: 'leave' }); tables.receive(b, { do: 'leave' });
+  }
+  tables.close();
+});
+
+test('every bot only makes moves its game accepts, and a table of one person and bots plays to its end', () => {
+  for (const id of Object.keys(BOTS)) {
+    const r = id === 'durak' ? (durak as PartyRules<Any>) : ALL[id], info = PARTY[id as PartyGame];
+    assert.ok(info.bots, id);
+    for (const n of [info.min, Math.min(info.max, 6)]) for (const seed of [2, 8]) {
+      const rand = seeded(seed * 13), s = start(r, n, seed);
+      let now = 0, refused = 0;
+      for (let turn = 0; turn < 40000 && !r.result(s); turn++) {
+        // Seat 0 is the only person, and does nothing; every other seat is a bot.
+        for (let p = 1; p < n; p++) { const m = BOTS[id](s as never, p, rand); if (m && !r.act(s, p, m as Any, now)) refused++; }
+        now += 2000; r.tick(s, now);
+      }
+      assert.ok(r.result(s), `${id} with ${n} seats and bots, seed ${seed}, did not end`);
+      assert.equal(refused, 0, `${id}: a bot made a move the game refused`);
+    }
+  }
+});
+
+test('a host adds computer guests; they take the smaller team, give way to people and play on their own', () => {
+  const got: Record<string, Any[]> = {};
+  const member = (id: string) => { got[id] = []; return { id, uid: `u${id}`, hall: 1, card: { nick: id }, send: (s: string) => got[id].push(JSON.parse(s)) } as unknown as Member; };
+  let now = 0;
+  const tables = new Parties(async () => 0, () => false, seeded(4), () => now);
+  const a = member('a'), b = member('b');
+  tables.join(a); tables.join(b);
+  const last = (id: string, is: string): Any => [...got[id]].reverse().find((m: Any) => m.is === is);
+  const table = () => last('a', 'table').table;
+  // Only some games take computer guests, and only the host may add them.
+  tables.receive(a, { do: 'open', game: 'words' }); tables.receive(a, { do: 'bots', n: 2 });
+  assert.equal(table().people.length, 1);
+  tables.receive(a, { do: 'leave' });
+  tables.receive(a, { do: 'open', game: 'jest' });
+  tables.receive(b, { do: 'sit', id: table().id });
+  tables.receive(b, { do: 'bots', n: 2 });
+  assert.equal(table().people.length, 2);
+  tables.receive(a, { do: 'start' });
+  assert.equal(table().phase, 'lobby', 'funny answers need three');
+  tables.receive(a, { do: 'bots', n: 1 });
+  assert.deepEqual(table().people.map((p: Any) => p.id.startsWith('bot:')), [false, false, true]);
+  tables.receive(a, { do: 'start' });
+  assert.equal(table().phase, 'play');
+  assert.equal(table().seats.length, 3);
+  // Both people write; the bot writes by itself once its turn to think comes, and then the vote opens.
+  tables.receive(a, { do: 'act', move: { do: 'say', text: 'моя' } });
+  tables.receive(b, { do: 'act', move: { do: 'say', text: 'твоя' } });
+  for (let i = 0; i < 40 && (last('a', 'state').view as Screen).choices?.length !== 3; i++) { now += 1000; (tables as Any).tick(); }
+  assert.equal((last('a', 'state').view as Screen).choices?.length, 3, 'the bot answered');
+  tables.close();
+});
+
+test('table mates know each other by id; a computer guest is nobody, and neither is somebody at another table', () => {
+  const member = (id: string) => ({ id, uid: `u${id}`, hall: 1, card: { nick: id }, send: () => undefined } as unknown as Member);
+  const tables = new Parties(async () => 0, () => false, seeded(2), () => 0);
+  const a = member('a'), b = member('b'), c = member('c');
+  for (const m of [a, b, c]) tables.join(m);
+  tables.receive(a, { do: 'open', game: 'quiz' });
+  tables.receive(a, { do: 'bots', n: 1 });
+  const id = [...(tables as Any).tables.values()][0].id;
+  tables.receive(b, { do: 'sit', id });
+  assert.equal(tables.mate(a, 'b'), b);
+  assert.equal(tables.mate(b, 'a'), a);
+  assert.equal(tables.mate(a, 'c'), undefined);
+  assert.equal(tables.mate(a, [...(tables as Any).tables.values()][0].bots[0].id), undefined);
   tables.close();
 });

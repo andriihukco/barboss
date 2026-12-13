@@ -36,6 +36,13 @@ export class Voice {
    */
   constructor(private send: Send, private near: () => Map<string, number>, private talks: (id: string, on: boolean) => void, private loudness: (id: string) => { mute: boolean; gain: number } = () => ({ mute: false, gain: 1 })) { addEventListener('pointerdown', this.wake); }
   get on() { return !!this.mic; }
+  /**
+   * The people at one game table, wherever they stand. While a circle is set they hear only each other, at full volume and from any distance
+   * (even from another hall), and nobody else is heard or answered: a call from outside the circle is refused.
+   */
+  private circle: Set<string> | null = null;
+  setCircle(ids: readonly string[] | null): void { this.circle = ids?.length ? new Set(ids) : null; }
+  private reach(): Map<string, number> { return this.circle ? new Map(Array.from(this.circle, (id): [string, number] => [id, 1.5])) : this.near(); }
   /** Own speakers: off drops every voice that comes in and refuses new ones. */
   setEar(on: boolean): void {
     this.deaf = !on;
@@ -70,7 +77,7 @@ export class Voice {
   }
   /** Volumes follow a slider within the same frame instead of waiting for the tick. */
   volumes(): void {
-    const near = this.near();
+    const near = this.reach();
     for (const [id, i] of this.ins) {
       const d = near.get(id), l = this.loudness(id);
       if (d === undefined) continue;
@@ -99,9 +106,9 @@ export class Voice {
     if (this.outs.get(id)?.pc === pc) this.send({ to: id, kind: 'offer', dir: 'out', sdp });
   }
   async receive(m: VoiceMessage): Promise<void> {
-    if (m.kind === 'bye') { if (m.dir === 'out') this.drop(m.from); else { this.hang(m.from, false); this.wait.set(m.from, performance.now() + 60000); } return; }
+    if (m.kind === 'bye') { if (m.dir === 'out') this.drop(m.from); else { this.hang(m.from, false); this.wait.set(m.from, performance.now() + (this.circle?.has(m.from) ? 4000 : 60000)); } return; }
     if (m.kind === 'answer') { const o = this.outs.get(m.from); if (o?.pc.signalingState === 'have-local-offer') await o.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => this.hang(m.from)); return; }
-    if (this.loudness(m.from).mute || this.deaf) return this.send({ to: m.from, kind: 'bye', dir: 'in', sdp: '' });
+    if (this.loudness(m.from).mute || this.deaf || (this.circle && !this.circle.has(m.from))) return this.send({ to: m.from, kind: 'bye', dir: 'in', sdp: '' });
     this.drop(m.from);
     const pc = new RTCPeerConnection({ iceServers: await this.servers() }), audio = new Audio();
     this.ins.set(m.from, { pc, audio });
@@ -114,7 +121,7 @@ export class Voice {
   }
 
   private tick(): void {
-    const near = this.near(), now = performance.now();
+    const near = this.reach(), now = performance.now();
     for (const [id, i] of this.ins) {
       const d = near.get(id);
       if (d === undefined || i.pc.connectionState === 'failed') { this.drop(id); continue; }

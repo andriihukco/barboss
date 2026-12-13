@@ -85,7 +85,7 @@ function reveal(s: Quiz, now: number): void {
   s.phase = 'show'; s.until = now + SHOW;
 }
 export const quiz = rules<Quiz>({
-  min: 4,
+  min: 2,
   start(players, o) {
     const b = base(players, o, { count: '10', clock: '20', topic: 'all' });
     const pool = QUIZ.filter((q) => b.opts.topic === 'all' || q[0] === (b.opts.topic as Topic));
@@ -135,7 +135,7 @@ function miss(s: Cities, now: number): void {
   s.team = (1 - s.team) as 0 | 1; secs(s, 'clock', now);
 }
 export const cities = rules<Cities>({
-  min: 4,
+  min: 2,
   start(players, o) {
     const b = base(players, o, { clock: '30', where: 'world', lives: '3' });
     const names = b.opts.where === 'ua' ? CITIES.ua : [...CITIES.ua, ...CITIES.world];
