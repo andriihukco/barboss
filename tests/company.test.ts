@@ -7,6 +7,7 @@ import type { Screen } from '../src/game/company/screen';
 import { hang, jest, spy, who, type Hang, type Jest, type Spy, type Who } from '../src/game/company/talk';
 import { cities, codes, quiz, type Cities, type Codes, type Quiz } from '../src/game/company/teams';
 import { PARTY, partyOpts, type PartyGame, type PartyRules } from '../src/game/party';
+import { durak } from '../src/game/durak';
 import { phone } from '../src/game/phone';
 import { WORDS } from '../src/game/wordlist';
 import { norm } from '../src/game/words';
@@ -239,7 +240,7 @@ test('a quiz and a game of cities start with one person in each team; code words
 
 test('every bot only makes moves its game accepts, and a table of one person and bots plays to its end', () => {
   for (const id of Object.keys(BOTS)) {
-    const r = ALL[id], info = PARTY[id as PartyGame];
+    const r = id === 'durak' ? (durak as PartyRules<Any>) : ALL[id], info = PARTY[id as PartyGame];
     assert.ok(info.bots, id);
     for (const n of [info.min, Math.min(info.max, 6)]) for (const seed of [2, 8]) {
       const rand = seeded(seed * 13), s = start(r, n, seed);
@@ -265,7 +266,7 @@ test('a host adds computer guests; they take the smaller team, give way to peopl
   const last = (id: string, is: string): Any => [...got[id]].reverse().find((m: Any) => m.is === is);
   const table = () => last('a', 'table').table;
   // Only some games take computer guests, and only the host may add them.
-  tables.receive(a, { do: 'open', game: 'durak' }); tables.receive(a, { do: 'bots', n: 2 });
+  tables.receive(a, { do: 'open', game: 'words' }); tables.receive(a, { do: 'bots', n: 2 });
   assert.equal(table().people.length, 1);
   tables.receive(a, { do: 'leave' });
   tables.receive(a, { do: 'open', game: 'jest' });

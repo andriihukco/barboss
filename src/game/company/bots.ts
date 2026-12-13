@@ -1,4 +1,6 @@
+import { beats, rank, suit, type Durak } from '../durak';
 import type { Msg } from '../party';
+import { fits, rankOf, COLOURS, type Bluff, type Shed } from './cards';
 import { seats } from './screen';
 import type { Cities, Quiz } from './teams';
 import { ABC, type Hang, type Jest, type Spy } from './talk';
@@ -49,5 +51,58 @@ export const BOTS: Record<string, Bot> = {
     if (s.phase === 'vote') { if (s.votes[seat] !== null) return null; const x = pick(seats(s).filter((p) => p !== seat), rand); return x === undefined ? null : { do: 'choose', id: String(x) }; }
     // A bot asks a question now and then, so the table is not silent; it never calls the vote or names the place.
     return rand() < 0.4 ? { do: 'say', text: pick(ASKS, rand) } : null;
+  }) as Bot,
+  durak: ((s: Durak, seat, rand) => {
+    if (s.over || s.gone[seat] || s.out.includes(seat)) return null;
+    const hand = s.hands[seat], unbeaten = s.table.filter((t) => t.d === null);
+    // Trumps cost more than other cards, and a high card costs more than a low one.
+    const cost = (c: number) => (suit(c) === s.trump ? 100 : 0) + rank(c);
+    const cheapest = (cards: number[]) => [...cards].sort((a, b) => cost(a) - cost(b))[0];
+    if (seat === s.defender) {
+      if (s.taking || !unbeaten.length) return null;
+      const at = s.table.findIndex((t) => t.d === null), card = cheapest(hand.filter((c) => beats(s.table[at].a, c, s.trump)));
+      // Sometimes it takes rather than spend a trump on a small card.
+      if (card === undefined || (suit(card) === s.trump && rank(s.table[at].a) < 3 && rand() < 0.5)) return { do: 'take' };
+      return { do: 'defend', at, card };
+    }
+    if (!s.table.length) return seat === s.attacker && hand.length ? { do: 'attack', card: cheapest(hand) } : null;
+    // Others may add only while the defender is not busy with an unbeaten card, and never past what they could answer.
+    if (unbeaten.length && !s.taking) return null;
+    if (s.passed[seat]) return null;
+    const ranks = new Set(s.table.flatMap((t) => (t.d === null ? [rank(t.a)] : [rank(t.a), rank(t.d)])));
+    const room = s.table.length < s.limit && unbeaten.length < s.hands[s.defender].length;
+    const add = room ? cheapest(hand.filter((c) => ranks.has(rank(c)) && suit(c) !== s.trump)) : undefined;
+    return add !== undefined && rand() < 0.7 ? { do: 'attack', card: add } : { do: 'pass' };
+  }) as Bot,
+  bluff: ((s: Bluff, seat, rand) => {
+    if (s.over || s.turn !== seat) return null;
+    const hand = s.hands[seat], settled = !!s.last && !s.hands[s.last.by].length;
+    // Somebody is about to win on a claim: the last chance to look at it.
+    // (Its own claim it leaves alone: if nobody doubts it, the clock ends the game.)
+    const other = !!s.last && s.last.by !== seat;
+    if (settled || !hand.length) return other ? { do: 'doubt' } : null;
+    const count = (r: string) => hand.filter((c) => rankOf(c) === r);
+    if (!s.claim) {
+      // The most common rank in the hand, told honestly.
+      const best = [...new Set(hand.map(rankOf))].sort((a, b) => count(b).length - count(a).length)[0];
+      return { do: 'put', id: best, ids: count(best).map(String) };
+    }
+    const own = count(s.claim);
+    if (own.length && rand() < 0.75) return { do: 'put', ids: own.map(String) };
+    if (other && rand() < 0.45) return { do: 'doubt' };
+    // A lie: one card that is not what was claimed.
+    const fake = hand.find((c) => rankOf(c) !== s.claim) ?? hand[0];
+    return { do: 'put', ids: [String(fake)] };
+  }) as Bot,
+  shed: ((s: Shed, seat, rand) => {
+    if (s.over || s.turn !== seat) return null;
+    const hand = s.hands[seat], fit = hand.filter((c) => fits(s, c));
+    if (fit.length) {
+      // Plain cards first; a wild card or a +4 only when nothing else goes.
+      const plain = fit.filter((c) => c.c), card = pick(plain.length ? plain : fit, rand)!;
+      const colours = COLOURS.map((c) => ({ c, n: hand.filter((x) => x.c === c).length })).sort((a, b) => b.n - a.n);
+      return { do: 'put', ids: [card.id], id: card.c || colours[0].c };
+    }
+    return { do: s.owed || !s.drew ? 'draw' : 'pass' };
   }) as Bot,
 };

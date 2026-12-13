@@ -43,7 +43,7 @@ Controls are not the same everywhere and cannot be: they are written per game in
 6. **Controls text for puzzles and company games is generic.** It was not checked against each game's input code.
 7. **Contrast and 44 px targets were not measured.** Several buttons use `!px-2` or `!px-3`.
 8. **Not audited:** Maze, Raid, Karaoke, Piano, Dishwash (not launcher games).
-9. **No computer guests** for «Поясни слово», code words, who am I and the telephone game (they need to understand or draw words) and for the card games (durak, shed, bluff: they already start with two, but cannot be played alone). A bot's moves are plain and never the best.
+9. **No computer guests** for «Поясни слово», code words, who am I and the telephone game: they need to understand or draw words. A bot's moves are plain and never the best.
 10. **Server-synced two-player puzzle races** (same seed, compare) were left out on purpose: they need a new message type and a migration.
 
 ## Manual QA before going live
@@ -75,7 +75,8 @@ Run each on a phone-sized screen (375 px wide) and on a desktop. «Staging» is 
 - [ ] Funny answers or spy with two people: the lobby says «Потрібно ще 1. Додайте комп'ютерних гравців». The host picks 1: the guest appears with the label «Комп'ютер», and «Почати» turns on. A guest who is not the host sees the guests but cannot change them.
 - [ ] A third person sits down at a full table: a computer guest gives up the seat.
 - [ ] Play each game with guests (quiz, cities, hangman, funny answers, spy): a guest moves within a few seconds, never out of turn, and a table where the people walked away still closes by itself.
-- [ ] A game without computer guests (durak, shed, bluff, words, code words, who am I, telephone) shows no such row.
+- [ ] Durak, «Скидай» and «Вірю — не вірю» alone with one computer guest: it defends, adds cards and takes at sensible times; it never doubts its own claim.
+- [ ] A game without computer guests (words, code words, who am I, telephone) shows no such row.
 
 **Prizes**
 - [ ] No game shows «Приз» or an amount. A won match, a record and a solved puzzle pay nothing but still count on the boards. Serving, dishes, karaoke, piano and the raid still pay.
