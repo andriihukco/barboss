@@ -13,7 +13,7 @@ What every game of the launcher does the same way, and where a game still differ
 | Focus | A game screen and its dialogs keep Tab inside, put the focus in on open, give it back on close. Escape closes the top layer first | `src/ui/useDialog.ts` |
 | Settings | One component, one schema (`Setting`), one clamp (`pickSettings`). Arrows move the choice, a key resets to defaults, guests see a read-only list | `src/ui/GameSettings.tsx`, `src/game/games.ts` |
 | Invite | One link component: copy, share, result line, loading, error with retry, slots. A bad link says why | `src/ui/InviteLink.tsx`, `server/matches.ts` |
-| Two on one device | No prize, no record, no server. Only for games with nothing hidden | `src/game/hotseat.ts`, `src/ui/Local.tsx` |
+| Few people | Every company game starts with as few people as its rules allow (`PARTY.min`, `teamMin`). Where that is too few, the host adds computer guests (`bots`), played on the server through the game's own rules | `src/game/party.ts`, `src/game/company/bots.ts`, `server/party.ts` |
 | Prizes | Off for every game of the launcher: `prizes_on()` in migration 061 is `false`. Wins and records still count | `server/migrations/061_game_prizes_off.sql` |
 | Motion | Result animation and help have a reduced-motion form | `src/ui/games.css` |
 
@@ -23,11 +23,11 @@ What every game of the launcher does the same way, and where a game still differ
 
 | Family | Games | Players | Help | Pause on help | Leave asks | Settings | Invite | Records |
 |---|---|---|---|---|---|---|---|---|
-| Machines | pinball, catch, snake | 1, or 2 taking turns on one device | yes | yes | no (a run lost is only a score) | players, sound (device only) | n/a | yes, one player only |
+| Machines | pinball, catch, snake | 1 | yes | yes | no (a run lost is only a score) | sound (device only) | n/a | yes, one player only |
 | Puzzles | daily, sudoku, mines, merge, nono, fifteen, anagram, sprint | 1 | yes | no (see gaps) | no | per puzzle, before the start | n/a | yes |
-| Table games | ttt, four, chess, checkers, reversi, gomoku, kalah, hex | 2 online (hall call, hall seek or link), 2 on one device, or computer | yes | no (people) | yes, online only | boards: variant, size, clock; ttt and four: none | `InviteLink` with slots | wins |
-| Sea battle | sea | 2 online or computer. Not on one device: fleets are hidden | yes | no | yes, online only | fire again, clock | same | wins |
-| Real-time tables | pool, hockey | 2 online or computer. Pool has practice. Not on one device | yes | no | yes, online only | none | same | wins |
+| Table games | ttt, four, chess, checkers, reversi, gomoku, kalah, hex | 2 online (hall call, hall seek or link), or computer | yes | no (people) | yes, online only | boards: variant, size, clock; ttt and four: none | `InviteLink` with slots | wins |
+| Sea battle | sea | 2 online or computer | yes | no | yes, online only | fire again, clock | same | wins |
+| Real-time tables | pool, hockey | 2 online or computer. Pool has practice | yes | no | yes, online only | none | same | wins |
 | Dice | dice | 2 online, or against the bar (a stake, not a prize) | online: yes. Against the bar: no | no | yes, online only | none | same | wins |
 | Company | durak, words, phone, codes, quiz, cities, spy, hang, who, jest, bluff, shed | 2 to 10 online (see `PARTY` for each) | yes | no (people) | yes, while in play | host chooses in the lobby, everyone sees it | `InviteLink` in the lobby, hall tables | no |
 
@@ -43,7 +43,8 @@ Controls are not the same everywhere and cannot be: they are written per game in
 6. **Controls text for puzzles and company games is generic.** It was not checked against each game's input code.
 7. **Contrast and 44 px targets were not measured.** Several buttons use `!px-2` or `!px-3`.
 8. **Not audited:** Maze, Raid, Karaoke, Piano, Dishwash (not launcher games).
-9. **Server-synced two-player puzzle races** (same seed, compare) were left out on purpose: they need a new message type and a migration.
+9. **No computer guests** for «Поясни слово», code words, who am I and the telephone game (they need to understand or draw words) and for the card games (durak, shed, bluff: they already start with two, but cannot be played alone). A bot's moves are plain and never the best.
+10. **Server-synced two-player puzzle races** (same seed, compare) were left out on purpose: they need a new message type and a migration.
 
 ## Manual QA before going live
 
@@ -68,10 +69,13 @@ Run each on a phone-sized screen (375 px wide) and on a desktop. «Staging» is 
 - [ ] The author opens their own link: «Це ваше посилання». Open a link while in another game: «Ви вже в іншій грі».
 - [ ] Friend sheet «Запросити друга»: link, Telegram, count of friends who came.
 
-**Two on one device**
-- [ ] ttt, four and a board game: «З ким грати?», then «Удвох на одному пристрої»; turns alternate, the board turns to the player who has the move, the end screen names the winner or a draw.
-- [ ] Sea battle, pool, hockey: the choice is not offered.
-- [ ] A machine set to «2 по черзі»: player 1 plays, «Передайте пристрій», player 2 plays, the winner or «Нічия» is shown, no record is added to the board.
+**Few people and computer guests**
+- [ ] Telephone game with two people: step 1 write, step 2 draw, step 3 write what the drawing shows; both chains are shown at the end.
+- [ ] Quiz and cities with one person in each team start; code words and «Поясни слово» still say each team needs two.
+- [ ] Funny answers or spy with two people: the lobby says «Потрібно ще 1. Додайте комп'ютерних гравців». The host picks 1: the guest appears with the label «Комп'ютер», and «Почати» turns on. A guest who is not the host sees the guests but cannot change them.
+- [ ] A third person sits down at a full table: a computer guest gives up the seat.
+- [ ] Play each game with guests (quiz, cities, hangman, funny answers, spy): a guest moves within a few seconds, never out of turn, and a table where the people walked away still closes by itself.
+- [ ] A game without computer guests (durak, shed, bluff, words, code words, who am I, telephone) shows no such row.
 
 **Prizes**
 - [ ] No game shows «Приз» or an amount. A won match, a record and a solved puzzle pay nothing but still count on the boards. Serving, dishes, karaoke, piano and the raid still pay.

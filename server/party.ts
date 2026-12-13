@@ -3,18 +3,21 @@ import { bluff, shed } from '../src/game/company/cards';
 import { hang, jest, spy, who } from '../src/game/company/talk';
 import { cities, codes, quiz } from '../src/game/company/teams';
 import { durak } from '../src/game/durak';
-import { PARTY, isParty, partyOpts, shuffle, type Msg, type PartyGame, type PartyRules } from '../src/game/party';
+import { MOST_BOTS, PARTY, isParty, partyOpts, shuffle, type Msg, type PartyGame, type PartyRules } from '../src/game/party';
+import { BOTS } from '../src/game/company/bots';
 import { phone } from '../src/game/phone';
 import { WORDS } from '../src/game/wordlist';
 import { words } from '../src/game/words';
 import type { Member } from './halls';
 
 const RULES: Record<PartyGame, PartyRules<unknown>> = { durak, words: words(WORDS), phone, codes: codes(WORDS), quiz, cities, spy, hang: hang(WORDS), who, jest, bluff, shed } as unknown as Record<PartyGame, PartyRules<unknown>>;
+const NAMES = ['Остап', 'Соломія', 'Богдан', 'Мирослава', 'Тарас', 'Оксана', 'Данило', 'Ярина'];
 const TICK = 250, CALL_GAP = 20_000, LINK_TTL = 30 * 60_000;
 
 interface Table {
   id: string; game: PartyGame; hall: number; host: Member; people: Member[]; teams: Map<Member, number>;
   phase: 'lobby' | 'play' | 'end'; code: string; made: number; opts: Record<string, string>;
+  /** Computer guests the host added; they sit at the table like people but are played here. */ bots: Member[]; botAt: number[];
   /** Fixed when the game starts: who sits where. */ seats: Member[]; state: unknown; result: { winners: string[]; prize: Record<string, number> } | null;
 }
 
@@ -63,6 +66,7 @@ export class Parties {
       case 'code': { const code = String(p.code ?? '').toLowerCase(); return this.sit(m, [...this.tables.values()].find((x) => x.code === code && now - x.made < LINK_TTL)); }
       case 'leave': return this.out(m);
       case 'team': if (t?.phase === 'lobby' && PARTY[t.game].teams && (p.team === 0 || p.team === 1)) { t.teams.set(m, p.team); this.show(t); } return;
+      case 'bots': if (t?.phase === 'lobby' && t.host === m) { this.fill(t, Number(p.n)); this.show(t); } return;
       case 'mix': if (t?.phase === 'lobby' && t.host === m) { this.mix(t); this.show(t); } return;
       // Only the host chooses, and only before the start.
       case 'set': if (t?.phase === 'lobby' && t.host === m && typeof p.id === 'string') { t.opts = partyOpts(t.game, { ...t.opts, [p.id]: p.value }); this.show(t); } return;
@@ -91,7 +95,7 @@ export class Parties {
     let code = '';
     // Nine characters starting with p, so a link tells a company table from a game for two (those codes are at most eight).
     do code = `p${randomBytes(10).toString('base64url').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8)}`; while (code.length < 9 || [...this.tables.values()].some((t) => t.code === code));
-    const t: Table = { id: randomBytes(6).toString('hex'), game, hall: m.hall, host: m, people: [m], teams: new Map([[m, 0]]), phase: 'lobby', code, made: now, opts: partyOpts(game, null), seats: [], state: null, result: null };
+    const t: Table = { id: randomBytes(6).toString('hex'), game, hall: m.hall, host: m, people: [m], bots: [], botAt: [], teams: new Map([[m, 0]]), phase: 'lobby', code, made: now, opts: partyOpts(game, null), seats: [], state: null, result: null };
     this.tables.set(t.id, t); this.at.set(m, t);
     this.show(t);
     // The hall hears that a table is gathering, but not again and again.
@@ -105,6 +109,8 @@ export class Parties {
     if (!t || t.phase === 'play' || t.people.length >= PARTY[t.game].max || t.people.some((x) => x.uid === m.uid) || this.busy(m)) return this.tell(m, { is: 'no', why: !t ? 'gone' : t.phase === 'play' ? 'playing' : t.people.length >= PARTY[t.game].max ? 'full' : 'busy' });
     this.out(m);
     t.people.push(m); this.at.set(m, t);
+    // A person takes the place of a computer guest when the table is full.
+    while (t.bots.length && t.people.length + t.bots.length > PARTY[t.game].max) t.teams.delete(t.bots.pop()!);
     // A new player joins the smaller team.
     const a = [...t.teams.values()].filter((x) => x === 0).length; t.teams.set(m, a <= t.teams.size - a ? 0 : 1);
     if (t.phase === 'end') { t.phase = 'lobby'; t.state = null; t.result = null; }
@@ -112,7 +118,7 @@ export class Parties {
   }
 
   private mix(t: Table): void {
-    const order = shuffle([...t.people], this.rand);
+    const order = shuffle([...t.people, ...t.bots], this.rand);
     order.forEach((m, i) => t.teams.set(m, i % 2));
   }
 
@@ -130,12 +136,14 @@ export class Parties {
 
   private start(t: Table, now: number): void {
     const rule = PARTY[t.game];
-    if (t.people.length < rule.min) return this.tell(t.host, { is: 'no', why: 'few' });
+    const crowd = [...t.people, ...t.bots];
+    if (!t.people.length || crowd.length < rule.min) return this.tell(t.host, { is: 'no', why: 'few' });
     if (rule.teams) {
-      const n = [0, 1].map((k) => t.people.filter((m) => t.teams.get(m) === k).length);
+      const n = [0, 1].map((k) => crowd.filter((m) => t.teams.get(m) === k).length);
       if (Math.min(...n) < (rule.teamMin ?? 2)) return this.tell(t.host, { is: 'no', why: 'teams' });
     }
-    t.seats = rule.teams ? t.people : shuffle([...t.people], this.rand);
+    t.seats = rule.teams ? crowd : shuffle(crowd, this.rand);
+    t.botAt = t.seats.map(() => now + 2000);
     t.state = RULES[t.game].start(t.seats.length, { teams: t.seats.map((m) => t.teams.get(m) ?? 0), rand: this.rand, now, opts: t.opts });
     t.phase = 'play'; t.result = null;
     this.show(t); this.after(t, now);
@@ -157,8 +165,36 @@ export class Parties {
       .then((paid) => send(Object.fromEntries(paid)));
   }
 
+  /** The host asks for `n` computer guests (never more than the table has room for); they join the smaller team. */
+  private fill(t: Table, n: number): void {
+    const info = PARTY[t.game];
+    if (!info.bots || !Number.isInteger(n)) return;
+    const want = Math.max(0, Math.min(n, MOST_BOTS, info.max - t.people.length));
+    while (t.bots.length > want) t.teams.delete(t.bots.pop()!);
+    while (t.bots.length < want) {
+      const name = NAMES.find((x) => !t.bots.some((b) => b.card.nick === x)) ?? `Бот ${t.bots.length + 1}`;
+      const bot = { id: `bot:${randomBytes(4).toString('hex')}`, uid: 'bot', hall: t.hall, card: { nick: name }, send: () => undefined } as unknown as Member;
+      const a = [...t.teams.values()].filter((x) => x === 0).length;
+      t.bots.push(bot); t.teams.set(bot, a <= t.teams.size - a ? 0 : 1);
+    }
+  }
+
+  /** Every computer guest whose turn to think has come makes one move. A bot never keeps an idle table alive. */
+  private play(t: Table, now: number): boolean {
+    const think = BOTS[t.game];
+    if (!think || !t.bots.length) return false;
+    let moved = false;
+    t.seats.forEach((m, seat) => {
+      if (!t.bots.includes(m) || now < (t.botAt[seat] ?? 0)) return;
+      t.botAt[seat] = now + 1500 + this.rand() * 3000;
+      const s = t.state as { idle?: number }, idle = s.idle, move = think(t.state as never, seat, this.rand);
+      if (move && RULES[t.game].act(t.state, seat, move, now)) { moved = true; if (idle !== undefined) s.idle = idle; }
+    });
+    return moved;
+  }
+
   private show(t: Table): void {
-    const people = t.people.map((m) => ({ id: m.id, name: this.name(m), team: t.teams.get(m) ?? 0, seat: t.seats.indexOf(m) }));
+    const people = [...t.people, ...t.bots].map((m) => ({ id: m.id, name: this.name(m), team: t.teams.get(m) ?? 0, seat: t.seats.indexOf(m) }));
     const seats = t.seats.map((m) => ({ id: m.id, name: this.name(m) }));
     for (const m of t.people) this.tell(m, { is: 'table', me: m.id, table: { id: t.id, game: t.game, phase: t.phase, host: t.host.id, code: t.code, opts: t.opts, people, seats, result: t.result } });
   }
@@ -170,7 +206,8 @@ export class Parties {
       if (t.phase !== 'play') continue;
       live = true;
       // Clocks on the screen count down by themselves; a view goes out only when something changed.
-      if (RULES[t.game].tick(t.state, now)) this.after(t, now);
+      const moved = RULES[t.game].tick(t.state, now), played = this.play(t, now);
+      if (moved || played) this.after(t, now);
     }
     if (!live) this.close();
   }

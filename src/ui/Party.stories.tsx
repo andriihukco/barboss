@@ -27,3 +27,7 @@ export const DurakInPlay: Story = { args: { state: going('durak', { hand: [0, 5,
 export const WordsInPlay: Story = { args: { state: going('words', { teams: [0, 1, 0, 1], gone: [false, false, false, false], score: [4, 2], team: 0, explainer: 0, phase: 'turn', turns: 3, target: 20, most: 20, left: 41, word: 'маяк', letters: 4, done: [], talk: [{ by: 0, text: 'світить кораблям', kind: 'hint' }, { by: 2, text: 'ліхтар', kind: 'guess' }] }) } };
 /** The host's choices before the start. */
 export const Settings: Story = { args: { state: { ...lobby, game: 'quiz', table: { ...table, game: 'quiz', opts: { topic: 'ua', count: '15', clock: '20' } } } } };
+/** Two people at «Смішні відповіді», which needs three: the host adds a computer guest. */
+export const ComputerGuests: Story = { args: { state: { ...lobby, game: 'jest', table: { ...table, game: 'jest', people: [{ id: 'a', name: 'Оксана', team: 0, seat: -1 }, { id: 'b', name: 'Тарас', team: 1, seat: -1 }, { id: 'bot:1', name: 'Остап', team: 0, seat: -1 }] } } } };
+/** A guest who is not the host sees the computer guests but cannot change them. */
+export const ComputerGuestsGuest: Story = { args: { state: { ...lobby, me: 'b', game: 'quiz', table: { ...table, game: 'quiz', people: [{ id: 'a', name: 'Оксана', team: 0, seat: -1 }, { id: 'b', name: 'Тарас', team: 1, seat: -1 }, { id: 'bot:1', name: 'Остап', team: 0, seat: -1 }] } } } };
