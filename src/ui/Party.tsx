@@ -81,7 +81,7 @@ function Pick({ s, onOpen, onSit, onRefresh }: { s: PartyState } & Pick<PartyAct
 
 function Lobby({ s, me, host, nick, look, face, onTeam, onMix, onStart, onSet }: { s: PartyState; me: string; host: boolean; nick: string; look?: Appearance; face: (id: string, name: string) => SeatInfo } & Pick<PartyActions, 'onTeam' | 'onMix' | 'onStart' | 'onSet'>) {
   const t = s.table!, info = PARTY[t.game], n = t.people.length, need = Math.max(0, info.min - n);
-  const counts = [0, 1].map((k) => t.people.filter((p) => p.team === k).length), teamsOk = !info.teams || Math.min(...counts) >= 2;
+  const counts = [0, 1].map((k) => t.people.filter((p) => p.team === k).length), teamMin = info.teamMin ?? 2, teamsOk = !info.teams || Math.min(...counts) >= teamMin;
   const hostName = t.people.find((p) => p.id === t.host)?.name ?? 'Господар';
   const row = (p: (typeof t.people)[number]) => <Seat key={p.id} {...face(p.id, p.name)} host={p.id === t.host} />;
   return (
@@ -96,7 +96,7 @@ function Lobby({ s, me, host, nick, look, face, onTeam, onMix, onStart, onSet }:
         : <ul className="party-people" aria-label="За столом">{t.people.map(row)}</ul>}
       </div>
       <div className="party-side">
-      <p className="text-sm" role="status">{n} з {info.max}. {need ? `Потрібно ще ${need}` : !teamsOk ? 'У кожній команді має бути двоє' : host ? 'Можна починати' : `Почне ${hostName}`}</p>
+      <p className="text-sm" role="status">{n} з {info.max}. {need ? `Потрібно ще ${need}` : !teamsOk ? teamMin > 1 ? 'У кожній команді має бути двоє' : 'У кожній команді має бути гравець' : host ? 'Можна починати' : `Почне ${hostName}`}</p>
       {info.settings && <GameSettings settings={info.settings} value={t.opts ?? {}} onChange={onSet} readOnly={!host} />}
       <ShareLink code={t.code} title={info.title} players={`${info.min}–${info.max} гравців`} nick={nick} look={host ? look : undefined} />
       {host && info.teams && n > 2 && <button className="btn btn-ghost w-full" onClick={onMix}>Перемішати команди</button>}

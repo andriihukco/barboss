@@ -6,6 +6,7 @@ import type { Screen } from '../src/game/company/screen';
 import { hang, jest, spy, who, type Hang, type Jest, type Spy, type Who } from '../src/game/company/talk';
 import { cities, codes, quiz, type Cities, type Codes, type Quiz } from '../src/game/company/teams';
 import { PARTY, partyOpts, type PartyGame, type PartyRules } from '../src/game/party';
+import { phone } from '../src/game/phone';
 import { WORDS } from '../src/game/wordlist';
 import { norm } from '../src/game/words';
 import { Parties } from '../server/party';
@@ -203,5 +204,34 @@ test('at the table only the host changes settings, and the game starts with them
   const n = got.b.length;
   tables.receive(b, { do: 'act', move: { do: 'nonsense' } });
   assert.equal(got.b[n].is, 'state');
+  tables.close();
+});
+
+test('two people can play the telephone game, and each chain ends with a guess', () => {
+  const s = phone.start(2, { teams: [0, 1], rand: seeded(3), now: 0 }) as Any;
+  assert.equal(s.steps, 3);
+  const turn = (p: number, kind: string) => assert.ok(phone.act(s, p, kind === 'draw' ? { do: 'give', draw: [[0, 1, 10, 10, 90, 90]] } : { do: 'give', text: `фраза ${p}` }, 0), kind);
+  for (const kind of ['write', 'draw', 'write']) { turn(0, kind); turn(1, kind); }
+  assert.equal(s.phase, 'show');
+  assert.deepEqual(s.chains.map((c: Any[]) => c.map((e) => e.by)), [[0, 1, 0], [1, 0, 1]]);
+  for (let i = 0; i < 20 && !phone.result(s); i++) phone.act(s, 0, { do: 'next' }, 0);
+  assert.ok(phone.result(s));
+});
+
+test('a quiz and a game of cities start with one person in each team; code words still need two', () => {
+  const got: Record<string, Any[]> = {};
+  const member = (id: string) => { got[id] = []; return { id, uid: `u${id}`, hall: 1, card: { nick: id }, send: (s: string) => got[id].push(JSON.parse(s)) } as unknown as Member; };
+  const tables = new Parties(async () => 0, () => false, seeded(9), () => 0);
+  const a = member('a'), b = member('b');
+  tables.join(a); tables.join(b);
+  const last = (id: string, is: string): Any => [...got[id]].reverse().find((m: Any) => m.is === is);
+  for (const [game, ok] of [['quiz', true], ['cities', true], ['codes', false]] as const) {
+    tables.receive(a, { do: 'open', game });
+    tables.receive(b, { do: 'sit', id: last('a', 'table').table.id });
+    assert.deepEqual(last('a', 'table').table.people.map((p: Any) => p.team), [0, 1], game);
+    tables.receive(a, { do: 'start' });
+    assert.equal(last('a', 'table').table.phase === 'play', ok, game);
+    tables.receive(a, { do: 'leave' }); tables.receive(b, { do: 'leave' });
+  }
   tables.close();
 });

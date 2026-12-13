@@ -3,7 +3,7 @@ import { pickSettings, type Setting } from './games';
 
 /** Games for a company at one table. The server keeps each table; these are the rules both sides share. */
 export type PartyGame = 'durak' | 'words' | 'phone' | 'codes' | 'quiz' | 'cities' | 'spy' | 'hang' | 'who' | 'jest' | 'bluff' | 'shed';
-export interface PartyInfo { title: string; help: string; min: number; max: number; teams: boolean; reward: Reward | null; /** What the host chooses before the start; the first value is the default. */ settings?: Setting[] }
+export interface PartyInfo { title: string; help: string; min: number; max: number; teams: boolean; /** Fewest people in each team (default 2: a captain or explainer needs somebody to answer to). */ teamMin?: number; reward: Reward | null; /** What the host chooses before the start; the first value is the default. */ settings?: Setting[] }
 
 const set = (id: string, title: string, ...values: [string, string][]): Setting => ({ id, title, values });
 const seconds = (title: string, ...s: number[]) => set('clock', title, ...s.map((v): [string, string] => [String(v), v < 120 ? `${v} с` : `${v / 60} хв`]));
@@ -12,10 +12,10 @@ const numbers = (id: string, title: string, ...n: number[]) => set(id, title, ..
 export const PARTY: Record<PartyGame, PartyInfo> = {
   durak: { title: 'Дурак', help: 'Підкидний, 36 карт. Хто перший скине всі карти, той виграв', min: 2, max: 6, teams: false, reward: 'durak_win' },
   words: { title: 'Поясни слово', help: 'Пояснюйте слово своїй команді, не називаючи його. 60 секунд на хід', min: 4, max: 10, teams: true, reward: 'words_win' },
-  phone: { title: 'Зіпсований телефон', help: 'Пишіть фразу, малюйте чужу, вгадуйте малюнок. Наприкінці дивимося, що вийшло', min: 3, max: 10, teams: false, reward: null },
+  phone: { title: 'Зіпсований телефон', help: 'Пишіть фразу, малюйте чужу, вгадуйте малюнок. Наприкінці дивимося, що вийшло', min: 2, max: 10, teams: false, reward: null },
   codes: { title: 'Кодові слова', help: 'Капітан дає одне слово й число, команда відкриває свої слова й оминає пастку', min: 4, max: 10, teams: true, reward: 'codes_win', settings: [seconds('Час на хід', 90, 60, 120), numbers('traps', 'Пасток', 1, 2, 3)] },
-  quiz: { title: 'Своя гра', help: 'Запитання з чотирма відповідями. Команда набирає за частку тих, хто відповів правильно', min: 4, max: 10, teams: true, reward: 'quiz_win', settings: [set('topic', 'Тема', ['all', 'Усе'], ['ua', 'Україна'], ['world', 'Світ'], ['science', 'Наука']), numbers('count', 'Запитань', 10, 15, 20), seconds('Час на відповідь', 20, 15, 30)] },
-  cities: { title: 'Міста', help: 'Команди по черзі називають місто на останню літеру попереднього', min: 4, max: 10, teams: true, reward: 'cities_win', settings: [set('where', 'Міста', ['world', 'Увесь світ'], ['ua', 'Лише Україна']), numbers('lives', 'Життів', 3, 1, 5), seconds('Час на хід', 30, 20, 60)] },
+  quiz: { title: 'Своя гра', help: 'Запитання з чотирма відповідями. Команда набирає за частку тих, хто відповів правильно', min: 2, max: 10, teams: true, teamMin: 1, reward: 'quiz_win', settings: [set('topic', 'Тема', ['all', 'Усе'], ['ua', 'Україна'], ['world', 'Світ'], ['science', 'Наука']), numbers('count', 'Запитань', 10, 15, 20), seconds('Час на відповідь', 20, 15, 30)] },
+  cities: { title: 'Міста', help: 'Команди по черзі називають місто на останню літеру попереднього', min: 2, max: 10, teams: true, teamMin: 1, reward: 'cities_win', settings: [set('where', 'Міста', ['world', 'Увесь світ'], ['ua', 'Лише Україна']), numbers('lives', 'Життів', 3, 1, 5), seconds('Час на хід', 30, 20, 60)] },
   spy: { title: 'Шпигун', help: 'Усі знають місце, крім шпигуна. Розпитуйте одне одного й знайдіть його', min: 3, max: 10, teams: false, reward: 'spy_win', settings: [seconds('Час на розмову', 300, 180, 480), numbers('places', 'Місць у списку', 16, 10, 24)] },
   hang: { title: 'Шибениця', help: 'Відгадуйте слово по літері. Хто набере більше, той виграв', min: 2, max: 8, teams: false, reward: 'hang_win', settings: [numbers('words', 'Слів', 3, 1, 5), numbers('lives', 'Помилок на слово', 8, 6, 10), seconds('Час на хід', 30, 60)] },
   who: { title: 'Хто я', help: 'Усі бачать, хто ви, крім вас. Питайте й відгадайте себе першими', min: 2, max: 8, teams: false, reward: 'who_win', settings: [set('cast', 'Ким бути', ['all', 'Ким завгодно'], ['tales', 'Героєм казки'], ['famous', 'Відомою людиною'], ['animals', 'Твариною']), seconds('Час на хід', 90, 45, 150)] },

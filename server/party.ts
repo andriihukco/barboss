@@ -133,7 +133,7 @@ export class Parties {
     if (t.people.length < rule.min) return this.tell(t.host, { is: 'no', why: 'few' });
     if (rule.teams) {
       const n = [0, 1].map((k) => t.people.filter((m) => t.teams.get(m) === k).length);
-      if (Math.min(...n) < 2) return this.tell(t.host, { is: 'no', why: 'teams' });
+      if (Math.min(...n) < (rule.teamMin ?? 2)) return this.tell(t.host, { is: 'no', why: 'teams' });
     }
     t.seats = rule.teams ? t.people : shuffle([...t.people], this.rand);
     t.state = RULES[t.game].start(t.seats.length, { teams: t.seats.map((m) => t.teams.get(m) ?? 0), rand: this.rand, now, opts: t.opts });

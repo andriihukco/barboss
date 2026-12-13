@@ -67,7 +67,7 @@ function forward(s: Phone, now: number): void {
 
 export const phone: PartyRules<Phone> = {
   start(players, { now }) {
-    return { players, gone: Array(players).fill(false), steps: Math.min(players, MOST_STEPS), step: 0, phase: 'play', until: now + WRITE * 1000, chains: Array.from({ length: players }, () => []), at: [0, 0], n: 0 };
+    return { players, gone: Array(players).fill(false), steps: players === 2 ? 3 : Math.min(players, MOST_STEPS), step: 0, phase: 'play', until: now + WRITE * 1000, chains: Array.from({ length: players }, () => []), at: [0, 0], n: 0 };
   },
   act(s, p, m, now) {
     if (s.gone[p]) return false;
