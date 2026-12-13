@@ -1,6 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { MACHINES, type Input, type Shape } from '../game/arcade';
-import { REWARDS } from '../game/content';
 import type { SoloGame } from '../game/games';
 import { rpc } from '../net/api';
 import type { Profile } from '../net/store';
@@ -109,7 +108,7 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
       <aside className="game-side panel"><Leaders game={kind} fresh={fresh} /></aside>
       {!on && <div className="game-over sheet"><div className="panel">
         <h2 className="text-2xl font-black">{end ? `Рахунок ${end.score.toLocaleString('uk-UA')}` : m.title}</h2>
-        <p className="my-2 font-semibold">{end ? (end.prize ? `Приз +${end.prize} ₴` : end.saved ? `До призу треба ${m.goal.toLocaleString('uk-UA')}` : 'Результат не збережено. Немає зв’язку') : `${m.help}. Приз ${REWARDS.arcade} ₴ за ${m.goal.toLocaleString('uk-UA')}.`}</p>
+        <p className="my-2 font-semibold">{end ? (end.saved ? 'Результат збережено в таблиці' : 'Результат не збережено. Немає зв’язку') : `${m.help}.`}</p>
         <button className="btn btn-primary mb-2 w-full" disabled={busy} autoFocus onClick={() => void start()}>{busy ? 'Запускаємо…' : end ? 'Ще раз' : 'Грати'}</button>
         {onMenu && <button className="btn btn-ghost mb-2 w-full" onClick={onMenu}>Обрати іншу гру</button>}
         <details className="leaders-fold min-[1000px]:hidden"><summary>Рекорди</summary><Leaders game={kind} fresh={fresh} /></details>

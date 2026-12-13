@@ -15,6 +15,8 @@ type Any = any; // eslint-disable-line
 let app: App, db: Db, server: Server, base = '';
 before(async () => {
   db = await openDb('');
+  // Game prizes are off in the product; these tests are about the limits on them, so they switch them on in their own database.
+  await db.query('create or replace function public.prizes_on() returns boolean language sql as $$ select true $$');
   app = createApp(db, { limits: true });
   server = createServer((q, r) => void app.http(q, r).then((ok) => { if (!ok) { r.statusCode = 404; r.end(); } }));
   server.on('upgrade', (q, s, h) => { if (!app.upgrade(q, s, h)) s.destroy(); });

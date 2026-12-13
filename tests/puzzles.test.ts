@@ -110,11 +110,11 @@ const profile = async () => {
 test('the database keeps the better record, counts a day once, and pays at most five a day', async () => {
   const uid = await profile(), done = (game: string, score: number, win: boolean, day: string | null = null) => db.call<number>({ uid }, 'puzzle_done', { game, score, win, day });
   const best = async (game: string) => Number((await db.query('select best from public.scores where user_id = $1 and game = $2', [uid, game])).rows[0]?.best ?? 0);
-  assert.equal(await done('sudoku', 1500, true), 30);
+  assert.equal(await done('sudoku', 1500, true), 0, 'prizes are off');
   await done('sudoku', 900, false);
   assert.equal(await best('sudoku'), 1500);
   await db.query(`update public.profiles set last_reward = '{}' where user_id = $1`, [uid]);
-  assert.equal(await done('daily', 1, true, '2026-12-09'), 30);
+  assert.equal(await done('daily', 1, true, '2026-12-09'), 0);
   assert.equal(await done('daily', 1, true, '2026-12-09'), 0, 'the same day again');
   await done('daily', 1, true, '2026-12-10');
   assert.equal(await best('daily'), 2);

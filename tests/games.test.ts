@@ -42,10 +42,9 @@ test('two people find each other, play by turns, and only the server pays', asyn
   second.say({ do: 'move', at: 8 }); // not their turn
   for (const [who, at] of [[first, 0], [second, 3], [first, 1], [second, 4], [first, 1], [first, 2]] as const) { who.say({ do: 'move', at }); if (!(who === first && at === 1)) await a.is('move'); else await new Promise((r) => setTimeout(r, 30)); }
   const end = await first.is('end');
-  assert.deepEqual([end.winner, end.why, end.prize], [first === a ? 0 : 1, 'won', 30]);
+  assert.deepEqual([end.winner, end.why, end.prize], [first === a ? 0 : 1, 'won', 0]);
   assert.equal((await second.is('end')).prize, 0);
-  assert.equal((await first.rpc('my_profile')).wallet, 1030);
-  assert.equal((await first.rpc('my_transactions')).items[0].note, 'ttt_win');
+  assert.equal((await first.rpc('my_profile')).wallet, 1000, 'prizes are off');
   assert.deepEqual((await second.rpc('leaderboard', { game: 'ttt' })).map((r: Any) => [r.nick, r.best, r.me]), [[first === a ? 'Oksana1' : 'Taras01', 1, false]]);
   // Whoever leaves at once loses, but there is no prize for that.
   a.say({ do: 'ask', to: b.me, game: 'hockey' }); await b.is('ask'); b.say({ do: 'ask', to: a.me, game: 'hockey' }); await b.is('start');
@@ -125,8 +124,7 @@ test('dice for two by a link: the server throws, the winner of two rounds is pai
   }
   assert.ok(end, 'the game ends');
   const won = end.winner === 0 ? a : b, lost = won === a ? b : a;
-  assert.deepEqual([(await won.rpc('my_profile')).wallet, (await lost.rpc('my_profile')).wallet], [1025, 1000]);
-  assert.equal((await won.rpc('my_transactions')).items[0].note, 'dice_win');
+  assert.deepEqual([(await won.rpc('my_profile')).wallet, (await lost.rpc('my_profile')).wallet], [1000, 1000], 'prizes are off: nobody is paid');
   a.ws.close(); b.ws.close();
 });
 
@@ -154,6 +152,6 @@ test('a board game over the socket: mate pays the winner and puts them on the bo
   const sa = await a.is('start'); await b.is('start');
   const white = sa.turn === 0 ? a : b, black = white === a ? b : a;
   for (const [who, from, to] of [[white, 53, 45], [black, 12, 28], [white, 54, 38], [black, 3, 39]] as const) { who.say({ do: 'move', from, to }); await a.is('move'); }
-  assert.equal((await black.is('end')).prize, 60);
+  assert.equal((await black.is('end')).prize, 0);
   assert.equal((await black.rpc('leaderboard', { game: 'chess' }))[0].best, 1);
 });

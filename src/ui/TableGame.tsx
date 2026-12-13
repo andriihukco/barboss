@@ -1,6 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { COLS, drop, emptyFour, fourMove, fourWinner, type Disc } from '../game/boards';
-import { REWARDS } from '../game/content';
 import { isBoard, MATCHES, settingsOf, type MatchGame, type SoloGame } from '../game/games';
 import type { PartyGame } from '../game/party';
 import type { PuzzleGame } from '../game/puzzles';
@@ -49,10 +48,10 @@ export function TableGame({ game, busy, note, onComputer, onGuests, onLink, onCl
           <p className="launch-sub">{info.help}. Як будемо грати?</p>
           {note && <p className="launch-note" role="alert">{note}</p>}
           <Settings key={game} game={game} />
-          <Mode tone="guests" focus title="Покликати гравців" note={`Оберіть, кого запросити, або покличте всіх. Приз за перемогу ${REWARDS[info.reward]} ₴`} disabled={busy} onGo={onGuests} />
+          <Mode tone="guests" focus title="Покликати гравців" note={"Оберіть, кого запросити, або покличте всіх"} disabled={busy} onGo={onGuests} />
           <Mode tone="link" title="Посилання для друга" note="Друг відкриє його й сяде проти вас" disabled={busy} onGo={onLink} />
           {game === 'dice' ? <Mode tone="pc" title="Проти бару" note="Ставка 10, 25 або 50 ₴. Більша сума забирає ставку" disabled={busy} onGo={onComputer} />
-            : <Mode tone="pc" title="З комп’ютером" note="Без призу: можна потренуватися" disabled={busy} onGo={onComputer} />}
+            : <Mode tone="pc" title="З комп’ютером" note="Можна потренуватися" disabled={busy} onGo={onComputer} />}
         </div>
         <div className="modes-info"><div className="panel modes-board"><Leaders game={game} wins /></div></div>
       </div>
@@ -109,7 +108,7 @@ export function VsComputer({ game, onClose }: { game: TableKind; onClose: () => 
     <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} voice={[]} onClose={onClose}>
       <div className="game-over"><div className="panel">
         <h3 className="text-xl font-black">Який суперник?</h3>
-        <p className="my-2 text-sm font-semibold">{MATCHES[game].help}. Гра з комп’ютером без призу.</p>
+        <p className="my-2 text-sm font-semibold">{MATCHES[game].help}. Гра з комп’ютером.</p>
         <div className="grid gap-2">{LEVELS.map(([l, name, note]) => <button key={l} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => setLevel(l)}><span>{name}<br /><span className="text-sm font-semibold">{note}</span></span></button>)}</div>
       </div></div>
     </GameScreen>
@@ -124,7 +123,7 @@ function Versus({ me, pc }: { me: Omit<SeatInfo, 'name' | 'role'>; pc: Omit<Seat
 }
 
 const Result = ({ won, onAgain, onClose }: { won: boolean | null; onAgain: () => void; onClose: () => void }) => (
-  <GameEnd outcome={won === null ? 'draw' : won ? 'won' : 'lost'} note="Гра з комп’ютером без призу">
+  <GameEnd outcome={won === null ? 'draw' : won ? 'won' : 'lost'} note="Гра з комп’ютером">
     <button className="btn btn-primary mb-2 w-full" autoFocus onClick={onAgain}>Ще раз</button>
     <button className="btn btn-ghost w-full" onClick={onClose}>Вийти</button>
   </GameEnd>

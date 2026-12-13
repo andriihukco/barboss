@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { REWARDS } from '../game/content';
 import { BOARD_GAMES, isBoard, MATCHES, SOLO, type MatchGame, type SoloGame } from '../game/games';
 import { PARTY, type PartyGame } from '../game/party';
 import { PUZZLES, type PuzzleGame } from '../game/puzzles';
@@ -78,20 +77,20 @@ export function Launcher({ onSolo, onTable, onParty, onPuzzle, onClose, starting
   return (
     <LaunchFrame root={root} title="ОБЕРІТЬ ГРУ" label="Вибір гри" onClose={onClose}>
       {note && <p role="alert" className="launch-note">{note}</p>}
-      {solo.length > 0 && <Shelf title="Самому, за рекорд" count="1 гравець" note={`Наберіть ціль і отримайте ${REWARDS.arcade} ₴`}>
+      {solo.length > 0 && <Shelf title="Самому, за рекорд" count="1 гравець" note="Побийте рекорд і потрапте в таблицю">
         {solo.map((g) => <Tile key={g} id={g} mark={first === g} title={SOLO[g].title} note={`Ціль ${SOLO[g].goal.toLocaleString('uk-UA')}`} tone={SOLO_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onSolo(g); }} />)}
       </Shelf>}
-      {onPuzzle && !table && <Shelf title="Головоломки, за рекорд" count="1 гравець" note={`Розв’яжіть і отримайте ${REWARDS.puzzle} ₴, до 5 разів на день`}>
-        {(Object.keys(PUZZLES) as PuzzleGame[]).map((g) => <Tile key={g} id={g} title={PUZZLES[g].title} note={`Приз за: ${PUZZLES[g].goal}`} tone={PUZZLE_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onPuzzle(g); }} />)}
+      {onPuzzle && !table && <Shelf title="Головоломки, за рекорд" count="1 гравець" note="Розв’яжіть і потрапте в таблицю">
+        {(Object.keys(PUZZLES) as PuzzleGame[]).map((g) => <Tile key={g} id={g} title={PUZZLES[g].title} note={`Мета: ${PUZZLES[g].goal}`} tone={PUZZLE_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onPuzzle(g); }} />)}
       </Shelf>}
       {([['Дошки на двох', 'chess checkers reversi gomoku sea kalah hex ttt four', true], ['Спритність і удача на двох', 'pool hockey dice', false]] as const).map(([title, list, boards]) => {
         const here = (list.split(' ') as MatchGame[]).filter((g) => matches.includes(g));
-        return here.length > 0 && <Shelf key={title} title={title} count="2 гравці" note={boards ? 'Приз за перемогу над людиною. Налаштування обираються перед грою' : table ? 'У костях проти бару грають на ставку' : 'Приз за перемогу над людиною'}>
-          {here.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note={`Приз ${REWARDS[MATCHES[g].reward]} ₴${isBoard(g) ? ' · є налаштування' : ''}`} tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}
+        return here.length > 0 && <Shelf key={title} title={title} count="2 гравці" note={boards ? 'Гра з людиною. Налаштування обираються перед грою' : table ? 'У костях проти бару грають на ставку' : 'Гра з людиною'}>
+          {here.map((g) => <Tile key={g} id={g} title={MATCHES[g].title} note={isBoard(g) ? 'Є налаштування' : 'Гра з людиною'} tone={MATCH_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onTable(g); }} />)}
         </Shelf>;
       })}
       {onParty && ([['Команда на команду', '4–10 гравців', true], ['Компанією, кожен за себе', '2–10 гравців', false]] as const).map(([title, count, teams]) => <Shelf key={title} title={title} count={count} note={teams ? 'Зберіть стіл із залу або покличте друзів посиланням' : 'Правила й час обирає той, хто створив стіл'}>
-        {party.filter((g) => PARTY[g].teams === teams).map((g) => { const p = PARTY[g]; return <Tile key={g} id={g} title={p.title} note={`${p.min}–${p.max} гравців · ${p.reward ? `приз ${REWARDS[p.reward]} ₴` : 'без призу'}`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />; })}
+        {party.filter((g) => PARTY[g].teams === teams).map((g) => { const p = PARTY[g]; return <Tile key={g} id={g} title={p.title} note={`${p.min}–${p.max} гравців · ${p.teams ? 'команди' : 'кожен за себе'}`} tone={PARTY_COLORS[g]} busy={go === g} locked={!!go} onGo={() => { setGo(g); onParty(g); }} />; })}
       </Shelf>)}
     </LaunchFrame>
   );
