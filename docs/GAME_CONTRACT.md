@@ -15,6 +15,8 @@ What every game of the launcher does the same way, and where a game still differ
 | Invite | One link component: copy, share, result line, loading, error with retry, slots. A bad link says why | `src/ui/InviteLink.tsx`, `server/matches.ts` |
 | Few people | Every company game starts with as few people as its rules allow (`PARTY.min`, `teamMin`). Where that is too few, the host adds computer guests (`bots`), played on the server through the game's own rules | `src/game/party.ts`, `src/game/company/bots.ts`, `server/party.ts` |
 | Prizes | Off for every game of the launcher: `prizes_on()` in migration 061 is `false`. Wins and records still count | `server/migrations/061_game_prizes_off.sql` |
+| Voice at a table | People at one company table, or in a game for two, hear only each other, at full volume, from any distance and from any hall; the rest of the bar neither hears them nor is heard by them. Computer guests have no voice | `Voice.setCircle` in `src/net/voice.ts`, `halls.mate` in `server/halls.ts` |
+| Play with a person | Clicking somebody in the bar opens the launcher-style «Оберіть гру»: games for two (only for a live person) and the quick duels | `src/ui/PlayWith.tsx` |
 | Motion | Result animation and help have a reduced-motion form | `src/ui/games.css` |
 
 ## Matrix
@@ -77,6 +79,17 @@ Run each on a phone-sized screen (375 px wide) and on a desktop. «Staging» is 
 - [ ] Play each game with guests (quiz, cities, hangman, funny answers, spy): a guest moves within a few seconds, never out of turn, and a table where the people walked away still closes by itself.
 - [ ] Durak, «Скидай» and «Вірю — не вірю» alone with one computer guest: it defends, adds cards and takes at sensible times; it never doubts its own claim.
 - [ ] A game without computer guests (words, code words, who am I, telephone) shows no such row.
+
+**Voice at a table**
+- [ ] Two accounts in different halls (the 11th visitor lands in the second hall) join one company table by link: they hear each other with the microphone on, in the lobby and in play.
+- [ ] A third person standing next to one of them in the bar hears neither; the two do not hear that person either.
+- [ ] After leaving the table, the bar's voices by distance are back.
+- [ ] A game for two (a link match between halls): the same.
+
+**Play with a person**
+- [ ] Click a real player in the bar: «Оберіть гру», shelves «Дошки на двох», «Спритність і удача на двох», «Швидкі дуелі»; a tile starts the invitation and closes the screen.
+- [ ] Click a computer guest: only the duels.
+- [ ] Escape and the back key close it; arrows move between tiles.
 
 **Prizes**
 - [ ] No game shows «Приз» or an amount. A won match, a record and a solved puzzle pay nothing but still count on the boards. Serving, dishes, karaoke, piano and the raid still pay.

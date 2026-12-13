@@ -55,7 +55,8 @@ import { BusSchedule } from './ui/BusSchedule';
 import { TableCall } from './ui/TableCall';
 import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
-import { MATCHES, isMatch, isSolo, type MatchGame, type SoloGame } from './game/games';
+import { isMatch, isSolo, type SoloGame } from './game/games';
+import { isBot } from './game/party';
 import type { PuzzleGame } from './game/puzzles';
 import { match } from './net/match';
 import { party } from './net/party';
@@ -98,6 +99,7 @@ import './ui/volume.css';
 const PuzzleScreen = lazy(() => import('./ui/PuzzlePlay'));
 const Onboard = lazy(() => import('./ui/Onboard').then((m) => ({ default: m.Onboard })));
 const InfoBoard = lazy(() => import('./ui/InfoBoard').then((m) => ({ default: m.InfoBoard })));
+const PlayWith = lazy(() => import('./ui/PlayWith').then((m) => ({ default: m.PlayWith })));
 const Party = lazy(() => import('./ui/Party').then((m) => ({ default: m.Party })));
 const Shift = lazy(() => import('./ui/Shift').then((m) => ({ default: m.Shift })));
 const Cameras = lazy(() => import('./ui/Cameras').then((m) => ({ default: m.Cameras })));
@@ -155,6 +157,8 @@ export default function App() {
   const [currentRoom, setCurrentRoom] = useState<RoomType | null>(null);
   const [showRoomNav, setShowRoomNav] = useState(false);
   const hall = useRef<Hall | null>(null), voice = useRef<Voice | null>(null);
+  /** The other people at this player's game table (id → name), wherever they stand: they hear only each other. */
+  const circle = useRef(new Map<string, string>());
   const [chatOpen, setChatOpen] = useState(false), [chatLines, setChatLines] = useState<ChatLine[]>([]), [unread, setUnread] = useState(0), [called, setCalled] = useState(false);
   const chatOpenRef = useRef(false), nickRef = useRef<string | null>(null);
   chatOpenRef.current = chatOpen; nickRef.current = profile?.nick ?? null;
@@ -409,6 +413,13 @@ export default function App() {
   // While the look changes the hall is heard from afar: voices drop to a third, back at once on return.
   const dressingRef = useRef(false); dressingRef.current = screen === 'edit';
   useEffect(() => voice.current?.volumes(), [screen]);
+  // Everybody at one game table, or in a game for two, talks only with the others there, from any room; computer guests have no voice.
+  const mates = [...(atTable.table?.people ?? []).filter((p) => p.id !== atTable.me && !isBot(p.id)).map((p) => `${p.id}\t${p.name}`), ...(game.phase === 'play' && game.rival ? [`${game.rival.id}\t${game.rival.name}`] : [])].join('\n');
+  useEffect(() => {
+    circle.current = new Map(mates ? mates.split('\n').map((x) => x.split('\t') as [string, string]) : []);
+    voice.current?.setCircle([...circle.current.keys()]);
+    return () => voice.current?.setCircle(null);
+  }, [mates, playing]);
   const inHall = playing || (ready && agreed && screen === 'edit' && editFrom === 'play' && !hud?.over);
   /** The end of a life clears the screen: no windows, no wheel, no music. */
   useEffect(() => { if (hud?.over) { setOpen(null); setMenu(null); setRival(null); match.leave(); jukebox.stop(); setMusic(false); setMusicOn(false); } }, [!!hud?.over]);
@@ -432,7 +443,7 @@ export default function App() {
     });
     // Coming back from the editor on this same device must not be refused by this device's own socket, still closing.
     take.current = true;
-    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') * (dressingRef.current ? DRESSING_VOICE : 1) }; });
+    const en = engine.current, v = new Voice(h.voice, () => en.distances(), (id, on) => en.setTalking(id, on), (id) => { const p = mixer.person(circle.current.get(id) ?? en.nameOf(id)); return { mute: p.mute, gain: p.vol * level('voice') * (dressingRef.current ? DRESSING_VOICE : 1) }; });
     // The sound switch is saved on this device: a player who left it off comes back to silence.
     if (mixer.get().off) { v.setEar(false); setDeaf(true); }
     const unmix = mixer.subscribe(() => v.volumes());
@@ -478,7 +489,7 @@ export default function App() {
     onMic: () => void toggleMic(), onEar: toggleSound,
     person: (id, name) => {
       const d = engine.current?.distances().get(id), p = mix.people[mixName(id, name).toLowerCase()];
-      return { reach: d === undefined ? 'away' : d < EARSHOT ? 'near' : 'far', vol: p?.vol ?? 1, mute: !!p?.mute, look: engine.current?.lookOf(id) };
+      return { reach: circle.current.has(id) || (d !== undefined && d < EARSHOT) ? 'near' : d === undefined ? 'away' : 'far', vol: p?.vol ?? 1, mute: !!p?.mute, look: engine.current?.lookOf(id) };
     },
     onVol: (id, name, vol) => mixer.setPerson(mixName(id, name), { vol }),
     onMute: (id, name, on) => personMute(id, mixName(id, name), on),
@@ -834,14 +845,9 @@ export default function App() {
       {open?.type === 'invite' && <PlayerPicker game={open.game} people={online} onRetry={() => match.who()} onBack={() => setOpen({ type: 'table', game: open.game })}
         onInvite={(to) => { track.game(open.game); setOpen(null); match.askMany(open.game, to); }} onAll={() => { track.game(open.game); setOpen(null); match.seek(open.game); }} onLink={() => { track.game(open.game); setOpen(null); match.makeLink(open.game); }} />}
       {open?.type === 'vs' && <VsComputer key={open.game} game={open.game} onClose={close} />}
-      {open?.type === 'games' && <Modal title={`Грати з ${open.name}`} onClose={close}>
-        {/* Every game for two: the table games need a live player, the quick duels work with a computer guest too. */}
-        <div className="grid gap-2">{open.real && (Object.keys(MATCHES) as MatchGame[]).map((g) => (
-          <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => match.ask(g, open.simId, open.name)}><span>{MATCHES[g].title}<br /><span className="text-sm font-semibold">{MATCHES[g].help}</span></span></button>
-        ))}{DUELS.map(([g, title, help]) => (
-          <button key={g} className="btn btn-ghost !justify-start !py-2 text-left" onClick={() => { track.game('duel'); setOpen(null); setInbox([]); setRival({ id: open.simId, name: open.name, real: open.real, pick: g }); }}><span>{title}<br /><span className="text-sm font-semibold">{help}</span></span></button>
-        ))}</div>
-      </Modal>}
+      {open?.type === 'games' && <Suspense fallback={null}><PlayWith name={open.name} real={open.real} onClose={close}
+        onMatch={(g) => { setOpen(null); match.ask(g, open.simId, open.name); }}
+        onDuel={(g) => { track.game('duel'); setOpen(null); setInbox([]); setRival({ id: open.simId, name: open.name, real: open.real, pick: g }); }} /></Suspense>}
       {rival && <Duel key={rival.id + (rival.game ?? '')} rival={rival} inbox={inbox} onClose={() => { setRival(null); setInbox([]); }} send={(m) => hall.current?.duel({ ...m, to: rival.id })}
         onWin={(prize) => { engine.current?.feed({ fun: 18, social: 12 }); if (prize > 0) { ding(); track.earn(prize); reload(); } }} />}
       {call && !rival && <Modal title="Виклик на дуель" onClose={() => { hall.current?.duel({ to: call.from, kind: 'no', game: call.game }); setCall(null); }}>

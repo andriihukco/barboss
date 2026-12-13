@@ -41,6 +41,8 @@ export class Parties {
   join(m: Member): void { this.online.set(m.id, m); }
   leave(m: Member): void { this.out(m); this.online.delete(m.id); this.budget.delete(m); this.called.delete(m.id); }
   close(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  /** Somebody sitting at the same table as `m`, by id (a computer guest is nobody). */
+  mate(m: Member, id: string): Member | undefined { return this.at.get(m)?.people.find((x) => x.id === id && x !== m); }
   /** Is this player at a table? Games for two use it to stay apart. */
   has(m: Member): boolean { return this.at.has(m); }
   get count(): number { return this.tables.size; }

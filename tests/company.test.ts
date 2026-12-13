@@ -287,3 +287,19 @@ test('a host adds computer guests; they take the smaller team, give way to peopl
   assert.equal((last('a', 'state').view as Screen).choices?.length, 3, 'the bot answered');
   tables.close();
 });
+
+test('table mates know each other by id; a computer guest is nobody, and neither is somebody at another table', () => {
+  const member = (id: string) => ({ id, uid: `u${id}`, hall: 1, card: { nick: id }, send: () => undefined } as unknown as Member);
+  const tables = new Parties(async () => 0, () => false, seeded(2), () => 0);
+  const a = member('a'), b = member('b'), c = member('c');
+  for (const m of [a, b, c]) tables.join(m);
+  tables.receive(a, { do: 'open', game: 'quiz' });
+  tables.receive(a, { do: 'bots', n: 1 });
+  const id = [...(tables as Any).tables.values()][0].id;
+  tables.receive(b, { do: 'sit', id });
+  assert.equal(tables.mate(a, 'b'), b);
+  assert.equal(tables.mate(b, 'a'), a);
+  assert.equal(tables.mate(a, 'c'), undefined);
+  assert.equal(tables.mate(a, [...(tables as Any).tables.values()][0].bots[0].id), undefined);
+  tables.close();
+});

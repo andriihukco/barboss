@@ -56,6 +56,8 @@ export class Matches {
   get playing(): number { return this.busy.size; }
 
   private tell(m: Member, what: Message): void { m.send(JSON.stringify({ t: 'g', ...what })); }
+  /** The other player in the game `m` is in, by id. */
+  mate(m: Member, id: string): Member | undefined { return this.busy.get(m)?.who.find((x) => x.id === id && x !== m); }
   private both(x: Match, what: Message): void { for (const m of x.who) this.tell(m, what); }
   private name(m: Member): string { return m.card.nick ?? 'Гість'; }
   /** What a friend's link stands for while it still works (for its link card): the game and who waits at it. */
