@@ -56,7 +56,7 @@ import { TableCall } from './ui/TableCall';
 import { GamePicker, PlayerPicker, TableGame, VsComputer, type TableKind } from './ui/TableGame';
 import { DUELS, Duel, type Rival } from './ui/Duel';
 import { isMatch, isSolo, type SoloGame } from './game/games';
-import { isBot } from './game/party';
+import { isBot } from './game/botId';
 import type { PuzzleGame } from './game/puzzles';
 import { match } from './net/match';
 import { party } from './net/party';

@@ -29,7 +29,7 @@ export function partyOpts(game: PartyGame, raw: unknown): Record<string, string>
 }
 /** Most computer guests at one table, and the id prefix that tells them from people. */
 export const MOST_BOTS = 4;
-export const isBot = (id: string) => id.startsWith('bot:');
+export { isBot } from './botId';
 export const isParty = (g: unknown): g is PartyGame => typeof g === 'string' && Object.hasOwn(PARTY, g);
 
 export type Msg = Record<string, unknown>;
