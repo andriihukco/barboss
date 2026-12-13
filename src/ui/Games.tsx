@@ -59,11 +59,11 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
     setEnd({ score: got, prize: r?.prize ?? 0, saved: !!r }); setFresh((n) => n + 1);
     if (r?.prize) onPrize(r.prize);
   }, [onPrize]);
-  const over = useRef(false);
+  const over = useRef(false), paused = useRef(false);
   const { ref, at } = useTable(m.w, m.h, {}, (c, _v, dt) => {
     const g = machine.current!;
     c.save(); c.beginPath(); c.roundRect(0, 0, g.w, g.h, g.w * 0.03); c.clip();
-    if (on && !g.over) { over.current = false; g.update(dt, input.current); if (g.sound) { const [force, pitch] = SOUND[g.sound]; clack(force, pitch); g.sound = null; } if (g.score !== score) setScore(g.score); }
+    if (on && !paused.current && !g.over) { over.current = false; g.update(dt, input.current); if (g.sound) { const [force, pitch] = SOUND[g.sound]; clack(force, pitch); g.sound = null; } if (g.score !== score) setScore(g.score); }
     g.draw(c); c.restore();
     if (on && g.over && !over.current) { over.current = true; void finish(); }
   });
@@ -95,7 +95,7 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
   };
   const up = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); fingers.current.delete(e.pointerId); swipe.current = null; if (side && ![...fingers.current.values()].includes(side)) input.current[side] = false; };
   return (
-    <GameScreen title={m.title} top={<div className="text-center text-2xl font-black tabular-nums" aria-label={`Рахунок ${score}`}>{score.toLocaleString('uk-UA')}</div>} voice={[]} onClose={onClose}>
+    <GameScreen title={m.title} game={kind} onPause={(p) => { paused.current = p; }} top={<div className="text-center text-2xl font-black tabular-nums" aria-label={`Рахунок ${score}`}>{score.toLocaleString('uk-UA')}</div>} voice={[]} onClose={onClose}>
       <div className="game-table" onPointerDown={down} onPointerMove={(e) => { if (on) move(e); }} onPointerUp={up} onPointerCancel={up}>
         <div ref={fit} className="cab-fit">
           <div className="cab" data-kind={kind} style={{ aspectRatio: `${m.w} / ${m.h}`, '--ratio': m.w / m.h } as React.CSSProperties}>

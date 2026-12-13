@@ -14,3 +14,5 @@ export const Hover: Story = { parameters: { pseudo: { hover: true } } };
 export const Active: Story = { parameters: { pseudo: { active: true } } };
 export const Loading: Story = { beforeEach: answer(() => new Promise(() => undefined)) };
 export const Error: Story = { beforeEach: answer(() => Promise.resolve(Response.json({ error: 'offline' }, { status: 500 }))) };
+/** A game with help and a way out that asks first: open «Як грати» (the game stands still), or try Escape. */
+export const WithHelp: Story = { args: { game: 'pinball', title: 'Пінбол', leaveNote: 'Вихід зараховується як поразка: суперник виграє.', onPause: () => undefined } };

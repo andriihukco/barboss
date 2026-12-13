@@ -1,30 +1,40 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { howTo } from '../game/howto';
 import type { MatchGame, SoloGame } from '../game/games';
 import type { PuzzleGame } from '../game/puzzles';
 import { rpc } from '../net/api';
 import { outcome } from './sound';
 import { GameContext, type VoicePerson } from './gameLink';
 import { GameVoice } from './GameVoice';
+import { HowToSheet, LeaveConfirm } from './GameHelp';
+import { useFocusScope } from './useDialog';
 import './games.css';
 
 /**
  * The whole screen for one game: the way out always top left, the title or score, the players, and the table.
  * `voice` makes it a game screen with the voice keys (the real people in it, or none); the bank, the sink and the room leave it out.
  */
-export function GameScreen({ title, top, right, voice, seats, onClose, children }: { title: string; top?: ReactNode; right?: ReactNode; voice?: VoicePerson[]; seats?: ReactNode; onClose: () => void; children: ReactNode }) {
-  const covered = useContext(GameContext)?.covered;
-  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && !covered && onClose(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [onClose, covered]);
+export function GameScreen({ title, top, right, voice, seats, game, leaveNote, onPause, onClose, children }: { title: string; top?: ReactNode; right?: ReactNode; voice?: VoicePerson[]; seats?: ReactNode; /** The game's id: the screen then has a «Як грати» key. */ game?: string; /** Set while leaving costs the game (a match in play): the way out asks first, and this says what it costs. */ leaveNote?: string; /** A game that can stand still (not one played against people) hears when the help opens and closes. */ onPause?: (on: boolean) => void; onClose: () => void; children: ReactNode }) {
+  const covered = useContext(GameContext)?.covered, root = useRef<HTMLElement>(null), [panel, setPanel] = useState<'help' | 'leave' | null>(null), guide = game ? howTo(game) : null;
+  useFocusScope(root);
+  const show = (p: 'help' | 'leave') => { setPanel(p); if (p === 'help') onPause?.(true); };
+  const hide = () => { if (panel === 'help') onPause?.(false); setPanel(null); };
+  const out = () => (leaveNote ? show('leave') : onClose());
+  // Escape closes what lies on top first, and only then asks to leave.
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key !== 'Escape' || covered) return; if (panel) hide(); else out(); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
   return (
-    <section className="game" role="dialog" aria-label={title}>
+    <section ref={root} className="game" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
       <header className="game-top">
-        <button className="hud-key" aria-label="Вийти" onClick={onClose}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
+        <button className="hud-key" aria-label="Вийти" onClick={out}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg></button>
         {top ?? <h2 className="game-title">{title}</h2>}
-        <div className="game-tools">{right}{voice && <GameVoice people={voice} />}</div>
+        <div className="game-tools">{right}{guide && <button className="hud-key" aria-label="Як грати" aria-haspopup="dialog" onClick={() => show('help')}><b aria-hidden>?</b></button>}{voice && <GameVoice people={voice} />}</div>
       </header>
       <div className="game-main">
         {seats}
         <div className="game-body">{children}</div>
       </div>
+      {panel === 'help' && guide && <HowToSheet title={title} guide={guide} paused={!!onPause} onClose={hide} />}
+      {panel === 'leave' && leaveNote && <LeaveConfirm note={leaveNote} onStay={hide} onLeave={onClose} />}
     </section>
   );
 }

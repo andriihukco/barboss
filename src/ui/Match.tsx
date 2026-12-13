@@ -40,7 +40,7 @@ export function Match({ state: s, me, look, puck, onMove, onSeek, onAgain, onClo
   const idle = s.phase === 'wait', train2 = idle && (s.game === 'pool' || s.game === 'hockey');
   const note = idle || isBoard(s.game) ? null : s.game === 'hockey' || s.game === 'dice' ? null : play ? (film ? null : `${s.pool?.note ? `${s.pool.note}. ` : ''}${my ? (s.pool?.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Хід суперника'}`) : null;
   return (
-    <GameScreen title={info.title} onClose={onClose} voice={s.rival && s.phase !== 'wait' ? [s.rival] : []} seats={s.phase !== 'wait' && <Seats>{seat(s.side)}{seat(foe)}</Seats>}>
+    <GameScreen title={info.title} game={s.game} leaveNote={play ? 'Вихід зараховується як поразка: суперник виграє.' : undefined} onClose={onClose} voice={s.rival && s.phase !== 'wait' ? [s.rival] : []} seats={s.phase !== 'wait' && <Seats>{seat(s.side)}{seat(foe)}</Seats>}>
       {s.game === 'pool' ? (idle ? <Pool key="drill" state={drill.state.winner === null ? drill.state : rack()} mine film={drill.film} onShot={train} onRest={() => setDrill((d) => (d.state.winner === null ? d : { state: rack(), film: d.film }))} />
         : s.pool && <Pool key="match" state={s.pool} mine={my} film={s.shot} onShot={onMove} onRest={() => setFilm(false)} />)
         : isBoard(s.game) ? <div className="game-table">{s.board && <Suspense fallback={<p className="bp-wait" role="status">Розкладаємо дошку…</p>}><BoardPlay game={s.game} state={s.board} side={s.side} mine={play && (!!s.board.setup || my)} onMove={onMove} /></Suspense>}</div>

@@ -105,7 +105,7 @@ export function VsComputer({ game, onClose }: { game: TableKind; onClose: () => 
   if (isBoard(game)) return <Suspense fallback={null}><BoardVsComputer game={game} opts={match.wanted(game)} onClose={onClose} /></Suspense>;
   if (game === 'ttt' || game === 'four') return <BoardVs game={game} onClose={onClose} />;
   if (level === null) return (
-    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} voice={[]} onClose={onClose}>
+    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} game={game} voice={[]} onClose={onClose}>
       <div className="game-over"><div className="panel">
         <h3 className="text-xl font-black">Який суперник?</h3>
         <p className="my-2 text-sm font-semibold">{MATCHES[game].help}. Гра з комп’ютером.</p>
@@ -141,7 +141,7 @@ function PoolVs({ level, onClose }: { level: Level; onClose: () => void }) {
   }, [rolling, t.state, level]); // eslint-disable-line react-hooks/exhaustive-deps
   const over = t.state.winner !== null && !rolling;
   return (
-    <GameScreen title="Більярд: з комп’ютером" voice={[]} onClose={onClose} seats={<Versus me={{ note: ballGroup(t.state, 0), turn: !over && t.state.turn === 0 }} pc={{ note: ballGroup(t.state, 1), turn: !over && t.state.turn === 1 }} />}>
+    <GameScreen title="Більярд: з комп’ютером" game="pool" voice={[]} onClose={onClose} seats={<Versus me={{ note: ballGroup(t.state, 0), turn: !over && t.state.turn === 0 }} pc={{ note: ballGroup(t.state, 1), turn: !over && t.state.turn === 1 }} />}>
       <Pool key="pc" state={t.state} mine={my} film={t.film} onShot={(sh) => play(sh, t.state)} onRest={() => setRolling(false)} />
       {!over && <p className="game-note" role="status">{rolling ? '' : `${t.state.note ? `${t.state.note}. ` : ''}${my ? (t.state.hand ? 'Ваш хід: биток можна пересунути' : 'Ваш хід') : 'Комп’ютер цілиться…'}`}</p>}
       {over && <Result won={t.state.winner === 0} onAgain={() => { setT({ state: rack(), film: null }); setRolling(false); }} onClose={onClose} />}
@@ -153,7 +153,7 @@ function PoolVs({ level, onClose }: { level: Level; onClose: () => void }) {
 function HockeyVs({ level, onClose }: { level: Level; onClose: () => void }) {
   const [score, setScore] = useState<[number, number]>([0, 0]), [end, setEnd] = useState<0 | 1 | null>(null), [round, setRound] = useState(0);
   return (
-    <GameScreen title="Аерохокей: з комп’ютером" voice={[]} onClose={onClose} seats={<Versus me={{ score: score[0] }} pc={{ score: score[1] }} />}>
+    <GameScreen title="Аерохокей: з комп’ютером" game="hockey" voice={[]} onClose={onClose} seats={<Versus me={{ score: score[0] }} pc={{ score: score[1] }} />}>
       <div className="game-table"><Hockey key={round} level={level} onScore={setScore} onEnd={setEnd} /></div>
       {end !== null && <Result won={end === 0} onAgain={() => { setScore([0, 0]); setEnd(null); setRound((r) => r + 1); }} onClose={onClose} />}
     </GameScreen>
@@ -178,7 +178,7 @@ function BoardVs({ game, onClose }: { game: 'ttt' | 'four'; onClose: () => void 
   };
   const again = () => { setCells(Array(9).fill(null)); setDiscs(emptyFour()); setMine(true); };
   return (
-    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} voice={[]} onClose={onClose} seats={<Versus me={{ turn: !end && mine }} pc={{ turn: !end && !mine }} />}>
+    <GameScreen title={`${MATCHES[game].title}: з комп’ютером`} game={game} voice={[]} onClose={onClose} seats={<Versus me={{ turn: !end && mine }} pc={{ turn: !end && !mine }} />}>
       <div className="game-table">{game === 'ttt' ? <TicTacToe cells={cells} mine={mine && !end} onMove={move} /> : <Four discs={discs} mine={mine && !end} onMove={move} />}</div>
       {!end && <p className="sr-only" role="status">{mine ? 'Ваш хід' : 'Комп’ютер думає…'}</p>}
       {end && <Result won={end === 'draw' ? null : end === 'won'} onAgain={again} onClose={onClose} />}

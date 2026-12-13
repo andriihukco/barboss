@@ -17,7 +17,7 @@ export function PuzzlePlay({ game, state: s, onStart, onMove, onClose, onMenu }:
   useEffect(() => { setLook(false); }, [end]);
   const panel = !running || (!!end && !look);
   return (
-    <GameScreen title={info.title} voice={[]} onClose={onClose}>
+    <GameScreen title={info.title} game={game} voice={[]} onClose={onClose}>
       <div className="party" data-phase="play">
         {running && <Company v={s.view!} seat={0} names={[]} sending={s.sending} onMove={onMove} />}
         {running && end && look && <button className="btn btn-primary w-full" onClick={() => setLook(false)}>До результату</button>}

@@ -31,7 +31,7 @@ export function Party({ state: s, look, nick = '', ...a }: { state: PartyState; 
   const face = (id: string, name: string): SeatInfo => (id === me ? { name, role: 'me', look: look ?? link?.me.look } : { name, look: link?.person(id, name).look });
   const inPlay = t?.phase === 'play' && !!s.view;
   return (
-    <GameScreen title={title} onClose={a.onClose} voice={others} seats={inPlay && <Seats>{t.seats.map((x, i) => <Seat key={x.id} {...face(x.id, x.name)} host={x.id === t.host} {...playing(s.game, s.view!, i)} />)}</Seats>}>
+    <GameScreen title={title} game={s.game} leaveNote={t?.phase === 'play' ? 'Гра піде далі без вас.' : undefined} onClose={a.onClose} voice={others} seats={inPlay && <Seats>{t.seats.map((x, i) => <Seat key={x.id} {...face(x.id, x.name)} host={x.id === t.host} {...playing(s.game, s.view!, i)} />)}</Seats>}>
       <div className="party" data-phase={t?.phase ?? 'pick'}>
         {s.no && <p className="party-no" role="alert">{NO[s.no]}</p>}
         {s.phase === 'pick' && <Pick s={s} {...a} />}

@@ -51,6 +51,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 - Автомат: нагрівач, вейп, запальнички та пачку цигарок можна покращити тричі (дизайни «Малахіт», «Нічне небо», «Золото»); лише вигляд.
 
 ## [UI]
+- Ігри лаунчера мають клавішу «Як грати» (мета, керування, перемога, поради; на ігрових автоматах гра стоїть, поки вікно відкрите). Вихід із матчу чи столу, що триває, питає «Вийти з гри?». Екран гри тримає фокус усередині, повертає його назад і має `aria-modal`; поява результату без анімації при reduced motion.
 - Company games and lobby: cut-corner cards and choices; the letter keyboard takes 12 columns on a lying phone
 - Board games: on Gomoku, Hex and Sea battle, where cells are smaller than a finger, the first tap aims and the second plays
 - Drawing and alias games: the drawing page and its colours sit beside each other on a lying phone and a wide screen, the way on («Готово», «Далі») stays in reach, low-poly cards
