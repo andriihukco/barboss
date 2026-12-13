@@ -59,18 +59,6 @@
 @keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
 @keyframes tile-wait { 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .mode { transition: none; } .tile, .tile * { animation: none !important; transition: none !important; } }
-
-/* The settings of a game before it starts: one row for each, the chosen value filled and ticked. */
-.setting { display: grid; gap: 4px; }
-.setting > b { font-size: 13px; font-weight: 800; }
-.setting > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.setting button { flex: 1 1 auto; min-height: 44px; padding: 6px 12px; border: 2px solid rgba(242, 217, 168, 0.4); border-radius: 10px; background: transparent; color: var(--color-cream); font: inherit; font-weight: 800; cursor: pointer; }
-.setting button:hover { border-color: var(--color-cream); }
-.setting button:active { transform: translateY(1px); }
-.setting button:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
-.setting button[aria-checked='true'] { border-color: var(--color-gold); background: var(--color-gold); color: var(--color-wood); }
-.setting button[aria-checked='true']::before { content: '✓ '; }
-
 /* The picture on a tile: the game's own board, nothing to press. */
 .shot { position: relative; width: 100%; height: 112px; overflow: hidden; border-radius: 8px; background: rgba(15, 8, 5, 0.55); pointer-events: none; }
 .shot > .bp, .shot > .board-fit { position: absolute; inset: 5px; width: auto; height: auto; }

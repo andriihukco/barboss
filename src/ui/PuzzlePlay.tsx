@@ -3,6 +3,7 @@ import { PUZZLES, puzzleOpts, type PuzzleGame } from '../game/puzzles';
 import { puzzle, type PuzzleState } from '../net/puzzle';
 import Company from './Company';
 import { GameScreen, Leaders } from './GameScreen';
+import { GameSettings } from './GameSettings';
 import { outcome } from './sound';
 import './games.css';
 import './party.css';
@@ -28,8 +29,7 @@ export function PuzzlePlay({ game, state: s, onStart, onMove, onClose, onMenu }:
         <p className="my-3 font-semibold" role="status">{s.lost ? 'Немає зв’язку. Спробуйте ще раз'
           : end ? [s.view?.say, end.score > 1 ? `Очки: ${end.score.toLocaleString('uk-UA')}` : '', end.saved ? '' : 'Результат не збережено'].filter(Boolean).join('. ')
             : `${info.help}. Мета: ${info.goal}.`}</p>
-        <div className="party-settings mb-3 text-left" style={{ color: 'var(--color-wood)' }}>{info.settings.map((o) => (
-          <fieldset key={o.id} className="setting"><legend>{o.title}</legend><div role="radiogroup" aria-label={o.title}>{o.values.map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={v === opts[o.id]} onClick={() => setOpts({ ...opts, [o.id]: v })}>{label}</button>)}</div></fieldset>))}</div>
+        <div className="mb-3 text-left" style={{ color: 'var(--color-wood)' }}><GameSettings settings={info.settings} value={opts} onChange={(id, v) => setOpts((o) => ({ ...o, [id]: v }))} /></div>
         <button className="btn btn-primary mb-2 w-full" autoFocus disabled={s.sending} onClick={() => onStart(opts)}>{s.sending ? 'Готуємо' : end ? 'Ще раз' : 'Грати'}</button>
         {end && <button className="btn btn-ghost mb-2 w-full" onClick={() => setLook(true)}>Подивитися поле</button>}
         {onMenu && <button className="btn btn-ghost mb-4 w-full" onClick={onMenu}>Обрати іншу гру</button>}

@@ -1,11 +1,13 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { MACHINES, type Input, type Shape } from '../game/arcade';
-import type { SoloGame } from '../game/games';
+import { ARCADE_SETTINGS, type SoloGame } from '../game/games';
 import { rpc } from '../net/api';
 import type { Profile } from '../net/store';
 import { useTable } from './canvas';
 import { DiceTable } from './DiceTable';
 import { GameScreen, Leaders } from './GameScreen';
+import { GameSettings } from './GameSettings';
+import { loadPrefs, savePrefs } from './gamePrefs';
 import { clack, outcome } from './sound';
 import { GameContext } from './gameLink';
 import { Seat, Seats } from './Seat';
@@ -35,7 +37,7 @@ const HINT = { catch: 'Ведіть кошик пальцем', snake: 'Пров
 const SOUND = { bump: [0.9, 1200], hit: [0.6, 1800], kick: [0.8, 320] } as const;
 /** The machines are played alone, for a place on the board of records. The server times each game and pays the prize. */
 export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onPrize: (sum: number) => void; onClose: () => void; /** Lets the player choose another game, on the same machine. */ onMenu?: () => void }) {
-  const machine = useRef<ReturnType<(typeof MACHINES)[typeof kind]> | null>(null), made = useRef<Shape | null>(null), [shape, setShape] = useState<Shape>('tall'), [on, setOn] = useState(false), [busy, setBusy] = useState(false), [end, setEnd] = useState<{ score: number; prize: number; saved: boolean } | null>(null), [score, setScore] = useState(0), [fresh, setFresh] = useState(0);
+  const machine = useRef<ReturnType<(typeof MACHINES)[typeof kind]> | null>(null), made = useRef<Shape | null>(null), [shape, setShape] = useState<Shape>('tall'), [on, setOn] = useState(false), [busy, setBusy] = useState(false), [end, setEnd] = useState<{ score: number; prize: number; saved: boolean } | null>(null), [score, setScore] = useState(0), [fresh, setFresh] = useState(0), [prefs, setPrefs] = useState(() => loadPrefs(kind, ARCADE_SETTINGS));
   const input = useRef<Input>({ x: 0, y: 0, pointer: null, press: false, left: false, right: false }), run = useRef<string | null>(null), fingers = useRef(new Map<number, 'left' | 'right'>()), swipe = useRef<[number, number] | null>(null), fit = useRef<HTMLDivElement>(null);
   // Standing still, the screen has the shape of the room it is in; a game that has begun keeps its own.
   if (!machine.current || (!on && made.current !== shape)) { machine.current = MACHINES[kind](shape); made.current = shape; }
@@ -63,7 +65,7 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
   const { ref, at } = useTable(m.w, m.h, {}, (c, _v, dt) => {
     const g = machine.current!;
     c.save(); c.beginPath(); c.roundRect(0, 0, g.w, g.h, g.w * 0.03); c.clip();
-    if (on && !paused.current && !g.over) { over.current = false; g.update(dt, input.current); if (g.sound) { const [force, pitch] = SOUND[g.sound]; clack(force, pitch); g.sound = null; } if (g.score !== score) setScore(g.score); }
+    if (on && !paused.current && !g.over) { over.current = false; g.update(dt, input.current); if (g.sound) { const [force, pitch] = SOUND[g.sound]; if (prefs.sound !== 'off') clack(force, pitch); g.sound = null; } if (g.score !== score) setScore(g.score); }
     g.draw(c); c.restore();
     if (on && g.over && !over.current) { over.current = true; void finish(); }
   });
@@ -109,6 +111,7 @@ export function Arcade({ kind, onPrize, onClose, onMenu }: { kind: SoloGame; onP
       {!on && <div className="game-over sheet"><div className="panel">
         <h2 className="text-2xl font-black">{end ? `Рахунок ${end.score.toLocaleString('uk-UA')}` : m.title}</h2>
         <p className="my-2 font-semibold">{end ? (end.saved ? 'Результат збережено в таблиці' : 'Результат не збережено. Немає зв’язку') : `${m.help}.`}</p>
+        <div className="mb-3 text-left"><GameSettings settings={ARCADE_SETTINGS} value={prefs} onChange={(id, v) => setPrefs((o) => { const next = { ...o, [id]: v }; savePrefs(kind, next); return next; })} /></div>
         <button className="btn btn-primary mb-2 w-full" disabled={busy} autoFocus onClick={() => void start()}>{busy ? 'Запускаємо…' : end ? 'Ще раз' : 'Грати'}</button>
         {onMenu && <button className="btn btn-ghost mb-2 w-full" onClick={onMenu}>Обрати іншу гру</button>}
         <details className="leaders-fold min-[1000px]:hidden"><summary>Рекорди</summary><Leaders game={kind} fresh={fresh} /></details>

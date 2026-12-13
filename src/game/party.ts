@@ -1,5 +1,5 @@
 import type { Reward } from './content';
-import type { Setting } from './games';
+import { pickSettings, type Setting } from './games';
 
 /** Games for a company at one table. The server keeps each table; these are the rules both sides share. */
 export type PartyGame = 'durak' | 'words' | 'phone' | 'codes' | 'quiz' | 'cities' | 'spy' | 'hang' | 'who' | 'jest' | 'bluff' | 'shed';
@@ -25,8 +25,7 @@ export const PARTY: Record<PartyGame, PartyInfo> = {
 };
 /** Only the values a game offers; anything else falls back to the default. */
 export function partyOpts(game: PartyGame, raw: unknown): Record<string, string> {
-  const given = typeof raw === 'object' && raw ? raw as Record<string, unknown> : {};
-  return Object.fromEntries((PARTY[game].settings ?? []).map((s) => [s.id, s.values.some(([v]) => v === given[s.id]) ? String(given[s.id]) : s.values[0][0]]));
+  return pickSettings(PARTY[game].settings ?? [], raw);
 }
 export const isParty = (g: unknown): g is PartyGame => typeof g === 'string' && Object.hasOwn(PARTY, g);
 

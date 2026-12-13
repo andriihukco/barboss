@@ -7,6 +7,7 @@ import { npcMove, winner, type Cell } from '../game/logic';
 import { pcShot, rack, shoot, type PoolState, type Shot } from '../game/pool';
 import { Four, TicTacToe } from './Boards';
 import { GameEnd, GameScreen, Leaders } from './GameScreen';
+import { GameSettings } from './GameSettings';
 import { Hockey } from './Hockey';
 import { LaunchFrame, Launcher } from './Launcher';
 import { Pool } from './Pool';
@@ -29,13 +30,8 @@ function Mode({ tone, title, note, disabled, onGo, focus }: { tone: keyof typeof
 /** The choices of a game, made before anybody is called. */
 function Settings({ game }: { game: TableKind }) {
   const [opts, setOpts] = useState(() => settingsOf(game, match.wanted(game)));
-  const pick = (id: string, v: string) => { const next = { ...opts, [id]: v }; setOpts(next); match.choose(game, next); };
-  return <>{MATCHES[game].settings?.map((s) => (
-    <div key={s.id} className="setting" role="radiogroup" aria-label={s.title}>
-      <b>{s.title}</b>
-      <div>{s.values.map(([v, label]) => <button key={v} role="radio" aria-checked={opts[s.id] === v} onClick={() => pick(s.id, v)}>{label}</button>)}</div>
-    </div>
-  ))}</>;
+  const pick = (id: string, v: string) => setOpts((o) => { const next = { ...o, [id]: v }; match.choose(game, next); return next; });
+  return <GameSettings tone="dark" settings={MATCHES[game].settings ?? []} value={opts} onChange={pick} />;
 }
 
 /** What to do at a table game: call guests from the hall, send a link to a friend, or play the computer. */
