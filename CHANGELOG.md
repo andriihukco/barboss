@@ -2,6 +2,11 @@
 
 Versions follow SemVer. Entries come from `docs/releases/NEXT_RELEASE.md` via `/cut-release`.
 
+## v1.9.1 - 2026-12-15
+
+### [FIX]
+- На титульному екрані більше немає порожнього рекламного щита на стіні
+
 ## v1.9.0 - 2026-12-15
 
 ### [UI]
