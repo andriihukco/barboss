@@ -123,7 +123,7 @@ export class Room {
       for (const [fx, fy, fz, fyaw] of [[x, y, z, yaw] as const, ...(s.also ?? [])]) {
         // A column carries the picture round it: a sector of a cylinder as wide as the place.
         const geo = s.wrap ? new THREE.CylinderGeometry(s.wrap, s.wrap, h, 14, 1, true, -w / s.wrap / 2, w / s.wrap) : new THREE.PlaneGeometry(w, h), m = new THREE.Mesh(geo, mat);
-        m.position.set(fx, fy, fz); m.rotation.y = fyaw; m.userData.slot = s.id; this.adMeshes.push(m); faces.push(m);
+        m.position.set(fx, fy, fz); m.rotation.y = fyaw; m.userData.slot = s.id; m.visible = s.id === SCREEN_SLOT; this.adMeshes.push(m); faces.push(m); // the title screen comes first and has no boards: see setAdsVisible
         if (s.id !== SCREEN_SLOT && !s.street) { const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.05), new THREE.MeshLambertMaterial({ color: '#4a3020' })); f.position.z = -0.035; m.add(f); }
         (s.id === 6 ? this.wall : this.root).add(m);
       }
