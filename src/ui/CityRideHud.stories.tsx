@@ -39,6 +39,12 @@ export const TileFailed: Story = { args: { failedTiles: [[14, 23]] } };
 /** Rider hit the city boundary: «Межа міста» chip for 1.5 s. */
 export const Boundary: Story = { args: { atBoundary: true } };
 
+/** A boost works: a chip with its name, the seconds left and a bar that runs out. */
+export const Boost: Story = { args: { boosts: [{ kind: 'turbo', left: 4_000 }] } };
+
+/** All four at once, on a phone's width. */
+export const AllBoosts: Story = { args: { boosts: [{ kind: 'turbo', left: 4_000 }, { kind: 'fly', left: 7_000 }, { kind: 'giant', left: 2_000 }, { kind: 'ghost', left: 900 }] } };
+
 /** Touch device: the joystick is visible in the bottom-left corner. */
 export const TouchStick: Story = { args: { touch: true } };
 
