@@ -22,18 +22,16 @@ export const span = (s: Step): [number, number] => [NAMES.indexOf(s) ? STEPS[NAM
 const TIPS = ['Натисни на барну стійку, щоб замовити коктейль', 'Коли гостей більшає, зала росте', 'План зали висить біля дверей', 'Підійди до мікрофона, щоб заспівати', 'Помий склянки, якщо потрібні гривні', 'Біля входу стоять велосипеди: бери будь-який'];
 let timer = 0, frame = 0, now: Step = 'door', moved = 0;
 
-const fills = () => document.querySelectorAll<HTMLElement>('#poster .fill');
-/** How full the bar looks at this moment, in the middle of a transition too. */
-const seen = (): number => { const f = document.querySelector('#bar .fill'); return f ? new DOMMatrixReadOnly(getComputedStyle(f).transform).a : 0; };
-/** The bar grows to the right; the beer rises in the mug. */
-const at = (f: HTMLElement, n: number) => (f.dataset.up === undefined ? `scaleX(${n})` : `translateY(${((1 - n) * 42).toFixed(2)}px)`);
-/** Brings the bar (and the beer in the mug) quickly to `near`, then lets it creep to `to` for `seconds`; it never goes back. */
+const fill = () => document.querySelector<HTMLElement>('#bar .fill');
+/** How full the glass looks at this moment, in the middle of an animation too. The beer is as wide as the glass and slides in from the left. */
+const seen = (): number => { const f = fill(), w = f?.offsetWidth; return f && w ? 1 + new DOMMatrixReadOnly(getComputedStyle(f).transform).e / w : 0; };
+const at = (n: number) => `translateX(${((n - 1) * 100).toFixed(2)}%)`;
+/** Brings the bar quickly to `near`, then lets it creep to `to` for `seconds`; it never goes back. */
 function move(near: number, to: number, seconds: number): void {
   const from = seen(), a = Math.max(from, near), b = Math.max(a, to), hop = 0.3;
-  for (const f of fills()) {
-    const run = f.animate([{ transform: at(f, from), easing: 'ease-out' }, { transform: at(f, a), offset: hop / (hop + seconds), easing: 'cubic-bezier(.2,.6,.35,1)' }, { transform: at(f, b) }], { duration: (hop + seconds) * 1000, fill: 'forwards' });
-    for (const old of f.getAnimations()) if (old !== run) old.cancel();
-  }
+  const f = fill(); if (!f) return;
+  const run = f.animate([{ transform: at(from), easing: 'ease-out' }, { transform: at(a), offset: hop / (hop + seconds), easing: 'cubic-bezier(.2,.6,.35,1)' }, { transform: at(b) }], { duration: (hop + seconds) * 1000, fill: 'forwards' });
+  for (const old of f.getAnimations()) if (old !== run) old.cancel();
 }
 /** The number follows the bar, so the two never disagree. */
 function count(): void {
@@ -41,6 +39,18 @@ function count(): void {
   if (pct && pct.textContent !== `${n}%`) { pct.textContent = `${n}%`; bar?.setAttribute('aria-valuenow', String(n)); }
   if (root()) frame = requestAnimationFrame(count);
 }
+/** The busy bar behind the card, filmed in the game (scripts/loading-loop.mjs). A film keeps moving while the page builds the scene; a slow or metered network and reduced motion keep the still picture. */
+function film(): void {
+  const scene = document.querySelector('#poster .scene'), net = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (!scene || matchMedia('(prefers-reduced-motion: reduce)').matches || net?.saveData || /2g|3g/.test(net?.effectiveType ?? '')) return;
+  const v = document.createElement('video');
+  v.muted = v.loop = v.playsInline = true; v.setAttribute('aria-hidden', 'true'); v.disablePictureInPicture = true;
+  v.addEventListener('playing', () => v.classList.add('on'), { once: true });
+  v.src = matchMedia('(max-aspect-ratio: 4/5)').matches ? '/loading-tall.mp4' : '/loading-wide.mp4';
+  scene.append(v); void v.play().catch(() => v.remove()); // a phone that saves its battery may refuse
+}
+/** Lets go of the film's decoder: the game needs the memory. */
+const cut = () => { const v = document.querySelector<HTMLVideoElement>('#poster video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } };
 const stop = () => { clearInterval(timer); cancelAnimationFrame(frame); };
 
 export const loading = {
@@ -50,7 +60,7 @@ export const loading = {
     el.dataset.state = 'load';
     let i = Math.floor(Math.random() * TIPS.length);
     const next = () => { if (tip) { tip.textContent = TIPS[i++ % TIPS.length]; tip.style.animation = 'none'; void tip.offsetWidth; tip.style.animation = ''; } };
-    next(); timer = window.setInterval(next, 3600); count();
+    next(); timer = window.setInterval(next, 3600); count(); film();
   },
   /** A new step begins: its line is shown and the bar creeps towards its end. Steps never go back. */
   step(s: Step): void {
@@ -73,6 +83,6 @@ export const loading = {
     const el = root();
     if (!el) return;
     move(1, 1, 0); clearInterval(timer);
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); stop(); }, 450); }, 260);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => { cut(); el.remove(); stop(); }, 450); }, 260);
   },
 };
