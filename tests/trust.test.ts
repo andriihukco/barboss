@@ -165,7 +165,9 @@ test('arm wrestling is counted by the server, a quick draw is timed by it', asyn
     say({ start: true, game: 'quick' }); say({ go: true });
     say({ tap: true }); // before the cherry: too early
     assert.equal((await round()).mine, 9999);
-    say({ go: true }); await next((g) => g.phase === 'cue'); say({ tap: true });
+    say({ go: true }); await next((g) => g.phase === 'cue');
+    await new Promise((r) => setTimeout(r, 10)); // a press in the same millisecond as the cue would be timed as 0
+    say({ tap: true });
     const timed = (await round()).mine;
     assert.ok(timed > 0 && timed < 5000, `a press after the cue is timed by the server: ${timed}`);
     assert.equal(wins.length, 1);

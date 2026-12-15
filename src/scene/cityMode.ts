@@ -6,7 +6,11 @@
  */
 import * as THREE from 'three';
 import { CityRide, type RideInput, type RideState } from './CityRide';
+import type { ActiveBoost, BoostKind } from '../game/cityBoosts';
 import { THEME } from '../game/theme';
+import type { Pack } from '../models/pack';
+import type { StreetLight } from './Stage';
+import { tier } from './quality';
 
 export type { RideInput, RideState };
 
@@ -17,19 +21,23 @@ export class CityMode {
   /** The player's holder group, reparented into this scene while city is active. */
   private _heroHolder: THREE.Group | null = null;
 
+  /** The bar's own sky; its material belongs to the bar. */
+  private sky: THREE.Mesh | null = null;
+
   private _onExit?: () => void;
   private _onState?: (s: RideState) => void;
   private _onBoundary?: () => void;
 
-  constructor(aspect: number) {
+  constructor(aspect: number, light?: StreetLight, pack?: Pack) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#b8d4e8');
-    this.scene.fog = new THREE.Fog('#b8d4e8', 80, 500); // visible up to 500 m
+    this.scene.fog = new THREE.Fog('#b8d4e8', 30, 260); // the haze over the bar's street, opened up for a city
 
-    this.cam = new THREE.PerspectiveCamera(70, aspect, 0.1, 800); // far matches fog
+    this.cam = new THREE.PerspectiveCamera(54, aspect, 0.25, 600); // the bar's lens
 
-    this.ride = new CityRide({ winter: THEME.christmas });
+    this.ride = new CityRide({ winter: THEME.christmas, pack, high: tier() === 'high' });
     this.scene.add(this.ride.root);
+    if (light) this.setLight(light);
 
     this.ride.onState((s) => this._onState?.(s));
     this.ride.onBoundary(() => this._onBoundary?.());
@@ -39,16 +47,23 @@ export class CityMode {
   update(dt: number, input: RideInput): void {
     this.ride.update(dt, input);
     this.ride.updateCamera(this.cam, dt);
+    this.sky?.position.copy(this.cam.position);
+  }
+
+  /** The same hour and the same sky as over the bar's street, so riding out does not change the world. */
+  setLight(l: StreetLight): void {
+    (this.scene.background as THREE.Color).copy(l.haze); (this.scene.fog as THREE.Fog).color.copy(l.haze);
+    this.ride.setLight(l, tier() === 'high');
+    if (!this.sky) { this.sky = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 14), l.dome); this.sky.renderOrder = -1; this.scene.add(this.sky); }
   }
 
   /** Draw the city using the Engine's shared renderer (never creates its own).
-   *  Disables tone mapping for the duration: the city uses vertex colours with
-   *  Lambert shading and does not need HDR compression. */
+   *  Tone mapping stays on, as for the bar: without it the same colours look flat and dark. */
   render(renderer: THREE.WebGLRenderer): void {
-    const savedToneMapping = renderer.toneMapping;
-    renderer.toneMapping = THREE.NoToneMapping;
+    this.ride.placeRider();
+    // The sun's shadows follow the rider; the map is drawn again only when they have moved.
+    if (this.ride.shadowMoved()) renderer.shadowMap.needsUpdate = true;
     renderer.render(this.scene, this.cam);
-    renderer.toneMapping = savedToneMapping;
   }
 
   resize(w: number, h: number): void {
@@ -97,6 +112,7 @@ export class CityMode {
 
   onExit(cb: () => void): void { this._onExit = cb; }
   onState(cb: (s: RideState) => void): void { this._onState = cb; }
+  onBoost(cb: (active: ActiveBoost[], taken: BoostKind | null) => void): void { this.ride.onBoost(cb); }
   onBoundary(cb: () => void): void { this._onBoundary = cb; }
 
   get rideState(): RideState {
@@ -110,6 +126,7 @@ export class CityMode {
   /** Free all GPU resources. */
   dispose(): void {
     this.ride.dispose();
+    this.sky?.geometry.dispose();
     this.scene.clear();
   }
 }

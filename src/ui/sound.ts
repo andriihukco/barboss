@@ -354,6 +354,18 @@ export function cityBoundary(): void {
   pluck(880, t, 0.08, 0.6, fx);
   pluck(440, t + 0.1, 0.08, 0.8, fx);
 }
+/** A boost is taken on the city ride: three quick rising notes. Visual twin: the spot turns grey, a ring under the rider, a chip with the time. */
+export function cityBoost(): void {
+  if (!ctx) return;
+  const t = ctx.currentTime, fx = channel('fx');
+  pluck(523, t, 0.08, 0.5, fx); pluck(784, t + 0.07, 0.08, 0.5, fx); pluck(1047, t + 0.14, 0.09, 0.9, fx);
+}
+/** A boost is over: one soft falling pair. Visual twin: its chip and the ring go. */
+export function cityBoostEnd(): void {
+  if (!ctx) return;
+  const t = ctx.currentTime, fx = channel('fx');
+  pluck(659, t, 0.05, 0.5, fx); pluck(494, t + 0.09, 0.05, 0.7, fx);
+}
 /** A tile failed to load: one low soft note. Visual twin: «Немає зв'язку» chip. */
 export function cityFail(): void {
   if (!ctx) return;

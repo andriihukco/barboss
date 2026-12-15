@@ -434,15 +434,17 @@ test('somebody in a raid cannot make a team or queue', () => {
 
 // ---- R7: bodies against bodies ----
 
-/** Two bodies in one raid, `d` metres apart on open floor: in two teams, or in one. */
+/** Two bodies in one raid, `d` metres apart on open floor: in two teams, or in one. The arena is drawn at random, and now and then its start has no open line of that length: then another one is taken. */
 function duel(sameTeam = false, d = 4) {
+  for (let tries = 30; ; tries--) { const made = arena(sameTeam, d); if (made.yaw !== undefined || !tries) { assert.notEqual(made.yaw, undefined, 'no open line at the start'); return made; } }
+}
+function arena(sameTeam: boolean, d: number) {
   const b = bar(), a = b.person('a'), c = b.person('c');
   b.halls.startRaid(sameTeam ? [[a.m, c.m]] : [[a.m], [c.m]], b.now());
   const run = b.halls.raids.get(a.m.hall)!, game = run.game!, seed = run.seed, A = game.seats.get('a')!, C = game.seats.get('c')!;
   game.monsters.clear();
   const from = a.m.raid!.start;
   const yaw = Array.from({ length: 16 }, (_, k) => (k * Math.PI) / 8).find((y) => clear(seed, from, { x: from.x + Math.sin(y) * (d + 0.5), z: from.z + Math.cos(y) * (d + 0.5) }) && !raidBlocked(seed, from.x + Math.sin(y) * d, from.z + Math.cos(y) * d, 0.4))!;
-  assert.notEqual(yaw, undefined, 'no open line at the start');
   a.m.raid!.last = { x: from.x, z: from.z, at: b.now() };
   c.m.raid!.last = { x: from.x + Math.sin(yaw) * d, z: from.z + Math.cos(yaw) * d, at: b.now() };
   return { b, a, c, game, A, C, yaw, from };

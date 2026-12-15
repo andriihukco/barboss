@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { ALL_FLOORS, navForFloor } from '../game/interior';
 import type { Pack } from '../models/pack';
 import type { Seat } from '../game/layout';
-import { RIDE, RUN, WALK } from './constants';
+import { RUN, WALK } from './constants';
 import { Sim } from './Sim';
 import { isSmoking } from './smoke';
 import { heldThing, sameGlass } from './held';
@@ -45,9 +45,9 @@ export function syncRemote(remotes: Map<string, Remote>, s: PlayerState, env: En
   if (key === r.last) return;
   r.last = key;
   const sim = r.sim, gap = Math.hypot(s.x - sim.pos.x, s.z - sim.pos.z), far = Math.hypot(s.tx - sim.pos.x, s.tz - sim.pos.z);
-  const rides = !!env.bikes.of(s.id);
+  const rides = env.bikes.of(s.id);
   if (gap > (rides ? 9 : 4)) sim.place(s);
-  sim.speed = rides ? RIDE * (gap > 3 ? 1.3 : 1) : far > 3.5 || gap > 1 ? RUN : WALK;
+  sim.speed = rides ? rides.v.top * (gap > 3 ? 1.3 : 1) : far > 3.5 || gap > 1 ? RUN : WALK;
   const act = () => {
     sim.yaw = s.yaw;
     if (s.h) sim.sit({ x: s.tx, z: s.tz, yaw: s.yaw, h: s.h, kind: 'bar', stage: 0 } satisfies Seat);

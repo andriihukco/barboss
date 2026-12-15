@@ -64,13 +64,15 @@ function wallHit(t: THREE.Vector3, d: THREE.Vector3, wall: { x: number; z: numbe
 /** The lens keeps this far from any wall indoors upstairs and downstairs. */
 const CLEAR = 0.22;
 
+/** What lights the street: the sun's direction, colour and strength, the sky's top and its haze, and the tint of the walls at this hour. */
+export interface StreetLight { sun: THREE.Vector3; sunColor: THREE.Color; sunPower: number; sky: THREE.Color; haze: THREE.Color; walls: THREE.Color; /** The sky itself, to hang over another place. */ dome: THREE.Material }
 /** Light follows the real sky over Kyiv. The camera lives where people live: inside the hall or out on the street. */
 export class Stage {
   readonly camera = new THREE.PerspectiveCamera(54, 1, 0.08, 140);
   readonly room: Room;
   readonly street: Street;
   private sun = new THREE.DirectionalLight('#fff', 1);
-  private lamps: THREE.PointLight[] = [];
+  readonly lamps: THREE.PointLight[] = [];
   private outLamp = new THREE.PointLight('#ffc67a', 0, 11, 1.5);
   private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private fog = new THREE.Fog('#000', 24, 62);
@@ -161,6 +163,11 @@ export class Stage {
     this.light();
   }
 
+  /** The light over the bar's street right now, for the city ride: the same hour, the same sky. */
+  get outside(): StreetLight {
+    const u = this.sky.material.uniforms;
+    return { sun: this.sun.position.clone().normalize(), sunColor: this.sun.color, sunPower: this.sun.intensity, sky: u.top.value, haze: u.low.value, walls: streetMaterial.color, dome: this.sky.material };
+  }
   /** Shows the light of another moment, so many milliseconds from now. */
   setTime(shift: number): void { this.shift = shift; this.light(); }
   private light(): void {
