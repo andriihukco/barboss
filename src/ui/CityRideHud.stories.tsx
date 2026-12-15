@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { CityRideHud } from './CityRideHud';
+import type { RideView } from '../scene/CityRide';
 
 const no = () => undefined;
+const view: RideView = { x: 40, z: 7, yaw: -0.7, speed: 12, charge: 0.7, cool: 0, dash: false, intro: false, kmh: 110 };
 
 const meta = {
   title: 'Місто/CityRideHud',
@@ -18,6 +20,10 @@ const meta = {
     failedTiles: [],
     atBoundary: false,
     touch: false,
+    ride: () => view,
+    onGoal: no,
+    onDash: no,
+    onSkip: no,
     onExit: no,
     onRetry: no,
     onStick: no,
@@ -27,11 +33,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Riding normally: attribution chip and exit button visible. */
+/** Riding: map, speed, speed-up button, exit, attribution. Outside the game the map has no data, so it offers to try again. */
 export const Default: Story = {};
 
-/** Tiles are loading: «Завантажуємо місто…» chip at the top. */
-export const Loading: Story = { args: { loading: true } };
+/** The way in: the name of the city while its streets load, and a way to skip. */
+export const Loading: Story = { args: { loading: true, ride: () => ({ ...view, intro: true }) } };
 
 /** A tile failed to fetch: «Немає зв'язку. Повторити» chip. */
 export const TileFailed: Story = { args: { failedTiles: [[14, 23]] } };
@@ -40,7 +46,7 @@ export const TileFailed: Story = { args: { failedTiles: [[14, 23]] } };
 export const Boundary: Story = { args: { atBoundary: true } };
 
 /** A boost works: a chip with its name, the seconds left and a bar that runs out. */
-export const Boost: Story = { args: { boosts: [{ kind: 'turbo', left: 4_000 }] } };
+export const Boost: Story = { args: { boosts: [{ kind: 'turbo', left: 4_000 }], ride: () => ({ ...view, speed: 60 }) } };
 
 /** All four at once, on a phone's width. */
 export const AllBoosts: Story = { args: { boosts: [{ kind: 'turbo', left: 4_000 }, { kind: 'fly', left: 7_000 }, { kind: 'giant', left: 2_000 }, { kind: 'ghost', left: 900 }] } };
@@ -48,7 +54,7 @@ export const AllBoosts: Story = { args: { boosts: [{ kind: 'turbo', left: 4_000 
 /** Touch device: the joystick is visible in the bottom-left corner. */
 export const TouchStick: Story = { args: { touch: true } };
 
-// no Hover: chips and button accept keyboard focus but have no hover-only visual state beyond the cursor change.
-// no Active: the exit button's pressed state is a browser default and not a custom state.
+// no Hover: the buttons only get lighter under the mouse; see CityNav and CityDash.
+// no Active: the speed-up's pressed state is in CityDash.
 // no Error: tile-failed and load-timeout cover all failure modes.
 // no Empty: attribution and exit button are always present; there is no empty layout.

@@ -12,7 +12,7 @@ let playerMapCache: { at: number; map: PlayerMap } | null = null;
 import { CITY_FORM, cityUk } from '../src/models/profile';
 import * as lib from './library';
 import { classify } from './source';
-import { fetchTile, cleanOsmCache, DEFAULT_CITY } from './osm';
+import { fetchCityMap, fetchTile, cleanOsmCache, DEFAULT_CITY } from './osm';
 
 /** A Christmas song ordered like a hit (numbers 101 and up): the same price, the same queue. */
 import { Halls, clothe, type Member } from './halls';
@@ -887,7 +887,8 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
         }
         // OSM tile: GET /api/osm/:z/:x
         // City comes from the player's profile row; it is never trusted from the URL.
-        const osmMatch = req.method === 'GET' ? /^\/api\/osm\/(-?\d+)\/(-?\d+)$/.exec(path) : null;
+        // Whole city for the navigator: GET /api/osm/map
+        const osmMatch = req.method === 'GET' ? /^\/api\/osm\/(?:map|(-?\d+)\/(-?\d+))$/.exec(path) : null;
         if (osmMatch) {
           const me = await who(req);
           if (!me?.uid) throw new Refuse(401, 'no_auth');
@@ -895,9 +896,10 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
           const { rows: pr } = await db.query('select city from public.profiles where user_id = $1', [me.uid]);
           const rawCity = String(pr[0]?.city ?? '');
           const city = cityUk(rawCity) || DEFAULT_CITY;
-          const buf = await fetchTile(city, tileZ, tileX);
+          const whole = osmMatch[1] === undefined, buf = whole ? await fetchCityMap(city) : await fetchTile(city, tileZ, tileX);
           if (!buf) throw new Refuse(404, 'tile_not_found');
           res.setHeader('content-type', 'application/octet-stream');
+          if (whole) res.setHeader('content-encoding', 'gzip');
           res.setHeader('cache-control', 'private, max-age=3600, stale-while-revalidate=86400');
           res.setHeader('x-content-type-options', 'nosniff');
           res.end(buf);

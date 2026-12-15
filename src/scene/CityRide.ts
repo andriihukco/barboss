@@ -16,7 +16,8 @@ import { type OsmTile, TILE_SIZE_M, RIDE_RADIUS_M } from '../game/osmTile';
 import { buildTileMesh, disposeTile, type TileSolid } from './cityTile';
 import { CitySolids } from '../game/citySolids';
 import { loadTile, tilePosition } from './cityTiles';
-import { RIDE } from './constants';
+import { CityFlames } from './cityFlames';
+import { Dash, DRIVES, pace, topSpeed, turnRate, UNSEEN, type Drive } from '../game/cityDrive';
 import { color } from '../ui/tokens';
 import type { StreetLight } from './Stage';
 import type { Pack } from '../models/pack';
@@ -31,18 +32,24 @@ const _at = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 
 // ---- physics constants -----------------------------------------------------
-const ACCEL_TAU     = 0.25;   // s — speed smoothing time constant
 const TURN_TAU      = 0.12;   // s — steering smoothing time constant
-const MAX_TURN_RATE = 2.2;    // rad/s at full stick
+/** How far ahead, in seconds of riding, the city is loaded, and how near the rider may come to a part that is not there yet. */
+const AHEAD_S = 4, AHEAD_MAX = 250, BLIND = 70;
+/** Losing this much speed at once (m/s) is a crash: a thud and a jolt. */
+const CRASH = 5;
 
 // ---- camera -----------------------------------------------------------------
 /** The same view as on the bar's street (Stage.ts): the lens looks level at the rider's shoulders, so the street fills the picture and not the asphalt. */
 const CAM_BACK = 4.5;  // m behind rider
 const CAM_UP   = 2.45; // m above ground
 const CAM_LOOK = 1.5;  // m above ground, the point it looks at
-/** What the boosts do: how much faster, how big, how high over the street or the next roof, and how far ahead roofs are looked for. */
-const TURBO = 2.3, FLY_SPEED = 1.7, GIANT = 2.4, FLY_LOW = 9, FLY_OVER = 2.5, LOOK_AHEAD = [0, 5, 10, 16, 22, 30], FALL = 16;
+/** What the boosts do: how big, how high over the street or the next roof, and how far ahead roofs are looked for. */
+const GIANT = 2.4, FLY_LOW = 9, FLY_OVER = 2.5, LOOK_AHEAD = [0, 5, 10, 16, 22, 30], FALL = 16;
 const CAM_TAU  = 0.14; // s — follow lag time constant
+/** The lens widens with speed, up to FOV_FAST at FAST m/s, and the bicycle draws away a little. */
+const FOV = 54, FOV_FAST = 76, FAST = 55, PULL = 1.6;
+/** The way in: from this far up and back, round and down behind the rider, in so many seconds; it starts when the houses are there, or after WAIT. */
+export const INTRO = { up: 95, back: 120, turn: 1.9, s: 3, wait: 3 };
 
 // ---- boundary ---------------------------------------------------------------
 const BOUNDARY_COOLDOWN_MS = 1_500;
@@ -59,7 +66,11 @@ export interface RideInput {
   forward: number;
   /** −1 (left) … 0 (straight) … +1 (right). */
   turn: number;
+  /** The speed-up button is held. */
+  dash?: boolean;
 }
+/** What the rider's instruments show, read every frame. */
+export interface RideView { x: number; z: number; yaw: number; speed: number; charge: number; cool: number; dash: boolean; intro: boolean; /** The vehicle's own top speed, km/h. */ kmh: number }
 
 export interface RideState {
   loading: boolean;
@@ -108,8 +119,15 @@ export class CityRide {
   private readonly groundMesh: THREE.Mesh;
   // Real hero (player Sim holder) — set by Engine when available
   private heroHolder: THREE.Group | null = null;
-  /** Full speed of what the player rides, m/s. */
-  top = RIDE;
+  /** How the thing the player rides goes, and how far behind them it ends. */
+  drive: Drive = DRIVES.bicycle; tail = 0.85;
+  readonly dash = new Dash();
+  private readonly flames: CityFlames;
+  private lensYaw = -0.726; private jolt = 0;
+  /** Seconds into the way in; null when it is over or was not asked for. `ready` is when the city was there. */
+  private intro: { t: number; ready: number | null } | null = null;
+  private _onDash?: (what: 'start' | 'empty') => void; private _onCrash?: (hard: number) => void;
+  private readonly goal: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
 
   // Tile streaming
   private readonly mgr: TileManager;
@@ -151,7 +169,11 @@ export class CityRide {
     this.props = new CityProps(opts.pack ?? null, opts.winter ?? false, opts.high ? PROP_REACH.high : PROP_REACH.low);
     this.houses = new CityHouses(opts.pack ?? null, opts.high ? HOUSE_REACH.high : HOUSE_REACH.low);
     this.boostView = new CityBoostView(opts.pack ?? null, opts.high ? 120 : 80, this.reducedMotion);
-    this.root.add(this.props.root, this.houses.root, this.boostView.root);
+    this.flames = new CityFlames(this.reducedMotion);
+    // The beam over the place the player set on the map.
+    this.goal = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 18, 1, true).translate(0, 30, 0), new THREE.MeshBasicMaterial({ color: color.gold, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.goal.visible = false;
+    this.root.add(this.props.root, this.houses.root, this.boostView.root, this.flames.root, this.goal);
 
     // ---- lighting -----------------------------------------------------------
     const hemi = this.hemi = new THREE.HemisphereLight(
@@ -253,7 +275,7 @@ export class CityRide {
   }
   /** Moves the sun along with the rider; true when the shadows have to be drawn again. */
   shadowMoved(): boolean {
-    if (Math.hypot(this.px - this.shadowAt.x, this.pz - this.shadowAt.z) < SHADOW_STEP && this.tilesSeen === this.tileGroups.size) return false;
+    if (Math.hypot(this.px - this.shadowAt.x, this.pz - this.shadowAt.z) < Math.max(SHADOW_STEP, Math.abs(this.speed) * 0.1) && this.tilesSeen === this.tileGroups.size) return false;
     this.tilesSeen = this.tileGroups.size;
     this.shadowAt.set(this.px, 0, this.pz); this.sun.target.position.copy(this.shadowAt); this.sun.position.copy(this.sunDir).multiplyScalar(130).add(this.shadowAt);
     return this.sun.castShadow;
@@ -281,15 +303,19 @@ export class CityRide {
       this.mgr.update(this._rtz(), this._rtx());
       return;
     }
+    if (this.intro) input = { forward: 0, turn: 0 };
 
-    // ---- smooth acceleration ------------------------------------------------
+    // ---- speed: the vehicle's own, times everything that works now -----------
     const now = this.clock(), on = (k: BoostKind) => this.boosts.on(k, now);
-    const targetSpeed = input.forward * this.top * (on('turbo') ? TURBO : 1) * (on('fly') ? FLY_SPEED : 1);
-    const aAlpha = 1 - Math.exp(-dt / ACCEL_TAU);
-    this.speed += (targetSpeed - this.speed) * aAlpha;
+    const did = this.dash.update(dt, !!input.dash && input.forward >= 0 && !this.intro); if (did) this._onDash?.(did);
+    let top = topSpeed(this.drive, { dash: this.dash.on, nitro: on('turbo'), fly: on('fly') });
+    // Never faster than the city loads: where the houses ahead are not known yet, the rider waits for them.
+    const sight = (d: number) => this.mgr.known(Math.floor((this.pz + Math.cos(this.yaw) * d) / TILE_SIZE_M), Math.floor((this.px + Math.sin(this.yaw) * d) / TILE_SIZE_M));
+    if (this.mgr.tiles.size && this.speed >= 0 && !(sight(0) && sight(BLIND))) top = Math.min(top, UNSEEN);
+    this.speed = pace(this.speed, this.dash.on ? 1 : input.forward, top, this.drive, dt, this.dash.on || on('turbo'));
 
     // ---- smooth steering (only while moving) --------------------------------
-    const targetTurn = Math.abs(this.speed) > 0.05 ? -input.turn * MAX_TURN_RATE : 0; // x east, z south: a positive yaw turns left, so D (turn +1) lowers it
+    const targetTurn = Math.abs(this.speed) > 0.05 ? -input.turn * turnRate(this.speed) * (this.speed < 0 ? -1 : 1) : 0; // x east, z south: a positive yaw turns left, so D (turn +1) lowers it
     const tAlpha = 1 - Math.exp(-dt / TURN_TAU);
     this.turnRate += (targetTurn - this.turnRate) * tAlpha;
     this.yaw += this.turnRate * dt;
@@ -303,7 +329,7 @@ export class CityRide {
     const to = ghost ? { x: this.px + sx, z: this.pz + sz } : this.solids.move({ x: this.px, z: this.pz }, sx, sz, this.py, posts);
     const nx = to.x, nz = to.z;
     // Against a wall the bicycle keeps only the speed it really has, and a little more to start again.
-    if (dt > 0) { const real = Math.hypot(nx - this.px, nz - this.pz) / dt + 0.6; this.speed = Math.max(-real, Math.min(real, this.speed)); }
+    if (dt > 0) { const real = Math.hypot(nx - this.px, nz - this.pz) / dt + 0.6; const was = Math.abs(this.speed); this.speed = Math.max(-real, Math.min(real, this.speed)); const lost = was - Math.abs(this.speed); if (lost > CRASH) { this.jolt = Math.min(1, lost / 20); this._onCrash?.(this.jolt); } }
 
     // ---- boundary clamp -----------------------------------------------------
     const dist2 = nx * nx + nz * nz;
@@ -340,8 +366,22 @@ export class CityRide {
     this.size = this.reducedMotion ? size : this.size + (size - this.size) * (1 - Math.exp(-dt / 0.15));
 
     this._syncRiderMesh();
-    this.mgr.update(this._rtz(), this._rtx());
+    this._load();
   }
+  /** The tiles round the rider, and round the place they reach in a few seconds. */
+  private _load(): void {
+    const d = Math.min(AHEAD_MAX, Math.max(0, this.speed) * AHEAD_S);
+    this.mgr.update(this._rtz(), this._rtx(), [Math.floor((this.pz + Math.cos(this.yaw) * d) / TILE_SIZE_M), Math.floor((this.px + Math.sin(this.yaw) * d) / TILE_SIZE_M)]);
+  }
+  /** Lets the camera come down over the city to the rider. Not with reduced motion: there it is a cut. */
+  startIntro(): void { if (!this.reducedMotion) this.intro = { t: 0, ready: null }; }
+  skipIntro(): void { this.intro = null; }
+  get view(): RideView { return { x: this.px, z: this.pz, yaw: this.yaw, speed: this.speed, charge: this.dash.charge, cool: this.dash.cool, dash: this.dash.on, intro: !!this.intro, kmh: this.drive.kmh }; }
+  onDash(cb: (what: 'start' | 'empty') => void): void { this._onDash = cb; }
+  /** `hard` is 0 … 1. */
+  onCrash(cb: (hard: number) => void): void { this._onCrash = cb; }
+  /** The beam over the place set on the map; null takes it away. */
+  setGoal(at: { x: number; z: number } | null): void { this.goal.visible = !!at; if (at) this.goal.position.set(at.x, 0, at.z); }
   /** Called when a boost is taken and every second while one works; an empty list when the last one ends. */
   onBoost(cb: (active: ActiveBoost[], taken: BoostKind | null) => void): void { this._onBoost = cb; }
 
@@ -351,22 +391,46 @@ export class CityRide {
    * with an exponential-lag smooth follow.
    */
   updateCamera(camera: THREE.Camera, dt: number): void {
-    // Closer when a house stands behind the rider, so the lens never looks from inside a wall; a ghost sees through them.
-    const far = CAM_BACK * (1 + (this.size - 1) * 0.75) * (this.py > 3 ? 1.35 : 1), up = this.py + CAM_UP * (1 + (this.size - 1) * 0.6);
+    // The lens swings round a little after the rider turns. Closer when a house stands behind them, so it never looks from inside a wall; a ghost sees through them.
+    const fast = this.reducedMotion ? 0 : Math.min(1, Math.abs(this.speed) / FAST), big = this.boosts.on('turbo', this.clock()) ? 1 : 0;
+    this.lensYaw += Math.atan2(Math.sin(this.yaw - this.lensYaw), Math.cos(this.yaw - this.lensYaw)) * (1 - Math.exp(-dt / 0.1));
+    const far = CAM_BACK * (1 + (this.size - 1) * 0.75) * (this.py > 3 ? 1.35 : 1) + fast * PULL, up = this.py + CAM_UP * (1 + (this.size - 1) * 0.6), sin = Math.sin(this.lensYaw), cos = Math.cos(this.lensYaw);
     let back = 1;
-    while (back < far && (this.boosts.on('ghost', this.clock()) || !this.solids.wall(this.px - Math.sin(this.yaw) * (back + 0.3), this.pz - Math.cos(this.yaw) * (back + 0.3), up - 1.8))) back += 0.25;
-    const targetX = this.px - Math.sin(this.yaw) * back;
-    const targetZ = this.pz - Math.cos(this.yaw) * back;
-    const alpha = 1 - Math.exp(-dt / CAM_TAU);
+    while (back < far && (this.boosts.on('ghost', this.clock()) || !this.solids.wall(this.px - sin * (back + 0.3), this.pz - cos * (back + 0.3), up - 1.8))) back += 0.25;
+    const targetX = this.px - sin * back;
+    const targetZ = this.pz - cos * back;
+    // At speed the lens keeps closer up, or the rider would leave it behind.
+    const tau = Math.min(CAM_TAU, 1.2 / Math.max(1, Math.abs(this.speed))), alpha = 1 - Math.exp(-dt / tau);
     this.camX += (targetX - this.camX) * alpha;
     this.camZ += (targetZ - this.camZ) * alpha;
     this.camY += (up - this.camY) * (1 - Math.exp(-dt / (CAM_TAU * 1.5)));
-    camera.position.set(this.camX, this.camY, this.camZ);
+    this.jolt = Math.max(0, this.jolt - dt * 2.5);
+    const shake = this.reducedMotion ? 0 : this.jolt * this.jolt * 0.35 + big * fast * 0.018, t = this.clock() / 1000;
+    camera.position.set(this.camX + Math.sin(t * 61) * shake, this.camY + Math.sin(t * 73) * shake, this.camZ + Math.cos(t * 57) * shake);
     _camTarget.set(this.px, this.camY - CAM_UP + CAM_LOOK, this.pz);
     camera.lookAt(_camTarget);
+    if (this.intro) this._introCamera(camera, dt);
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const want = this.intro ? FOV : FOV + (FOV_FAST - FOV) * Math.min(1, fast * (1 + big * 0.25)), fov = camera.fov + (want - camera.fov) * (1 - Math.exp(-dt / 0.25));
+      if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    }
+    this.flames.update(dt, _at.set(this.px, this.py, this.pz), this.yaw, this.size, this.tail, !this.intro && this.boosts.on('turbo', this.clock()), this.dash.on);
     this.houses.update(this.px, this.pz);
     this.boostView.update(dt, this.boosts, this.clock(), _at.set(this.px, this.py, this.pz), this.size, camera.position);
     if (this.props.update(this.px, this.pz)) this.shadowAt.set(Infinity, 0, 0);
+  }
+
+  /** High over the city in the clouds until its houses are there, then round and down to the place behind the rider where the ride begins. `clouds` (1 … 0) is how thick they are. */
+  clouds = 0;
+  private _introCamera(camera: THREE.Camera, dt: number): void {
+    const n = this.intro!; n.t += dt;
+    if (n.ready === null && ((this.mgr.loadedCount >= 9 && !this.mgr.inflightCount) || n.t > INTRO.wait)) n.ready = n.t;
+    const k = n.ready === null ? 0 : Math.min(1, (n.t - n.ready) / INTRO.s), e = k * k * (3 - 2 * k), left = 1 - e;
+    this.clouds = Math.max(0, 1 - k / 0.35);
+    const a = this.lensYaw + INTRO.turn * left, back = CAM_BACK + INTRO.back * left;
+    camera.position.set(this.px - Math.sin(a) * back, camera.position.y + INTRO.up * left * left, this.pz - Math.cos(a) * back);
+    camera.lookAt(_camTarget);
+    if (k >= 1) { this.intro = null; this.clouds = 0; }
   }
 
   /** Manually retry a failed tile. */
@@ -429,6 +493,7 @@ export class CityRide {
     this.props.dispose();
     this.houses.dispose();
     this.boostView.dispose();
+    this.flames.dispose(); this.goal.geometry.dispose(); this.goal.material.dispose();
     // Dispose every mesh inside the procedural rider group.
     this.riderMesh.traverse((o) => {
       if (o instanceof THREE.Mesh) {

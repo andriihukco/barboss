@@ -27,3 +27,9 @@ test('a boost works for its time, its spot waits longer, and the wait outlives t
     assert.ok(BOOSTS[kind].wait > BOOSTS[kind].ms);
   }
 });
+
+test('different boosts work together, and a second one of the same kind adds its time, up to double', () => {
+  const b = new Boosts(), ms = BOOSTS.turbo.ms; b.add('t', [{ id: 'a', kind: 'turbo', x: 0, z: 0 }, { id: 'b', kind: 'turbo', x: 50, z: 0 }, { id: 'c', kind: 'turbo', x: 100, z: 0 }, { id: 'd', kind: 'giant', x: 150, z: 0 }]);
+  b.take(0, 0, 0, 0); b.take(50, 0, 0, 1000); assert.equal(b.active(1000)[0].left, 2 * ms - 1000); b.take(100, 0, 0, 1000); assert.equal(b.active(1000)[0].left, 2 * ms);
+  b.take(150, 0, 0, 2000); assert.ok(b.on('turbo', 2000) && b.on('giant', 2000));
+});

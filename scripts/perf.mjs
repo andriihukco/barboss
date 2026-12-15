@@ -40,7 +40,9 @@ const probe = () => {
     p.createBuffer = function () { m.buffers++; return make.call(this); }; p.deleteBuffer = function (b) { if (b) m.buffers--; return kill.call(this, b); };
   }
   const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => raf((t) => { const s = performance.now(), d0 = m.draws, t0 = m.tris; cb(t); m.frames.push({ ms: performance.now() - s, draws: m.draws - d0, tris: m.tris - t0 }); if (m.frames.length > 4000) m.frames.shift(); });
+  window.requestAnimationFrame = (cb) => raf((t) => { const s = performance.now(), d0 = m.draws, t0 = m.tris; cb(t); const f = m.frames.at(-1), n = { t, ms: performance.now() - s, draws: m.draws - d0, tris: m.tris - t0 };
+    // The scene and each instrument of the HUD ask for frames on their own; all that runs in one refresh of the screen is one frame.
+    if (f?.t === t) { f.ms += n.ms; f.draws += n.draws; f.tris += n.tris; } else m.frames.push(n); if (m.frames.length > 4000) m.frames.shift(); });
   new PerformanceObserver((l) => { for (const e of l.getEntries()) m.long.push({ at: e.startTime, ms: e.duration }); }).observe({ entryTypes: ['longtask'] });
 };
 
@@ -50,7 +52,7 @@ try {
   const ctx = await browser.newContext({ viewport: CPU > 1 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: CPU > 1, isMobile: CPU > 1 }), page = await ctx.newPage();
   // A player with everything the title screen asks for, made through the same API the game uses.
   const api = async (path, body = {}) => { const r = await ctx.request.post(`${URL}/api/${path}`, { data: body }); if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`); return r.json(); };
-  await api('session'); await api('rpc/my_profile'); await api('rpc/set_nick', { nick: `Perf${Math.floor(Math.random() * 9000 + 1000)}` });
+  await api('session'); await api('rpc/my_profile'); await api('rpc/set_nick', { nick: 'PerfRider' });
   await api('rpc/confirm_adult');
   await api('rpc/save_passport', { age: 30, city: 'Київ', trait: 'soul' }).catch(() => undefined);
   await api('rpc/save_appearance', { look: { name: 'Perf', gender: 'male' } }).catch(() => undefined);
@@ -70,6 +72,10 @@ try {
 
   if (SCENARIO === 'city') {
     // ---- City-ride scenario ------------------------------------------------
+    // 0. The bar warms up its other screens in small jobs after the start, and not while the player is in the city. They add buffers that stay, so they finish first.
+    const jobs = () => page.evaluate(() => window.__engine?.current?.chores.length ?? 0), waiting = await jobs(), before = await page.evaluate(() => window.__perf.buffers);
+    await page.waitForFunction(() => !window.__engine?.current?.chores.length, null, { timeout: 60000 }).catch(() => console.error('The bar did not finish warming up in a minute: buffer numbers are not reliable.'));
+    result.warmup = { jobs: waiting, buffers: (await page.evaluate(() => window.__perf.buffers)) - before };
     // 1. Enter city via the engine handle (exposed in staging + dev builds, accessed via the React ref).
     await page.evaluate(() => window.__engine?.current?.enterCityDev());
     // 2. Wait for city mode to be active and the first tiles to load.
@@ -77,8 +83,13 @@ try {
       () => { const e = window.__engine?.current; return e && e.cityLoadedTileCount() > 0 && e.cityInflightTileCount() === 0; },
       null, { timeout: 30000 }
     );
-    // 3. Record buffers before riding (3×3 tile window fully loaded).
-    const buffersAtEntry = await page.evaluate(() => window.__perf.buffers);
+    // 3. Record buffers before riding. Tiles reach the GPU some frames after they load, later on a busy computer, so wait until the count stands still;
+    //    and leave and come back once first, because the first visit fills caches that stay.
+    const settled = async () => { let last = -1, same = 0; for (let i = 0; i < 60 && same < 10; i++) { await page.waitForTimeout(300); const n = await page.evaluate(() => window.__perf.buffers); same = n === last ? same + 1 : 0; last = n; } return last; };
+    const loaded = () => page.waitForFunction(() => { const e = window.__engine?.current; return e && e.cityLoadedTileCount() > 0 && e.cityInflightTileCount() === 0; }, null, { timeout: 30000 });
+    await settled(); await page.evaluate(() => window.__engine?.current?.exitCity()); await page.waitForTimeout(1000);
+    await page.evaluate(() => window.__engine?.current?.enterCityDev()); await loaded();
+    const buffersAtEntry = await settled();
     // 4. Hold ArrowUp: inject a keydown on window, same event the game listens on.
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', key: 'ArrowUp', bubbles: true })));
     // 5. Sample frames while riding forward across at least one tile border.
@@ -104,7 +115,7 @@ try {
       );
       await page.waitForTimeout(500); // let renderer process pending disposes
     }
-    result.city.buffersAfterCycles = await page.evaluate(() => window.__perf.buffers);
+    result.city.buffersAfterCycles = await settled();
 
     // 7. Teleport test: ride far, confirm distant tiles are disposed, return, confirm buffers settle.
     await page.evaluate(() => window.__engine?.current?.teleportRider(1000, 0));
@@ -112,7 +123,7 @@ try {
     const buffersAtFar = await page.evaluate(() => window.__perf.buffers);
     await page.evaluate(() => window.__engine?.current?.teleportRider(0, 0));
     await page.waitForTimeout(2000); // return to origin tiles; dispose far tiles
-    const buffersAfterReturn = await page.evaluate(() => window.__perf.buffers);
+    const buffersAfterReturn = await settled();
     result.city.teleport = { buffersAtFar, buffersAfterReturn, drift: buffersAfterReturn - buffersAtEntry };
 
     const bundle = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\.js(\?|$)/.test(e.name)).reduce((a, e) => a + (e.encodedBodySize || 0), 0));
