@@ -11,7 +11,7 @@ import type { Keys } from './alerts';
 import { ROBOTS, SITEMAP, inviteCard, tableCard, withAnalytics, withCard } from './seo';
 
 /** Production server: the game's files, its API and its live connections, all in one process. */
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.pack': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.pack': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
 const ROOT = 'dist', files = new Map<string, { data: Buffer; gzip: boolean; tag: string }>();
 
 async function start() {
@@ -78,7 +78,7 @@ async function start() {
   if (part && from > to) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return void res.end(); }
   res.writeHead(part ? 206 : 200, {
     ...(part ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}), ...(f.gzip ? {} : { 'accept-ranges': 'bytes' }),
-    'content-type': TYPES[ext], 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : /^\/(poster\.webp|og\.png|favicon\.svg|apple-touch-icon\.png|logo-barboss\.webp|logo-bb\.webp|icon-192\.png|icon-512\.png|icon-512-maskable\.png)$/.test(path) ? 'public, max-age=86400' : 'no-cache',
+    'content-type': TYPES[ext], 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : /^\/(loading-(?:wide|tall)\.(?:webp|mp4)|og\.png|favicon\.svg|apple-touch-icon\.png|logo-barboss\.webp|logo-bb\.webp|icon-192\.png|icon-512\.png|icon-512-maskable\.png)$/.test(path) ? 'public, max-age=86400' : 'no-cache',
     etag: f.tag, 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin', ...(f.gzip ? { 'content-encoding': 'gzip' } : {}),
   });
   res.end(part ? f.data.subarray(from, to + 1) : f.data);
