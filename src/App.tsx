@@ -409,6 +409,7 @@ export default function App() {
       // A hero that already exists waits on the title screen as a badge; the player chooses to go in.
       if (!forced && p) void mailState().then((m) => { if (!dead) setEmail(m.email); }, () => undefined);
       setReady(true);
+      await en.shown(); if (dead) return;
       loading.done();
       void adStore.current().then((list) => { if (!dead) { setAds(list); en.setAds(list); } });
     })().catch((e: unknown) => { console.error(e); if (!dead) loading.fail(); });

@@ -37,44 +37,47 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap&subset=cyrillic" rel="stylesheet" /></noscript>
     <style>
       html,body{margin:0;background:#1a1a1c;color:#faf8f5}
-      /* The game's own values, ported by hand because this screen shows before React: src/index.css (.panel, .btn) and src/ui/tokens.ts. */
-      #poster{--cream:#faf8f5;--cream-2:#efebe4;--cherry:#b3123d;--cherry-dark:#7d0b2a;--wood:#1a1a1c;--line:#3a2a20;--gold:#e2a93b;--edge:#d6cdbf;
-        font-family:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:fixed;inset:0;z-index:50;overflow:hidden;background:#1a1a1c;color:var(--wood);transition:opacity .45s ease}
+      /* Colours and cut corners are the game's own, ported by hand because this screen shows before React: src/index.css and src/ui/tokens.ts.
+         Everything that moves uses transform or opacity only: the browser moves those even while the page is busy building the scene. */
+      #poster{--cream:#faf8f5;--cherry:#b3123d;--gold:#e2a93b;font-family:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:fixed;inset:0;z-index:50;overflow:hidden;background:#1a1a1c;color:var(--cream);transition:opacity .45s ease}
       #poster.out{opacity:0;pointer-events:none}
-      #poster>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:filter .6s ease}
-      #poster .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(20,16,12,.7),rgba(20,16,12,.12) 55%,transparent 85%)}
-      /* The card is the game's .panel: cream, a dark wood outline, a hard shelf under it. */
-      #poster main{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));margin:0 auto;max-width:440px;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border:2px solid var(--line);border-radius:20px;background:linear-gradient(#fffaf2,var(--cream));box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--line),0 22px 44px rgba(20,12,8,.38)}
-      /* The sign: the neon logo needs a dark ground, cut in flat facets like the low-poly scene. */
-      #poster .sign{margin:10px;border-radius:14px;background:linear-gradient(160deg,#2c2c31 0 36%,#212125 36% 68%,#29292e 68%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);padding:14px 16px 10px}
-      #poster h1{margin:0;line-height:0}
-      #poster .body{padding:4px 18px 18px}
-      #poster p{margin:8px 0 0;font-size:1rem;font-weight:600;line-height:1.4;color:var(--wood)}
-      #poster button{min-height:52px;width:100%;padding:0 24px;border-radius:14px;border:0;font:inherit;font-size:1.1rem;font-weight:700;letter-spacing:.01em;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(#d3224f,var(--cherry));text-shadow:0 1px 0 rgba(0,0,0,.25);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),0 4px 0 #6e0a26;transition:transform .07s ease,box-shadow .07s ease,filter .15s}
-      #poster button:hover{filter:brightness(.94)}
-      #poster button:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 1px 0 #6e0a26}
-      #poster button:focus-visible{outline:3px solid var(--wood);outline-offset:3px}
+      #poster>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:46% 50%;animation:drift 26s ease-in-out infinite alternate}
+      @keyframes drift{from{transform:scale(1.04)}to{transform:scale(1.16) translate(-2%,-1.5%)}}
+      /* Warm light from the lamps that breathes, and the dark floor the text stands on. */
+      #poster .glow{position:absolute;inset:0;background:radial-gradient(60% 34% at 50% 20%,rgba(255,206,130,.34),transparent 70%);animation:glow 3.4s ease-in-out infinite alternate}
+      @keyframes glow{from{opacity:.35}to{opacity:1}}
+      #poster .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(18,13,10,.96) 14%,rgba(18,13,10,.78) 38%,rgba(18,13,10,.16) 70%,rgba(18,13,10,.3))}
+      #poster main{position:absolute;left:20px;right:20px;bottom:max(28px,calc(env(safe-area-inset-bottom) + 16px));margin:0 auto;max-width:420px}
+      #poster h1{margin:0 0 18px;line-height:0}
+      #poster .logo{display:block;width:100%;max-width:320px;height:auto;margin:0 auto;filter:drop-shadow(0 0 18px rgba(28,140,255,.45));animation:flick 5s steps(1) infinite}
+      @keyframes flick{0%,93%,96%,100%{opacity:1}94%{opacity:.72}95%{opacity:.95}}
       #poster .load,#poster .fail{display:none}
-      #poster .load-title{margin:6px 0 0;font-size:1.15rem;font-weight:800;text-align:center}
-      #poster .logo{display:block;width:100%;max-width:340px;height:auto;margin:0 auto;filter:drop-shadow(0 0 18px rgba(28,140,255,.4));animation:flick 5s steps(1) infinite}
-      @keyframes flick{0%,93%,96%,100%{opacity:1}94%{opacity:.78}95%{opacity:.95}}
-      /* Loading and failed: the art steps back, the card moves to the middle. */
-      #poster:not([data-state=start])>img{filter:blur(14px) brightness(.6);transform:scale(1.06)}
-      #poster:not([data-state=start]) .row,#poster:not([data-state=start]) .tag{display:none}
-      #poster:not([data-state=start]) .shade{background:rgba(20,16,12,.45)}
-      #poster:not([data-state=start]) main{bottom:auto;top:50%;transform:translateY(-50%);max-width:360px}
-      #poster[data-state=load] .load,#poster[data-state=fail] .fail{display:grid;justify-items:stretch}
-      #poster .fail p{text-align:center}
-      #bar{height:12px;margin-top:16px;border:2px solid var(--line);border-radius:9px;overflow:hidden;background:var(--cream-2);box-shadow:inset 0 2px 0 rgba(0,0,0,.12)}
-      #bar i{display:block;height:100%;background:linear-gradient(#d3224f,var(--cherry));transform:scaleX(0);transform-origin:left;transition:transform .5s ease-out}
-      #poster #tip{min-height:3em;margin-top:14px;font-size:.95rem;font-weight:600;line-height:1.45;text-align:center;color:#5a3624;animation:tip .5s ease both}
-      #poster .fail button{margin-top:16px}
+      #poster[data-state=load] .load,#poster[data-state=fail] .fail{display:block}
+      #poster .line{display:flex;align-items:flex-end;gap:12px}
+      #poster .mug{flex:none;width:52px;height:56px;overflow:visible}
+      #poster .mug .fill{transform:translateY(42px)}
+      #poster .mug .bub{animation:bub 1.5s linear infinite}
+      #poster .mug .bub:nth-of-type(2){animation-delay:-.5s}#poster .mug .bub:nth-of-type(3){animation-delay:-1s}
+      @keyframes bub{from{transform:translateY(0);opacity:0}25%{opacity:.9}to{transform:translateY(-26px);opacity:0}}
+      #step{flex:1;margin:0 0 5px;font-size:1.08rem;font-weight:700;line-height:1.25}
+      #pct{margin:0 0 1px;font-size:1.7rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:#fff}
+      #bar{position:relative;height:18px;margin-top:10px;overflow:hidden;background:rgba(255,243,224,.2);clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px)}
+      #bar .fill{display:block;height:100%;background:linear-gradient(100deg,#e23a63,var(--cherry));transform:scaleX(0);transform-origin:left;animation:first 5s cubic-bezier(.2,.6,.35,1) forwards}
+      @keyframes first{to{transform:scaleX(.05)}}
+      /* The shimmer crosses the whole bar without a break, so it is clear that work goes on. */
+      #bar::after{content:'';position:absolute;inset:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:translateX(-110%);animation:shine 1.35s linear infinite}
+      @keyframes shine{to{transform:translateX(330%)}}
+      #tip{min-height:2.8em;margin:14px 0 0;font-size:.95rem;font-weight:500;line-height:1.4;text-align:center;color:#e9dccb;animation:tip .5s ease both}
       @keyframes tip{from{opacity:0;transform:translateY(6px)}}
-      @media (min-width:860px) and (min-height:600px){
-        #poster .shade{background:linear-gradient(90deg,transparent 30%,rgba(20,16,12,.18) 64%,rgba(20,16,12,.4))}
-        #poster:not([data-state=start]) main{left:12px;right:12px}
-      }
-      @media (prefers-reduced-motion:reduce){#poster,#poster *{animation:none!important;transition:none!important}}
+      #poster .fail p{margin:0;font-size:1.05rem;font-weight:600;line-height:1.4;text-align:center}
+      #poster .fail button{min-height:52px;width:100%;margin-top:16px;border:0;font:inherit;font-size:1.1rem;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(100deg,#d3224f,var(--cherry));clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px);transition:transform .07s ease,filter .15s}
+      #poster .fail button:hover{filter:brightness(.94)}
+      #poster .fail button:active{transform:translateY(2px)}
+      #poster .fail button:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+      #poster[data-state=fail] .glow{display:none}
+      @media (max-height:460px){#poster .logo{max-width:190px}#poster h1{margin-bottom:8px}#tip{min-height:1.4em;margin-top:8px}}
+      /* Less motion: the number, the step and the bar's length still change; nothing drifts, blinks or shines. */
+      @media (prefers-reduced-motion:reduce){#poster>img,#poster .glow,#poster .logo,#poster .bub,#bar::after,#tip{animation:none!important}#poster .bub,#bar::after{opacity:0}}
     </style>
     <link rel="preload" as="image" href="/poster.webp" type="image/webp" fetchpriority="high" />
   </head>
@@ -82,13 +85,28 @@
     <div id="root"></div>
     <div id="poster" data-state="load">
       <img src="/poster.webp" width="1280" height="720" alt="Людний бар BarBoss: гості за стійкою, на дивані й біля музичного автомата" fetchpriority="high" decoding="async" />
+      <div class="glow"></div>
       <div class="shade"></div>
       <main>
-        <div class="sign"><h1><img class="logo" src="/logo-barboss.webp" width="1000" height="352" alt="BarBoss" /></h1></div>
-        <div class="body">
-        <div class="load"><p class="load-title">Відчиняємо бар</p><div id="bar" role="progressbar" aria-label="Завантаження гри" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="tip"></p></div>
-        <div class="fail" role="alert"><p>Не вдалося відчинити бар.<br />Перевір інтернет і спробуй ще раз.</p><button type="button" onclick="location.reload()">Спробувати ще раз</button></div>
+        <h1><img class="logo" src="/logo-barboss.webp" width="1000" height="352" alt="BarBoss" /></h1>
+        <div class="load">
+          <div class="line">
+            <svg class="mug" viewBox="0 0 52 56" aria-hidden="true">
+              <defs><clipPath id="glass"><path d="M5 8h30l-2 42H7z" /></clipPath></defs>
+              <path d="M34 17h9l5 5v13l-5 5h-9v-5h7l2-2V24l-2-2h-7z" fill="#cfe3ee" opacity=".75" />
+              <path d="M5 8h30l-2 42H7z" fill="#dff0f8" opacity=".24" />
+              <g clip-path="url(#glass)">
+                <g class="fill" data-up><path d="M0 12h40v40H0z" fill="#e8a42c" /><path d="M0 12h14v40H0z" fill="#f4bd4e" /><path d="M0 5l6-3 8 3 7-4 8 4 7-3 4 3v9H0z" fill="#fff6e4" /></g>
+                <circle class="bub" cx="13" cy="45" r="1.6" fill="#fff" /><circle class="bub" cx="21" cy="47" r="1.2" fill="#fff" /><circle class="bub" cx="27" cy="44" r="1.5" fill="#fff" />
+              </g>
+              <path d="M4 8h32l-.3 4H4.300z" fill="#eef7fb" opacity=".5" /><path d="M6.800 47h26.400l-.2 5H7z" fill="#eef7fb" opacity=".8" />
+            </svg>
+            <p id="step" role="status">Відчиняємо двері</p><p id="pct" aria-hidden="true">0%</p>
+          </div>
+          <div id="bar" role="progressbar" aria-label="Завантаження гри" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="fill"></i></div>
+          <p id="tip"></p>
         </div>
+        <div class="fail" role="alert"><p>Не вдалося відчинити бар.<br />Перевір інтернет і спробуй ще раз.</p><button type="button" onclick="location.reload()">Спробувати ще раз</button></div>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>
