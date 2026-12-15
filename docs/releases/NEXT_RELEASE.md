@@ -9,6 +9,7 @@ One line per finished task, under its type. `/cut-release` moves these into CHAN
 ## [GAME]
 
 ## [UI]
+- Екран завантаження ожив: гості танцюють, п’ють і розмовляють, рекламних щитів немає; смуга стала склянкою, яку наповнює пиво з піною
 
 ## [3D]
 
