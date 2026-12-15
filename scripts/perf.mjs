@@ -40,7 +40,9 @@ const probe = () => {
     p.createBuffer = function () { m.buffers++; return make.call(this); }; p.deleteBuffer = function (b) { if (b) m.buffers--; return kill.call(this, b); };
   }
   const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => raf((t) => { const s = performance.now(), d0 = m.draws, t0 = m.tris; cb(t); m.frames.push({ ms: performance.now() - s, draws: m.draws - d0, tris: m.tris - t0 }); if (m.frames.length > 4000) m.frames.shift(); });
+  window.requestAnimationFrame = (cb) => raf((t) => { const s = performance.now(), d0 = m.draws, t0 = m.tris; cb(t); const f = m.frames.at(-1), n = { t, ms: performance.now() - s, draws: m.draws - d0, tris: m.tris - t0 };
+    // The scene and each instrument of the HUD ask for frames on their own; all that runs in one refresh of the screen is one frame.
+    if (f?.t === t) { f.ms += n.ms; f.draws += n.draws; f.tris += n.tris; } else m.frames.push(n); if (m.frames.length > 4000) m.frames.shift(); });
   new PerformanceObserver((l) => { for (const e of l.getEntries()) m.long.push({ at: e.startTime, ms: e.duration }); }).observe({ entryTypes: ['longtask'] });
 };
 
@@ -70,6 +72,10 @@ try {
 
   if (SCENARIO === 'city') {
     // ---- City-ride scenario ------------------------------------------------
+    // 0. The bar warms up its other screens in small jobs after the start, and not while the player is in the city. They add buffers that stay, so they finish first.
+    const jobs = () => page.evaluate(() => window.__engine?.current?.chores.length ?? 0), waiting = await jobs(), before = await page.evaluate(() => window.__perf.buffers);
+    await page.waitForFunction(() => !window.__engine?.current?.chores.length, null, { timeout: 60000 }).catch(() => console.error('The bar did not finish warming up in a minute: buffer numbers are not reliable.'));
+    result.warmup = { jobs: waiting, buffers: (await page.evaluate(() => window.__perf.buffers)) - before };
     // 1. Enter city via the engine handle (exposed in staging + dev builds, accessed via the React ref).
     await page.evaluate(() => window.__engine?.current?.enterCityDev());
     // 2. Wait for city mode to be active and the first tiles to load.
@@ -79,7 +85,7 @@ try {
     );
     // 3. Record buffers before riding. Tiles reach the GPU some frames after they load, later on a busy computer, so wait until the count stands still;
     //    and leave and come back once first, because the first visit fills caches that stay.
-    const settled = async () => { let last = -1, same = 0; for (let i = 0; i < 50 && same < 4; i++) { await page.waitForTimeout(300); const n = await page.evaluate(() => window.__perf.buffers); same = n === last ? same + 1 : 0; last = n; } return last; };
+    const settled = async () => { let last = -1, same = 0; for (let i = 0; i < 60 && same < 10; i++) { await page.waitForTimeout(300); const n = await page.evaluate(() => window.__perf.buffers); same = n === last ? same + 1 : 0; last = n; } return last; };
     const loaded = () => page.waitForFunction(() => { const e = window.__engine?.current; return e && e.cityLoadedTileCount() > 0 && e.cityInflightTileCount() === 0; }, null, { timeout: 30000 });
     await settled(); await page.evaluate(() => window.__engine?.current?.exitCity()); await page.waitForTimeout(1000);
     await page.evaluate(() => window.__engine?.current?.enterCityDev()); await loaded();
