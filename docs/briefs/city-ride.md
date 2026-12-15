@@ -121,3 +121,17 @@ Same speed. Difference is visual and tonal: summer palette (cream, cream2, leaf)
 | record passed | gold text | none | none | Новий рекорд монет |
 | nitro x2, x3 | longer fire, the dial grows | deeper rush | 70, 90 ms | Нітро ×2 |
 | height | the rider rises, metres between the buttons | none: the wind is there | none | 34 м |
+
+## Update 2026-12-15: traffic, walking, getting on and off (asked for by the owner)
+
+- **Player goal**: a living street, and a choice of what to ride. One button (E) says what it does: get on what stands beside you, or get off. At speed it brakes first; in the air it is not there.
+- **Traffic**: 24 cars round the rider (14 on weak devices), on streets 5 m and wider, in the right lane. They brake for the car ahead, for the player and for a car left in the way. Only in this browser: friends do not see the same cars.
+- **Parked cars stay parked** until somebody takes one: car 170 km/h, taxi 150, van 120. The city remembers for one visit what was taken and the last ten things left behind.
+- **Vehicles on the pavement**: the four of the season, as at the bar's stops (`kindOf`), nose to the road. The vehicle shared at the bar is not lost: the player comes back to the bar on it.
+- **Out of scope**: traffic lights, cars that hurt the player, taking a car that drives, passengers.
+
+| Moment | Visual | Sound | Haptic | Text |
+|---|---|---|---|---|
+| something stands near | button | none | none | Сісти в авто |
+| got on / off | the figure is on it / beside it | soft door | 25 ms | Вийти з авто |
+| ran into a car | jolt, the car stops for 2.5 s | thud | 30-70 ms | none |

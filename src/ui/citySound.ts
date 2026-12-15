@@ -20,6 +20,8 @@ export const dashStart = (): void => rush(300, 1400, 0.45, 0.16);
 export const dashEmpty = (): void => rush(900, 200, 0.35, 0.1);
 /** Nitro is lit. Twin: blue fire and a wider view. */
 export const nitroStart = (bottles = 1): void => { rush(180 * bottles, 2000 + 900 * bottles, 0.9, 0.28 + 0.04 * bottles); rush(90, 300, 1.1, 0.3); };
+/** Getting on (up) or off (down): a soft door and a click. Twin: the figure is on it or beside it. */
+export const cityMount = (on: boolean): void => { rush(on ? 500 : 900, on ? 900 : 350, 0.12, 0.3); rush(120, 70, 0.16, 0.5); };
 /** A coin: one short bright note, a step higher for each one right after the last. Twin: the coin jumps up and the counter grows. */
 export function coin(streak: number): void {
   const c = audioContext(); if (c.state !== 'running' || isDeaf()) return;
