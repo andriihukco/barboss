@@ -7,7 +7,7 @@ const CELL = 200;
 interface Cell { houses: Path2D; lanes: Path2D; streets: Path2D; avenues: Path2D }
 export interface MapArt { cells: Map<string, Cell>; water: Path2D; streets: () => Streets }
 
-export function prepareMap(m: CityMap): MapArt {
+export function prepareMap(m: CityMap, net?: () => Streets): MapArt {
   const cells = new Map<string, Cell>(), water = new Path2D();
   const cell = (x: number, z: number): Cell => { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { houses: new Path2D(), lanes: new Path2D(), streets: new Path2D(), avenues: new Path2D() }); return c; };
   for (const h of m.houses) {
@@ -21,7 +21,7 @@ export function prepareMap(m: CityMap): MapArt {
   }
   for (const w of m.water) { w.forEach((p, i) => (i ? water.lineTo(p.x, p.z) : water.moveTo(p.x, p.z))); water.closePath(); }
   let streets: Streets | null = null;
-  return { cells, water, streets: () => (streets ??= new Streets(m.roads)) };
+  return { cells, water, streets: net ?? (() => (streets ??= new Streets(m.roads))) };
 }
 
 export interface MapView { /** The place in the middle, and where the middle is on the canvas. */ at: At; mid: readonly [number, number]; /** Pixels per metre. */ scale: number; /** How far the map is turned, radians. */ turn: number }

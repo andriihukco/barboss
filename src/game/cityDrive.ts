@@ -17,6 +17,15 @@ export const DRIVES: Record<Kind, Drive> = {
   skis: { kmh: 45, up: 1.2, brake: 9 },
 };
 
+/** Cars taken from the side of the street, by their model. */
+export const CARS_DRIVE: Record<string, Drive> = {
+  'passenger-car': { kmh: 170, up: 2.6, brake: 18 },
+  'taxi-cab': { kmh: 150, up: 2.8, brake: 17 },
+  'delivery-van': { kmh: 120, up: 3.4, brake: 14 },
+};
+/** The player's own feet: a run. */
+export const ON_FOOT: Drive = { kmh: 14, up: 0.18, brake: 30 };
+
 /** What the speed-up button, the nitro and the flight multiply the speed by; they work together, up to CAP. */
 export const DASH = 1.4, NITRO = 2.5, FLY_SPEED = 1.7, CAP = 220 * KMH;
 /** Nitro on nitro: the second bottle makes it twice as strong, the third three times, and each lifts the limit. */

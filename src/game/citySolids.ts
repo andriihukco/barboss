@@ -48,6 +48,16 @@ export function overStreets(buildings: readonly BuildingTile[], roads: readonly 
 export class CitySolids {
   private readonly tiles = new Map<string, Map<string, Cell>>();
 
+  /** What moves: the cars that drive, near the rider. Put in anew every frame. */
+  private moving: Box[] = [];
+  /** How much more room than a bicycle the rider takes: half a metre in a car. */
+  pad = 0;
+  setMoving(list: readonly { x: number; z: number; yaw: number; w: number; d: number; h: number }[]): void {
+    this.moving = list.map((b) => ({ post: true, lo: 0, hi: b.h, x: b.x, z: b.z, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), hw: b.w / 2 + BODY, hd: b.d / 2 + BODY }));
+  }
+  /** Takes away a thing that stood here: a parked car that drives off. */
+  take(x: number, z: number): void { for (const t of this.tiles.values()) for (const c of t.values()) if (c.boxes.some((b) => b.post && Math.hypot(b.x - x, b.z - z) < 0.05)) c.boxes = c.boxes.filter((b) => !b.post || Math.hypot(b.x - x, b.z - z) >= 0.05); }
+
   add(key: string, buildings: readonly BuildingTile[], roads: readonly RoadTile[], ox: number, oz: number, posts: readonly Pick<BuildingTile, 'x' | 'z' | 'w' | 'd' | 'yaw' | 'h'>[] = [], raised: readonly BuildingTile[] = []): void {
     const cells = new Map<string, Cell>();
     const put = (x0: number, z0: number, x1: number, z1: number, f: (c: Cell) => void) => {
@@ -72,12 +82,14 @@ export class CitySolids {
 
   /** What a rider at this place and height would be inside; down on a street only things that stand in it count. */
   private hits(x: number, z: number, y: number, posts: boolean): Box[] {
-    const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`, out: Box[] = [];
-    for (const t of this.tiles.values()) for (const b of t.get(k)?.boxes ?? []) {
-      if ((b.post && !posts) || y > b.hi - EDGE || y + TALL < b.lo) continue;
+    const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`, out: Box[] = [], p = this.pad;
+    const test = (b: Box) => {
+      if ((b.post && !posts) || y > b.hi - EDGE || y + TALL < b.lo) return;
       const dx = x - b.x, dz = z - b.z;
-      if (Math.abs(dx * b.cos - dz * b.sin) < b.hw && Math.abs(dx * b.sin + dz * b.cos) < b.hd) out.push(b);
-    }
+      if (Math.abs(dx * b.cos - dz * b.sin) < b.hw + p && Math.abs(dx * b.sin + dz * b.cos) < b.hd + p) out.push(b);
+    };
+    for (const t of this.tiles.values()) for (const b of t.get(k)?.boxes ?? []) test(b);
+    for (const b of this.moving) test(b);
     if (out.length && y < ARCH) for (const t of this.tiles.values()) for (const s of t.get(k)?.streets ?? []) { const p = onto(s, x, z); if (Math.hypot(p.x - x, p.z - z) < s.half) return out.filter((b) => b.post); }
     return out;
   }
