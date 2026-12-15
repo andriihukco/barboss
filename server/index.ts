@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -12,7 +12,7 @@ import { ROBOTS, SITEMAP, inviteCard, tableCard, withAnalytics, withCard } from 
 
 /** Production server: the game's files, its API and its live connections, all in one process. */
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.pack': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
-const ROOT = 'dist', files = new Map<string, { data: Buffer; gzip: boolean }>();
+const ROOT = 'dist', files = new Map<string, { data: Buffer; gzip: boolean; tag: string }>();
 
 async function start() {
   // Without this check a forgotten database would quietly lose everybody's money on each restart.
@@ -69,15 +69,17 @@ async function start() {
     const data = await readFile(join(ROOT, path)).catch(() => null);
     if (!data) { res.statusCode = 404; return void res.end('Not found'); }
     const gzip = /\.(html|js|css|svg)$/.test(path), page = path === '/index.html' ? Buffer.from(withAnalytics(data.toString())) : data;
-    files.set(path, (f = { data: gzip ? gzipSync(page) : page, gzip }));
+    files.set(path, (f = { data: gzip ? gzipSync(page) : page, gzip, tag: `"${createHash('sha1').update(page).digest('hex').slice(0, 16)}"` }));
   }
+  // The browser already has this very file (the models, 1.7 MB, above all): say so instead of sending it again.
+  if (!req.headers.range && req.headers['if-none-match']?.includes(f.tag)) { res.writeHead(304, { etag: f.tag, 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }); return void res.end(); }
   // Safari plays sound only from servers that can send a part of a file.
   const part = f.gzip ? null : /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? ''), size = f.data.length, from = part ? Number(part[1]) : 0, to = part?.[2] ? Math.min(Number(part[2]), size - 1) : size - 1;
   if (part && from > to) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return void res.end(); }
   res.writeHead(part ? 206 : 200, {
     ...(part ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}), ...(f.gzip ? {} : { 'accept-ranges': 'bytes' }),
     'content-type': TYPES[ext], 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : /^\/(poster\.webp|og\.png|favicon\.svg|apple-touch-icon\.png|logo-barboss\.webp|logo-bb\.webp|icon-192\.png|icon-512\.png|icon-512-maskable\.png)$/.test(path) ? 'public, max-age=86400' : 'no-cache',
-    'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin', ...(f.gzip ? { 'content-encoding': 'gzip' } : {}),
+    etag: f.tag, 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'strict-origin-when-cross-origin', ...(f.gzip ? { 'content-encoding': 'gzip' } : {}),
   });
   res.end(part ? f.data.subarray(from, to + 1) : f.data);
 })().catch((e: Error) => { console.error(e.message); if (!res.headersSent) res.statusCode = 500; res.end(); }));
