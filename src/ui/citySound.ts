@@ -19,7 +19,14 @@ export const dashStart = (): void => rush(300, 1400, 0.45, 0.16);
 /** It is empty. Twin: the button goes grey and counts the seconds. */
 export const dashEmpty = (): void => rush(900, 200, 0.35, 0.1);
 /** Nitro is lit. Twin: blue fire and a wider view. */
-export const nitroStart = (): void => { rush(180, 2600, 0.9, 0.32); rush(90, 300, 1.1, 0.3); };
+export const nitroStart = (bottles = 1): void => { rush(180 * bottles, 2000 + 900 * bottles, 0.9, 0.28 + 0.04 * bottles); rush(90, 300, 1.1, 0.3); };
+/** A coin: one short bright note, a step higher for each one right after the last. Twin: the coin jumps up and the counter grows. */
+export function coin(streak: number): void {
+  const c = audioContext(); if (c.state !== 'running' || isDeaf()) return;
+  const t = c.currentTime, o = c.createOscillator(), g = c.createGain(), scale = [0, 2, 4, 7, 9];
+  const n = Math.min(14, streak); o.type = 'triangle'; o.frequency.value = 880 * 2 ** ((scale[n % 5] + 12 * Math.floor(n / 5)) / 12);
+  g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(g).connect(channel('fx')); o.start(t); o.stop(t + 0.18);
+}
 /** The player reached the place on the map. Twin: «Приїхали до точки», the line and the beam go. */
 export function cityArrive(): void {
   const c = audioContext(); if (c.state !== 'running' || isDeaf()) return;

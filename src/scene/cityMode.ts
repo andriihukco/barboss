@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { CityRide, type RideInput, type RideState, type RideView } from './CityRide';
 import { VEHICLES, type Kind } from './vehicles';
-import { CAP, DRIVES } from '../game/cityDrive';
-import { crash, dashEmpty, dashStart, nitroStart, wind } from '../ui/citySound';
+import { DRIVES, MOST } from '../game/cityDrive';
+import { coin, crash, dashEmpty, dashStart, nitroStart, wind } from '../ui/citySound';
 import type { ActiveBoost, BoostKind } from '../game/cityBoosts';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
@@ -44,6 +44,7 @@ export class CityMode {
     this.ride = new CityRide({ winter: THEME.christmas, pack, high: tier() === 'high' });
     this.ride.drive = DRIVES[kind]; this.ride.tail = VEHICLES[kind].hit[2] / 2;
     this.ride.onDash((what) => { if (what === 'start') { dashStart(); buzz(20); } else dashEmpty(); });
+    this.ride.onCoin(coin);
     this.ride.onCrash((hard) => { crash(hard); buzz(Math.round(30 + 40 * hard)); });
     this.scene.add(this.ride.root);
     if (light) this.setLight(light);
@@ -56,7 +57,7 @@ export class CityMode {
   update(dt: number, input: RideInput): void {
     this.ride.update(dt, input);
     this.ride.updateCamera(this.cam, dt);
-    this.air.set(Math.min(1, Math.abs(this.ride.view.speed) / (CAP * 0.8)));
+    this.air.set(Math.min(1, Math.abs(this.ride.view.speed) / (MOST * 0.6)));
     // On the way in the haze is the clouds: thick at the top, then far enough off to see the city from above.
     const fog = this.scene.fog as THREE.Fog, c = this.ride.clouds, high = Math.max(0, this.cam.position.y - 12);
     fog.near = HAZE[0] * (1 - c); fog.far = (HAZE[1] + high * 2.4) * (1 - c) + 60 * c;
@@ -126,7 +127,7 @@ export class CityMode {
 
   onExit(cb: () => void): void { this._onExit = cb; }
   onState(cb: (s: RideState) => void): void { this._onState = cb; }
-  onBoost(cb: (active: ActiveBoost[], taken: BoostKind | null) => void): void { this.ride.onBoost((active, taken) => { if (taken === 'turbo') { nitroStart(); buzz(40); } cb(active, taken); }); }
+  onBoost(cb: (active: ActiveBoost[], taken: BoostKind | null) => void): void { this.ride.onBoost((active, taken) => { if (taken === 'turbo') { const n = active.find((b) => b.kind === 'turbo')?.level ?? 1; nitroStart(n); buzz(30 + 20 * n); } cb(active, taken); }); }
   onBoundary(cb: () => void): void { this._onBoundary = cb; }
 
   get rideState(): RideState {

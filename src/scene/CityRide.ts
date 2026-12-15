@@ -24,6 +24,8 @@ import type { Pack } from '../models/pack';
 import { CityProps, PROP_REACH, propSolids } from './cityProps';
 import { CityHouses, HOUSE_REACH } from './cityHouses';
 import { CityBoostView } from './cityBoostView';
+import { CityCoinsView } from './cityCoinsView';
+import { Coins, placeCoins } from '../game/cityCoins';
 import { Boosts, placeBoosts, type ActiveBoost, type BoostKind } from '../game/cityBoosts';
 import { TileManager, type TileLoader, type TileBuilder, type TileClock } from './TileManager';
 
@@ -34,7 +36,7 @@ const _camTarget = new THREE.Vector3();
 // ---- physics constants -----------------------------------------------------
 const TURN_TAU      = 0.12;   // s — steering smoothing time constant
 /** How far ahead, in seconds of riding, the city is loaded, and how near the rider may come to a part that is not there yet. */
-const AHEAD_S = 4, AHEAD_MAX = 250, BLIND = 70;
+const AHEAD_S = 4, AHEAD_MAX = 400, BLIND = 70;
 /** Losing this much speed at once (m/s) is a crash: a thud and a jolt. */
 const CRASH = 5;
 
@@ -44,7 +46,7 @@ const CAM_BACK = 4.5;  // m behind rider
 const CAM_UP   = 2.45; // m above ground
 const CAM_LOOK = 1.5;  // m above ground, the point it looks at
 /** What the boosts do: how big, how high over the street or the next roof, and how far ahead roofs are looked for. */
-const GIANT = 2.4, FLY_LOW = 9, FLY_OVER = 2.5, LOOK_AHEAD = [0, 5, 10, 16, 22, 30], FALL = 16;
+const FLY_HIGH = 90, CLIMB = 16, GIANT = 2.4, FLY_LOW = 9, FLY_OVER = 2.5, LOOK_AHEAD = [0, 5, 10, 16, 22, 30], FALL = 16;
 const CAM_TAU  = 0.14; // s — follow lag time constant
 /** The lens widens with speed, up to FOV_FAST at FAST m/s, and the bicycle draws away a little. */
 const FOV = 54, FOV_FAST = 76, FAST = 55, PULL = 1.6;
@@ -68,9 +70,11 @@ export interface RideInput {
   turn: number;
   /** The speed-up button is held. */
   dash?: boolean;
+  /** Higher (+1) or lower (-1) while flying. */
+  lift?: number;
 }
 /** What the rider's instruments show, read every frame. */
-export interface RideView { x: number; z: number; yaw: number; speed: number; charge: number; cool: number; dash: boolean; intro: boolean; /** The vehicle's own top speed, km/h. */ kmh: number }
+export interface RideView { x: number; /** Metres over the street. */ y: number; z: number; /** Coins taken on this ride. */ coins: number; yaw: number; speed: number; charge: number; cool: number; dash: boolean; intro: boolean; /** The vehicle's own top speed, km/h. */ kmh: number }
 
 export interface RideState {
   loading: boolean;
@@ -136,6 +140,11 @@ export class CityRide {
   private readonly props: CityProps;
   private readonly houses: CityHouses;
   readonly boosts = new Boosts();
+  readonly coins = new Coins();
+  private readonly coinView: CityCoinsView;
+  /** The height the player chose while flying; null until they touch the buttons: then the flight keeps over the roofs by itself. */
+  private height: number | null = null;
+  private _onCoin?: (streak: number) => void; private streak = 0; private coinAt = -Infinity;
   private readonly boostView: CityBoostView;
   private vy = 0;
   /** How big the rider is now; grows and shrinks over half a second. */
@@ -170,10 +179,11 @@ export class CityRide {
     this.houses = new CityHouses(opts.pack ?? null, opts.high ? HOUSE_REACH.high : HOUSE_REACH.low);
     this.boostView = new CityBoostView(opts.pack ?? null, opts.high ? 120 : 80, this.reducedMotion);
     this.flames = new CityFlames(this.reducedMotion);
+    this.coinView = new CityCoinsView(opts.high ? 130 : 85, this.reducedMotion);
     // The beam over the place the player set on the map.
     this.goal = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 18, 1, true).translate(0, 30, 0), new THREE.MeshBasicMaterial({ color: color.gold, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     this.goal.visible = false;
-    this.root.add(this.props.root, this.houses.root, this.boostView.root, this.flames.root, this.goal);
+    this.root.add(this.props.root, this.houses.root, this.boostView.root, this.flames.root, this.coinView.root, this.goal);
 
     // ---- lighting -----------------------------------------------------------
     const hemi = this.hemi = new THREE.HemisphereLight(
@@ -245,7 +255,7 @@ export class CityRide {
         this.root.add(group);
         this.tileGroups.set(`${tz}:${tx}`, group);
         const solid = group.userData.solid as TileSolid | undefined;
-        if (solid) { this.solids.add(`${tz}:${tx}`, solid.buildings, solid.roads, p.x, p.z, propSolids(solid.props), solid.raised); this.props.add(`${tz}:${tx}`, solid.props, p.x, p.z); this.houses.add(`${tz}:${tx}`, solid.houses, p.x, p.z); this.boosts.add(`${tz}:${tx}`, placeBoosts(solid.roads, `${tz}:${tx}`, p.x, p.z)); }
+        if (solid) { this.solids.add(`${tz}:${tx}`, solid.buildings, solid.roads, p.x, p.z, propSolids(solid.props), solid.raised); this.props.add(`${tz}:${tx}`, solid.props, p.x, p.z); this.houses.add(`${tz}:${tx}`, solid.houses, p.x, p.z); this.boosts.add(`${tz}:${tx}`, placeBoosts(solid.roads, `${tz}:${tx}`, p.x, p.z)); this.coins.add(`${tz}:${tx}`, placeCoins(solid.roads, `${tz}:${tx}`, p.x, p.z)); }
       },
       (group, tz, tx) => {
         disposeTile(group);
@@ -255,6 +265,7 @@ export class CityRide {
         this.props.remove(`${tz}:${tx}`);
         this.houses.remove(`${tz}:${tx}`);
         this.boosts.remove(`${tz}:${tx}`);
+        this.coins.remove(`${tz}:${tx}`);
       },
       state => this._onState?.({ ...state, atBoundary: this._atBoundary }),
     );
@@ -308,7 +319,7 @@ export class CityRide {
     // ---- speed: the vehicle's own, times everything that works now -----------
     const now = this.clock(), on = (k: BoostKind) => this.boosts.on(k, now);
     const did = this.dash.update(dt, !!input.dash && input.forward >= 0 && !this.intro); if (did) this._onDash?.(did);
-    let top = topSpeed(this.drive, { dash: this.dash.on, nitro: on('turbo'), fly: on('fly') });
+    let top = topSpeed(this.drive, { dash: this.dash.on, nitro: this.boosts.nitro(now), fly: on('fly') });
     // Never faster than the city loads: where the houses ahead are not known yet, the rider waits for them.
     const sight = (d: number) => this.mgr.known(Math.floor((this.pz + Math.cos(this.yaw) * d) / TILE_SIZE_M), Math.floor((this.px + Math.sin(this.yaw) * d) / TILE_SIZE_M));
     if (this.mgr.tiles.size && this.speed >= 0 && !(sight(0) && sight(BLIND))) top = Math.min(top, UNSEEN);
@@ -322,7 +333,7 @@ export class CityRide {
 
     // ---- integrate position -------------------------------------------------
     // x east: +sin(yaw); z south: +cos(yaw)
-    this._height(dt, on('fly'));
+    this._height(dt, on('fly'), this.intro ? 0 : input.lift ?? 0); const fromX = this.px, fromZ = this.pz;
     const posts = !on('giant'), ghost = on('ghost');
     if (!ghost) this._freeRider(posts);
     const sx = Math.sin(this.yaw) * this.speed * dt, sz = Math.cos(this.yaw) * this.speed * dt;
@@ -360,7 +371,12 @@ export class CityRide {
       this._atBoundary = false;
     }
 
-    const taken = this.boosts.take(this.px, this.pz, this.py, now), active = this.boosts.active(now), key = active.map((b) => b.kind + Math.ceil(b.left / 1000)).join();
+    // At full nitro one frame is a few metres long, so everything on the way counts, not only where it ends.
+    let taken: BoostKind | null = null;
+    const steps = Math.min(40, Math.max(1, Math.ceil(Math.hypot(this.px - fromX, this.pz - fromZ) / 1.5)));
+    for (let i = 1; i <= steps && !taken; i++) taken = this.boosts.take(fromX + ((this.px - fromX) * i) / steps, fromZ + ((this.pz - fromZ) * i) / steps, this.py, now);
+    for (const c of this.coins.take({ x: fromX, z: fromZ }, { x: this.px, y: this.py, z: this.pz }, this.size, now)) { this.streak = now - this.coinAt < 1200 ? this.streak + 1 : 0; this.coinAt = now; this.coinView.pop(c); this._onCoin?.(this.streak); }
+    const active = this.boosts.active(now), key = active.map((b) => `${b.kind}${b.level ?? ''}:${Math.ceil(b.left / 1000)}`).join();
     if (taken || key !== this.boostKey) { this.boostKey = key; this._onBoost?.(active, taken); }
     const size = on('giant') ? GIANT : 1;
     this.size = this.reducedMotion ? size : this.size + (size - this.size) * (1 - Math.exp(-dt / 0.15));
@@ -376,8 +392,11 @@ export class CityRide {
   /** Lets the camera come down over the city to the rider. Not with reduced motion: there it is a cut. */
   startIntro(): void { if (!this.reducedMotion) this.intro = { t: 0, ready: null }; }
   skipIntro(): void { this.intro = null; }
-  get view(): RideView { return { x: this.px, z: this.pz, yaw: this.yaw, speed: this.speed, charge: this.dash.charge, cool: this.dash.cool, dash: this.dash.on, intro: !!this.intro, kmh: this.drive.kmh }; }
+  get view(): RideView { return { x: this.px, y: this.py, z: this.pz, coins: this.coins.count, yaw: this.yaw, speed: this.speed, charge: this.dash.charge, cool: this.dash.cool, dash: this.dash.on, intro: !!this.intro, kmh: this.drive.kmh }; }
   onDash(cb: (what: 'start' | 'empty') => void): void { this._onDash = cb; }
+  coinsNear(reach: number): readonly { x: number; z: number }[] { return this.coins.near(this.px, this.pz, reach, this.clock()); }
+  /** A coin is taken; `streak` counts those taken one right after another. */
+  onCoin(cb: (streak: number) => void): void { this._onCoin = cb; }
   /** `hard` is 0 … 1. */
   onCrash(cb: (hard: number) => void): void { this._onCrash = cb; }
   /** The beam over the place set on the map; null takes it away. */
@@ -414,7 +433,8 @@ export class CityRide {
       const want = this.intro ? FOV : FOV + (FOV_FAST - FOV) * Math.min(1, fast * (1 + big * 0.25)), fov = camera.fov + (want - camera.fov) * (1 - Math.exp(-dt / 0.25));
       if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
-    this.flames.update(dt, _at.set(this.px, this.py, this.pz), this.yaw, this.size, this.tail, !this.intro && this.boosts.on('turbo', this.clock()), this.dash.on);
+    this.flames.update(dt, _at.set(this.px, this.py, this.pz), this.yaw, this.size, this.tail, this.intro ? 0 : this.boosts.nitro(this.clock()), this.dash.on);
+    this.coinView.update(dt, this.coins, this.px, this.pz, this.clock());
     this.houses.update(this.px, this.pz);
     this.boostView.update(dt, this.boosts, this.clock(), _at.set(this.px, this.py, this.pz), this.size, camera.position);
     if (this.props.update(this.px, this.pz)) this.shadowAt.set(Infinity, 0, 0);
@@ -493,7 +513,7 @@ export class CityRide {
     this.props.dispose();
     this.houses.dispose();
     this.boostView.dispose();
-    this.flames.dispose(); this.goal.geometry.dispose(); this.goal.material.dispose();
+    this.flames.dispose(); this.coinView.dispose(); this.goal.geometry.dispose(); this.goal.material.dispose();
     // Dispose every mesh inside the procedural rider group.
     this.riderMesh.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -519,7 +539,15 @@ export class CityRide {
     if (s) { this.px = s.x; this.pz = s.z; this.speed = 0; }
   }
   /** Up over the roofs while flying; otherwise down to what is under the wheels: a roof, the pavement or the road. A roof is ridden off like a kerb. */
-  private _height(dt: number, fly: boolean): void {
+  private _height(dt: number, fly: boolean, lift: number): void {
+    if (!fly) this.height = null;
+    else if (lift || this.height !== null) {
+      // Chosen by the player: down to a metre over the street or the roof below, up to the clouds. A house higher than that is in the way.
+      const under = this.solids.roof(this.px, this.pz, this.py + 0.5);
+      this.height = Math.max(under + 1, Math.min(FLY_HIGH, (this.height ?? this.py) + lift * CLIMB * dt));
+      this.py += (this.height - this.py) * (1 - Math.exp(-dt / 0.12)); this.vy = 0;
+      return;
+    }
     if (fly) {
       let top = 0;
       for (const d of LOOK_AHEAD) top = Math.max(top, this.solids.roof(this.px + Math.sin(this.yaw) * d, this.pz + Math.cos(this.yaw) * d));
