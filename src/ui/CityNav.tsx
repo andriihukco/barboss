@@ -43,8 +43,8 @@ const round: CSSProperties = { borderRadius: radius.round, overflow: 'hidden' };
 const dprOf = () => Math.min(2, window.devicePixelRatio || 1);
 
 /** The round map that turns with the rider, with the sides of the world on its rim. A press opens the whole city. */
-export function MiniMap({ ride, nav, size, onOpen }: { ride: () => RideView | null; nav: Nav; size: number; onOpen: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null), rim = useRef<HTMLDivElement>(null), live = useRef({ ride, nav }); live.current = { ride, nav };
+export function MiniMap({ ride, nav, size, coinsNear, onOpen }: { ride: () => RideView | null; nav: Nav; size: number; /** The coins to show as gold dots. */ coinsNear?: (reach: number) => readonly At[]; onOpen: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null), rim = useRef<HTMLDivElement>(null), live = useRef({ ride, nav, coinsNear }); live.current = { ride, nav, coinsNear };
   useEffect(() => {
     const c = canvas.current!, x = c.getContext('2d')!, dpr = dprOf(); c.width = c.height = Math.round(size * dpr);
     let id = 0, last = 0, reach = 130;
@@ -54,7 +54,10 @@ export function MiniMap({ ride, nav, size, onOpen }: { ride: () => RideView | nu
       // The faster, the more of the road ahead is on the map.
       reach += (130 + Math.min(170, Math.abs(me.speed) * 4) - reach) * 0.06;
       const turn = me.yaw + Math.PI, mid = [c.width / 2, c.height * 0.62] as const, v: MapView = { at: me, mid, scale: (size * dpr) / 2 / reach, turn };
-      drawMap(x, n.map.art, v, n.route, null, dpr); arrow(x, ...mid, 0, dpr);
+      drawMap(x, n.map.art, v, n.route, null, dpr);
+      const gold = live.current.coinsNear?.(reach * 1.3) ?? []; x.fillStyle = color.gold; x.beginPath();
+      for (const g of gold) { const [cx, cy] = toScreen(v, g); x.moveTo(cx + 1.7 * dpr, cy); x.arc(cx, cy, 1.7 * dpr, 0, 7); }
+      x.fill(); arrow(x, ...mid, 0, dpr);
       if (n.goal) {
         // A goal beyond the edge waits on the rim, on its side.
         const [gx, gy] = toScreen(v, n.goal), cx = c.width / 2, d = Math.hypot(gx - cx, gy - cx), k = Math.min(1, (cx - 9 * dpr) / (d || 1));

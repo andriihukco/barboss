@@ -33,3 +33,10 @@ test('different boosts work together, and a second one of the same kind adds its
   b.take(0, 0, 0, 0); b.take(50, 0, 0, 1000); assert.equal(b.active(1000)[0].left, 2 * ms - 1000); b.take(100, 0, 0, 1000); assert.equal(b.active(1000)[0].left, 2 * ms);
   b.take(150, 0, 0, 2000); assert.ok(b.on('turbo', 2000) && b.on('giant', 2000));
 });
+
+test('nitro on nitro counts the bottles, up to three, and starts again from one when it has burnt out', () => {
+  const b = new Boosts(), ms = BOOSTS.turbo.ms; b.add('t', [0, 1, 2, 3, 4].map((i) => ({ id: `${i}`, kind: 'turbo' as const, x: i * 50, z: 0 })));
+  assert.equal(b.nitro(0), 0);
+  for (const [i, n] of [1, 2, 3, 3].entries()) { assert.equal(b.take(i * 50, 0, 0, i * 100), 'turbo'); assert.equal(b.nitro(i * 100), n); assert.equal(b.active(i * 100)[0].level, n); }
+  assert.equal(b.nitro(300 + 2 * ms), 0); b.take(200, 0, 0, 400 + 2 * ms); assert.equal(b.nitro(400 + 2 * ms), 1);
+});

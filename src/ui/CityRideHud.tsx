@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { Stick } from './Stick';
 import { BigMap, MiniMap, useCityNav } from './CityNav';
 import { DashButton, Speedometer } from './CityDash';
+import { CoinCounter, LiftButtons, useCoinRecord } from './CityCoins';
 import type { At } from '../game/cityMap';
 import type { RideView } from '../scene/CityRide';
 import { cityArrive } from './citySound';
@@ -24,6 +25,10 @@ export interface CityRideHudProps {
   /** The place set on the map, for the beam in the street; null when there is none. */
   onGoal: (at: At | null) => void;
   onDash: (on: boolean) => void;
+  /** Higher (1), lower (-1) or neither (0), while flying. */
+  onLift: (way: number) => void;
+  /** The coins still lying within `reach` metres of the rider, for the round map. */
+  coinsNear?: (reach: number) => readonly At[];
   onSkip: () => void;
   onExit: () => void;
   onRetry: (tz: number, tx: number) => void;
@@ -61,7 +66,7 @@ const retryBtnStyle: CSSProperties = {
   minHeight: 24,
 };
 
-export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], touch, ride, city = 'Київ', onGoal, onDash, onSkip, onExit, onRetry, onStick }: CityRideHudProps) {
+export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], touch, ride, city = 'Київ', onGoal, onDash, onLift, coinsNear, onSkip, onExit, onRetry, onStick }: CityRideHudProps) {
   // --- loading timeout ---
   const [loadTimedOut, setLoadTimedOut] = useState(false);
   useEffect(() => {
@@ -86,9 +91,11 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
   useEffect(() => () => { if (boundaryTimer.current) clearTimeout(boundaryTimer.current); }, []);
 
   // --- the way in: only the name of the city and a way to skip it ---
-  const [intro, setIntro] = useState(() => !!ride()?.intro), [title, setTitle] = useState(true);
+  const [intro, setIntro] = useState(() => !!ride()?.intro), [title, setTitle] = useState(true), [coins, setCoins] = useState(() => ride()?.coins ?? 0);
+  const { record, beaten } = useCoinRecord(coins), [hail, setHail] = useState(false);
+  useEffect(() => { if (!beaten) return; setHail(true); const t = setTimeout(() => setHail(false), ARRIVED_MS); return () => clearTimeout(t); }, [beaten]);
   const live = useRef(ride); live.current = ride;
-  useEffect(() => { const id = setInterval(() => setIntro(!!live.current()?.intro), 100), t = setTimeout(() => setTitle(false), TITLE_MS); return () => { clearInterval(id); clearTimeout(t); }; }, []);
+  useEffect(() => { const id = setInterval(() => { const v = live.current(); setIntro(!!v?.intro); if (v) setCoins(v.coins); }, 100), t = setTimeout(() => setTitle(false), TITLE_MS); return () => { clearInterval(id); clearTimeout(t); }; }, []);
 
   // --- the navigator ---
   const [arrived, setArrived] = useState(false), [open, setOpen] = useState(false);
@@ -127,7 +134,9 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
       {/* Attribution: always in sight, as the map's licence asks */}
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="pointer-events-auto" style={{ position: 'absolute', left: edge('left', space.md), bottom: `max(2px, env(safe-area-inset-bottom))`, color: '#fff', fontFamily: font.family, fontSize: font.size.caption, lineHeight: '20px', textDecoration: 'none', textShadow: '0 1px 3px #000' }} aria-label="Дані карти: OpenStreetMap contributors">© OpenStreetMap contributors</a>
 
-      <div style={{ position: 'absolute', left: edge('left'), top: edge('top') }}><MiniMap ride={ride} nav={nav} size={mini} onOpen={() => setOpen(true)} /></div>
+      <div style={{ position: 'absolute', left: edge('left'), top: edge('top') }}><MiniMap ride={ride} nav={nav} size={mini} coinsNear={coinsNear} onOpen={() => setOpen(true)} /></div>
+
+      <div style={{ position: 'absolute', left: `calc(${edge('left')} + ${mini + space.sm}px)`, top: edge('top') }}><CoinCounter count={coins} record={record} beaten={beaten} small={mini < 120} /></div>
 
       {/* Beside the map and under the exit: what is loading or failed, and the boosts that work now */}
       <div style={{ position: 'absolute', left: `calc(${edge('left')} + ${mini + space.lg}px)`, right: edge('right'), top: `calc(${edge('top')} + ${TOUCH + space.sm}px)`, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'flex-start', gap: space.sm }}>
@@ -158,10 +167,10 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
           )}
         </>
       )}
-          {boosts.map(({ kind, left }) => (
-            <div key={kind} role="status" aria-label={`${BOOSTS[kind].name} діє`} style={{ ...glass.bar, border: `2px solid ${BOOST_COLOR[kind]}`, boxShadow: `0 0 18px ${BOOST_COLOR[kind]}`, borderRadius: radius.control, padding: `${space.xs}px ${space.sm}px ${space.sm}px`, color: '#fff', fontFamily: font.family, width: 98 }}>
+          {boosts.map(({ kind, left, level = 1 }) => (
+            <div key={kind} role="status" aria-label={`${BOOSTS[kind].name}${level > 1 ? ` ×${level}` : ''} діє`} style={{ ...glass.bar, border: `2px solid ${BOOST_COLOR[kind]}`, boxShadow: `0 0 18px ${BOOST_COLOR[kind]}`, borderRadius: radius.control, padding: `${space.xs}px ${space.sm}px ${space.sm}px`, color: '#fff', fontFamily: font.family, width: kind === 'turbo' ? 116 : 98 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: space.xs, fontSize: font.size.small, fontWeight: font.weight.strong }}>
-                <span>{BOOSTS[kind].name}</span>
+                <span>{BOOSTS[kind].name}{level > 1 && ` ×${level}`}</span>
                 <span aria-hidden style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.ceil(left / 1000)} с</span>
               </div>
               <div aria-hidden style={{ height: 4, marginTop: space.xs, borderRadius: radius.round, background: 'rgba(255, 243, 224, 0.2)', overflow: 'hidden' }}>
@@ -172,7 +181,7 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
       </div>
 
       {/* Boundary chip — mid-screen */}
-      {(showBoundary || arrived) && (
+      {(showBoundary || arrived || hail) && (
         <div
           role="status"
           aria-live="polite"
@@ -186,7 +195,7 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
             ...glass.bar,
           }}
         >
-          {showBoundary ? 'Межа міста' : 'Приїхали до точки'}
+          {showBoundary ? 'Межа міста' : arrived ? 'Приїхали до точки' : 'Новий рекорд монет'}
         </div>
       )}
 
@@ -198,8 +207,11 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
 
       {/* Instruments: the speed in the middle on a phone, between the thumbs; by the button on a computer */}
       <div style={{ position: 'absolute', right: edge('right', mini < 120 ? space.lg : space.xl), bottom: edge('bottom', space.xxl), display: 'flex', alignItems: 'flex-end', gap: mini < 120 ? space.sm : space.md }}>
-        <Speedometer ride={ride} size={mini < 120 ? 88 : 128} />
-        <DashButton ride={ride} onHold={onDash} hint={touch ? undefined : 'Shift'} size={mini < 120 ? 80 : 88} />
+        <Speedometer ride={ride} bottles={boosts.find((b) => b.kind === 'turbo')?.level ?? 0} size={mini < 120 ? 88 : 128} />
+        <div style={{ display: 'grid', justifyItems: 'center', gap: space.md }}>
+          {boosts.some((b) => b.kind === 'fly') && <LiftButtons ride={ride} onLift={onLift} keys={!touch} />}
+          <DashButton ride={ride} onHold={onDash} hint={touch ? undefined : 'Shift'} size={mini < 120 ? 80 : 88} />
+        </div>
       </div>
 
       {/* Touch joystick — only on pointer:coarse devices */}
