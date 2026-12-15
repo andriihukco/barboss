@@ -1,9 +1,10 @@
 import { furEye } from './fur';
+import type { ActiveBoost } from '../game/cityBoosts';
 import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
-import { BAR_GATE, BOARD, TV, RIDE_Z, parkAt, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BAR_GATE, BOARD, TV, RIDE_Z, parkAt, outOfCity, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, flightCut, coilAxis, COIL_HALF, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
@@ -31,7 +32,6 @@ import { Bikes, type Bike } from './Bikes';
 import { breathe } from './breathe';
 import { Room } from './room';
 import { Street } from './street';
-import { vehicle } from './snowmobile';
 import { Puffs } from './puff';
 import { heldOf } from './held';
 import { Barrier } from './barrier';
@@ -52,7 +52,7 @@ import { Crowd, type Order } from './crowd';
 import { Death } from './death';
 import { ME } from '../net/voice';
 import type { Mark, PlanState } from '../ui/plan';
-import { carPass, cityBoundary, cityConfirm, cityFail, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, pumpSound, setRoomHere, sleighBells, streetBed } from '../ui/sound';
+import { carPass, cityBoost, cityBoostEnd, cityBoundary, cityConfirm, cityFail, clack, cough, deathScore, glassStep, hear, knock, meow, placeSpeakers, pumpSound, setRoomHere, sleighBells, streetBed } from '../ui/sound';
 import type { CityMode } from './cityMode';
 import { track } from '../game/stats';
 import { NeonSign } from './NeonSign';
@@ -101,7 +101,9 @@ const STAIR_HINT: Record<string, string> = { 'ground>upper': 'Піднятися
 const CALM = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export type GameEvent = { type: 'maze'; on: boolean } | { type: 'mazeFind'; id: string; kind: FindKind } | { type: 'mazeRoom'; i: number; j: number; kind: RoomKind } | { type: 'dishwash' | 'tablegames' | 'order' | 'shop' | 'work' | 'endWork' | 'smoke' | 'washed' | 'clean' | 'till' | 'music' | 'roommusic' | 'medicine' | 'petfood' | 'atm' | 'water' | 'mic' | 'inventory' | 'staff' | 'security' | 'tv' | 'handwash' | 'looks' | 'plan' | 'piano' | 'roomexit' | 'bell' | Game } | { type: 'aura' | 'profile'; simId: string } | { type: 'feed'; target: string } | { type: 'mute'; simId: string } | { type: 'ad'; slot: number } | { type: 'did'; what: Goal } | { type: 'door' } | { type: 'bus'; on: false } | { type: 'bus'; on: true; from: string; to: string; depart: number; arrive: number } | { type: 'timetable'; stop: number } | { type: 'butt'; place: ButtPlace; at: { x: number; z: number } | null } | { type: 'smoked'; kind: Smokable } | { type: 'glass'; place: GlassPlace } | { type: 'adseen'; slot: number } | { type: 'treat'; simId: string } | { type: 'duel' | 'games'; simId: string; name: string; real: boolean } | { type: 'room-entered'; roomType: RoomType }
   | { type: 'city'; on: boolean }
-  | { type: 'cityRide'; loading: boolean; failedTiles: [number, number][]; atBoundary: boolean };
+  | { type: 'cityRide'; loading: boolean; failedTiles: [number, number][]; atBoundary: boolean }
+  /** What works now on the city ride, every second. */
+  | { type: 'cityBoosts'; active: ActiveBoost[] };
 /** Things a new player learns, in order. */
 export type Goal = 'enter' | 'drink' | 'talk' | 'serve';
 export interface Hud { /** The first counter when nobody keeps it: the bell shows. */ counter?: Counter | null; body: Body; cig: CigState | null; glass: DrinkState | null; needs: Needs; orders: Order[]; busy: boolean; out: boolean; people: number; over: { cause: 'car' | 'health'; done: boolean; fade: boolean } | null; last: number | null }
@@ -248,6 +250,8 @@ export class Engine {
   cityOn = false;
   private cityMode: CityMode | null = null;
   private cityEntering = false;
+  /** Where the player left the street. */
+  private cityFrom = { x: 0, z: 7.9, yaw: 0 };
   private cityExiting = false;
   /** Previous failed-tile count — used to play cityFail() only on new failures. */
   private cityPrevFailed = 0;
@@ -475,7 +479,7 @@ export class Engine {
     else if (d.mazeProp) this.mazeMachine(d.mazeProp as MazeProp, menu);
     else if (d.door) this.go(out ? { x: d.entry, z: 3.2 } : { x: d.entry, z: 6.9 });
     else if (d.bus !== undefined) menu('Автобус', [['ride', 'Поїхати безкоштовно']], () => this.boardBus(d.bus));
-    else if (d.bike !== undefined) menu(vehicle().name, [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
+    else if (d.bike !== undefined) menu(this.bikes.list[d.bike].v.name, [['ride', 'Поїхати']], () => this.takeBike(this.bikes.list[d.bike]));
     else if (d.mover !== undefined) menu('Меблі зсунуті', [['tidy', 'Повернути стіл/стільці']], () => this.stage.room.tidy());
     else if (d.seat) { const s = d.seat as Seat; if (!this.crowd.occupied(s)) menu('Вільне місце', [['sit', 'Сісти']], () => this.sitDown(s)); }
     else if (d.station) {
@@ -1017,6 +1021,7 @@ export class Engine {
   private async enterCity(): Promise<void> {
     if (this.cityEntering || this.cityMode) return;
     this.cityEntering = true;
+    this.cityFrom = { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw };
     // Clear any stale bar hint immediately (100 ms local response).
     this.cb.onHint('');
     // Barrier ripple + sound first (100 ms response), then veil.
@@ -1028,7 +1033,7 @@ export class Engine {
     const { CityMode } = await import('./cityMode');
     if (this.disposed) { this.cityEntering = false; return; }
     const { clientWidth: w, clientHeight: h } = this.el0;
-    this.cityMode = new CityMode(w / h);
+    this.cityMode = new CityMode(w / h, this.stage.outside, this.pack); this.cityMode.ride.top = this.riding?.v.top ?? RIDE;
     // Reparent the player's holder into the city scene so the real hero appears on the bike.
     this.cityMode.attachHero(this.player.holder, this.scene);
     this.cityMode.onExit(() => void this.doExitCity());
@@ -1037,6 +1042,12 @@ export class Engine {
       if (failed > this.cityPrevFailed) cityFail();
       this.cityPrevFailed = failed;
       this.cb.onEvent({ type: 'cityRide', ...s });
+    });
+    let working = 0;
+    this.cityMode.onBoost((active, taken) => {
+      if (taken) cityBoost(); else if (active.length < working) cityBoostEnd();
+      working = active.length;
+      this.cb.onEvent({ type: 'cityBoosts', active });
     });
     this.cityMode.onBoundary(() => {
       cityBoundary();
@@ -1059,9 +1070,10 @@ export class Engine {
     mode.detachHero(this.scene);
     mode.dispose();
     this.cityPrevFailed = 0;
-    // Return player to the bar's barrier position.
+    // Back where the wall was broken through, a step inside and facing the bar.
     this.player.stop(); this.player.pace = 0;
-    this.player.pos.set(0, 0, RIDE_Z + 0.1); // reset x/z; y is managed by Sim.update floor snap
+    const back = outOfCity(this.nav, this.cityFrom); this.player.pos.set(back.x, 0, back.z); this.player.yaw = back.yaw; // y is managed by Sim.update floor snap
+    this.stage.look(back.yaw + Math.PI);
     this.wasOut = true; // prevent spurious bar-enter event from city coordinate mismatch
     this.cb.onEvent({ type: 'city', on: false });
     if (!this.disposed) void this.flash(false, 300, true);
@@ -1071,7 +1083,7 @@ export class Engine {
   /** A bicycle turns in an arc and rolls on for a moment. `push` is how hard the player pedals. */
   private pedal(dt: number, dx: number, dz: number, push: number): void {
     const p = this.player, x = p.pos.x, z = p.pos.z, off = push ? Math.atan2(Math.sin(Math.atan2(dx, dz) - p.yaw), Math.cos(Math.atan2(dx, dz) - p.yaw)) : 0, turn = 3.4 * dt;
-    const yaw = p.yaw + Math.max(-turn, Math.min(turn, off)), want = RIDE * push * (Math.abs(off) > 1.2 ? 0.35 : 1);
+    const yaw = p.yaw + Math.max(-turn, Math.min(turn, off)), want = (this.riding?.v.top ?? RIDE) * push * (Math.abs(off) > 1.2 ? 0.35 : 1);
     let v = p.pace + Math.max(-9 * dt, Math.min(5 * dt, want - p.pace));
     p.step(this.nav, Math.sin(yaw), Math.cos(yaw), v * dt);
     if (p.pos.z < RIDE_Z) p.pos.z = Math.max(z, RIDE_Z);
@@ -1241,7 +1253,7 @@ export class Engine {
     // In front of a flight, on any floor: the stairs are the thing to use, and the hint says where they lead.
     const stairs = play && !this.riding && !this.death && !this.staff && !this.singing && !this.working && !this.covered && !this.locked && !this.pianoKeys.active && !this.armed && !this.climb && nearStairs(this.player.pos, this.currentFloor);
     const glass = !stairs && play && !this.riding && !this.death && !this.climb && !this.passing && this.nearMirror(), mirror = glass ? this.mirrors.get(this.currentFloor as 'upper' | 'basement') : undefined;
-    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? vehicle().off : !f ? '' : 'bike' in f ? vehicle().ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
+    const f = this.hints.focus, dark = this.currentFloor === 'basement' && play && !stairs && !mirror && !this.climb && !f, flight = stairs ? stairAt(this.player.pos, this.currentFloor) : null, text = stairs ? (flight ? STAIR_HINT[`${flight.floor}>${flight.to}`] : 'Сходи') : mirror ? 'Увійти в дзеркало' : dark ? (this.lighter.on ? 'Загасити запальничку' : this.lighterKind ? 'Запалити запальничку' : 'Темно: потрібна запальничка') : this.cig?.aim ? 'Потягніть, куди кинути бичок' : this.armed ? 'Потягніть, куди кинути сніжку' : free && this.riding ? this.riding.v.off : !f ? '' : 'bike' in f ? f.bike.v.ride : 'pet' in f ? 'Погладити' : 'sim' in f ? f.sim.appearance.name : f.station.actions.length === 1 ? f.station.actions[0][1] : f.station.title;
     // The matches are entered from the board in the first room behind the mirror; the page shows its button while the hero stands in front of it.
     const pp = this.player.pos, atDoor = play && this.currentFloor === 'maze' && !this.riding && !this.climb && !this.passing && !this.raidOn && !this.death && Math.hypot(pp.x - MAZE_BOARD.x, pp.z - (MAZE_BOARD.z + 1.1)) < 1.7;
     // In front of a portrait in the hall of fame the page offers that player's profile.
@@ -1370,7 +1382,7 @@ export class Engine {
     const end = toWork ? KEEPER : to;
     if (then || end.z < RIDE_Z) this.getOff();
     this.crossing = end.z > OUT_Z !== this.outside;
-    this.player.speed = this.riding ? RIDE : Math.hypot(end.x - this.player.pos.x, end.z - this.player.pos.z) > 3.5 ? RUN : WALK;
+    this.player.speed = this.riding ? this.riding.v.top : Math.hypot(end.x - this.player.pos.x, end.z - this.player.pos.z) > 3.5 ? RUN : WALK;
     this.player.walk(this.nav, end, then);
   }
   /** Walking with the keyboard, relative to the camera. */
@@ -2041,7 +2053,8 @@ export class Engine {
     this.camera.getWorldDirection(gaze); hear(this.player.pos.x, this.player.pos.z, Math.atan2(gaze.x, gaze.z));
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.
-    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
+    // In the city the picture comes from the city's own camera, which always stays behind the rider.
+    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || (!!this.cityMode && s === this.player) || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
     this.hint(dt, play, everyone);
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
     // The close-up on the big screen is a picture, not a window: ten a second is enough, and it saves a whole extra pass over the scene.

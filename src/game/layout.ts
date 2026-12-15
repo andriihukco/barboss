@@ -305,11 +305,22 @@ function buildNav(stage: number): NavGrid {
   ]);
 }
 
-/** Bicycles everybody shares, and where they stand in an empty street. */
+/** The two stops for shared vehicles: by the kerb left of the bar's door, and straight across the road, in front of the cafés. `post` carries the sign. */
+export const BIKE_STOPS: { at: (Point & { yaw: number })[]; post: Point }[] = [
+  { at: [0, 1, 2, 3].map((i) => ({ x: -2.1 + i, z: 7.3, yaw: 0 })), post: { x: -3, z: 7.9 } },
+  { at: [0, 1, 2, 3].map((i) => ({ x: -8.9 + i, z: 15.6 + FAR, yaw: PI })), post: { x: -9.8, z: 16.2 + FAR } },
+];
+for (const { post } of BIKE_STOPS) fixedSolid.push({ x: post.x, z: post.z, w: 0.12, d: 0.12, stage: 0 });
+/** Vehicles everybody shares, and where they stand in an empty street. What each one is: src/scene/vehicles.ts. */
 export interface BikeState { id: number; x: number; z: number; yaw: number; by: string | null }
-export const BIKES: (Point & { yaw: number })[] = [{ x: -8.4, z: 6, yaw: PI / 2 }, { x: 10.6, z: 6, yaw: -PI / 2 }, { x: 6.9, z: 15.9 + FAR, yaw: PI / 2 }, { x: 10.7, z: 15.9 + FAR, yaw: -PI / 2 }];
+export const BIKES: (Point & { yaw: number })[] = BIKE_STOPS.flatMap((s) => s.at);
 /** Nobody rides closer to the bar's wall than this, so nobody rides in. */
 export const RIDE_Z = 5.7;
+/** Where a rider comes back from the city: the spot they broke out from, a few steps back from the wall and turned round, in the middle of the pavement where no tree or bench is in the way. */
+export function outOfCity(nav: NavGrid, from: Point & { yaw: number }): Point & { yaw: number } {
+  const x = from.x - Math.sin(from.yaw) * 3, z = from.z - Math.cos(from.yaw) * 3, p = parkAt(nav, { x, z: z < ROAD.mid ? 7 : Math.max(z, 16.5 + FAR) });
+  return { x: p.x, z: p.z, yaw: Math.atan2(-Math.sin(from.yaw), -Math.cos(from.yaw)) };
+}
 /** Where a bicycle ends up when somebody leaves it here: never on the road, inside a wall or indoors. */
 export function parkAt(nav: NavGrid, p: Point): Point {
   const z = Math.max(p.z, RIDE_Z), to = { x: p.x, z: z > ROAD.z0 - 0.2 && z < ROAD.z1 + 0.2 ? (z < ROAD.mid ? 7.9 : 15.2 + FAR) : z };

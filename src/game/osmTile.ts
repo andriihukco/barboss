@@ -17,6 +17,8 @@
 export const TILE_VERSION = 1;
 /** Edge length of one tile in metres. */
 export const TILE_SIZE_M = 200;
+/** Roads and houses that cross an edge are in the tiles on both sides. Whatever is put down along them belongs to the tile its spot is in, so it is there once. */
+export const ownSpot = (x: number, z: number, edge = 0): boolean => x >= edge && z >= edge && x < TILE_SIZE_M - edge && z < TILE_SIZE_M - edge;
 
 // Building type codes.
 export const BUILD_GENERIC = 0, BUILD_RESIDENTIAL = 1, BUILD_COMMERCIAL = 2, BUILD_INDUSTRIAL = 3;

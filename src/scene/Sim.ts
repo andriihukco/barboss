@@ -19,7 +19,7 @@ import type { PianoKeys } from './pianokeys';
 import { Pet } from './Pet';
 import { isSmoking } from './smoke';
 import type { WeaponId } from '../game/raid/rules';
-import { vehicle } from './snowmobile';
+import { VEHICLES, type Vehicle } from './vehicles';
 import { blob, caption, nameTag, voiceBubble, type Av } from './textures';
 import { calm, emoteMaterial } from './emotes';
 /** Metres a second on the stairs: slower than a walk across a room. */
@@ -29,7 +29,7 @@ const pickGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.75, 6).translate(0, 0.8
 const blobGeo = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
 let waves: THREE.SpriteMaterial[] | null = null;
 let blobMat: THREE.MeshBasicMaterial | null = null;
-const limb = new THREE.Vector3(), lean = new THREE.Euler();
+const limb = new THREE.Vector3(), lean = new THREE.Euler(), flat = new THREE.Quaternion(), shin = new THREE.Quaternion();
 /** Faster than this, people run. */
 const RUNS = 2.7;
 /** Nobody turns on the spot: corners of a way are cut a little. */
@@ -62,7 +62,7 @@ export class Sim {
   /** Waits at the closed door. */
   held = false;
   private hand = new THREE.Vector3(); private side: Side = 'Right'; private grip = 0; private gripLeft = 0;
-  private pushing = 0; private bike: THREE.Object3D | null = null; private pedals = 0;
+  private pushing = 0; private bike: THREE.Object3D | null = null; private on: Vehicle = VEHICLES.bicycle; private pedals = 0;
   private petAt: THREE.Vector3 | null = null;
   private path: Point[] = [];
   private arrive: (() => void) | null = null;
@@ -183,15 +183,34 @@ export class Sim {
     this.seat = null; this.animator.seated = false; this.animator.pose = 'idle'; this.hold(null);
   }
   /** Sits on a bicycle, or gets off; called on every frame. */
-  ride(bike: THREE.Object3D | null): void { if (bike === this.bike) return; this.bike = bike; if (!bike) this.animator.seated = !!this.seat; }
+  ride(bike: THREE.Object3D | null, v: Vehicle = VEHICLES.bicycle): void {
+    if (bike === this.bike) return;
+    this.bike = bike; this.on = v;
+    if (!bike) { this.animator.seated = !!this.seat; this.person.group.position.y = 0; this.person.group.rotation.y = 0; }
+  }
   private cycle(dt: number): void {
-    const bike = this.bike!, b = this.person.bones, v = vehicle(); this.pedals += this.pace * dt * 1.7;
+    const bike = this.bike!, b = this.person.bones, v = this.on; this.pedals += this.pace * dt * 1.7;
+    if (v.seat === null) return this.stand(bike, v);
+    this.person.group.position.y = -(v.drop ?? 0);
     b.Spine.quaternion.setFromEuler(lean.set(v.lean, 0, 0)); b.Spine1.quaternion.copy(b.Spine.quaternion); b.Head.quaternion.setFromEuler(lean.set(-v.lean - 0.15, 0, 0));
     bike.updateWorldMatrix(true, false); this.holder.updateWorldMatrix(false, true);
     for (const [side, s] of [['Left', 1], ['Right', -1]] as const) {
-      reach(this.person, side, bike.localToWorld(limb.set(v.grip[0] * s, v.grip[1], v.grip[2])), 1);
+      reach(this.person, side, bike.localToWorld(limb.set(v.grip![0] * s, v.grip![1], v.grip![2])), 1);
       const a = this.pedals + (s > 0 ? 0 : Math.PI), c = v.crank;
       tread(this.person, side, bike.localToWorld(c ? limb.set(c[0] * s, c[1] + Math.cos(a) * c[3], c[2] + Math.sin(a) * c[3]) : limb.set(v.foot[0] * s, v.foot[1], v.foot[2])));
+    }
+  }
+  /** Riding on one's feet: knees bent, soles flat on the deck; on a board the body is turned aside, the arms keep the balance and the eyes look ahead. */
+  private stand(bike: THREE.Object3D, v: Vehicle): void {
+    const g = this.person.group, b = this.person.bones, turn = v.turn ?? 0, sway = Math.sin(this.pedals * 0.35) * 0.06;
+    g.position.y = v.foot[1] - 0.08 - (v.drop ?? 0); g.rotation.y = turn;
+    b.Spine.quaternion.setFromEuler(lean.set(v.lean, -turn * 0.2, 0)); b.Spine1.quaternion.copy(b.Spine.quaternion); b.Head.quaternion.setFromEuler(lean.set(-v.lean, -turn * 0.55, 0));
+    if (!v.grip) for (const [side, s] of [['Left', -1], ['Right', 1]] as const) { b[`${side}Arm`].quaternion.setFromEuler(lean.set(0, 0, s * (0.62 + s * sway))); b[`${side}ForeArm`].quaternion.setFromEuler(lean.set(0, s * 0.35, 0)); }
+    bike.updateWorldMatrix(true, false); this.holder.updateWorldMatrix(false, true); g.getWorldQuaternion(flat);
+    for (const [side, s, i] of [['Left', 1, 0], ['Right', -1, 1]] as const) {
+      if (v.grip) reach(this.person, side, bike.localToWorld(limb.set(v.grip[0] * s, v.grip[1], v.grip[2])), 1);
+      const f = v.feet?.[i]; tread(this.person, side, bike.localToWorld(f ? limb.set(f[0], f[1], f[2]) : limb.set(v.foot[0] * s, v.foot[1], v.foot[2])));
+      const foot = b[`${side}Foot`]; foot.quaternion.copy(foot.parent!.getWorldQuaternion(shin).invert().multiply(flat));
     }
   }
   sit(seat: Seat): void { this.seat = seat; this.animator.seated = true; this.animator.pose = 'idle'; this.yaw = seat.yaw; }
@@ -355,11 +374,11 @@ export class Sim {
     if (this.seat) { const k = 1 - Math.exp(-dt * 9); this.pos.x += (this.seat.x - this.pos.x) * k; this.pos.z += (this.seat.z - this.pos.z) * k; }
     const diff = Math.atan2(Math.sin(this.yaw - this.holder.rotation.y), Math.cos(this.yaw - this.holder.rotation.y));
     this.holder.rotation.y += diff * (1 - Math.exp(-dt * 12));
-    this.skipped += dt; if (this.bike) this.animator.seated = true;
+    this.skipped += dt; if (this.bike) { this.animator.seated = this.on.seat !== null; if (this.on.seat === null && (this.animator.pose === 'walk' || this.animator.pose === 'run')) this.animator.pose = 'idle'; }
     // People far away move their limbs less often (30 and 12 times a second): often enough to stay smooth at that size, and cheaper.
     if (far < 9 || this.skipped > (far > 18 ? 0.08 : 0.033)) {
       const step = this.skipped;
-      this.animator.update(step, this.bike ? vehicle().seat : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
+      this.animator.update(step, this.bike ? this.on.seat ?? undefined : this.seat?.h, this.pace / (this.pace > RUNS ? 3 : 1.45)); this.skipped = 0;
       this.hands.update(this.person, step, this.animator.pose, this.animator.time, this.animator.began, this.animator.seated, this.bike ? null : this.gripInfo, this.bike ? null : this.glassInfo);
       if (this.gun && this.kickT < 1) { this.kickT = Math.min(1, this.kickT + step / 0.18); const k = Math.sin(this.kickT * Math.PI); this.gun.position.set(this.gunHome.x + k * 0.03 / this.person.fit, this.gunHome.y, this.gunHome.z - k * 0.01 / this.person.fit); }
       const [r, l] = this.shapes();

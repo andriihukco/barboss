@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATM_X, BACKROOMS, GAMES_PROPS, HALF_D, PHARMACY_X, PROPS, STATIONS, type Station } from '../game/layout';
 import type { Pack } from '../models/pack';
-import { bikeShape, type Bike } from './Bikes';
+import type { Bike } from './Bikes';
 import type { Pet } from './Pet';
 import type { Mover } from './room';
 import type { Sim } from './Sim';
@@ -72,8 +72,8 @@ export class Hints {
     root.visible = false; this.scene.add(root);
     return { root, mat, px, mover, on: 0 };
   }
-  private wheel(): Glow {
-    const { mat, px } = rim(), root = new THREE.Group(), geo = smooth(bikeShape(this.pack));
+  private wheel(b: Bike): Glow {
+    const { mat, px } = rim(), root = new THREE.Group(), geo = smooth(b.root.geometry);
     for (const m of [mask, mat]) { const o = new THREE.Mesh(geo, m); o.renderOrder = m === mask ? 50 : 51; root.add(o); }
     this.scene.add(root); return { root, mat, px, on: 0 };
   }
@@ -105,7 +105,7 @@ export class Hints {
     for (const b of a.bikes) {
       const d = Math.hypot(b.x - a.pos.x, b.z - a.pos.z), main = !!this.focus && 'bike' in this.focus && this.focus.bike === b;
       let g = this.wheels.get(b.id);
-      if (!g) { if (d > FAR || room !== 'street') continue; this.wheels.set(b.id, g = this.wheel()); }
+      if (!g) { if (d > FAR || room !== 'street' || !b.root.geometry.index) continue; this.wheels.set(b.id, g = this.wheel(b)); }
       g.on = main ? 1 : room === 'street' ? Math.max(0, 0.5 * (1 - d / FAR)) : 0; g.root.visible = g.on > 0.02;
       g.root.position.copy(b.root.position); g.root.rotation.copy(b.root.rotation);
       g.mat.color.copy(color); g.mat.opacity = main ? beat : g.on; g.px.value = (main ? 3 : 1.4) * a.scale;

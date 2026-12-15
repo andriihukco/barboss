@@ -40,12 +40,13 @@ test('buildTileMesh: returns a THREE.Group with building, road and water meshes'
 });
 
 test('buildings with footprint < 12 m² are dropped', () => {
-  const group = buildTileMesh(BASE_TILE, { winter: false });
+  // Without the road: a house over a street gets pillars, which would blur the count.
+  const group = buildTileMesh({ ...BASE_TILE, roads: [] }, { winter: false });
   const bld = meshByName(group, 'buildings')!;
   // 3 buildings pass (footprints 300, 450, 660 m²); 1 is too small (4 m²)
-  // Each BoxGeometry = 12 triangles → 36 total
+  // A roof and four walls = 10 triangles → 30 total; the shop fronts are a mesh of their own
   const tris = bld.geometry.index!.count / 3;
-  assert.equal(tris, 36, `expected 36 triangles for 3 buildings, got ${tris}`);
+  assert.equal(tris, 30, `expected 30 triangles for 3 buildings, got ${tris}`);
   disposeTile(group);
 });
 
