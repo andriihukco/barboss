@@ -35,8 +35,8 @@
     "phone": {
       "draws": 56,
       "triangles": 152,
-      "cpuP50": 2.5,
-      "cpuP95": 5,
+      "cpuP50": 4.6,
+      "cpuP97.3": 5,
       "buffers": 2285
     },
     "desktop": {
