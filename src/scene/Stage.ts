@@ -72,7 +72,7 @@ export class Stage {
   readonly room: Room;
   readonly street: Street;
   private sun = new THREE.DirectionalLight('#fff', 1);
-  private lamps: THREE.PointLight[] = [];
+  readonly lamps: THREE.PointLight[] = [];
   private outLamp = new THREE.PointLight('#ffc67a', 0, 11, 1.5);
   private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private fog = new THREE.Fog('#000', 24, 62);

@@ -123,19 +123,21 @@ const snowboard: Draw = (_b, part) => {
     part(box(0.27, 0.03, 0.14, 0, 0.055, 0.24 * s), BLACK); part(box(0.03, 0.14, 0.13, 0.13, 0.11, 0.24 * s), BLACK); part(box(0.26, 0.03, 0.04, 0, 0.12, 0.24 * s), '#f2b632');
   }
 };
-/** A Finnish kicksled: a chair in front, long steel runners to stand on behind it. */
-const kicksled: Draw = (b, part) => {
+/** Cross-country skis with curled tips and bindings, and two poles planted beside them. */
+const skis: Draw = (b, part) => {
+  const BLUE = '#2f6fd0';
   for (const s of [-1, 1]) {
-    part(box(0.03, 0.03, 1.5, 0.17 * s, 0.02, -0.1), '#9aa0a8'); b.rod('#9aa0a8', [0.17 * s, 0.02, 0.64], [0.17 * s, 0.14, 0.78], 0.015);
-    part(box(0.09, 0.03, 0.26, 0.17 * s, 0.05, -0.42), BLACK);
-    b.rod(WOOD, [0.17 * s, 0.03, -0.12], [0.17 * s, 0.95, -0.08], 0.02); b.rod(WOOD, [0.17 * s, 0.03, 0.42], [0.17 * s, 0.4, 0.34], 0.02); b.rod(WOOD, [0.17 * s, 0.4, 0.36], [0.17 * s, 0.4, -0.1], 0.018);
-    part(new THREE.CylinderGeometry(0.023, 0.023, 0.11, 8).rotateZ(Math.PI / 2).translate(0.18 * s, 0.95, -0.08), RED);
+    const x = 0.11 * s;
+    part(box(0.1, 0.022, 1.36, x, 0.02, -0.05), RED); part(box(0.102, 0.006, 0.16, x, 0.032, 0.42), WHITE); part(box(0.102, 0.006, 0.16, x, 0.032, -0.55), WHITE);
+    part(box(0.1, 0.02, 0.16, x, 0.045, 0.69, -0.4), RED); part(box(0.085, 0.018, 0.1, x, 0.105, 0.79, -0.8), WHITE);
+    part(box(0.09, 0.03, 0.26, x, 0.045, 0), BLACK); part(box(0.1, 0.03, 0.05, x, 0.085, 0.12), GREY);
+    // The pole leans back from the hand to the snow, with a basket near its end and a cork grip on top.
+    b.rod(BLUE, [0.34 * s, 0.01, -0.14], [0.29 * s, 0.86, 0.31], 0.012);
+    part(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 10).rotateX(0.49).translate(0.335 * s, 0.085, -0.1), BLACK);
+    b.rod(PALE, [0.295 * s, 0.77, 0.262], [0.287 * s, 0.91, 0.336], 0.021);
   }
-  for (let i = 0; i < 5; i++) part(box(0.34, 0.022, 0.07, 0, 0.42, -0.04 + i * 0.09), i % 2 ? PALE : WOOD);
-  for (const y of [0.58, 0.7]) part(box(0.34, 0.06, 0.02, 0, y, -0.08), PALE);
-  b.rod(WOOD, [-0.24, 0.95, -0.08], [0.24, 0.95, -0.08], 0.018);
 };
-const DRAW: Partial<Record<Kind, Draw>> = { moto, skate, scooter, sled, snowboard, kicksled };
+const DRAW: Partial<Record<Kind, Draw>> = { moto, skate, scooter, sled, snowboard, skis };
 const shapes = new Map<Kind, THREE.BufferGeometry>();
 /** One vehicle, facing +z, standing on the ground at the origin. */
 export function vehicleShape(pack: Pack, kind: Kind): THREE.BufferGeometry {

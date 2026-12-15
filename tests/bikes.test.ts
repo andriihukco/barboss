@@ -38,7 +38,7 @@ test('a stop on each side of the road has one of every vehicle, and the winter o
   const [near, far] = BIKE_STOPS;
   assert.ok(near.at.every((p) => p.z < ROAD.z0) && far.at.every((p) => p.z > ROAD.z1));
   try {
-    for (const [christmas, kinds] of [[false, ['bicycle', 'moto', 'skate', 'scooter']], [true, ['sled', 'snowmobile', 'snowboard', 'kicksled']]] as const) {
+    for (const [christmas, kinds] of [[false, ['bicycle', 'moto', 'skate', 'scooter']], [true, ['sled', 'snowmobile', 'snowboard', 'skis']]] as const) {
       THEME.christmas = christmas;
       assert.deepEqual(BIKES.map((_, id) => kindOf(id)), [...kinds, ...kinds]);
     }

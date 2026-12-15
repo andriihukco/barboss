@@ -1,6 +1,6 @@
 import { THEME } from '../game/theme';
 
-export type Kind = 'bicycle' | 'moto' | 'skate' | 'scooter' | 'sled' | 'snowmobile' | 'snowboard' | 'kicksled';
+export type Kind = 'bicycle' | 'moto' | 'skate' | 'scooter' | 'sled' | 'snowmobile' | 'snowboard' | 'skis';
 type At = readonly [number, number, number];
 /**
  * How one vehicle is ridden. `seat` is the height of the saddle; null means the rider stands.
@@ -16,8 +16,8 @@ export const VEHICLES: Record<Kind, Vehicle> = {
   sled: { seat: 0.34, grip: [0.13, 0.5, 0.34], foot: [0.12, 0.3, 0.46], crank: null, lean: -0.08, drop: 0.11, top: 5.6, hit: [0.6, 0.6, 1.3], name: 'Санчата', ride: 'Поїхати на санчатах', off: 'Встати із санчат' },
   snowmobile: { seat: 0.7, grip: [0.28, 0.98, 0.46], foot: [0.37, 0.31, -0.08], crank: null, lean: 0.34, top: 8.6, hit: [0.95, 1.1, 2.1], name: 'Снігохід', ride: 'Поїхати на снігоході', off: 'Зійти зі снігохода' },
   snowboard: { seat: null, grip: null, foot: [0, 0.14, 0], feet: [[0, 0.14, 0.24], [0, 0.14, -0.24]], crank: null, lean: 0.16, turn: -1.3, drop: 0.12, top: 6.8, hit: [0.6, 0.4, 1.6], name: 'Сноуборд', ride: 'Поїхати на сноуборді', off: 'Зійти зі сноуборда' },
-  kicksled: { seat: null, grip: [0.18, 0.95, -0.08], foot: [0.17, 0.16, -0.42], crank: null, lean: 0.14, drop: 0.06, top: 6, hit: [0.6, 1, 1.7], name: 'Фінські сани', ride: 'Поїхати на санях', off: 'Зійти із саней' },
+  skis: { seat: null, grip: [0.29, 0.84, 0.3], foot: [0.11, 0.12, 0], crank: null, lean: 0.2, drop: 0.09, top: 6, hit: [0.7, 1, 1.7], name: 'Лижі', ride: 'Поїхати на лижах', off: 'Зняти лижі' },
 };
-const USUAL: Kind[] = ['bicycle', 'moto', 'skate', 'scooter'], WINTER: Kind[] = ['sled', 'snowmobile', 'snowboard', 'kicksled'];
+const USUAL: Kind[] = ['bicycle', 'moto', 'skate', 'scooter'], WINTER: Kind[] = ['sled', 'snowmobile', 'snowboard', 'skis'];
 /** What stands at place `id`: every stop has one of each, and at Christmas the winter ones. */
 export const kindOf = (id: number): Kind => (THEME.christmas ? WINTER : USUAL)[id % 4];

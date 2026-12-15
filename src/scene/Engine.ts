@@ -4,7 +4,7 @@ import { lightScene } from './quality';
 import * as THREE from 'three';
 import type { Av } from './textures';
 import { EFFECTS, type Ad, type Beverage } from '../game/content';
-import { BAR_GATE, BOARD, TV, RIDE_Z, parkAt, outOfCity, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, MAX_STAGE, DANCE, DOOR_X, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
+import { BAR_GATE, BOARD, TV, RIDE_Z, parkAt, outOfCity, type BikeState, CAT_HOLE_POS, CAT_ROAM, BACKROOMS, BENCH, OUTSEATS, SECURITY_DOOR, STAFF_DOOR, SEATS, SPEAKERS, DANCE, DOOR_X, MAX_STAGE, ENTRIES, nearEntry, HALF_D, KEEPER, SING, STATIONS, START_IN, zoneOf, START_OUT, WALL_H, createNav, stageFor, type Seat, type Station } from '../game/layout';
 import { change, heal, overall, readBody, rest, saveBody, type Body } from '../game/body';
 import { NavGrid, addNeeds, decayNeeds, type Need, type Needs } from '../game/logic';
 import { ALL_FLOORS, FLOOR_HEIGHT, flightAt, flightFrom, flightLength, flightCut, coilAxis, COIL_HALF, mirrorAt, setMazeNav, landingFor, nearStairs, navForFloor, stairAt, stairEntry, stairTrip, type Flight, type InteriorFloor } from '../game/interior';
@@ -412,35 +412,39 @@ export class Engine {
       if (!this.nav.isFree(this.player.pos.x, this.player.pos.z)) { this.player.stop(); this.player.place(landingFor(this.currentFloor), this.player.yaw); this.stage.snap = true; }
     }
   }
-  /** Small jobs left for after the first picture, one every other frame: see `warm`. */
-  private chores: (() => void)[] = []; private odd = false;
+  /** Small jobs left for after the first picture, and the moment the next one may run: see `warm`. */
+  private chores: (() => void)[] = []; private choreAt = 0;
   /** Resolves when the scene has really been drawn (twice: the first picture settles the camera). A hidden page draws nothing, so it does not wait for ever. */
   async shown(): Promise<void> { for (let i = 0; i < 2; i++) await painted(); }
-  /** Prepares everything else (the other floors, the room at every size) a few materials at a time while the game already runs, so nothing stalls later.
+  /** Prepares everything that the first picture did not need (the other floors, the back rooms) a few materials at a time while the game already runs, so nothing stalls later.
    *  Each batch is first handed to the driver, which compiles in parallel, and drawn into a single pixel a little later; the frame that follows covers it. */
   private warm(): (() => void)[] {
-    const out: (() => void)[] = [], groups = new Map<THREE.Material, THREE.Mesh[]>();
+    const out: (() => void)[] = [], draws: (() => void)[] = [], later: (() => void)[] = [], groups = new Map<THREE.Material, THREE.Mesh>();
     const mats = (o: THREE.Mesh) => (Array.isArray(o.material) ? o.material : [o.material]);
-    this.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh || (o as unknown as THREE.Points).isPoints || (o as unknown as THREE.Line).isLine) for (const m of mats(o as THREE.Mesh)) { const g = groups.get(m); if (g) g.push(o as THREE.Mesh); else groups.set(m, [o as THREE.Mesh]); } });
-    const keys = [...groups.keys()], stage = (n: number, job: () => void) => { const was = this.stage.room.stage; this.stage.setStage(n); try { job(); } finally { this.stage.setStage(was); } };
-    for (let n = 0; n <= MAX_STAGE; n++) {
-      const draws: (() => void)[] = [];
-      for (let i = 0; i < keys.length; i += WARM_BATCH) {
-        const some = keys.slice(i, i + WARM_BATCH), batch = new Set(some);
-        out.push(() => stage(n, () => { for (const m of some) { const o = groups.get(m)![0]; if (o.parent) void this.renderer.compileAsync(o, this.camera, this.scene).catch(() => undefined); } }));
-        draws.push(() => stage(n, () => this.drawOnce((o) => mats(o).some((m) => batch.has(m)))));
-      }
-      out.push(...draws);
+    this.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh || (o as unknown as THREE.Points).isPoints || (o as unknown as THREE.Line).isLine) for (const m of mats(o as THREE.Mesh)) if (!groups.has(m)) groups.set(m, o as THREE.Mesh); });
+    const keys = [...groups.keys()];
+    // A bigger room has more lamps, and that means other shader programs. They are made against a stand-in for the scene, lit as that room will be: the real one keeps its light state, so no frame has to check every material again.
+    const lit = (n: number): THREE.Scene => Object.assign(Object.create(this.scene) as THREE.Scene, { traverseVisible: (cb: (o: THREE.Object3D) => void) => {
+      const was = this.stage.lamps.map((l) => l.visible); for (const l of this.stage.lamps) l.visible = l.userData.stage <= n;
+      this.scene.traverseVisible(cb); this.stage.lamps.forEach((l, i) => { l.visible = was[i]; });
+    } });
+    const bigger = Array.from({ length: MAX_STAGE }, (_, i) => lit(i + 1));
+    for (let i = 0; i < keys.length; i += WARM_BATCH) {
+      const some = keys.slice(i, i + WARM_BATCH), batch = new Set(some);
+      out.push(() => { for (const m of some) { const o = groups.get(m)!; if (o.parent) void this.renderer.compileAsync(o, this.camera, this.scene).catch(() => undefined); } });
+      for (const room of bigger) later.push(() => { for (const m of some) { const o = groups.get(m)!; if (o.parent) void this.renderer.compileAsync(o, this.camera, room).catch(() => undefined); } });
+      draws.push(() => this.drawOnce((o) => mats(o).some((m) => batch.has(m))));
     }
-    return out;
+    return [...out, ...draws, ...later];
   }
   /** Draws the chosen things into one pixel, wherever they stand, and leaves everything as it was. */
   private drawOnce(chosen: (o: THREE.Mesh) => boolean): void {
-    const was: [THREE.Object3D, boolean, boolean][] = [], r = this.renderer, size = r.getSize(new THREE.Vector2());
+    const was: [THREE.Object3D, boolean, boolean][] = [], r = this.renderer, size = r.getSize(new THREE.Vector2()), shadows = r.shadowMap.needsUpdate;
+    r.shadowMap.needsUpdate = false; // the shadows are left for the real frame
     this.scene.traverse((o) => { if (!(o as THREE.Light).isLight) { was.push([o, o.visible, o.frustumCulled]); o.visible = !(o as THREE.Mesh).material || chosen(o as THREE.Mesh); o.frustumCulled = false; } });
     r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.setViewport(0, 0, 1, 1);
     try { r.render(this.scene, this.camera); } finally {
-      r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y);
+      r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y); r.shadowMap.needsUpdate = shadows;
       for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     }
   }
@@ -2073,7 +2077,7 @@ export class Engine {
     }
     this.drawFeeds(dt);
     // Not in the city, the bus or a raid: those draw another picture. A slow frame gets no extra work.
-    if (this.chores.length && !this.covered && !this.cityMode && !this.ride && !this.raid && (this.odd = !this.odd) && dt < 0.09) this.chores.shift()!();
+    if (this.chores.length && !this.covered && !this.cityMode && !this.ride && !this.raid && t > this.choreAt && dt < 0.09) { const from = performance.now(); this.chores.shift()!(); this.choreAt = t + 8 * (performance.now() - from); } // at most about a tenth of the time
     if (!this.covered) {
       if (this.cityMode) this.cityMode.render(this.renderer);
       else if (this.ride && this.cabin) this.cabin.render(this.renderer);

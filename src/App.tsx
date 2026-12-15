@@ -401,7 +401,7 @@ export default function App() {
       setDetails(p ?? EMPTY_PROFILE_DETAILS);
       if (p) setPassport({ age: p.age, city: p.city, trait: p.trait });
       setLook({ ...a, name: p?.nick ?? '' });
-      try { await en.init(a); } catch (e) { if (!dead) say((e as Error).message); return; }
+      try { await en.init(a); } catch (e) { console.error(e); if (!dead) loading.fail(); return; } // the loading screen still covers the game: it tells what happened and offers to try again
       if (dead) return;
       const forced = DEBUG ? new URLSearchParams(location.search).get('screen') : null;
       if (forced === 'quick') { setScreen('quick'); en.setMode('edit'); }
