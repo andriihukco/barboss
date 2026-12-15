@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as Press } from 'react';
-import { along, decodeCityMap, far, type At } from '../game/cityMap';
+import { along, far, type At } from '../game/cityMap';
+import { loadCityNet } from '../net/cityMap';
 import type { RideView } from '../scene/CityRide';
 import { arrow, drawMap, prepareMap, toScreen, type MapArt, type MapView } from './cityMapDraw';
 import { cityMap as ink, color, font, glass, layer, radius, space, TOUCH } from './tokens';
@@ -10,7 +11,7 @@ export type MapState = { art: MapArt | null; status: 'loading' | 'ready' | 'erro
 export interface Nav { map: MapState; goal: At | null; route: At[] | null; left: number; set(at: At | null): void; retry(): void }
 
 let kept: Promise<MapArt> | null = null;
-const loadMap = (): Promise<MapArt> => (kept ??= fetch('/api/osm/map').then(async (r) => { if (!r.ok) throw new Error(`map ${r.status}`); return prepareMap(decodeCityMap(await r.arrayBuffer())); }).catch((e) => { kept = null; throw e; }));
+const loadMap = (): Promise<MapArt> => (kept ??= loadCityNet().then((n) => prepareMap(n.map, n.streets)).catch((e) => { kept = null; throw e; }));
 
 /** How near the goal counts as there, and how far from the line it is drawn anew, in metres. */
 const THERE = 22, LOST = 35;

@@ -51,7 +51,7 @@ export function decodeCityMap(buf: ArrayBuffer): CityMap {
   return { roads, water, houses };
 }
 
-interface Node extends At { to: { n: number; len: number }[] }
+interface Node extends At { to: { n: number; len: number; w: number }[] }
 interface Edge { a: number; b: number }
 const GRID = 100, CROSS = 50;
 
@@ -64,7 +64,7 @@ export class Streets {
     const all: Node[] = [], ids = new Map<string, number>();
     const id = (p: At): number => { const k = `${Math.round(p.x)},${Math.round(p.z)}`; let i = ids.get(k); if (i === undefined) { i = all.length; ids.set(k, i); all.push({ x: p.x, z: p.z, to: [] }); } return i; };
     const inside = (p: At) => Math.hypot(p.x, p.z) < RIDE_RADIUS_M - 5;
-    const link = (a: At, b: At) => { const m = id(a), n = id(b); if (m === n || all[m].to.some((e) => e.n === n)) return; const len = Math.hypot(a.x - b.x, a.z - b.z); all[m].to.push({ n, len }); all[n].to.push({ n: m, len }); };
+    const link = (a: At, b: At, w: number) => { const m = id(a), n = id(b); if (m === n || all[m].to.some((e) => e.n === n)) return; const len = Math.hypot(a.x - b.x, a.z - b.z); all[m].to.push({ n, len, w }); all[n].to.push({ n: m, len, w }); };
     // The map has lost some of the points that two streets share. In the game all streets lie on the ground, so they meet wherever they cross, and where the end of one reaches the asphalt of another.
     interface Seg { a: At; b: At; half: number; cut: { k: number; at: At }[]; ends: At[] }
     const segs: Seg[] = [], near = new Map<string, number[]>();
@@ -78,9 +78,9 @@ export class Streets {
         const dx = t.a.x - s.a.x, dz = t.a.z - s.a.z, k = (dx * tz - dz * tx) / det, l = (dx * sz - dz * sx) / det;
         if (k >= 0 && k <= 1 && l >= 0 && l <= 1) { const at = { x: s.a.x + sx * k, z: s.a.z + sz * k }; s.cut.push({ k, at }); t.cut.push({ k: l, at }); }
       }
-      for (const e of s.ends) { const k = Math.max(0, Math.min(1, ((e.x - t.a.x) * tx + (e.z - t.a.z) * tz) / (tx * tx + tz * tz || 1))), at = { x: t.a.x + tx * k, z: t.a.z + tz * k }; if (Math.hypot(at.x - e.x, at.z - e.z) < t.half + 1) { t.cut.push({ k, at }); link(e, at); } }
+      for (const e of s.ends) { const k = Math.max(0, Math.min(1, ((e.x - t.a.x) * tx + (e.z - t.a.z) * tz) / (tx * tx + tz * tz || 1))), at = { x: t.a.x + tx * k, z: t.a.z + tz * k }; if (Math.hypot(at.x - e.x, at.z - e.z) < t.half + 1) { t.cut.push({ k, at }); link(e, at, Math.min(s.half, t.half) * 2); } }
     }
-    for (const s of segs) { const way = [s.a, ...s.cut.sort((p, q) => p.k - q.k).map((c) => c.at), s.b]; for (let i = 1; i < way.length; i++) link(way[i - 1], way[i]); }
+    for (const s of segs) { const way = [s.a, ...s.cut.sort((p, q) => p.k - q.k).map((c) => c.at), s.b]; for (let i = 1; i < way.length; i++) link(way[i - 1], way[i], s.half * 2); }
     // Only the biggest connected part: every place on it can be reached from every other.
     const part = new Int32Array(all.length).fill(-1); let best = -1, most = 0;
     for (let s = 0; s < all.length; s++) if (part[s] < 0) {
@@ -92,11 +92,22 @@ export class Streets {
     all.forEach((n, i) => { if (part[i] === best) { now.set(i, this.nodes.length); this.nodes.push(n); } });
     for (const n of this.nodes) for (const e of n.to) e.n = now.get(e.n)!;
     this.nodes.forEach((p, a) => { for (const { n: b } of p.to) if (a < b) {
-      const q = this.nodes[b];
-      for (let i = Math.floor(Math.min(p.x, q.x) / GRID); i <= Math.floor(Math.max(p.x, q.x) / GRID); i++) for (let j = Math.floor(Math.min(p.z, q.z) / GRID); j <= Math.floor(Math.max(p.z, q.z) / GRID); j++) { const k = `${i},${j}`; (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push({ a, b }); }
+      const q = this.nodes[b], edge: Edge = { a, b };
+      for (let i = Math.floor(Math.min(p.x, q.x) / GRID); i <= Math.floor(Math.max(p.x, q.x) / GRID); i++) for (let j = Math.floor(Math.min(p.z, q.z) / GRID); j <= Math.floor(Math.max(p.z, q.z) / GRID); j++) { const k = `${i},${j}`; (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(edge); }
     } });
   }
   get size(): number { return this.nodes.length; }
+  node(i: number): At { return this.nodes[i]; }
+  /** The places next to `i`. */
+  exits(i: number): number[] { return this.nodes[i].to.map((e) => e.n); }
+  /** How wide the stretch from `a` to `b` is. */
+  width(a: number, b: number): number { return this.nodes[a].to.find((e) => e.n === b)?.w ?? CAR; }
+  /** The stretches at least `width` wide within about `reach` metres, each once. */
+  around(at: At, reach: number, width: number): Edge[] {
+    const out = new Set<Edge>(), g = (n: number) => Math.floor(n / GRID);
+    for (let i = g(at.x - reach); i <= g(at.x + reach); i++) for (let j = g(at.z - reach); j <= g(at.z + reach); j++) for (const e of this.grid.get(`${i},${j}`) ?? []) if (this.width(e.a, e.b) >= width) out.add(e);
+    return [...out];
+  }
 
   /** The nearest place on a street, with the stretch it lies on; null on an empty map. */
   snap(at: At): (At & Edge) | null {

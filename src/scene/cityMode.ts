@@ -7,8 +7,11 @@
 import * as THREE from 'three';
 import { CityRide, type RideInput, type RideState, type RideView } from './CityRide';
 import { VEHICLES, type Kind } from './vehicles';
-import { DRIVES, MOST } from '../game/cityDrive';
-import { coin, crash, dashEmpty, dashStart, nitroStart, wind } from '../ui/citySound';
+import { kindIn, rideKey } from './cityMounts';
+import { loadCityNet } from '../net/cityMap';
+import type { Sim } from './Sim';
+import { MOST } from '../game/cityDrive';
+import { cityMount, coin, crash, dashEmpty, dashStart, nitroStart, wind } from '../ui/citySound';
 import type { ActiveBoost, BoostKind } from '../game/cityBoosts';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
@@ -42,7 +45,10 @@ export class CityMode {
     this.cam = new THREE.PerspectiveCamera(54, aspect, 0.25, 600); // the bar's lens
 
     this.ride = new CityRide({ winter: THEME.christmas, pack, high: tier() === 'high' });
-    this.ride.drive = DRIVES[kind]; this.ride.tail = VEHICLES[kind].hit[2] / 2;
+    this.ride.setMount(rideKey(kind));
+    // The same map the navigator draws. Building the net takes a moment, so it waits for a quiet one; without it the streets are only empty.
+    loadCityNet().then((n) => setTimeout(() => { if (!this.gone) this.ride.setStreets(n.streets()); }, 300), () => undefined);
+    this.ride.onMount((on) => { cityMount(on); buzz(25); });
     this.ride.onDash((what) => { if (what === 'start') { dashStart(); buzz(20); } else dashEmpty(); });
     this.ride.onCoin(coin);
     this.ride.onCrash((hard) => { crash(hard); buzz(Math.round(30 + 40 * hard)); });
@@ -138,8 +144,16 @@ export class CityMode {
     };
   }
 
+  private gone = false;
+  /** The player's figure: on the vehicle, out of sight in a car, or walking. */
+  dress(p: Sim): void {
+    const on = this.ride.saddle, kind = this.ride.mount && kindIn(this.ride.mount), v = Math.abs(this.ride.view.speed);
+    p.ride(on, kind ? VEHICLES[kind] : undefined); p.pace = v;
+    if (!kind && !p.busy) p.animator.pose = v > 2.4 ? 'run' : v > 0.25 ? 'walk' : 'idle';
+  }
   /** Free all GPU resources. */
   dispose(): void {
+    this.gone = true;
     this.air.stop();
     this.ride.dispose();
     this.sky?.geometry.dispose();

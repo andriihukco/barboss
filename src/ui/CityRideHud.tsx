@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Stick } from './Stick';
 import { BigMap, MiniMap, useCityNav } from './CityNav';
-import { DashButton, Speedometer } from './CityDash';
+import { ActionButton, DashButton, Speedometer } from './CityDash';
 import { CoinCounter, LiftButtons, useCoinRecord } from './CityCoins';
 import type { At } from '../game/cityMap';
 import type { RideView } from '../scene/CityRide';
@@ -25,6 +25,8 @@ export interface CityRideHudProps {
   /** The place set on the map, for the beam in the street; null when there is none. */
   onGoal: (at: At | null) => void;
   onDash: (on: boolean) => void;
+  /** Get on, or get off: what `ride().action` says. */
+  onUse: () => void;
   /** Higher (1), lower (-1) or neither (0), while flying. */
   onLift: (way: number) => void;
   /** The coins still lying within `reach` metres of the rider, for the round map. */
@@ -66,7 +68,7 @@ const retryBtnStyle: CSSProperties = {
   minHeight: 24,
 };
 
-export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], touch, ride, city = 'Київ', onGoal, onDash, onLift, coinsNear, onSkip, onExit, onRetry, onStick }: CityRideHudProps) {
+export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], touch, ride, city = 'Київ', onGoal, onDash, onUse, onLift, coinsNear, onSkip, onExit, onRetry, onStick }: CityRideHudProps) {
   // --- loading timeout ---
   const [loadTimedOut, setLoadTimedOut] = useState(false);
   useEffect(() => {
@@ -91,11 +93,11 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
   useEffect(() => () => { if (boundaryTimer.current) clearTimeout(boundaryTimer.current); }, []);
 
   // --- the way in: only the name of the city and a way to skip it ---
-  const [intro, setIntro] = useState(() => !!ride()?.intro), [title, setTitle] = useState(true), [coins, setCoins] = useState(() => ride()?.coins ?? 0);
+  const [intro, setIntro] = useState(() => !!ride()?.intro), [title, setTitle] = useState(true), [coins, setCoins] = useState(() => ride()?.coins ?? 0), [action, setAction] = useState(() => ride()?.action ?? null);
   const { record, beaten } = useCoinRecord(coins), [hail, setHail] = useState(false);
   useEffect(() => { if (!beaten) return; setHail(true); const t = setTimeout(() => setHail(false), ARRIVED_MS); return () => clearTimeout(t); }, [beaten]);
   const live = useRef(ride); live.current = ride;
-  useEffect(() => { const id = setInterval(() => { const v = live.current(); setIntro(!!v?.intro); if (v) setCoins(v.coins); }, 100), t = setTimeout(() => setTitle(false), TITLE_MS); return () => { clearInterval(id); clearTimeout(t); }; }, []);
+  useEffect(() => { const id = setInterval(() => { const v = live.current(); setIntro(!!v?.intro); if (v) { setCoins(v.coins); setAction(v.action); } }, 100), t = setTimeout(() => setTitle(false), TITLE_MS); return () => { clearInterval(id); clearTimeout(t); }; }, []);
 
   // --- the navigator ---
   const [arrived, setArrived] = useState(false), [open, setOpen] = useState(false);
@@ -213,6 +215,9 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
           <DashButton ride={ride} onHold={onDash} hint={touch ? undefined : 'Shift'} size={mini < 120 ? 80 : 88} />
         </div>
       </div>
+
+      {/* Get on or off: over the speed-up, under the same thumb */}
+      {action && <div style={{ position: 'absolute', right: edge('right', mini < 120 ? space.lg : space.xl), bottom: `calc(${edge('bottom', space.xxl)} + ${(mini < 120 ? 88 : 128) + space.md}px)` }}><ActionButton text={action} hint={touch ? undefined : 'E'} onPress={onUse} /></div>}
 
       {/* Touch joystick — only on pointer:coarse devices */}
       {touch && (

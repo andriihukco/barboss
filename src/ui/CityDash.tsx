@@ -37,6 +37,16 @@ export function Speedometer({ ride, size = 112, bottles = 0 }: { ride: () => Rid
   );
 }
 
+/** Gets on or off what is there. It is on the screen only when there is something to do, and says what. */
+export function ActionButton({ text, hint, onPress }: { text: string; /** The key, where there is a keyboard. */ hint?: string; onPress: () => void }) {
+  return (
+    <button type="button" onClick={onPress} className="pointer-events-auto hover:brightness-125 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:animate-[city-in_.15s_ease-out]"
+      style={{ ...glass.bar, minHeight: 48, padding: '0 18px', borderRadius: radius.control, border: `2px solid ${color.cream}`, fontFamily: font.family, fontSize: font.size.body, fontWeight: font.weight.strong, color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}>
+      {text}{hint && <span aria-hidden style={{ marginLeft: 10, padding: '2px 7px', borderRadius: 6, background: color.cream, color: color.wood, fontSize: font.size.small }}>{hint}</span>}
+    </button>
+  );
+}
+
 /** Hold to go faster. Full: amber ring. Held: pressed, the ring runs out. Emptied: grey, with the seconds until it works again. */
 export function DashButton({ ride, onHold, hint, size = 84 }: { ride: () => RideView | null; onHold: (on: boolean) => void; /** The key on a keyboard, shown where there is one. */ hint?: string; size?: number }) {
   const [cool, setCool] = useState(0), [held, setHeld] = useState(false), ring = useRef<SVGCircleElement>(null), live = useRef({ ride, onHold }); live.current = { ride, onHold };

@@ -1159,6 +1159,7 @@ export class Engine {
   }
   /** Uses what the hint points at: at once when there is one thing to do, otherwise through the wheel. */
   act(): void {
+    if (this.cityMode) return this.cityMode.ride.use();
     if (this.pianoKeys.active || this.climb || this.passing) return;
     if (this.riding) return this.getOff();
     if (this.hints?.focus || nearStairs(this.player.pos, this.currentFloor) || this.nearMirror()) this.bare?.reach();
@@ -2022,7 +2023,7 @@ export class Engine {
     const cam = this.camera.position;
     // Anything done on the spot, like waving or sitting down, is done on foot.
     if (this.riding && (this.player.seat || (this.player.busy && !this.player.moving))) this.getOff();
-    { const r = this.riders; r.length = 0; r.push(this.player); for (const m of this.remotes.values()) r.push(m.sim); this.bikes.update(r); }
+    { const r = this.riders; r.length = 0; if (!this.cityMode) r.push(this.player); for (const m of this.remotes.values()) r.push(m.sim); this.bikes.update(r); this.cityMode?.dress(this.player); }
     // Пилип keeps the counter unless a player stands behind it, here or in another browser. Never during the welcome: he greets the newcomer.
     this.crowd.counterTaken = (this.working || [...this.remotes.values()].some((r) => r.sim.holder.visible && r.sim.floor === 'ground' && behindCounter(r.sim.pos)));
     this.brew(dt);
@@ -2072,7 +2073,7 @@ export class Engine {
     if (this.death) { this.death.update(dt); this.death.frame(this.camera); }
     // Nobody fills the whole picture: figures right at the lens are hidden.
     // In the city the picture comes from the city's own camera, which always stays behind the rider.
-    for (const s of everyone) s.person.group.visible = this.stage.mode !== 'play' || (!!this.cityMode && s === this.player) || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
+    for (const s of everyone) s.person.group.visible = this.cityMode && s === this.player ? !this.cityMode.ride.inCar : this.stage.mode !== 'play' || Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) > (this.stage.eyes ? 0.3 : 0.7);
     this.hint(dt, play, everyone);
     if (this.stage.shadowDirty) { this.stage.shadowDirty = false; this.renderer.shadowMap.needsUpdate = true; }
     // The close-up on the big screen is a picture, not a window: ten a second is enough, and it saves a whole extra pass over the scene.
