@@ -1,7 +1,7 @@
 import type { BuildingTile, RoadTile } from './osmTile';
 
 /** Half the width a rider needs, the longest step tested at once, the edge of one cell of the index, and the narrowest road that counts as a street. */
-const BODY = 0.45, STEP = 0.3, CELL = 20, STREET = 4;
+const BODY = 0.45, STEP = 0.3, CELL = 20, STREET = 3.5;
 /** How wide a pavement with its kerb is, and from which width a street has one (the same numbers as scene/cityStreet.ts). */
 const PAVEMENT = 3.4, CAR_ROAD = 5;
 /** A house over a street starts this high; a rider is this tall, and a roof this little above the wheels is ridden up onto. */

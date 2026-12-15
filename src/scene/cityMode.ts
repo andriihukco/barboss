@@ -5,14 +5,18 @@
  * own WebGLRenderer — this module never creates one.
  */
 import * as THREE from 'three';
-import { CityRide, type RideInput, type RideState } from './CityRide';
+import { CityRide, type RideInput, type RideState, type RideView } from './CityRide';
+import { VEHICLES, type Kind } from './vehicles';
+import { CAP, DRIVES } from '../game/cityDrive';
+import { crash, dashEmpty, dashStart, nitroStart, wind } from '../ui/citySound';
 import type { ActiveBoost, BoostKind } from '../game/cityBoosts';
 import { THEME } from '../game/theme';
 import type { Pack } from '../models/pack';
 import type { StreetLight } from './Stage';
 import { tier } from './quality';
 
-export type { RideInput, RideState };
+export type { RideInput, RideState, RideView };
+const HAZE: readonly [number, number] = [30, 260], buzz = (ms: number): void => { try { navigator.vibrate?.(ms); } catch { /* not allowed */ } };
 
 export class CityMode {
   private readonly scene: THREE.Scene;
@@ -28,14 +32,19 @@ export class CityMode {
   private _onState?: (s: RideState) => void;
   private _onBoundary?: () => void;
 
-  constructor(aspect: number, light?: StreetLight, pack?: Pack) {
+  private readonly air = wind();
+
+  constructor(aspect: number, light?: StreetLight, pack?: Pack, kind: Kind = 'bicycle') {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#b8d4e8');
-    this.scene.fog = new THREE.Fog('#b8d4e8', 30, 260); // the haze over the bar's street, opened up for a city
+    this.scene.fog = new THREE.Fog('#b8d4e8', ...HAZE); // the haze over the bar's street, opened up for a city
 
     this.cam = new THREE.PerspectiveCamera(54, aspect, 0.25, 600); // the bar's lens
 
     this.ride = new CityRide({ winter: THEME.christmas, pack, high: tier() === 'high' });
+    this.ride.drive = DRIVES[kind]; this.ride.tail = VEHICLES[kind].hit[2] / 2;
+    this.ride.onDash((what) => { if (what === 'start') { dashStart(); buzz(20); } else dashEmpty(); });
+    this.ride.onCrash((hard) => { crash(hard); buzz(Math.round(30 + 40 * hard)); });
     this.scene.add(this.ride.root);
     if (light) this.setLight(light);
 
@@ -47,6 +56,10 @@ export class CityMode {
   update(dt: number, input: RideInput): void {
     this.ride.update(dt, input);
     this.ride.updateCamera(this.cam, dt);
+    this.air.set(Math.min(1, Math.abs(this.ride.view.speed) / (CAP * 0.8)));
+    // On the way in the haze is the clouds: thick at the top, then far enough off to see the city from above.
+    const fog = this.scene.fog as THREE.Fog, c = this.ride.clouds, high = Math.max(0, this.cam.position.y - 12);
+    fog.near = HAZE[0] * (1 - c); fog.far = (HAZE[1] + high * 2.4) * (1 - c) + 60 * c;
     this.sky?.position.copy(this.cam.position);
   }
 
@@ -106,13 +119,14 @@ export class CityMode {
 
   /** True when the Escape key (or the exit button) was pressed. */
   handleKey(code: string): boolean {
+    if (this.ride.view.intro) this.ride.skipIntro();
     if (code === 'Escape') { this._onExit?.(); return true; }
     return false;
   }
 
   onExit(cb: () => void): void { this._onExit = cb; }
   onState(cb: (s: RideState) => void): void { this._onState = cb; }
-  onBoost(cb: (active: ActiveBoost[], taken: BoostKind | null) => void): void { this.ride.onBoost(cb); }
+  onBoost(cb: (active: ActiveBoost[], taken: BoostKind | null) => void): void { this.ride.onBoost((active, taken) => { if (taken === 'turbo') { nitroStart(); buzz(40); } cb(active, taken); }); }
   onBoundary(cb: () => void): void { this._onBoundary = cb; }
 
   get rideState(): RideState {
@@ -125,6 +139,7 @@ export class CityMode {
 
   /** Free all GPU resources. */
   dispose(): void {
+    this.air.stop();
     this.ride.dispose();
     this.sky?.geometry.dispose();
     this.scene.clear();

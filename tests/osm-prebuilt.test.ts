@@ -148,3 +148,10 @@ test('cleanOsmCache does not touch the prebuilt directory', async () => {
 
   rmSync(join(prebuiltBase, SAFE_KEY), { recursive: true });
 });
+
+test('the navigator gets the whole city in one gzipped file, made once, and other cities get Kyiv', async () => {
+  const { fetchCityMap } = await import('../server/osm'), { decodeCityMap } = await import('../src/game/cityMap'), { gunzipSync } = await import('node:zlib');
+  setPrebuiltDir(join(import.meta.dirname, '../server/osm-prebuilt'));
+  const a = await fetchCityMap('Київ'); assert.ok(a && a.length < 150_000, `${a?.length}`); assert.equal(await fetchCityMap('Львів'), a);
+  const b = gunzipSync(a); assert.ok(decodeCityMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer).roads.length > 500);
+});

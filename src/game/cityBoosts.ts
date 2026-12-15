@@ -4,7 +4,7 @@ import { ownSpot, type RoadTile } from './osmTile';
 export type BoostKind = 'turbo' | 'fly' | 'giant' | 'ghost';
 /** How long it works, and how long after it was taken the same spot can be taken again. */
 export const BOOSTS: Record<BoostKind, { name: string; ms: number; wait: number }> = {
-  turbo: { name: 'Турбо', ms: 5_000, wait: 20_000 },
+  turbo: { name: 'Нітро', ms: 5_000, wait: 20_000 },
   fly: { name: 'Політ', ms: 8_000, wait: 45_000 },
   giant: { name: 'Гігант', ms: 10_000, wait: 30_000 },
   ghost: { name: 'Привид', ms: 6_000, wait: 40_000 },
@@ -49,11 +49,11 @@ export class Boosts {
   wait(s: BoostSpot, now: number): number { return Math.max(0, (this.ready.get(s.id) ?? 0) - now); }
   on(kind: BoostKind, now: number): boolean { return (this.until.get(kind) ?? 0) > now; }
   active(now: number): ActiveBoost[] { return BOOST_KINDS.flatMap((kind) => { const left = (this.until.get(kind) ?? 0) - now; return left > 0 ? [{ kind, left }] : []; }); }
-  /** Takes what the rider is passing through. The same kind again starts its time anew, it does not add up. */
+  /** Takes what the rider is passing through. Different kinds work together; the same kind again adds its time, up to twice as long. */
   take(x: number, z: number, y: number, now: number): BoostKind | null {
     if (y > LOW) return null;
     for (const s of this.spots()) if (Math.hypot(s.x - x, s.z - z) < TAKE && !this.wait(s, now)) {
-      this.ready.set(s.id, now + BOOSTS[s.kind].wait); this.until.set(s.kind, now + BOOSTS[s.kind].ms);
+      this.ready.set(s.id, now + BOOSTS[s.kind].wait); const ms = BOOSTS[s.kind].ms; this.until.set(s.kind, Math.min(now + 2 * ms, Math.max(now, this.until.get(s.kind) ?? 0) + ms));
       return s.kind;
     }
     return null;

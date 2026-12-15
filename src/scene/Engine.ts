@@ -29,6 +29,7 @@ import type { RaidBoomMsg, RaidNote, RaidPileMsg, RaidShotMsg, RaidSnap } from '
 import type { RaidSession } from './raid';
 import { CELL as MAZE_CELL, MAZE_BOARD, MAZE_H, MAZE_MIRROR, MAZE_START, MAZE_Y, cellAt, cellCenter, nearRooms, wallsOf, type Cell as MazeCell, type FindKind, type MazeProp, type RoomKind } from '../game/maze';
 import { Bikes, type Bike } from './Bikes';
+import { kindOf } from './vehicles';
 import { breathe, painted } from './breathe';
 import { loading } from '../loading';
 import { Room } from './room';
@@ -1019,7 +1020,7 @@ export class Engine {
   // ---- perf-harness helpers (staging / dev builds only) ----------------------
 
   /** Enter city-ride mode without riding to the barrier.  For the perf harness. */
-  enterCityDev(): void { if (!this.cityOn) this.cityOn = true; if (!this.cityMode && !this.cityEntering) void this.enterCity(); }
+  enterCityDev(): void { if (!this.cityOn) this.cityOn = true; if (!this.cityMode && !this.cityEntering) void this.enterCity(false); }
   /** Teleport the city rider to world-space (x, z).  For the perf harness. */
   teleportRider(x: number, z: number): void { this.cityMode?.setRiderPos(x, z); }
   /** Number of fully-loaded city tiles.  For the perf harness. */
@@ -1027,7 +1028,12 @@ export class Engine {
   /** Number of city tiles still loading.  For the perf harness. */
   cityInflightTileCount(): number { return this.cityMode?.inflightTileCount ?? 0; }
 
-  private async enterCity(): Promise<void> {
+  /** What the ride's instruments need, every frame; null outside the city. */
+  get city(): CityMode['ride'] | null { return this.cityMode?.ride ?? null; }
+  /** The speed-up button of the ride. */
+  dashHeld = false;
+
+  private async enterCity(intro = true): Promise<void> {
     if (this.cityEntering || this.cityMode) return;
     this.cityEntering = true;
     this.cityFrom = { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw };
@@ -1036,13 +1042,13 @@ export class Engine {
     // Barrier ripple + sound first (100 ms response), then veil.
     this.bump(this.player.yaw);
     cityConfirm();
-    await this.flash(true, 300, true);
+    await this.flash(true, 300);
     if (this.disposed) { this.cityEntering = false; return; }
     // The city code (tiles, ride, meshes) loads only when a player breaks the barrier, so the first screen does not carry it.
     const { CityMode } = await import('./cityMode');
     if (this.disposed) { this.cityEntering = false; return; }
     const { clientWidth: w, clientHeight: h } = this.el0;
-    this.cityMode = new CityMode(w / h, this.stage.outside, this.pack); this.cityMode.ride.top = this.riding?.v.top ?? RIDE;
+    this.cityMode = new CityMode(w / h, this.stage.outside, this.pack, this.riding && kindOf(this.riding.id)); this.dashHeld = false; if (intro) this.cityMode.ride.startIntro();
     // Reparent the player's holder into the city scene so the real hero appears on the bike.
     this.cityMode.attachHero(this.player.holder, this.scene);
     this.cityMode.onExit(() => void this.doExitCity());
@@ -1064,7 +1070,7 @@ export class Engine {
     });
     this.cityMode.resize(w, h);
     this.cb.onEvent({ type: 'city', on: true });
-    void this.flash(false, 300, true);
+    void this.flash(false, 500);
     this.cityEntering = false;
   }
 
@@ -1400,8 +1406,9 @@ export class Engine {
     if (this.cityMode) {
       let ix = this.stick.x, iz = this.stick.y;
       for (const k of this.keys) if (KEYS[k]) { ix += KEYS[k][0]; iz += KEYS[k][1]; }
-      const n = Math.hypot(ix, iz) || 1, on = ix !== 0 || iz !== 0;
-      this.cityMode.update(dt, { forward: on ? (iz / n) * Math.min(1, n) : 0, turn: on ? ix / n : 0 });
+      // Gas and wheel do not take from each other: a full turn of the thumb still rides on.
+      const one = (n: number) => Math.max(-1, Math.min(1, n));
+      this.cityMode.update(dt, { forward: one(iz * 1.3), turn: one(ix), dash: this.dashHeld || this.keys.has('Shift') });
       return;
     }
     if (this.staff || this.locked || this.passing || this.pianoKeys.active || this.climb) return;

@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Stick } from './Stick';
+import { BigMap, MiniMap, useCityNav } from './CityNav';
+import { DashButton, Speedometer } from './CityDash';
+import type { At } from '../game/cityMap';
+import type { RideView } from '../scene/CityRide';
+import { cityArrive } from './citySound';
 import { BOOSTS, type ActiveBoost, type BoostKind } from '../game/cityBoosts';
-import { color, font, glass, layer, radius, raid, space, TOUCH } from './tokens';
+import { cityMap, color, font, glass, layer, radius, raid, space, TOUCH } from './tokens';
 
 export interface CityRideHudProps {
   loading: boolean;
@@ -12,16 +17,25 @@ export interface CityRideHudProps {
   boosts?: ActiveBoost[];
   /** True when running on a touch device; shows the joystick. */
   touch?: boolean;
+  /** Where the rider is and how they go, read every frame. */
+  ride: () => RideView | null;
+  /** The name over the way in. */
+  city?: string;
+  /** The place set on the map, for the beam in the street; null when there is none. */
+  onGoal: (at: At | null) => void;
+  onDash: (on: boolean) => void;
+  onSkip: () => void;
   onExit: () => void;
   onRetry: (tz: number, tx: number) => void;
   onStick: (x: number, y: number) => void;
 }
 
 /** The same colours as on the street (scene/cityBoostView.ts). */
-const BOOST_COLOR: Record<BoostKind, string> = { turbo: color.gold, fly: raid.armor, giant: raid.hp, ghost: '#b79cf0' };
+const BOOST_COLOR: Record<BoostKind, string> = { turbo: cityMap.nitro, fly: cityMap.fly, giant: raid.hp, ghost: cityMap.ghost };
 
 const LOAD_TIMEOUT_MS = 5_000;
-const BOUNDARY_SHOW_MS = 1_500;
+const BOUNDARY_SHOW_MS = 1_500, ARRIVED_MS = 2_500, TITLE_MS = 2_600;
+const edge = (side: string, n: number = space.lg): string => `max(${n}px, env(safe-area-inset-${side}))`;
 
 const chipBase: CSSProperties = {
   ...glass.chip,
@@ -47,7 +61,7 @@ const retryBtnStyle: CSSProperties = {
   minHeight: 24,
 };
 
-export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], touch, onExit, onRetry, onStick }: CityRideHudProps) {
+export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], touch, ride, city = 'Київ', onGoal, onDash, onSkip, onExit, onRetry, onStick }: CityRideHudProps) {
   // --- loading timeout ---
   const [loadTimedOut, setLoadTimedOut] = useState(false);
   useEffect(() => {
@@ -71,45 +85,54 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
   }, [atBoundary]);
   useEffect(() => () => { if (boundaryTimer.current) clearTimeout(boundaryTimer.current); }, []);
 
+  // --- the way in: only the name of the city and a way to skip it ---
+  const [intro, setIntro] = useState(() => !!ride()?.intro), [title, setTitle] = useState(true);
+  const live = useRef(ride); live.current = ride;
+  useEffect(() => { const id = setInterval(() => setIntro(!!live.current()?.intro), 100), t = setTimeout(() => setTitle(false), TITLE_MS); return () => { clearInterval(id); clearTimeout(t); }; }, []);
+
+  // --- the navigator ---
+  const [arrived, setArrived] = useState(false), [open, setOpen] = useState(false);
+  const nav = useCityNav(ride, onGoal, () => { setArrived(true); cityArrive(); });
+  useEffect(() => { if (!arrived) return; const t = setTimeout(() => setArrived(false), ARRIVED_MS); return () => clearTimeout(t); }, [arrived]);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !document.querySelector('[role=dialog]')) setOpen(true); };
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f);
+  }, []);
+
   const hasFailed = failedTiles.length > 0;
+  // Small screens get a smaller map, so the street stays in sight.
+  const mini = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600 ? 116 : 168;
+
+  const name = (title || (intro && loading)) && (
+    <div role="status" style={{ position: 'absolute', left: 0, right: 0, top: '30%', textAlign: 'center', color: '#fff', fontFamily: font.family, textShadow: '0 2px 6px rgba(20, 16, 12, 0.55), 0 2px 26px rgba(20, 16, 12, 0.8)' }}>
+      <div className="motion-safe:animate-[city-in_.7s_ease-out]" style={{ fontSize: 'clamp(56px, 14vw, 120px)', fontWeight: font.weight.heavy, lineHeight: 1 }}>{city}</div>
+      <div style={{ fontSize: font.size.title, fontWeight: font.weight.strong, marginTop: space.sm }}>Вільна їзда містом</div>
+    </div>
+  );
+  if (intro) return (
+    <div className="absolute inset-0 pointer-events-none" style={{ zIndex: layer.hud }} aria-label="Місто">
+      {name}
+      <button type="button" className="pointer-events-auto hover:brightness-125 active:scale-95 focus-visible:outline-2 focus-visible:outline-white" onClick={onSkip} style={{ ...glass.bar, position: 'absolute', right: edge('right', space.xl), bottom: edge('bottom', space.xl), minHeight: TOUCH, padding: `0 ${space.xl}px`, borderRadius: radius.control, fontFamily: font.family, fontSize: font.size.body, fontWeight: font.weight.strong, cursor: 'pointer' }}>Пропустити</button>
+    </div>
+  );
 
   return (
+    <>
     <div
-      className="absolute inset-0 pointer-events-none"
+      className="absolute inset-0 pointer-events-none motion-safe:animate-[city-in_.4s_ease-out]"
       style={{ zIndex: layer.hud }}
       aria-label="Місто"
     >
-      {/* Attribution — bottom left */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: `max(${space.md}px, env(safe-area-inset-bottom))`,
-          left: `max(${space.md}px, env(safe-area-inset-left))`,
-        }}
-      >
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="pointer-events-auto"
-          style={{ ...chipBase, fontSize: font.size.caption, textDecoration: 'none' }}
-          aria-label="Дані карти: OpenStreetMap contributors"
-        >
-          © OpenStreetMap contributors
-        </a>
-      </div>
+      {name}
+      {/* Attribution: always in sight, as the map's licence asks */}
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="pointer-events-auto" style={{ position: 'absolute', left: edge('left', space.md), bottom: `max(2px, env(safe-area-inset-bottom))`, color: '#fff', fontFamily: font.family, fontSize: font.size.caption, lineHeight: '20px', textDecoration: 'none', textShadow: '0 1px 3px #000' }} aria-label="Дані карти: OpenStreetMap contributors">© OpenStreetMap contributors</a>
 
-      {/* Top-centre: loading / timeout / tile-failed */}
-      {(loading || hasFailed) && (
-        <div
-          style={{
-            position: 'absolute',
-            top: `max(${space.lg}px, env(safe-area-inset-top))`,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            whiteSpace: 'nowrap',
-          }}
-        >
+      <div style={{ position: 'absolute', left: edge('left'), top: edge('top') }}><MiniMap ride={ride} nav={nav} size={mini} onOpen={() => setOpen(true)} /></div>
+
+      {/* Beside the map and under the exit: what is loading or failed, and the boosts that work now */}
+      <div style={{ position: 'absolute', left: `calc(${edge('left')} + ${mini + space.lg}px)`, right: edge('right'), top: `calc(${edge('top')} + ${TOUCH + space.sm}px)`, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'flex-start', gap: space.sm }}>
+      {(loading && loadTimedOut || hasFailed) && (
+        <>
           {hasFailed ? (
             <span role="alert" className="pointer-events-auto" style={{ ...chipBase, ...glass.bar }}>
               Немає зв'язку.&nbsp;
@@ -121,7 +144,7 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
                 Повторити
               </button>
             </span>
-          ) : loadTimedOut ? (
+          ) : (
             <span role="alert" className="pointer-events-auto" style={{ ...chipBase, ...glass.bar }}>
               Немає відповіді.&nbsp;
               <button
@@ -132,20 +155,12 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
                 Повторити
               </button>
             </span>
-          ) : (
-            <span role="status" aria-live="polite" style={chipBase}>
-              Завантажуємо місто…
-            </span>
           )}
-        </div>
+        </>
       )}
-
-      {/* Working boosts: name, seconds left and a bar that runs out. Under the loading chip, above the middle of the picture. */}
-      {boosts.length > 0 && (
-        <div style={{ position: 'absolute', top: `calc(max(${space.lg}px, env(safe-area-inset-top)) + ${TOUCH}px)`, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', width: 'min(92vw, 460px)', gap: space.sm }}>
           {boosts.map(({ kind, left }) => (
-            <div key={kind} role="status" aria-label={`${BOOSTS[kind].name} діє`} style={{ ...glass.bar, border: `2px solid ${BOOST_COLOR[kind]}`, boxShadow: `0 0 18px ${BOOST_COLOR[kind]}`, borderRadius: radius.control, padding: `${space.xs}px ${space.md}px ${space.sm}px`, color: '#fff', fontFamily: font.family, minWidth: 92 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: space.sm, fontSize: font.size.small, fontWeight: font.weight.strong }}>
+            <div key={kind} role="status" aria-label={`${BOOSTS[kind].name} діє`} style={{ ...glass.bar, border: `2px solid ${BOOST_COLOR[kind]}`, boxShadow: `0 0 18px ${BOOST_COLOR[kind]}`, borderRadius: radius.control, padding: `${space.xs}px ${space.sm}px ${space.sm}px`, color: '#fff', fontFamily: font.family, width: 98 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: space.xs, fontSize: font.size.small, fontWeight: font.weight.strong }}>
                 <span>{BOOSTS[kind].name}</span>
                 <span aria-hidden style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.ceil(left / 1000)} с</span>
               </div>
@@ -154,11 +169,10 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
               </div>
             </div>
           ))}
-        </div>
-      )}
+      </div>
 
       {/* Boundary chip — mid-screen */}
-      {showBoundary && (
+      {(showBoundary || arrived) && (
         <div
           role="status"
           aria-live="polite"
@@ -172,39 +186,20 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
             ...glass.bar,
           }}
         >
-          Межа міста
+          {showBoundary ? 'Межа міста' : 'Приїхали до точки'}
         </div>
       )}
 
-      {/* Exit button — bottom right */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: `max(${space.xl}px, env(safe-area-inset-bottom))`,
-          right: `max(${space.xl}px, env(safe-area-inset-right))`,
-        }}
-      >
-        <button
-          type="button"
-          className="pointer-events-auto"
-          onClick={onExit}
-          aria-label="Вийти з міста"
-          style={{
-            ...glass.bar,
-            border: glass.bar.border,
-            borderRadius: radius.control,
-            fontFamily: font.family,
-            fontSize: font.size.small,
-            fontWeight: font.weight.strong,
-            color: '#fff',
-            cursor: 'pointer',
-            minHeight: TOUCH,
-            minWidth: TOUCH,
-            padding: `${space.sm}px ${space.lg}px`,
-          }}
-        >
-          Вийти з міста
-        </button>
+      {/* The way out: top right, away from the thumb that speeds up */}
+      <button type="button" className="pointer-events-auto hover:brightness-125 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" onClick={onExit}
+        style={{ ...glass.bar, position: 'absolute', top: edge('top'), right: edge('right'), borderRadius: radius.control, fontFamily: font.family, fontSize: font.size.small, fontWeight: font.weight.strong, cursor: 'pointer', minHeight: TOUCH, padding: `${space.sm}px ${space.lg}px` }}>
+        Вийти з міста
+      </button>
+
+      {/* Instruments: the speed in the middle on a phone, between the thumbs; by the button on a computer */}
+      <div style={{ position: 'absolute', right: edge('right', mini < 120 ? space.lg : space.xl), bottom: edge('bottom', space.xxl), display: 'flex', alignItems: 'flex-end', gap: mini < 120 ? space.sm : space.md }}>
+        <Speedometer ride={ride} size={mini < 120 ? 88 : 128} />
+        <DashButton ride={ride} onHold={onDash} hint={touch ? undefined : 'Shift'} size={mini < 120 ? 80 : 88} />
       </div>
 
       {/* Touch joystick — only on pointer:coarse devices */}
@@ -214,12 +209,14 @@ export function CityRideHud({ loading, failedTiles, atBoundary, boosts = [], tou
           style={{
             position: 'absolute',
             bottom: `max(${space.xxl}px, env(safe-area-inset-bottom))`,
-            left: `max(${space.xxl}px, env(safe-area-inset-left))`,
+            left: `env(safe-area-inset-left)`,
           }}
         >
           <Stick onMove={onStick} />
         </div>
       )}
     </div>
+    {open && <BigMap ride={ride} nav={nav} onClose={() => setOpen(false)} />}
+    </>
   );
 }
