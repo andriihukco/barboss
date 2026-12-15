@@ -52,7 +52,7 @@ try {
   const ctx = await browser.newContext({ viewport: CPU > 1 ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: CPU > 1, isMobile: CPU > 1 }), page = await ctx.newPage();
   // A player with everything the title screen asks for, made through the same API the game uses.
   const api = async (path, body = {}) => { const r = await ctx.request.post(`${URL}/api/${path}`, { data: body }); if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`); return r.json(); };
-  await api('session'); await api('rpc/my_profile'); await api('rpc/set_nick', { nick: `Perf${Math.floor(Math.random() * 9000 + 1000)}` });
+  await api('session'); await api('rpc/my_profile'); await api('rpc/set_nick', { nick: 'PerfRider' });
   await api('rpc/confirm_adult');
   await api('rpc/save_passport', { age: 30, city: 'Київ', trait: 'soul' }).catch(() => undefined);
   await api('rpc/save_appearance', { look: { name: 'Perf', gender: 'male' } }).catch(() => undefined);
