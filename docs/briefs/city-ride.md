@@ -89,3 +89,21 @@ Same speed. Difference is visual and tonal: summer palette (cream, cream2, leaf)
 - [ ] Empty or unlisted city loads Kyiv with no error.
 - [ ] No money, aura, tasks, rewards or other avatars inside.
 - [ ] `npm run check:stories` passes with Default, Loading, TileFailed, Boundary, Exit.
+
+## Update 2026-12-15: speed, navigator, way in (approved by the owner)
+
+- **Player goal**: ride fast through real Kyiv and find the way to a place picked on the map. Core action: hold the gas; the one extra button is «Розгін».
+- **Way in**: white flash, clouds with «Київ», the camera comes down behind the rider in 3 s once the tiles are there (3 s at most). «Пропустити» or any key skips it. Reduced motion: a cut.
+- **Controls**: exit moved to the top right (the thumb's corner belongs to «Розгін»); M or a press on the round map opens the city map; Shift is «Розгін».
+- **Rules**: speeds in `src/game/cityDrive.ts`; button x1.4 for 4 s, then 8 s; nitro x2.5; flight x1.7; all together up to 220 km/h; the same boost again adds time, up to double. The rider slows to 32 km/h where the next tile is not loaded yet.
+- **Out of scope**: street names, a city wider than 2 km, other players.
+
+| Moment | Visual | Sound | Haptic | Text |
+|---|---|---|---|---|
+| «Розгін» held | amber fire, ring runs out | rising rush | 20 ms | none |
+| emptied | grey, seconds | falling rush | none | seconds |
+| nitro | blue fire and trail, wider view, chip | deep rush | 40 ms | Нітро, seconds |
+| crash | jolt, speedometer falls | thud | 30-70 ms | none |
+| place set | line, pin, beam in the street | none: the map answers at once | none | До точки 680 м |
+| arrived | line and beam go | three rising notes | none | Приїхали до точки |
+| map failed | text on the round map | none | none | Карти немає. Повторити |

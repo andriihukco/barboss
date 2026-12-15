@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Pack } from '../models/pack';
 import { BOOSTS, type Boosts, type BoostKind } from '../game/cityBoosts';
-import { color, raid } from '../ui/tokens';
+import { cityMap, raid } from '../ui/tokens';
 
-export const BOOST_COLOR: Record<BoostKind, string> = { turbo: color.gold, fly: raid.armor, giant: raid.hp, ghost: '#b79cf0' };
+export const BOOST_COLOR: Record<BoostKind, string> = { turbo: cityMap.nitro, fly: cityMap.fly, giant: raid.hp, ghost: cityMap.ghost };
 const HEIGHT = 1.35;
 
 function paint(g: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
@@ -30,7 +30,7 @@ function shape(kind: BoostKind, pack: Pack | null): THREE.BufferGeometry {
     ([[-0.32, 0.25, 0, '#c8372d'], [0.32, 0.3, 0.05, '#e2a93b'], [0, 0.62, -0.05, '#5b8fd8']] as const).flatMap(([x, y, z, c]) => [paint(new THREE.IcosahedronGeometry(0.31, 1).scale(1, 1.15, 1).translate(x, y, z), c), paint(new THREE.CylinderGeometry(0.012, 0.012, 1, 3).rotateZ(x * 0.75).translate(x * 0.5, y - 0.75, z), '#efebe4')]),
   );
   return mergeGeometries([
-    paint(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10).translate(0, -0.1, 0), '#b3123d'), paint(new THREE.CylinderGeometry(0.1, 0.24, 0.2, 10).translate(0, 0.42, 0), '#b3123d'), paint(new THREE.CylinderGeometry(0.245, 0.245, 0.16, 10).translate(0, -0.05, 0), '#faf8f5'),
+    paint(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10).translate(0, -0.1, 0), '#1f5fd0'), paint(new THREE.CylinderGeometry(0.1, 0.24, 0.2, 10).translate(0, 0.42, 0), '#1f5fd0'), paint(new THREE.CylinderGeometry(0.245, 0.245, 0.16, 10).translate(0, -0.05, 0), '#faf8f5'),
     paint(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 8).translate(0, 0.58, 0), '#b8bec4'), paint(new THREE.BoxGeometry(0.34, 0.06, 0.08).translate(0.08, 0.66, 0), '#b8bec4'),
   ]).rotateZ(-0.35);
 }

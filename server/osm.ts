@@ -13,9 +13,13 @@
  */
 
 import { mkdirSync, existsSync, writeFileSync, readFileSync, statSync, readdirSync, unlinkSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
+import { buildCityMap, encodeCityMap } from '../src/game/cityMap.js';
 import {
-  encodeTile, TILE_SIZE_M,
+  decodeTile, encodeTile, TILE_SIZE_M,
   BUILD_GENERIC, BUILD_RESIDENTIAL, BUILD_COMMERCIAL, BUILD_INDUSTRIAL,
   SURF_UNKNOWN, SURF_ASPHALT, SURF_CONCRETE, SURF_PAVING, SURF_UNPAVED,
   type OsmTile, type BuildingTile, type RoadTile, type WaterTile,
@@ -415,6 +419,23 @@ async function doFetch(city: string, tileZ: number, tileX: number): Promise<Buff
  *     in-flight promise (deduplication).
  *   - Circuit open: null is returned immediately (no fetch).
  */
+const maps = new Map<string, Promise<Buffer | null>>();
+/** The whole city on one map for the navigator, gzipped; null for a city without prebuilt tiles. Made once from the files on the first request, a few at a time so the halls keep running. */
+export function fetchCityMap(city: string): Promise<Buffer | null> {
+  const key = resolveCityKey(city); let m = maps.get(key);
+  if (!m) maps.set(key, m = (async () => {
+    if (!hasPrebuiltDir(key)) return null;
+    const tiles: { tz: number; tx: number; tile: OsmTile }[] = [], dir = dirname(prebuiltTilePath(key, 0, 0));
+    for (const [i, f] of readdirSync(dir).entries()) {
+      const at = /^(-?\d+)_(-?\d+)\.tile$/.exec(f); if (!at) continue;
+      const b = await readFile(join(dir, f)); tiles.push({ tz: Number(at[1]), tx: Number(at[2]), tile: decodeTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer) });
+      if (i % 20 === 19) await new Promise((r) => setImmediate(r));
+    }
+    return promisify(gzip)(Buffer.from(encodeCityMap(buildCityMap(tiles))));
+  })().catch((e: Error) => { maps.delete(key); throw e; }));
+  return m;
+}
+
 export async function fetchTile(city: string, tileZ: number, tileX: number): Promise<Buffer | null> {
   if (!withinRideRadius(tileZ, tileX)) return null;
 

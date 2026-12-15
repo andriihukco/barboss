@@ -29,3 +29,6 @@ export const glass = {
 
 /** What the raid adds to the menu skin (cream panels with cut corners, dark brown outline): the meaning colours and the outline. raid.css repeats them as `--raid-*`, and tokens.test.ts keeps the two equal. */
 export const raid = { ink: '#3a2a20', edgeSoft: '#d6cdbf', hp: '#3f9d4a', hpLow: '#c8283f', armor: '#5b8fd8', warn: '#ffd27a', win: '#e2a93b', loss: '#b3123d', common: '#8f877a', rare: '#2f6fc4', epic: '#8a4fc4' } as const;
+
+/** The navigator of the city ride: a dark map with light streets. `nitro` is the colour of its fire, its bottle and its chip. */
+export const cityMap = { land: '#26322b', house: '#3d4a42', water: '#2f5f8f', lane: '#8e9488', street: '#c9c5b8', avenue: '#f2ead8', route: '#e2a93b', me: '#ffffff', nitro: '#38b6ff', dash: '#ff9a2e', fly: '#7fe0c8', ghost: '#b79cf0' } as const;

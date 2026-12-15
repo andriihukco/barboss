@@ -61,9 +61,9 @@ export class TileManager {
 
   /**
    * Drive the manager from the render loop.
-   * rtz / rtx = tile coordinates of the rider's current position.
+   * rtz / rtx = tile coordinates of the rider's current position; `ahead` is the tile they will be in soon, whose surroundings load first.
    */
-  update(rtz: number, rtx: number): void {
+  update(rtz: number, rtx: number, ahead: readonly [number, number] = [rtz, rtx]): void {
     const now = this.clock();
 
     // 1. Dispose tiles that have drifted beyond the hysteresis zone.
@@ -77,10 +77,11 @@ export class TileManager {
       }
     }
 
-    // 2. Register tiles in the primary load window.
-    for (let dz = -LOAD_DIST; dz <= LOAD_DIST; dz++) {
+    // 2. Register tiles in the primary load window, round the rider and round the place they are heading for.
+    this.towards = ahead;
+    for (const [cz, cx] of ahead[0] === rtz && ahead[1] === rtx ? [[rtz, rtx]] : [[rtz, rtx], ahead]) for (let dz = -LOAD_DIST; dz <= LOAD_DIST; dz++) {
       for (let dx = -LOAD_DIST; dx <= LOAD_DIST; dx++) {
-        const tz = rtz + dz, tx = rtx + dx;
+        const tz = cz + dz, tx = cx + dx;
         const k  = tileKey(tz, tx);
         if (this.tiles.has(k)) continue;
         if (!withinRideRadius(tz, tx)) continue;
@@ -133,12 +134,18 @@ export class TileManager {
 
   // ---- private ---------------------------------------------------------------
 
+  private towards: readonly [number, number] = [0, 0];
+  /** The nearest to where the rider is heading first. */
   private drainPending(): void {
-    for (const [k, t] of this.tiles) {
-      if (this.inflight.size >= MAX_CONCURRENT) break;
-      if (t.status === 'pending') this.startLoad(k, t);
+    while (this.inflight.size < MAX_CONCURRENT) {
+      let best: [string, ManagedTile] | null = null, near = Infinity;
+      for (const [k, t] of this.tiles) if (t.status === 'pending') { const d = Math.hypot(t.tz - this.towards[0], t.tx - this.towards[1]); if (d < near) { near = d; best = [k, t]; } }
+      if (!best) break;
+      this.startLoad(...best);
     }
   }
+  /** Whether what stands in this tile is known: it is there, is empty, or lies outside the city. */
+  known(tz: number, tx: number): boolean { const s = this.tiles.get(tileKey(tz, tx))?.status; return s === 'ready' || s === 'empty' || !withinRideRadius(tz, tx); }
 
   private startLoad(k: string, t: ManagedTile): void {
     t.status = 'loading';
