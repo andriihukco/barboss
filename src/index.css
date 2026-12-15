@@ -214,5 +214,6 @@ canvas {
 /* On a phone it stands beside the column of buttons on the right, so the sound and the microphone stay in reach. */
 @media (max-width: 640px) { .link-notice { left: 12px; transform: none; flex-wrap: wrap; max-width: calc(100vw - 84px); } .link-notice p { flex: 1; } .link-notice .btn { width: 100%; } }
 @keyframes link-wait { 50% { opacity: 0.25; } }
+@keyframes coin-in { from { transform: scale(1.35); } }
 @keyframes city-in { from { transform: translateY(14px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .link-notice i { animation: none !important; } }

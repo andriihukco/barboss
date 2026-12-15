@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CAP, DASH, NITRO } from '../game/cityDrive';
+import { CAPS, DASH, NITRO } from '../game/cityDrive';
 import type { RideView } from '../scene/CityRide';
 import { cityMap as ink, color, font, glass, radius } from './tokens';
 
@@ -7,12 +7,12 @@ const FROM = 135, SWEEP = 270;
 const at = (deg: number, r: number): string => { const a = (deg * Math.PI) / 180; return `${(60 + Math.cos(a) * r).toFixed(2)} ${(60 + Math.sin(a) * r).toFixed(2)}`; };
 const arc = (r: number): string => `M ${at(FROM, r)} A ${r} ${r} 0 1 1 ${at(FROM + SWEEP, r)}`;
 /** The end of the dial: what the vehicle can do with the button and the nitro together, in round numbers. */
-export const dialOf = (kmh: number): number => Math.min(Math.round(CAP * 3.6), Math.ceil((kmh * DASH * NITRO) / 20) * 20);
+export const dialOf = (kmh: number, bottles = 0): number => Math.min(Math.round(CAPS[bottles] * 3.6), Math.ceil((kmh * DASH * NITRO * Math.max(1, bottles)) / 20) * 20);
 
 /** The speedometer: kilometres an hour, the outer ring for the speed and the inner one for what is left of the speed-up. */
-export function Speedometer({ ride, size = 112 }: { ride: () => RideView | null; size?: number }) {
+export function Speedometer({ ride, size = 112, bottles = 0 }: { ride: () => RideView | null; size?: number; /** Bottles of nitro that burn: the dial grows with them. */ bottles?: number }) {
   const num = useRef<SVGTextElement>(null), hand = useRef<SVGPathElement>(null), tank = useRef<SVGPathElement>(null), root = useRef<SVGSVGElement>(null), live = useRef(ride); live.current = ride;
-  const dial = dialOf(ride()?.kmh ?? 30);
+  const dial = dialOf(ride()?.kmh ?? 30, bottles);
   useEffect(() => {
     let id = 0, said = 0;
     const frame = (t: number) => {

@@ -63,7 +63,7 @@ import { Hints } from './Hints';
 import { OUT_Z, WALK, RUN, RIDE, LAST } from './constants';
 import { avoid } from './avoid';
 import { AdWatcher } from './AdWatcher';
-import { bindInput, KEYS } from './input';
+import { bindInput, KEYS, LIFT } from './input';
 import type { BusCabin } from './busride';
 import { arrivalOf, boardingOpen, busAt } from '../game/bus';
 import { buildWaiting, syncRemote, type Remote, type Waiting } from './remotes';
@@ -1032,6 +1032,8 @@ export class Engine {
   get city(): CityMode['ride'] | null { return this.cityMode?.ride ?? null; }
   /** The speed-up button of the ride. */
   dashHeld = false;
+  /** The buttons for the height of the flight: 1 up, -1 down. */
+  lift = 0;
 
   private async enterCity(intro = true): Promise<void> {
     if (this.cityEntering || this.cityMode) return;
@@ -1048,7 +1050,7 @@ export class Engine {
     const { CityMode } = await import('./cityMode');
     if (this.disposed) { this.cityEntering = false; return; }
     const { clientWidth: w, clientHeight: h } = this.el0;
-    this.cityMode = new CityMode(w / h, this.stage.outside, this.pack, this.riding && kindOf(this.riding.id)); this.dashHeld = false; if (intro) this.cityMode.ride.startIntro();
+    this.cityMode = new CityMode(w / h, this.stage.outside, this.pack, this.riding && kindOf(this.riding.id)); this.dashHeld = false; this.lift = 0; if (intro) this.cityMode.ride.startIntro();
     // Reparent the player's holder into the city scene so the real hero appears on the bike.
     this.cityMode.attachHero(this.player.holder, this.scene);
     this.cityMode.onExit(() => void this.doExitCity());
@@ -1408,7 +1410,7 @@ export class Engine {
       for (const k of this.keys) if (KEYS[k]) { ix += KEYS[k][0]; iz += KEYS[k][1]; }
       // Gas and wheel do not take from each other: a full turn of the thumb still rides on.
       const one = (n: number) => Math.max(-1, Math.min(1, n));
-      this.cityMode.update(dt, { forward: one(iz * 1.3), turn: one(ix), dash: this.dashHeld || this.keys.has('Shift') });
+      this.cityMode.update(dt, { forward: one(iz * 1.3), turn: one(ix), dash: this.dashHeld || this.keys.has('Shift'), lift: one([...this.keys].reduce((n, k) => n + (LIFT[k] ?? 0), this.lift)) });
       return;
     }
     if (this.staff || this.locked || this.passing || this.pianoKeys.active || this.climb) return;

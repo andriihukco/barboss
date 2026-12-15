@@ -19,12 +19,14 @@ export const DRIVES: Record<Kind, Drive> = {
 
 /** What the speed-up button, the nitro and the flight multiply the speed by; they work together, up to CAP. */
 export const DASH = 1.4, NITRO = 2.5, FLY_SPEED = 1.7, CAP = 220 * KMH;
+/** Nitro on nitro: the second bottle makes it twice as strong, the third three times, and each lifts the limit. */
+export const CAPS = [CAP, CAP, 300 * KMH, 380 * KMH] as const, MOST = CAPS[3];
 /** Where the houses ahead are not loaded yet the rider waits for them at this speed. */
 export const UNSEEN = 9;
 const REVERSE = 3, COAST = 1.1;
 
-export function topSpeed(d: Drive, on: { dash?: boolean; nitro?: boolean; fly?: boolean } = {}): number {
-  return Math.min(CAP, d.kmh * KMH * (on.dash ? DASH : 1) * (on.nitro ? NITRO : 1) * (on.fly ? FLY_SPEED : 1));
+export function topSpeed(d: Drive, on: { dash?: boolean; /** How many bottles work, 0 … 3. */ nitro?: number; fly?: boolean } = {}): number {
+  return Math.min(CAPS[on.nitro ?? 0], d.kmh * KMH * (on.dash ? DASH : 1) * (on.nitro ? NITRO * on.nitro : 1) * (on.fly ? FLY_SPEED : 1));
 }
 /** The speed after `dt` seconds. `throttle` is -1 … 1: back first brakes, then rolls backwards slowly. `kick`: a boost pulls harder than the vehicle's own legs or motor. */
 export function pace(v: number, throttle: number, top: number, d: Drive, dt: number, kick = false): number {

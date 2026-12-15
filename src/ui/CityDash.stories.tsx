@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { RideView } from '../scene/CityRide';
 import { DashButton, Speedometer } from './CityDash';
 
-const base: RideView = { x: 0, z: 0, yaw: 0, speed: 0, charge: 1, cool: 0, dash: false, intro: false, kmh: 110 };
+const base: RideView = { x: 0, y: 0, z: 0, coins: 12, yaw: 0, speed: 0, charge: 1, cool: 0, dash: false, intro: false, kmh: 110 };
 function Show({ kmh = 0, hint, ...v }: Partial<Omit<RideView, 'speed'>> & { hint?: string }) {
   const view = { ...base, ...v, kmh: 110, speed: kmh / 3.6 };
   return <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', padding: 24, background: '#6a9abf' }}><Speedometer ride={() => view} /><DashButton ride={() => view} onHold={() => undefined} hint={hint} /></div>;

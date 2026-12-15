@@ -11,7 +11,7 @@ const town: CityMap = {
   water: [[{ x: 500, z: -800 }, { x: 780, z: -800 }, { x: 700, z: 800 }, { x: 420, z: 800 }]],
   houses: line.flatMap((x) => line.flatMap((z) => [40, 110, 165].map((d) => ({ x: x + d, z: z + 60 + (d % 50), w: 34, d: 24, yaw: 0 })))),
 };
-const me: RideView = { x: 30, z: 5, yaw: 2.2, speed: 14, charge: 1, cool: 0, dash: false, intro: false, kmh: 110 };
+const me: RideView = { x: 30, y: 0, z: 5, coins: 12, yaw: 2.2, speed: 14, charge: 1, cool: 0, dash: false, intro: false, kmh: 110 };
 function Show({ big, status = 'ready', goal }: { big?: boolean; status?: MapState['status']; goal?: At }) {
   const art = useMemo(() => prepareMap(town), []), streets = useMemo(() => new Streets(town.roads), []), [at, set] = useState<At | null>(goal ?? null), ready = status === 'ready';
   const route = at && streets.route(me, at), nav: Nav = { map: { art: ready ? art : null, status }, goal: route?.at(-1) ?? null, route, left: 640, set, retry: () => undefined };

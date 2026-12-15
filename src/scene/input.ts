@@ -1,6 +1,8 @@
 import type { Stage } from './Stage';
 
 export const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+/** Higher and lower while flying over the city. */
+export const LIFT: Record<string, number> = { KeyR: 1, KeyF: -1 };
 
 export interface InputTarget {
   /** Pressed keys, filled and cleared here, read by the engine. */
@@ -29,6 +31,7 @@ export function bindInput(c: HTMLCanvasElement, t: InputTarget, signal: AbortSig
     if (e.code === 'KeyE' && !e.repeat && free(e)) { t.act(); e.preventDefault(); }
     else if (!e.repeat && !e.ctrlKey && !e.metaKey && free(e)) t.key?.(e.code);
     if (KEYS[e.code] && free(e)) { t.keys.add(e.code); e.preventDefault(); }
+    if (LIFT[e.code] && free(e)) t.keys.add(e.code);
     if (e.key === 'Shift') t.keys.add('Shift');
   }, o);
   addEventListener('keyup', (e) => { t.keys.delete(e.code); if (e.key === 'Shift') t.keys.delete('Shift'); }, o);

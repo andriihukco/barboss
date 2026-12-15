@@ -107,3 +107,17 @@ Same speed. Difference is visual and tonal: summer palette (cream, cream2, leaf)
 | place set | line, pin, beam in the street | none: the map answers at once | none | До точки 680 м |
 | arrived | line and beam go | three rising notes | none | Приїхали до точки |
 | map failed | text on the round map | none | none | Карти немає. Повторити |
+
+## Update 2026-12-15: coins, height of the flight, nitro on nitro (asked for by the owner)
+
+- **Player goal**: a reason to pick a line through the street. Nine coins a row: right lane, middle, across, or an arch 10-18 m up for those who fly. Placed by rule from the map, the same for everyone; a taken one is back in a minute.
+- **Not money**: coins are the score of one ride, with a record kept on the device. Hryvnias are given only by the server, and the city has no server check yet.
+- **Height**: while «Політ» works, hold up or down (R and F), 16 m/s, 1 to 90 m. Until the first press the flight keeps over the roofs by itself.
+- **Nitro**: 10 s; a second bottle while it burns is x2 (limit 300 km/h), a third x3 (380 km/h). Every second spot is nitro.
+
+| Moment | Visual | Sound | Haptic | Text |
+|---|---|---|---|---|
+| coin | jumps up and shrinks, the number jumps | a note, higher in a row | none: too many | number |
+| record passed | gold text | none | none | Новий рекорд монет |
+| nitro x2, x3 | longer fire, the dial grows | deeper rush | 70, 90 ms | Нітро ×2 |
+| height | the rider rises, metres between the buttons | none: the wind is there | none | 34 м |

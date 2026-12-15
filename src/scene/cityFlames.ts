@@ -19,7 +19,7 @@ export class CityFlames {
   private readonly light: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   private readonly trail: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly bits: Bit[] = [];
-  private time = 0; private drop = 0; private nitro = 0; private dash = 0;
+  private time = 0; private drop = 0; private nitro = 0; private dash = 0; private power = 1;
   private readonly m = new THREE.Matrix4();
 
   constructor(private readonly still: boolean) {
@@ -35,7 +35,8 @@ export class CityFlames {
   }
 
   /** `back` is how far behind the rider the vehicle ends. */
-  update(dt: number, at: THREE.Vector3, yaw: number, size: number, back: number, nitro: boolean, dash: boolean): void {
+  update(dt: number, at: THREE.Vector3, yaw: number, size: number, back: number, /** Bottles of nitro, 0 … 3: each makes the fire longer. */ bottles: number, dash: boolean): void {
+    const nitro = bottles > 0; if (nitro) this.power += (1 + (bottles - 1) * 0.45 - this.power) * (this.still ? 1 : 1 - Math.exp(-dt / 0.15));
     this.time += dt;
     const ease = this.still ? 1 : 1 - Math.exp(-dt / 0.08);
     this.nitro += ((nitro ? 1 : 0) - this.nitro) * ease; this.dash += ((dash ? 1 : 0) - this.dash) * ease;
@@ -44,7 +45,7 @@ export class CityFlames {
       this.tail.position.set(at.x - Math.sin(yaw) * back * size, at.y, at.z - Math.cos(yaw) * back * size); this.tail.rotation.y = yaw; this.tail.scale.setScalar(size);
       this.jets.forEach(({ group, nitro: big }, i) => {
         const on = big ? this.nitro : this.dash, beat = this.still ? 1 : 0.85 + 0.15 * Math.sin(this.time * 47 + i * 2.1) + 0.12 * Math.sin(this.time * 83 + i);
-        group.visible = on > 0.02; group.scale.set(on, on, on * beat * (big ? 2.6 : 0.8));
+        group.visible = on > 0.02; group.scale.set(on * (big ? 0.7 + 0.3 * this.power : 1), on * (big ? 0.7 + 0.3 * this.power : 1), on * beat * (big ? 2.6 * this.power : 0.8));
       });
       this.light.material.opacity = 0.9 * this.nitro; this.light.visible = this.nitro > 0.02;
     }

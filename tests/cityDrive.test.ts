@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CAP, COOL_S, DASH_S, DRIVES, Dash, pace, topSpeed, turnRate } from '../src/game/cityDrive';
+import { CAP, CAPS, COOL_S, DASH_S, DRIVES, Dash, pace, topSpeed, turnRate } from '../src/game/cityDrive';
 import { VEHICLES, type Kind } from '../src/scene/vehicles';
 
 const run = (d = DRIVES.moto, s = 10, on = {}) => { let v = 0; for (let t = 0; t < s; t += 1 / 60) v = pace(v, 1, topSpeed(d, on), d, 1 / 60); return v; };
@@ -10,9 +10,13 @@ test('every vehicle has its own speed in the city, the motorcycle the highest, a
   assert.equal(Math.max(...Object.values(DRIVES).map((d) => d.kmh)), DRIVES.moto.kmh);
 });
 test('the button, the nitro and the flight work together, never above the limit', () => {
-  const d = DRIVES.bicycle, one = topSpeed(d, { nitro: true }), two = topSpeed(d, { nitro: true, dash: true }), three = topSpeed(d, { nitro: true, dash: true, fly: true });
+  const d = DRIVES.bicycle, one = topSpeed(d, { nitro: 1 }), two = topSpeed(d, { nitro: 1, dash: true }), three = topSpeed(d, { nitro: 1, dash: true, fly: true });
   assert.ok(topSpeed(d) < topSpeed(d, { dash: true }) && topSpeed(d, { dash: true }) < one && one < two && two < three);
-  for (const v of Object.values(DRIVES)) assert.ok(topSpeed(v, { nitro: true, dash: true, fly: true }) <= CAP);
+  for (const v of Object.values(DRIVES)) assert.ok(topSpeed(v, { nitro: 1, dash: true, fly: true }) <= CAP);
+});
+test('each bottle of nitro makes it faster, up to three, and every vehicle feels it', () => {
+  for (const [k, d] of Object.entries(DRIVES)) { const [a, b, c] = [1, 2, 3].map((nitro) => topSpeed(d, { nitro })); assert.ok(a < b && b < c && c <= CAPS[3], k); }
+  assert.equal(Math.round(topSpeed(DRIVES.moto, { nitro: 3, dash: true, fly: true }) * 3.6), 380);
 });
 test('back brakes to a stop before it goes backwards, and backwards is slow', () => {
   const d = DRIVES.moto; let v = 30, t = 0; while (v > 0 && t < 5) { v = pace(v, -1, topSpeed(d), d, 1 / 60); t += 1 / 60; assert.ok(v >= 0); }
