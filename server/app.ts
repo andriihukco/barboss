@@ -842,15 +842,17 @@ export function createApp(db: Db, { adminPassword, adminPin, limits = true, test
     const me = await who(req);
     if (!me?.uid) return ws.close(4001, 'no_auth');
     let mine: Member['card'];
-    try { mine = card(await db.call(me, 'my_profile', {})); } catch { return ws.close(4003, 'blocked'); }
-    let look: object, take = false;
-    try { const hello = JSON.parse(await first) as { a: object; take?: boolean }; look = hello.a ?? {}; take = hello.take === true; } catch { return ws.close(4000, 'bad_hello'); }
+    // Only a real block ends the visit; a database that hiccups is a fault, and the browser tries again.
+    try { mine = card(await db.call(me, 'my_profile', {})); } catch (e) { if ((e as Error).message === 'blocked') return ws.close(4003, 'blocked'); throw e; }
+    let look: object, take = false, hint: unknown;
+    try { const hello = JSON.parse(await first) as { a: object; take?: boolean; hall?: unknown }; look = hello.a ?? {}; take = hello.take === true; hint = hello.hall; } catch { return ws.close(4000, 'bad_hello'); }
     if (ws.readyState !== ws.OPEN) return;
     // One hero plays on one device at a time. Another device is refused until the player chooses to take control there.
     if (!take && halls.of(me.uid).length) return ws.close(4006, 'elsewhere');
     const m: Member = { id: randomUUID(), uid: me.uid, look: clothe(look, mine), card: mine, last: null, hall: 0, send: (t) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 200_000) ws.send(t); }, budget: 12, at: Date.now() };
+    const back = halls.back(me.uid, hint);
     for (const old of halls.of(me.uid)) sockets.get(old)?.close(4002, 'taken');
-    sockets.set(m, ws); halls.join(m); matches.join(m); parties.join(m);
+    sockets.set(m, ws); halls.join(m, back === undefined ? undefined : { hall: back }); matches.join(m); parties.join(m);
     const joined = Date.now();
     void visited(req, me.uid).catch((e: Error) => console.error('visit', e.message));
     ws.on('message', (d) => {

@@ -1,3 +1,6 @@
+import type { Link } from './net/link';
+import { LinkNotice } from './ui/LinkNotice';
+import { useLink } from './ui/useLink';
 import type { RaidEnd, RaidFeedMsg, RaidLobbyMsg, RaidNote, RaidSnap } from './game/raid/net';
 import type { LobbyView } from './ui/RaidLobby';
 import { HallProfile } from './ui/HallProfile';
@@ -183,6 +186,7 @@ export default function App() {
   useEffect(() => { if (import.meta.env.DEV || import.meta.env.VITE_APP_ENV === 'staging') Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
   useEffect(() => { engine.current?.phone(phone); return () => engine.current?.phone(false); }, [phone]);
   const [toast, setToast] = useState('');
+  const [link, setLink] = useState<Link>('on'), linkState = useLink(link);
   const [playerCard, setPlayerCard] = useState<{ simId: string; profile: PublicProfile | null; loading: boolean; error: string; asking?: boolean; friendError?: string } | null>(null);
   const friends = useFriends();
   const maze = useMaze(engine, hall, friends.list, setProfile);
@@ -439,7 +443,8 @@ export default function App() {
     }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'), (from, state) => { ding(); say(state === 'yes' ? `${from} тепер у ваших друзях` : `${from} хоче додати вас у друзі. Відповісти можна в телефоні`); void friends.reload(); }, {
       take: take.current,
       // One hero, one device: back to the ID card, from where the player may take control again.
-      onLost: (why) => { take.current = false; setWelcome(null); setElsewhere(why === 'taken' ? 'taken' : 'open'); go('title'); },
+      onLink: setLink,
+      onLost: (why) => { setLink('on'); take.current = false; setWelcome(null); setElsewhere(why === 'taken' ? 'taken' : 'open'); go('title'); },
     });
     // Coming back from the editor on this same device must not be refused by this device's own socket, still closing.
     take.current = true;
@@ -456,7 +461,7 @@ export default function App() {
     // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
     let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
     if (want) void v.start().then(() => setMic(true), () => undefined);
-    return () => { unmix(); v.close(); setMic(false); setEar(!mixer.get().off); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
+    return () => { unmix(); v.close(); setMic(false); setEar(!mixer.get().off); h.leave(); setLink('on'); jukebox.stop(); setMachine(null); setLine(null); };
   }, [inHall]);
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
@@ -870,6 +875,7 @@ export default function App() {
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
         friend={playerCard.simId && !playerCard.profile?.me ? { busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend } : undefined}
         sound={playerCard.profile && playerCard.simId && !playerCard.profile.me ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}
+      {linkState && inHall && <LinkNotice state={linkState} onRetry={() => hall.current?.retry()} onReload={() => location.reload()} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
       {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} onRefresh={reload} />}
     </main>

@@ -203,3 +203,15 @@ canvas {
 .body-range::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 6px; background: var(--color-cherry); border: 2px solid var(--color-cream); box-shadow: 0 0 0 1.5px #1a1a1c; }
 .body-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 6px; background: var(--color-cherry); border: 2px solid var(--color-cream); box-shadow: 0 0 0 1.5px #1a1a1c; }
 .body-range:focus-visible { outline: 2px solid var(--color-cherry); outline-offset: 2px; }
+
+/* The line to the bar is down: under the eye button, over every window, and the middle of the scene stays free. */
+.link-notice { position: absolute; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 48px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(94vw, 460px); padding: 10px 14px; }
+.link-notice p { display: grid; font-size: 14px; line-height: 1.3; }
+.link-notice b { font-weight: 800; }
+.link-notice i { flex: none; width: 12px; height: 12px; background: var(--color-cherry); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.link-notice:is([data-state='lost'], [data-state='offline']) i { animation: link-wait 1.2s ease-in-out infinite; }
+.link-notice[data-state='back'] i { background: var(--color-leaf); }
+/* On a phone it stands beside the column of buttons on the right, so the sound and the microphone stay in reach. */
+@media (max-width: 640px) { .link-notice { left: 12px; transform: none; flex-wrap: wrap; max-width: calc(100vw - 84px); } .link-notice p { flex: 1; } .link-notice .btn { width: 100%; } }
+@keyframes link-wait { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .link-notice i { animation: none !important; } }
