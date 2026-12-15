@@ -1,3 +1,6 @@
+import type { Link } from './net/link';
+import { LinkNotice } from './ui/LinkNotice';
+import { useLink } from './ui/useLink';
 import type { RaidEnd, RaidFeedMsg, RaidLobbyMsg, RaidNote, RaidSnap } from './game/raid/net';
 import type { ActiveBoost } from './game/cityBoosts';
 import type { LobbyView } from './ui/RaidLobby';
@@ -78,7 +81,6 @@ import { api as adminApi } from './admin/api';
 import { counterBell, ding, doorbell, knock, level, mixer, muffle, raidSound, roomMusicOn, setDeaf, setMusic, setRoomMusic, splash } from './ui/sound';
 import { useFriends } from './ui/useFriends';
 import { Jukebox, hallSound } from './ui/Jukebox';
-import { MyRoom } from './ui/MyRoom';
 
 const GO_ERRORS: Record<string, string> = { no_room: 'Такої кімнати немає', no_access: 'Потрібне посилання з ключем', full: 'У кімнаті немає місць', closed: 'Власник змінив доступ: ви знову в барі', too_fast: 'Занадто швидко. Спробуйте за секунду' };
 import { jukebox } from './ui/hitplayer';
@@ -118,6 +120,7 @@ const RoundResult = lazy(() => import('./ui/RaidRound').then((m) => ({ default: 
 const MazeHud = lazy(() => import('./ui/MazeHud').then((m) => ({ default: m.MazeHud })));
 const BusSchedule = lazy(() => import('./ui/BusSchedule').then((m) => ({ default: m.BusSchedule })));
 const Editor = lazy(() => import('./ui/Editor').then((m) => ({ default: m.Editor })));
+const MyRoom = lazy(() => import('./ui/MyRoom').then((m) => ({ default: m.MyRoom })));
 const CityRideHud = lazy(() => import('./ui/CityRideHud').then((m) => ({ default: m.CityRideHud })));
 // Screens behind a door: each loads when it is first opened, so the first screen stays small.
 const DrinkMenu = lazy(() => import('./ui/DrinkMenu').then((m) => ({ default: m.DrinkMenu })));
@@ -184,6 +187,7 @@ export default function App() {
   useEffect(() => { if (import.meta.env.DEV || import.meta.env.VITE_APP_ENV === 'staging') Object.assign(window, { __watch: setWatching, __open: setOpen, __engine: engine }); }, []);
   useEffect(() => { engine.current?.phone(phone); return () => engine.current?.phone(false); }, [phone]);
   const [toast, setToast] = useState('');
+  const [link, setLink] = useState<Link>('on'), linkState = useLink(link);
   const [playerCard, setPlayerCard] = useState<{ simId: string; profile: PublicProfile | null; loading: boolean; error: string; asking?: boolean; friendError?: string } | null>(null);
   const friends = useFriends();
   const maze = useMaze(engine, hall, friends.list, setProfile);
@@ -442,7 +446,8 @@ export default function App() {
     }, undefined, (error) => say(GO_ERRORS[error] ?? 'Не вдалося зайти в кімнату'), (from, state) => { ding(); say(state === 'yes' ? `${from} тепер у ваших друзях` : `${from} хоче додати вас у друзі. Відповісти можна в телефоні`); void friends.reload(); }, {
       take: take.current,
       // One hero, one device: back to the ID card, from where the player may take control again.
-      onLost: (why) => { take.current = false; setWelcome(null); setElsewhere(why === 'taken' ? 'taken' : 'open'); go('title'); },
+      onLink: setLink,
+      onLost: (why) => { setLink('on'); take.current = false; setWelcome(null); setElsewhere(why === 'taken' ? 'taken' : 'open'); go('title'); },
     });
     // Coming back from the editor on this same device must not be refused by this device's own socket, still closing.
     take.current = true;
@@ -459,7 +464,7 @@ export default function App() {
     // A player who allowed the microphone while creating the hero gets the voice on when entering; the permission is already given, so no prompt appears.
     let want = false; try { want = localStorage.getItem('bb-mic') === '1'; } catch { /* private mode */ }
     if (want) void v.start().then(() => setMic(true), () => undefined);
-    return () => { unmix(); v.close(); setMic(false); setEar(!mixer.get().off); h.leave(); jukebox.stop(); setMachine(null); setLine(null); };
+    return () => { unmix(); v.close(); setMic(false); setEar(!mixer.get().off); h.leave(); setLink('on'); jukebox.stop(); setMachine(null); setLine(null); };
   }, [inHall]);
   /** Paid ads change on their own during the day. */
   useEffect(() => { const t = setInterval(() => void adStore.current().then((l) => { setAds((old) => { if (JSON.stringify(old) !== JSON.stringify(l)) engine.current?.setAds(l); return l; }); }), 300000); return () => clearInterval(t); }, []);
@@ -867,12 +872,13 @@ export default function App() {
       {micGate && <div className="absolute inset-0 z-40"><MicGate problem={micGate.problem} busy={micGate.busy} onTry={() => void toggleMic()} onClose={() => setMicGate(null)} /></div>}
       {inviting && <Invite nick={look.name} look={look} aura={profile?.aura ?? 0} city={passport.city} trait={passport.trait} onClose={() => setInviting(false)} say={say} />}
       {open?.type === 'piano' && <Suspense fallback={null}><Piano onClose={close} onSong={(id) => hall.current?.piano(id)} onView={(on) => engine.current?.pianoView(on)} onLight={(m) => engine.current?.pianoLight(m)} onNote={(m, v, on) => { hall.current?.note(m, v, on); engine.current?.pianoKey(m, on); }} /></Suspense>}
-      {open?.type === 'myroom' && <MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} />}
+      {open?.type === 'myroom' && <Suspense fallback={null}><MyRoom inRoom={engine.current?.inPlayerRoom ?? false} onGo={(room, token) => hall.current?.go(room, token)} onClose={close} /></Suspense>}
       {profile && open?.type === 'music' && <Jukebox onClose={close} state={machine} heard={heard} wallet={profile.wallet} muted={muted} busy={ordering} error={orderError} onOrder={order} onMute={() => { setMusic(false); jukebox.toggle(); }} musicVol={mix.music} onMusicVol={(v) => mixer.set({ music: v })} admin={isAdmin ? hallSound : undefined} />}
       {legend && playing && !playerCard && <HallProfile nick={legend} onOpen={() => void showPlayerCard({ nick: legend })} />}
       {playerCard && <PlayerCard profile={playerCard.profile} loading={playerCard.loading} error={playerCard.error} onClose={closePlayerCard}
         friend={playerCard.simId && !playerCard.profile?.me ? { busy: !!playerCard.asking, error: playerCard.friendError ?? '', onAsk: askFriend } : undefined}
         sound={playerCard.profile && playerCard.simId && !playerCard.profile.me ? (() => { const nick = playerCard.profile.nick, p = mix.people[nick.toLowerCase()] ?? { vol: 1, mute: false }; return { ...p, onVol: (v: number) => mixer.setPerson(nick, { vol: v }), onMute: (on: boolean) => personMute(playerCard.simId, nick, on) }; })() : undefined} />}
+      {linkState && inHall && <LinkNotice state={linkState} onRetry={() => hall.current?.retry()} onReload={() => location.reload()} />}
       {toast && <div role="status" className="panel pointer-events-none absolute left-1/2 top-44 z-50 lg:top-32 w-max max-w-[90vw] -translate-x-1/2 px-5 py-3 font-extrabold">{toast}</div>}
       {DEBUG && TEST && ready && engine.current && profile && <DebugTools engine={engine.current} profile={profile} onReward={reward} onRefresh={reload} />}
     </main>

@@ -30,6 +30,8 @@ import { mayEnter, viewOf, type RoomView, type StoredRoom } from './rooms';
 
 /** Halls of players' rooms are numbered from here up, apart from the halls of the main bar. */
 export const ROOM_BASE = 100000;
+/** How long a player's hall is kept in mind after they drop out, how long after a start the browser's word for it is taken, and the highest hall it may name. */
+const BACK_FOR = 120_000, RESTART_FOR = 60_000, HINT_MAX = 500;
 /** A hall never holds more than this. */
 export const HALL_SIZE = 24;
 /** Players are spread so that every hall stays near this many: a new hall opens only when all others have reached it. */
@@ -352,6 +354,21 @@ export class Halls {
   /** How many songs are being paid for right now; empty when nothing is in flight. */
   get paying(): number { return this.pending.size; }
 
+  /** The public hall each player left a moment ago, oldest first. */
+  private left = new Map<string, { hall: number; at: number }>();
+  private readonly born = Date.now();
+  /**
+   * The hall a player who lost the connection goes back to, or undefined for the usual choice. The server's own memory decides.
+   * After a restart that memory is empty, so for a minute the browser's word is taken: it can only name a hall, and only then.
+   */
+  back(uid: string, hint: unknown, now = Date.now()): number | undefined {
+    const room = (h: number) => [...(this.halls.get(h)?.values() ?? [])].filter((o) => o.uid !== uid).length < HALL_SIZE;
+    const seen = this.left.get(uid), kept = this.of(uid).find((m) => m.hall < ROOM_BASE)?.hall ?? (seen && now - seen.at < BACK_FOR ? seen.hall : undefined);
+    if (kept !== undefined) return this.halls.has(kept) && room(kept) ? kept : undefined;
+    if (now - this.born > RESTART_FOR || !Number.isInteger(hint)) return undefined;
+    const h = hint as number;
+    return h >= 1 && h <= HINT_MAX && room(h) ? h : undefined;
+  }
   /** The emptiest hall that is still below the target; a new one (lowest free number) opens when every hall has reached it. */
   join(m: Member, into?: { hall: number; room?: RoomView; raid?: { seed: number; x: number; z: number; yaw: number; endsAt: number; radius: number; mode?: 'round' } }, quiet = false): void {
     let best = 0, fewest = HALL_TARGET;
@@ -382,6 +399,11 @@ export class Halls {
   leave(m: Member, quiet = false): void {
     const list = this.halls.get(m.hall);
     if (!list?.delete(m.id)) return;
+    if (!quiet && m.hall < ROOM_BASE) {
+      const now = Date.now();
+      this.left.delete(m.uid); this.left.set(m.uid, { hall: m.hall, at: now });
+      for (const [uid, l] of this.left) { if (now - l.at < BACK_FOR) break; this.left.delete(uid); }
+    }
     this.unbar(m);
     const pump = this.pumps.get(m.hall);
     if (pump && dropPlayer(pump, m.id)) this.pumped(m.hall, Date.now());
@@ -497,6 +519,8 @@ export class Halls {
       const deep = (to as string) === 'maze', wx = deep ? FAR_OUT : 60, wz = deep ? FAR_OUT : 30;
       m.last = { x: cm(num(p.x, wx)), z: cm(num(p.z, wz)), tx: cm(num(p.tx, wx)), tz: cm(num(p.tz, wz)), yaw: cm(num(p.yaw, 50)), h: cm(Math.abs(num(p.h, 1))), floor: to, pose: String(p.pose).slice(0, 12), held: String(p.held ?? '').slice(0, 48), ...(typeof p.st === 'number' ? { st: cm(num(p.st, 3.8)) } : {}) };
       if (deep) this.walked(m, was === 'maze', now); else { if (m.maze && m.maze.deepest > 0) this.mazeDepth(m.uid, m.maze.deepest); m.maze = undefined; this.tell(m, { t: 's', id: m.id, ...m.last }); }
+    } else if (p?.t === 'hb') {
+      m.send('{"t":"hb"}');
     } else if (p?.t === 'go') {
       this.go(m, p.room, p.token, now);
     } else if (p?.t === 'av') {
